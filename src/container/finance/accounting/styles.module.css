@@ -1,0 +1,209 @@
+/* Contabilidad — complementa ../cash/styles.module.css con los mismos tokens del design system. */
+.toolbar {
+  --acc-line: var(--color-neutral-gray, #e3e5e9);
+  --acc-muted: var(--color-text-gray-light, #667085);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--spacing-lg, 16px);
+  min-width: 0;
+}
+
+.toolbar > nav {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+
+.range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md, 12px);
+}
+
+.range label,
+.select {
+  display: grid;
+  gap: 6px;
+  font-size: .82rem;
+  font-weight: 600;
+  color: var(--color-text-gray-light, #667085);
+}
+
+.range input,
+.select select {
+  font: inherit;
+  font-weight: 500;
+  color: var(--color-text-black, #282828);
+  background: var(--color-base-white, #fff);
+  border: 1px solid var(--color-neutral-gray, #e3e5e9);
+  border-radius: var(--border-radius-xs, 8px);
+  padding: 9px 12px;
+  min-height: 40px;
+}
+
+.select {
+  max-width: 480px;
+}
+
+.range input:focus-visible,
+.select select:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--color-primary-red2, #c00000);
+  outline-offset: 2px;
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md, 12px);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .88rem;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-neutral-gray, #e3e5e9);
+  vertical-align: top;
+}
+
+.table thead th {
+  font-size: .74rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--color-text-gray-light, #667085);
+  white-space: nowrap;
+}
+
+.table tfoot th,
+.table tfoot td {
+  font-weight: 700;
+  border-bottom: 0;
+  border-top: 2px solid var(--color-neutral-gray, #e3e5e9);
+}
+
+.table .num,
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: .82em;
+  color: var(--color-text-gray-light, #667085);
+  overflow-wrap: anywhere;
+}
+
+.link {
+  font: inherit;
+  color: var(--color-primary-red2, #c00000);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.badgeOk,
+.badgeMuted,
+.badgeError {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: .76rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.badgeOk {
+  background: var(--color-feedback-success-light, #f1fbf5);
+  color: var(--color-feedback-success-dark, #176a44);
+}
+
+.badgeMuted {
+  background: var(--color-neutral-gray-white, #f8f9fa);
+  color: var(--color-text-gray-light, #667085);
+  margin-left: 6px;
+}
+
+.badgeError {
+  background: var(--color-primary-red-bg, #fff4f4);
+  color: var(--color-text-error, #a21b11);
+}
+
+.muted,
+.empty {
+  margin: 0;
+  color: var(--color-text-gray-light, #667085);
+  font-size: .9rem;
+}
+
+.empty {
+  padding: var(--spacing-xl, 20px) 0;
+}
+
+/* Side panel content */
+.detail {
+  display: grid;
+  gap: var(--spacing-lg, 16px);
+  padding: var(--spacing-lg, 16px);
+  min-width: 0;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.facts div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.facts dt {
+  font-size: .74rem;
+  color: var(--color-text-gray-light, #667085);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tableScroll {
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.memo {
+  display: block;
+  color: var(--color-text-gray-light, #667085);
+  font-size: .78rem;
+}
+
+.note {
+  margin: 0;
+  font-size: .84rem;
+  color: var(--color-text-gray-light, #667085);
+  line-height: 1.5;
+}
