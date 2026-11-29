@@ -172,6 +172,8 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
   const [externalAttested, setExternalAttested] = useState(false)
   const [withdrawReason, setWithdrawReason] = useState('')
   const [manualClearConfirmed, setManualClearConfirmed] = useState(false)
+  const [recoveryReason, setRecoveryReason] = useState('')
+  const [recovering, setRecovering] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [attempt, setAttempt] = useState<Attempt | null>(null)
   const attemptRef = useRef<Attempt | null>(null)
@@ -272,6 +274,11 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
   const canRequestFull = Boolean(saleReady && cancellation?.canRequest && canExecuteFull && selectedLines.length &&
     (!isCash || cashSession) && acknowledged && reason.trim().length > 0 &&
     !sale.busy && !submitting && storageReady && !storageError && !attempt)
+  // C-01: a paid cancellation stuck before its refund was linked. Any approver may resolve it.
+  const isStuck = Boolean(cancellation?.operationId &&
+    (cancellation.operationPhase === 'RECOVERY_REQUIRED' || cancellation.operationPhase === 'PREPARED'))
+  const canRecover = Boolean(saleReady && isStuck && canApprove && recoveryReason.trim() &&
+    !sale.busy && !submitting && !recovering && !attempt)
   const canReject = Boolean(saleReady && isUnpaid && canExecuteFull && reason.trim() && acknowledged &&
     !sale.busy && !submitting && !attempt && storageReady && !storageError)
 
@@ -402,6 +409,22 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
     void runAttempt(createAttempt({ action: 'requestManualReview', reference,
       input: { saleReference: reference, reason: reason.trim(), details: details.trim(),
         idempotencyKey: newKey() } }))
+  }
+
+  // Not stored as an Attempt: the server decides (link or discard) under the sale lock and a
+  // repeated call is rejected as not recoverable, so it can never pay twice.
+  async function recoverStuck() {
+    if (!canRecover || !cancellation?.operationId) {return}
+    setRecovering(true)
+    try {
+      await sale.recoverStuck({ operationId: cancellation.operationId, reason: recoveryReason.trim() }, reference)
+      setRecoveryReason('')
+    } catch {
+      // The hook already notified the error.
+    } finally {
+      setRecovering(false)
+      void sale.refresh().catch(() => undefined)
+    }
   }
 
   const retryPrevious = () => { if (attempt) {void runAttempt(attempt)} }
@@ -705,6 +728,24 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
                     onClick={withdrawPending}>Retirar solicitud pendiente</Button>
                 </div>
               </>}
+            </section>}
+
+            {isStuck && <section className={styles.panel} aria-labelledby='recovery-title'>
+              <Text as='h2' id='recovery-title' customSize={18} weight={700}>Cancelación interrumpida</Text>
+              <Text as='p' className={styles.muted}>
+                La cancelación se interrumpió antes de terminar. Si la devolución ya se registró, se enlaza; si no, se descarta sin mover dinero y la venta queda libre para cancelarla de nuevo.
+              </Text>
+              {canApprove ? <>
+                <label className={styles.field} htmlFor='recovery-reason'>Motivo de la recuperación</label>
+                <textarea id='recovery-reason' className={styles.textarea} rows={2} maxLength={970}
+                  placeholder='Por ejemplo: la caja se cerró durante la cancelación'
+                  value={recoveryReason} disabled={sale.busy || submitting || recovering}
+                  onChange={event => setRecoveryReason(event.target.value)} />
+                <Button type='button' primary className={styles.fullButton} disabled={!canRecover}
+                  loading={recovering} onClick={() => { void recoverStuck() }}>Recuperar cancelación</Button>
+              </> : <Text as='p' className={styles.warningText}>
+                Un supervisor con permiso para aprobar debe recuperar esta cancelación.
+              </Text>}
             </section>}
 
             {canMove && cancellation.operationPhase !== 'NEEDS_REVIEW' && <section className={styles.panel}>

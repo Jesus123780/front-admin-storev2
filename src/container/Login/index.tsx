@@ -58,7 +58,7 @@ const IS_DEV = process.env.NODE_ENV === 'development'
  */
 const DEV_LOGIN_EMAIL =
   process.env.NEXT_PUBLIC_DEV_LOGIN_EMAIL ||
-  'prueba_local_40@local.test'
+  'prueba_local_41@local.test'
 
 const DEV_LOGIN_ID =
   process.env.NEXT_PUBLIC_DEV_LOGIN_ID || 'dev-user-local'
@@ -286,7 +286,7 @@ const getGoogleIdentityApi = ():
  */
 export const Login: React.FC<LoginProps> = ({
   googleLoaded = false,
-  enableGoogleOneTap = false
+  enableGoogleOneTap = true
 }) => {
   const [handleRegisterDeviceUser] = useRegisterDeviceUser()
 
@@ -929,171 +929,179 @@ export const Login: React.FC<LoginProps> = ({
       }
     })
   }
+const DEV_LOGIN_ID =
+  process.env.NEXT_PUBLIC_DEV_LOGIN_ID || 'dev-user-local'
 
-  return (
-    <main className={styles.container}>
-      <div
-        className={styles.card}
-        aria-hidden='true'
-      />
+const LOGIN_BUTTON_STYLES: React.CSSProperties = {
+  width: '100%',
+  minWidth: 0,
+  minHeight: 'var(--spacing-5xl)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 'var(--spacing-md)',
+  padding: 'var(--spacing-lg) var(--spacing-xl)',
+  border: 'var(--border-width-xs) solid var(--login-button-border)',
+  borderRadius: 'var(--border-radius-xs)',
+  backgroundColor: 'var(--login-button-background)',
+  color: 'var(--login-button-color)',
+  boxShadow: 'var(--login-button-shadow)',
+  boxSizing: 'border-box'
+}
 
-      <Column
-        as='section'
-        className={styles.form_login}
-      >
-        <header className={styles.intro}>
-          <Text
-            size='xxl'
-            color='gray-dark'
+interface LoginProps {
+  googleLoaded?: boolean
+  enableGoogleOneTap?: boolean
+}
+return (
+  <main className={styles.container}>
+    <div
+      className={styles.card}
+      aria-hidden='true'
+    />
+
+    <Column
+      as='section'
+      className={styles.form_login}
+    >
+      {/* Introduction */}
+      <header className={styles.intro}>
+        <h1 className={styles.intro_title}>
+          ¡Falta poco para iniciar tus ventas!
+        </h1>
+
+        <p className={styles.intro_description}>
+          Accede a tu cuenta para administrar tu negocio y
+          comenzar a vender.
+        </p>
+      </header>
+
+      {/* Authentication */}
+      <div className={styles.login_section}>
+        <h2 className={styles.login_title}>
+          ¿Cómo deseas continuar?
+        </h2>
+
+        <div className={styles.login_actions}>
+          {/* Google authentication */}
+          <div
+            className={`
+              ${styles.button_slot}
+              ${styles.google_action}
+            `}
           >
-            ¡Falta poco para iniciar tus ventas!
-          </Text>
-
-          <Text
-            size='sm'
-            color='gray-dark'
-          >
-            Accede a tu cuenta para administrar tu negocio y
-            comenzar a vender.
-          </Text>
-        </header>
-
-        <div className={styles.login_section}>
-          <Text
-            size='xl'
-            color='gray-dark'
-          >
-            ¿Cómo deseas continuar?
-          </Text>
-
-          {isElectron ? (
-            <Button
-              border='none'
-              disabled={isLoading}
-              styles={{
-                width: '100%',
-                minHeight: '52px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: getGlobalStyle('--spacing-md'),
-                borderRadius: getGlobalStyle('--border-radius-2xs'),
-                padding: getGlobalStyle('--spacing-xl'),
-                boxShadow: getGlobalStyle('--box-shadow-sm'),
-                color: getGlobalStyle('--color-neutral-black')
-              }}
-              onClick={() => {
-                void handleElectronGoogleLogin()
-              }}
-              type='button'
-            >
-              <Icon
-                icon='IconGoogleFullColor'
-                size={26}
-              />
-
-              {isLoading ? (
-                <LoadingButton />
-              ) : (
-                'Continuar con Google'
-              )}
-
-              <div
-                style={{
-                  width: 'min-content',
-                  opacity: 0
+            {isElectron ? (
+              <Button
+                border='none'
+                disabled={isLoading}
+                styles={LOGIN_BUTTON_STYLES}
+                onClick={() => {
+                  void handleElectronGoogleLogin()
                 }}
+                type='button'
               >
-                .
-              </div>
-            </Button>
-          ) : (
-            <GoogleLogin
-              clientId={GOOGLE_CLIENT_ID}
-              onSuccess={(response) => {
-                void handleWebGoogleSuccess(response)
-              }}
-              onFailure={(error) => {
-                const authError = error as {
-                  error?: string
-                } | null
-
-                if (
-                  authError?.error === 'popup_closed_by_user' ||
-                  authError?.error === 'user_cancelled'
-                ) {
-                  return
-                }
-
-                notifyLoginError(error)
-              }}
-              onPopupClosed={(reason: string) => {
-                if (reason !== 'user') {
-                  return
-                }
-
-                sendNotification({
-                  title: 'Inicio de sesión cancelado',
-                  description:
-                    'Puedes volver a intentarlo cuando quieras.',
-                  backgroundColor: 'warning'
-                })
-              }}
-              render={({ onClick, disabled }) => (
-                <Button
-                  color='black'
-                  disabled={
-                    disabled ||
-                    isLoading ||
-                    !GOOGLE_CLIENT_ID
-                  }
-                  styles={{
-                    width: '100%',
-                    minHeight: '52px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: getGlobalStyle('--spacing-md'),
-                    borderRadius: getGlobalStyle('--border-radius-2xs'),
-                    padding: getGlobalStyle('--spacing-xl'),
-                    boxShadow: getGlobalStyle('--box-shadow-sm'),
-                    color: getGlobalStyle('--color-neutral-black')
-                  }}
-                  onClick={() => {
-                    if (disabled || isLoading) {
-                      return
-                    }
-
-                    onClick()
-                  }}
-                  type='button'
-                >
-                  <Icon
-                    icon='IconGoogleFullColor'
-                    size={26}
-                  />
-
-                  {loading ? (
+                <span className={styles.button_content}>
+                  {isLoading ? (
                     <LoadingButton
-                      color={getGlobalStyle('--color-primary-red')}
+                      color={getGlobalStyle(
+                        '--color-primary-red'
+                      )}
                     />
                   ) : (
-                    'Continuar con Google'
+                    <>
+                      <Icon
+                        icon='IconGoogleFullColor'
+                        size={24}
+                      />
+
+                      <span className={styles.button_label}>
+                        Continuar con Google
+                      </span>
+                    </>
                   )}
+                </span>
+              </Button>
+            ) : (
+              <GoogleLogin
+                clientId={GOOGLE_CLIENT_ID}
+                onSuccess={(response) => {
+                  void handleWebGoogleSuccess(response)
+                }}
+                onFailure={(error) => {
+                  const authError = error as {
+                    error?: string
+                  } | null
 
-                  <div
-                    style={{
-                      width: 'min-content',
-                      opacity: 0
+                  if (
+                    authError?.error === 'popup_closed_by_user' ||
+                    authError?.error === 'user_cancelled'
+                  ) {
+                    return
+                  }
+
+                  notifyLoginError(error)
+                }}
+                onPopupClosed={(reason: string) => {
+                  if (reason !== 'user') {
+                    return
+                  }
+
+                  sendNotification({
+                    title: 'Inicio de sesión cancelado',
+                    description:
+                      'Puedes volver a intentarlo cuando quieras.',
+                    backgroundColor: 'warning'
+                  })
+                }}
+                render={({ onClick, disabled }) => (
+                  <Button
+                    color='black'
+                    disabled={
+                      disabled ||
+                      isLoading ||
+                      !GOOGLE_CLIENT_ID
+                    }
+                    styles={LOGIN_BUTTON_STYLES}
+                    onClick={() => {
+                      if (
+                        disabled ||
+                        isLoading ||
+                        !GOOGLE_CLIENT_ID
+                      ) {
+                        return
+                      }
+
+                      onClick()
                     }}
+                    type='button'
                   >
-                    .
-                  </div>
-                </Button>
-              )}
-            />
-          )}
+                    <span className={styles.button_content}>
+                      {loading ? (
+                        <LoadingButton
+                          color={getGlobalStyle(
+                            '--color-primary-red'
+                          )}
+                        />
+                      ) : (
+                        <>
+                          <Icon
+                            icon='IconGoogleFullColor'
+                            size={24}
+                          />
 
+                          <span className={styles.button_label}>
+                            Continuar con Google
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </Button>
+                )}
+              />
+            )}
+          </div>
+
+          {/* Configuration error */}
           {!GOOGLE_CLIENT_ID && !isElectron && (
             <p
               className={styles.configuration_message}
@@ -1104,6 +1112,7 @@ export const Login: React.FC<LoginProps> = ({
             </p>
           )}
 
+          {/* Electron authentication status */}
           {electronAuthPending && (
             <p
               className={styles.login_status}
@@ -1114,6 +1123,7 @@ export const Login: React.FC<LoginProps> = ({
             </p>
           )}
 
+          {/* Authentication status */}
           {loading && (
             <p
               className={styles.login_status}
@@ -1124,83 +1134,89 @@ export const Login: React.FC<LoginProps> = ({
             </p>
           )}
 
+          {/* Development authentication */}
           {IS_DEV && (
-            <Button
-              border='none'
-              disabled={isLoading}
-              styles={{
-                width: '100%',
-                minHeight: '52px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: getGlobalStyle('--spacing-md'),
-                borderRadius: getGlobalStyle('--border-radius-2xs'),
-                padding: getGlobalStyle('--spacing-xl'),
-                boxShadow: getGlobalStyle('--box-shadow-sm'),
-                backgroundColor: getGlobalStyle('--color-feedback-warning-light'),
-                color: getGlobalStyle('--color-neutral-black')
-              }}
-              onClick={() => {
-                void handleDevQuickLogin()
-              }}
-              type='button'
+            <div
+              className={`
+                ${styles.button_slot}
+                ${styles.dev_action}
+              `}
             >
-              {isLoading ? (
-                <LoadingButton />
-              ) : (
-                'Ingreso rápido (DEV)'
-              )}
-            </Button>
+              <Button
+                border='none'
+                disabled={isLoading}
+                styles={LOGIN_BUTTON_STYLES}
+                onClick={() => {
+                  void handleDevQuickLogin()
+                }}
+                type='button'
+              >
+                <span className={styles.button_content}>
+                  {isLoading ? (
+                    <LoadingButton
+                      color={getGlobalStyle(
+                        '--color-text-black'
+                      )}
+                    />
+                  ) : (
+                    <span className={styles.button_label}>
+                      Ingreso rápido (DEV)
+                    </span>
+                  )}
+                </span>
+              </Button>
+            </div>
           )}
         </div>
+      </div>
 
-        <footer className={styles.footer}>
-          <span className={styles.version}>
-            Versión {pkg?.version ?? ''}
-          </span>
+      {/* Footer */}
+      <footer className={styles.footer}>
+        <span className={styles.version}>
+          Versión {pkg?.version ?? ''}
+        </span>
 
-          <p className={styles.legal}>
-            Al continuar, aceptas los{' '}
+        <p className={styles.legal}>
+          Al continuar, aceptas los{' '}
 
-            {TERMS_URL ? (
-              <Link
-                href={TERMS_URL}
-                target='_blank'
-                rel='noopener noreferrer'
-                className={styles.legal_link}
-              >
-                Términos y Condiciones
-              </Link>
-            ) : (
-              <span className={styles.legal_unavailable}>
-                Términos y Condiciones
-              </span>
-            )}
+          {TERMS_URL ? (
+            <Link
+              href={TERMS_URL}
+              target='_blank'
+              rel='noopener noreferrer'
+              className={styles.legal_link}
+            >
+              Términos y Condiciones
+            </Link>
+          ) : (
+            <span className={styles.legal_unavailable}>
+              Términos y Condiciones
+            </span>
+          )}
 
-            {' '}y la{' '}
+          {' '}y la{' '}
 
-            {PRIVACY_URL ? (
-              <Link
-                href={PRIVACY_URL}
-                target='_blank'
-                rel='noopener noreferrer'
-                className={styles.legal_link}
-              >
-                Política de Privacidad
-              </Link>
-            ) : (
-              <span className={styles.legal_unavailable}>
-                Política de Privacidad
-              </span>
-            )}
+          {PRIVACY_URL ? (
+            <Link
+              href={PRIVACY_URL}
+              target='_blank'
+              rel='noopener noreferrer'
+              className={styles.legal_link}
+            >
+              Política de Privacidad
+            </Link>
+          ) : (
+            <span className={styles.legal_unavailable}>
+              Política de Privacidad
+            </span>
+          )}
 
-            {' '}del software.
-          </p>
-        </footer>
-      </Column>
-    </main>
-  )
+          {' '}del software.
+        </p>
+      </footer>
+    </Column>
+  </main>
+)
 }
 
 export default Login

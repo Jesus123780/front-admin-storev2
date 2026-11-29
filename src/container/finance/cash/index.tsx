@@ -17,6 +17,7 @@ import {
 } from './cash-operation-result';
 import { CashOpeningWizard } from './CashOpeningWizard';
 import { CashPaymentSetup } from './CashPaymentSetup';
+import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard';
 import styles from './styles.module.css';
 const money = (minor: string | null | undefined) => {
     if (minor == null) {
@@ -26,6 +27,7 @@ const money = (minor: string | null | undefined) => {
     return `${s.slice(0, -2)}.${s.slice(-2)}`;
 };
 const key = () => crypto.randomUUID();
+const CLEAN_FORM = JSON.stringify(['0', '', '', '', '', '']);
 const kindName: Record<FinancialKind, string> = { CASH: 'Efectivo', CARD: 'Tarjeta', BANK_TRANSFER: 'Transferencia', DIGITAL_WALLET: 'Billetera digital', OTHER: 'Otro', UNKNOWN: 'Sin clasificar' };
 const statusName: Record<string, string> = { OPEN: 'Abierta', CLOSING: 'En cierre', PENDING_APPROVAL: 'Pendiente de aprobación', CLOSED: 'Cerrada' };
 const moveName: Record<string, string> = { MANUAL_IN: 'Entrada adicional', MANUAL_OUT: 'Retiro', EXPENSE: 'Gasto menor', SUPPLIER_PAYMENT: 'Pago a proveedor', CASH_DROP: 'Traslado a custodia', DELIVERY_PAYOUT: 'Liquidación de domiciliario', SALE_CASH: 'Cobro de venta', CLOSING_TRANSFER: 'Traslado al cierre', REVERSAL: 'Contramovimiento' };
@@ -55,6 +57,9 @@ function CashManagementContent({ storeId }: {
     const [editing, setEditing] = useState<CashRegister | null>(null), [form, setForm] = useState({ code: '', name: '', defaultFloat: '150000.00', minimumFloat: '0.00', closingTolerance: '1000.00', blindCountRequired: true, active: true });
     const [counts, setCounts] = useState(emptyCashCount), [source, setSource] = useState<OpeningSource>('TREASURY'), [previous, setPrevious] = useState(''), [reference, setReference] = useState(''), [notes, setNotes] = useState(''), [amount, setAmount] = useState(''), [deliveryReference, setDeliveryReference] = useState(''), [payoutConfirmed, setPayoutConfirmed] = useState(false), [movementType, setMovementType] = useState('MANUAL_IN'), [retain, setRetain] = useState('150000.00'), [destination, setDestination] = useState(''), [transferConfirmed, setTransferConfirmed] = useState(false), [action, setAction] = useState<'move' | 'count' | 'recount' | ''>(''), [zeroConfirmed, setZeroConfirmed] = useState(false), [selfConfirmed, setSelfConfirmed] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''),
         [notice, setNotice] = useState('');
+    // Unsaved = differs from the last saved state (fields are not cleared after a success).
+    const formSignature = JSON.stringify([countCashMinor(counts), notes.trim(), amount.trim(), reference.trim(), destination.trim(), deliveryReference.trim()]);
+    const [savedSignature, setSavedSignature] = useState(formSignature);
     // Suggest a retained float from counted cash, never more than the physical count.
     useEffect(() => {
         if (!s?.closingCountId || s.countAtCloseMinor == null || !selected) {
@@ -110,6 +115,7 @@ function CashManagementContent({ storeId }: {
             // Importante: no afirmar éxito si Apollo retornó data:null con errors.
             assertCashMutationResult(operation, response);
             attempt.current = null;
+            setSavedSignature(formSignature);
             const successMessage = operation === 'open'
                 ? 'La caja se abrió correctamente y los medios de pago quedaron guardados para este turno.'
                 : operation === 'method'
@@ -166,7 +172,7 @@ function CashManagementContent({ storeId }: {
         sendNotification({ title: 'Revisa la apertura', description: message, backgroundColor: 'warning' });
     };
     const loadRegister = (r: CashRegister | null) => { setEditing(r); setForm(r ? { code: r.code, name: r.name, defaultFloat: money(r.defaultFloatMinor), minimumFloat: money(r.minimumFloatMinor), closingTolerance: money(r.closingToleranceMinor), blindCountRequired: r.blindCountRequired, active: r.active } : { code: '', name: '', defaultFloat: '150000.00', minimumFloat: '0.00', closingTolerance: '1000.00', blindCountRequired: true, active: true }); };
-    const choose = (id: string) => { setError(''); setNotice(''); setSelectedPaymentIds([]); setRegisterId(id); setCounts(emptyCashCount()); setZeroConfirmed(false); setSelfConfirmed(false); setAction(''); setAfter(0); setNotes(''); setReference(''); setPrevious(''); setSource('TREASURY'); setTransferConfirmed(false); setDestination(''); };
+    const choose = (id: string) => { setError(''); setNotice(''); setSelectedPaymentIds([]); setRegisterId(id); setCounts(emptyCashCount()); setZeroConfirmed(false); setSelfConfirmed(false); setAction(''); setAfter(0); setNotes(''); setReference(''); setPrevious(''); setSource('TREASURY'); setTransferConfirmed(false); setDestination(''); setAmount(''); setDeliveryReference(''); setSavedSignature(CLEAN_FORM); };
     const previousRequired = Boolean(prevFloat && BigInt(prevFloat.retainedMinor) > BigInt(0));
     const effectiveSource: OpeningSource = previousRequired ? 'PREVIOUS_SESSION' : source;
     const openingInput = {
@@ -198,8 +204,11 @@ function CashManagementContent({ storeId }: {
                 const input = { sessionId: session.id, phase, version: session.version, details: counts, notes, confirmedZero: zeroConfirmed };
                 void run('count', input, key => submitCount({ variables: { input: { ...input, idempotencyKey: key } } }));
             }
-        }}>Confirmar {isRecount ? 'reconteo' : 'conteo'}</button>{isRecount && <button className={styles.secondary} disabled={busy} onClick={() => setAction('')}>Cancelar reconteo</button>}</div>;
+        }}>Confirmar {isRecount ? 'reconteo' : 'conteo'}</button>{isRecount && <button className={styles.secondary} disabled={busy} onClick={() => { if (confirmLeave()) { setAction(''); setCounts(emptyCashCount()); setNotes(''); } }}>Cancelar reconteo</button>}</div>;
     };
+    // preventClose/onBeforeClose for these inline flows: block while a mutation runs,
+    // confirm when a count or form is unsaved or a result is still uncertain.
+    const { confirmLeave } = useFinancialLeaveGuard({ busy, dirty: formSignature !== savedSignature || attempt.current !== null });
     if (ctx.loading && !access) {
         return <main className={styles.page} aria-busy='true'>Consultando caja…</main>;
     }
@@ -223,7 +232,7 @@ function CashManagementContent({ storeId }: {
             {([['operation', 'Caja actual'], ['registers', 'Configuración'], ['history', 'Historial y conciliación'], ['methods', 'Medios de pago']] as [
                 Tab,
                 string
-            ][]).filter(([k]) => k !== 'history' || access?.canAudit).filter(([k]) => k !== 'registers' && k !== 'methods' || access?.canManage).map(([k, label]) => <button type='button' key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => { setTab(k); setAfter(0); }}>{label}</button>)}</nav>
+            ][]).filter(([k]) => k !== 'history' || access?.canAudit).filter(([k]) => k !== 'registers' && k !== 'methods' || access?.canManage).map(([k, label]) => <button type='button' key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => { if (k === tab || confirmLeave()) { setTab(k); setAfter(0); } }}>{label}</button>)}</nav>
         {error && <div className={styles.error} role='alert'>{error}</div>}{notice && <div className={styles.notice} role='status'>{notice}</div>}
         {(registers.error || methods.error || sessionQuery.error || history.error || report.error || moves.error || previousFloat.error) && <div className={styles.error} role='alert'>{(registers.error ?? methods.error ?? sessionQuery.error ?? history.error ?? report.error ?? moves.error ?? previousFloat.error)?.message}</div>}
         {registers.loading && <p role='status'>Consultando cajas del establecimiento…</p>}
@@ -232,7 +241,7 @@ function CashManagementContent({ storeId }: {
             const v = { payId, financialKind };
             void run('method', v, () => setKind({ variables: v }));
         }} />}
-        {tab === 'operation' && <><section className={styles.card}><label>Selecciona una caja física<select value={registerId} onChange={e => choose(e.target.value)} disabled={busy}><option value=''>Selecciona…</option>{registers.data?.getCashRegisters.filter(r => r.active).map(r => <option key={r.id} value={r.id}>{r.name} · {r.code}</option>)}</select></label>{s && <div className={styles.statusLine}><strong>{statusName[s.status]}</strong><span>Turno {s.businessDate} · {s.id.slice(0, 8)}</span><span>{actorOwn ? 'Tu sesión' : 'Sesión de otro operador'}</span></div>}</section>
+        {tab === 'operation' && <><section className={styles.card}><label>Selecciona una caja física<select value={registerId} onChange={e => { if (confirmLeave()) { choose(e.target.value); } }} disabled={busy}><option value=''>Selecciona…</option>{registers.data?.getCashRegisters.filter(r => r.active).map(r => <option key={r.id} value={r.id}>{r.name} · {r.code}</option>)}</select></label>{s && <div className={styles.statusLine}><strong>{statusName[s.status]}</strong><span>Turno {s.businessDate} · {s.id.slice(0, 8)}</span><span>{actorOwn ? 'Tu sesión' : 'Sesión de otro operador'}</span></div>}</section>
             {selected && !s && !sessionQuery.loading && access?.canOpen && (<CashOpeningWizard key={selected.id} register={selected} counts={counts} onCountsChange={setCounts} methods={methods.data?.getFinancialPaymentMethods ?? []} selectedPaymentIds={selectedPaymentIds} onSelectedPaymentChange={setSelectedPaymentIds} canClassify={Boolean(access.canManage)} onClassify={(payId, financialKind) => {
                 const variables = { payId, financialKind };
                 void run('method', variables, () => setKind({ variables }));
