@@ -37,7 +37,8 @@ interface Props {
   onRefresh: () => void
   refreshing: boolean
 
-  onManageStatuses: () => void
+  /** Absent when the role cannot configure statuses (settings:update). */
+  onManageStatuses?: () => void
 }
 
 const periods: Array<{
@@ -278,19 +279,21 @@ export function OrdersToolbar({
           })}
         </div>
 
-        <button
-          type='button'
-          className={styles.manage}
-          onClick={onManageStatuses}
-          title='Configurar estados de órdenes'
-        >
-          <Icon
-            icon='IconConfig'
-            size={18}
-            color='currentColor'
-          />
-          <span>Estados</span>
-        </button>
+        {onManageStatuses && (
+          <button
+            type='button'
+            className={styles.manage}
+            onClick={onManageStatuses}
+            title='Configurar estados de órdenes'
+          >
+            <Icon
+              icon='IconConfig'
+              size={18}
+              color='currentColor'
+            />
+            <span>Estados</span>
+          </button>
+        )}
       </div>
     </div>
   )

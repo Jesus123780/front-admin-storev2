@@ -1,0 +1,109 @@
+/* Public auth pages — tokens from pkg-components */
+
+.page {
+  align-items: center;
+  background-color: var(--color-neutral-gray-white);
+  display: flex;
+  font-family: var(--font-family-regular);
+  justify-content: center;
+  min-height: 100vh;
+  padding: var(--spacing-xl) var(--spacing-lg);
+}
+
+.card {
+  background-color: var(--color-background-white);
+  border-radius: var(--border-radius-md);
+  box-shadow: var(--box-shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+  max-width: 28rem;
+  padding: var(--spacing-3xl) var(--spacing-2xl);
+  width: 100%;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  text-align: center;
+}
+
+.header h1 {
+  color: var(--color-text-black);
+  font-family: var(--font-family-bold);
+  font-size: var(--font-size-xl);
+  line-height: var(--line-height-xl);
+  margin: var(--spacing-none);
+}
+
+.muted {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-md);
+  margin: var(--spacing-none);
+}
+
+.summary {
+  background-color: var(--color-background-gray-light);
+  border-radius: var(--border-radius-xs);
+  display: grid;
+  gap: var(--spacing-sm);
+  grid-template-columns: auto 1fr;
+  padding: var(--spacing-md) var(--spacing-lg);
+}
+
+.summary dt {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-sm);
+}
+
+.summary dd {
+  color: var(--color-text-black);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-sm);
+  margin: var(--spacing-none);
+  text-align: right;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.error {
+  color: var(--color-text-error);
+  font-size: var(--font-size-sm);
+  margin: var(--spacing-none);
+  text-align: center;
+}
+
+.link {
+  color: var(--color-primary-red);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-sm);
+  text-align: center;
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.primary_link {
+  background-color: var(--color-primary-red);
+  border-radius: var(--border-radius-full);
+  color: var(--color-text-white);
+  display: block;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-md);
+  padding: var(--spacing-md) var(--spacing-lg);
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 160ms ease;
+}
+
+.primary_link:hover {
+  background-color: var(--color-primary-red-dark);
+}

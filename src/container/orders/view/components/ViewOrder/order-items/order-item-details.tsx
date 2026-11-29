@@ -1,4 +1,5 @@
 'use client'
+import { Icon, Row } from 'pkg-components'
 import { memo } from 'react'
 
 import type { SaleCalculatedLine } from '../../types/order'
@@ -11,7 +12,6 @@ import {
 import styles from './order-item-details.module.css'
 import { OrderItemExtras } from './order-item-extras'
 import { OrderItemOptions } from './order-item-options'
-import { Icon, Row } from 'pkg-components'
 
 export const OrderItemDetails = memo(function OrderItemDetails({ item, line, currency = 'COP' }: { item: OrderItemCart; line?: SaleCalculatedLine; currency?: string }) {
     const extras = recordedExtras(item.products), options = recordedOptions(item.products), comments = item.comments?.trim()

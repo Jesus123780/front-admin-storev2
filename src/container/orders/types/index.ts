@@ -63,6 +63,10 @@ export interface OrderRecord {
   shoppingCarts?: OrderProduct[] | null
   financials?: OrderFinancials | null
   refundSummary?: OrderRefund | null
+  /** Financial state derived on the server (StoreOrders.settlement). */
+  settlement?: import('npm-pkg-hook').SaleSettlement | null
+  /** Board column decided by the backend (status id or a derived column such as REFUNDED). */
+  boardColumnId?: string | null
   store?: { description?: string | null } | null
   totals?: Array<{ key?: string; name?: string; value?: string; numericValue?: number }> | null
 }

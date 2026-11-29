@@ -9,10 +9,10 @@
 .container_form {
     overflow-y: auto;
     line-height: 1.15;
-    font-size: 16px;
+    font-size: 1rem;
     overflow-y: auto;
     height: 100%;
-    padding: 16px 0px;
+    padding: 1rem 0px;
 }
 
 .bottom_actions {
@@ -30,7 +30,7 @@
     -webkit-justify-content: flex-end;
     -ms-flex-pack: end;
     justify-content: flex-end;
-    padding: 20px;
+    padding: 1.25rem;
     height: 85px;
     width: 100%;
 }

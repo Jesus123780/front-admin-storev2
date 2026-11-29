@@ -1,6 +1,7 @@
 'use client'
 
 import { Icon, Text } from 'pkg-components'
+
 import styles from './styles.module.css'
 
 export function OrdersSkeleton({ layout }: { layout: 'list' | 'columns' }) {

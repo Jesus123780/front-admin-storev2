@@ -1,5 +1,5 @@
 .container {
-    padding: 20px 20px 0 20px;
+    padding: 1.25rem 1.25rem 0 1.25rem;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -8,7 +8,7 @@
 
 .content_products {
     border: 1px solid var(--color-neutral-gray-light);
-    column-gap: 5px;
+    column-gap: 0.3125rem;
     display: grid;
     grid-column-gap: 5px;
     grid-row-gap: 60px;
@@ -18,7 +18,7 @@
     min-height: 300px;
     overflow-y: auto;
     padding-left: var(--spacing-2xl);
-    row-gap: 60px;
+    row-gap: 3.75rem;
     padding-top: var(--spacing-4xl);
 }
 

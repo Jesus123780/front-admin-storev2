@@ -20,6 +20,8 @@ import {
   useState
 } from 'react'
 
+import { applyVisualPreferences, cacheVisualPreferences } from '../utils/preferences/userPreferences'
+import { isWithoutLayout } from '../utils/routes/layoutlessRoutes'
 import { MENU_OPTIONS } from './helpers'
 
 /**
@@ -184,8 +186,9 @@ const Provider = ({ children }: ProviderProps) => {
   const {
     toggleTheme,
     initTheme,
+    forceLightView,
     theme
-  } = useTheme()
+  } = useTheme({ autoInit: false })
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -289,12 +292,22 @@ const Provider = ({ children }: ProviderProps) => {
   }, [])
 
   /**
-   * Initializes application theme once.
+   * Theme by route: public pages (login, sign-out, recovery, invitations,
+   * QR access) are always light; inside the app the user's saved preference
+   * is applied (light when nothing was saved).
    */
+  const publicRoute = isWithoutLayout(pathname)
   useEffect(() => {
-    initTheme?.()
+    if (publicRoute) {
+      forceLightView?.()
+      // Signed-out pages: default size/density and forget the cached ones.
+      applyVisualPreferences(null)
+      cacheVisualPreferences(null)
+    } else {
+      initTheme?.()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [publicRoute])
 
   /**
    * Auth state.

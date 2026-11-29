@@ -1,20 +1,20 @@
 
 'use client'
 
-import { useProductsFood } from 'npm-pkg-hook'
 import { useRouter } from 'next/navigation'
+import { useProductsFood } from 'npm-pkg-hook'
 import {
   Button,
   Loading,
   Text
 } from 'pkg-components'
-
 import {
   useEffect,
   useMemo,
   useState
 } from 'react'
 
+import { useAccess } from '../../../context/AccessContext'
 import styles from './styles.module.css'
 
 const PAGE_SIZE = 50
@@ -46,11 +46,11 @@ type Filter = 'ALL' | InventoryStatus
 const formatNumber = new Intl.NumberFormat('es-CO')
 
 const formatPrice = (value: ProductFood['ProPrice']) => {
-  if (value === null || value === undefined) return '—'
+  if (value === null || value === undefined) {return '—'}
 
   const amount = Number(value)
 
-  if (!Number.isFinite(amount)) return '—'
+  if (!Number.isFinite(amount)) {return '—'}
 
   return new Intl.NumberFormat('es-CO', {
     style: 'currency',
@@ -62,7 +62,7 @@ const formatPrice = (value: ProductFood['ProPrice']) => {
 const toStockNumber = (
   value: number | null | undefined
 ): number | null => {
-  if (value === null || value === undefined) return null
+  if (value === null || value === undefined) {return null}
 
   const number = Number(value)
 
@@ -84,8 +84,8 @@ const getStockStatus = (
     return 'UNKNOWN'
   }
 
-  if (stock === 0) return 'OUT_OF_STOCK'
-  if (stock < minimum) return 'LOW_STOCK'
+  if (stock === 0) {return 'OUT_OF_STOCK'}
+  if (stock < minimum) {return 'LOW_STOCK'}
 
   if (maximum !== null && stock > maximum) {
     return 'OVERSTOCK'
@@ -117,16 +117,16 @@ const filterOptions: Array<{
 ]
 
 const resolveImage = (image?: string | null) => {
-  if (!image) return '/images/placeholder-image.webp'
+  if (!image) {return '/images/placeholder-image.webp'}
 
-  if (image.startsWith('/images/')) return image
+  if (image.startsWith('/images/')) {return image}
 
   return `/api/images/${encodeURIComponent(image)}`
 }
 
 interface ProductCardProps {
   product: ProductFood
-  onEdit: (pId: string) => void
+  onEdit?: (pId: string) => void
 }
 
 const ProductCard = ({
@@ -251,20 +251,24 @@ const ProductCard = ({
         </span>
       </div>
 
-      <div className={styles.actions}>
-        <Button
-          border='none'
-          onClick={() => onEdit(product.pId)}
-        >
-          Editar producto
-        </Button>
-      </div>
+      {onEdit && (
+        <div className={styles.actions}>
+          <Button
+            border='none'
+            onClick={() => onEdit(product.pId)}
+          >
+            Editar producto
+          </Button>
+        </div>
+      )}
     </article>
   )
 }
 
 export const ListProducts = () => {
   const router = useRouter()
+  const { canOperation } = useAccess()
+  const canEditProduct = canOperation('editProductFoods')
 
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
@@ -295,10 +299,8 @@ export const ListProducts = () => {
     min: 0
   })
 
-  console.log({productsFood})
-
   const products = useMemo<ProductFood[]>(() => {
-    if (!Array.isArray(productsFood)) return []
+    if (!Array.isArray(productsFood)) {return []}
 
     const ids = new Set<string>()
 
@@ -431,7 +433,7 @@ export const ListProducts = () => {
             <ProductCard
               key={product.pId}
               product={product}
-              onEdit={handleEdit}
+              onEdit={canEditProduct ? handleEdit : undefined}
             />
           ))}
         </div>

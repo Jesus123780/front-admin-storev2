@@ -1,5 +1,7 @@
 'use client'
 
+import { accessLink } from '../src/utils/access/accessLink'
+import { resolveBackendUrl } from '../src/utils/network/resolveBackendUrl'
 import type { ApolloClient as ApolloClientType, NormalizedCacheObject } from '@apollo/client'
 import {
   ApolloClient,
@@ -95,14 +97,17 @@ const isRefreshableError = (error: {
 }
 
 /**
- * A hard auth failure (invalid token / forbidden / unauthenticated) that must
- * end the session without attempting a refresh.
+ * A hard auth failure (missing/invalid token) that must end the session
+ * without attempting a refresh.
+ *
+ * FORBIDDEN / TENANT_ACCESS_DENIED are NOT session failures: with RBAC they
+ * mean "authenticated, but this role cannot do that" (e.g. a cashier opening
+ * the dashboard). Logging out on them kicked employees back to /login.
  */
 const isHardAuthError = (error: {
   extensions?: { code?: unknown }
 }): boolean => {
-  const code = getErrorCode(error)
-  return code === ERROR_CODES.FORBIDDEN || code === ERROR_CODES.UNAUTHENTICATED
+  return getErrorCode(error) === ERROR_CODES.UNAUTHENTICATED
 }
 
 /**
@@ -127,7 +132,9 @@ const markSessionExpired = (message?: string): void => {
  *
  * - SESSION_EXPIRED: refresh the access token (single-flight) and retry the
  *   original operation transparently. If refresh fails, end the session.
- * - FORBIDDEN / UNAUTHENTICATED: do NOT refresh; end the session.
+ * - UNAUTHENTICATED: do NOT refresh; end the session.
+ * - FORBIDDEN (permission denied): leave the session alone; the caller
+ *   receives the error like any other.
  *
  * The refresh request itself is a plain fetch (see refreshSession), so it can
  * never re-enter this GraphQL error link, preventing refresh retry loops.
@@ -172,7 +179,7 @@ const errorLink = onError(({ graphQLErrors, operation, forward }) => {
  *  GraphQL over HTTP (queries & mutations)
  */
 function createHttpLink(service: string) {
-  let uri = `${process.env.NEXT_PUBLIC_URL_BACK_SERVER}/graphql`
+  let uri = `${resolveBackendUrl(process.env.NEXT_PUBLIC_URL_BACK_SERVER)}/graphql`
 
   if (service === SERVICES.ADMIN_STORE) { uri = `${URL_ADMIN}graphql` }
   if (service === SERVICES.WEB_SOCKET_CHAT) { uri = `${process.env.NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET}/graphql` }
@@ -188,7 +195,7 @@ function createHttpLink(service: string) {
 /** Normalize either an HTTP base URL or an explicit WebSocket endpoint. */
 function socketUrl(raw?: string): string | undefined {
   if (!raw) return undefined
-  const base = raw.trim().replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:').replace(/\/+$/, '')
+  const base = resolveBackendUrl(raw).replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:').replace(/\/+$/, '')
   if (!/^wss?:\/\//i.test(base)) return undefined
   return base.endsWith('/graphql') ? base : `${base}/graphql`
 }
@@ -214,7 +221,9 @@ function createWsLink(raw: string | undefined, label: string) {
 
 const BACKEND_SUBSCRIPTIONS = new Set([
   'newStoreOrder', 'StockUpdatedById', 'StockUpdatedAll',
-  'reportJobUpdated', 'greetings', 'increment'
+  'reportJobUpdated', 'greetings', 'increment',
+  // RBAC: membership revoked/changed in real time.
+  'accessChanged'
 ])
 
 function isBackendSubscription(query: Parameters<typeof getMainDefinition>[0]): boolean {
@@ -318,7 +327,8 @@ function createApolloClient() {
       return def.kind === 'OperationDefinition' && def.operation === 'subscription'
     },
     subscriptionsLink,
-    ApolloLink.from([errorLink, httpLink])
+    // accessLink first: operations the role cannot perform never leave the client.
+    ApolloLink.from([accessLink, errorLink, httpLink])
   )
 
   return new ApolloClient({

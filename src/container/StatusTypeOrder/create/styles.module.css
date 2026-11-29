@@ -1,5 +1,5 @@
 .form-container {
-    gap: 16px;
+    gap: 1rem;
     justify-content: space-between;
     height: 100%;
 }

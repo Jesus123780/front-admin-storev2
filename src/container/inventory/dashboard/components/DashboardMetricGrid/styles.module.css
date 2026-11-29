@@ -1,4 +1,4 @@
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--spacing-xl, 20px); width: 100%; min-width: 0; align-items: stretch; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--spacing-xl, 1.25rem); width: 100%; min-width: 0; align-items: stretch; }
 .grid > * { min-width: 0; }
 .errorSpan { grid-column: 1 / -1; }
-@media (max-width: 560px) { .grid { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg, 16px); } }
+@media (max-width: 560px) { .grid { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg, 1rem); } }

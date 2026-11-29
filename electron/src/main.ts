@@ -21,6 +21,9 @@ export const createWindow = async (): Promise<number | undefined> => {
   const window = new BrowserWindow({
     width: 900,
     height: 670,
+    // Light by default (matches the app's default theme): no dark flash
+    // while the renderer loads, whatever the OS appearance is.
+    backgroundColor: '#ffffff',
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
       nodeIntegration: false,

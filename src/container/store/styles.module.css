@@ -3,7 +3,7 @@
 }
 
 .wrapper {
-    padding: 0 30px;
+    padding: 0 1.875rem;
     width: 100%;
     max-width: var(--width-max-desktop);
     margin: auto;
@@ -27,7 +27,7 @@
     flex: 3 1;
     align-items: center;
     transition: all 0.2s ease-in-out, border 0ms;
-    padding: 20px 16px 0;
+    padding: 1.25rem 1rem 0;
     border-bottom: 0;
     margin-top: 0;
     width: 100%;
@@ -41,8 +41,8 @@
     position: relative;
     flex: 3 1;
     align-items: center;
-    padding: 20px 16px 0;
-    margin: 20px 0;
+    padding: 1.25rem 1rem 0;
+    margin: 1.25rem 0;
     width: 100%;
     border: 1px solid #f2f2f2;
     background-color: var(--color-base-white);

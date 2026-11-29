@@ -1,5 +1,9 @@
-import type { Product, ShoppingCart, SoldExtra, SoldOptional, SoldSubOptional } from '../../types/order'
-export type { SoldExtra, SoldOptional, SoldSubOptional }
+import type {
+ Product, ShoppingCart, SoldExtra, SoldOptional, SoldSubOptional 
+} from '../../types/order'
+export type {
+ SoldExtra, SoldOptional, SoldSubOptional 
+}
 export type NumericValue = number | string | null | undefined
 export type FreeFlag = boolean | number | string | null
 export type OrderItemProduct = Omit<Product, 'free' | 'ProPrice'> & { free?: FreeFlag; ProPrice?: NumericValue }

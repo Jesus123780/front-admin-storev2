@@ -1,0 +1,56 @@
+import type { PermissionAction } from '../../context/AccessContext'
+
+/**
+ * Route → permission. Mirrors the `view` keys of the side menu (backend
+ * modules/sub_modules). More specific prefixes first. `action` defaults to
+ * `read`; screens that only exist to write (exports…) require that action.
+ *
+ * The backend enforces every operation; this map only avoids rendering
+ * screens the user cannot use.
+ */
+export interface RouteRule {
+  prefix: string
+  views: string[]
+  action?: PermissionAction
+  /**
+   * Settings-like screens: without this action the screen renders read-only
+   * (all native controls disabled) instead of being hidden.
+   */
+  writeAction?: PermissionAction
+  /** Any active member may open it (personal screens, e.g. own profile). */
+  public?: boolean
+}
+
+export const ROUTE_VIEWS: readonly RouteRule[] = [
+  { prefix: '/finance/refunds', views: ['refunds'] },
+  { prefix: '/finance/cancellations', views: ['refunds'] },
+  { prefix: '/finance', views: ['finance'] },
+  { prefix: '/orders/reconciliation', views: ['orders'] },
+  { prefix: '/orders', views: ['orders'] },
+  { prefix: '/categories', views: ['categories'] },
+  { prefix: '/products/create', views: ['products'], action: 'create' },
+  { prefix: '/products/edit', views: ['products'], action: 'update' },
+  { prefix: '/products', views: ['products'] },
+  { prefix: '/inventory', views: ['inventory'] },
+  { prefix: '/clients', views: ['clients'] },
+  { prefix: '/analytics/export', views: ['reports'], action: 'export' },
+  { prefix: '/analytics', views: ['reports'] },
+  { prefix: '/sales', views: ['reports'] },
+  { prefix: '/configuration/profile', views: [], public: true },
+  { prefix: '/configuration', views: ['settings'], writeAction: 'update' },
+  { prefix: '/merchant', views: ['settings'], writeAction: 'update' },
+  { prefix: '/schedules', views: ['schedules'], writeAction: 'update' },
+  { prefix: '/whatsapp', views: ['whatsapp'], writeAction: 'update' },
+  { prefix: '/management', views: ['roles', 'employees'] },
+  { prefix: '/dashboard', views: ['dashboard'] }
+]
+
+export const ruleForPath = (pathname: string | null | undefined): RouteRule | null => {
+  if (!pathname) {return null}
+  const rule = ROUTE_VIEWS.find(({ prefix }) => pathname === prefix || pathname.startsWith(`${prefix}/`)) ?? null
+  return rule?.public ? null : rule
+}
+
+/** Back-compat helper: views of the matching rule. */
+export const viewsForPath = (pathname: string | null | undefined): string[] | null =>
+  ruleForPath(pathname)?.views ?? null

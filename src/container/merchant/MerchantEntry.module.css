@@ -1,0 +1,120 @@
+/* /merchant entry: join an inviting store or create your own. */
+
+.page {
+  align-items: center;
+  background-color: var(--color-neutral-gray-white);
+  display: flex;
+  font-family: var(--font-family-regular);
+  justify-content: center;
+  min-height: 100vh;
+  padding: var(--spacing-xl) var(--spacing-lg);
+}
+
+.card {
+  background-color: var(--color-background-white);
+  border-radius: var(--border-radius-md);
+  box-shadow: var(--box-shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+  max-width: 30rem;
+  padding: var(--spacing-3xl) var(--spacing-2xl);
+  width: 100%;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  text-align: center;
+}
+
+.header h1 {
+  color: var(--color-text-black);
+  font-family: var(--font-family-bold);
+  font-size: var(--font-size-xl);
+  line-height: var(--line-height-xl);
+  margin: var(--spacing-none);
+}
+
+.muted {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-md);
+  margin: var(--spacing-none);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  list-style: none;
+  margin: var(--spacing-none);
+  padding: var(--spacing-none);
+}
+
+.item {
+  align-items: center;
+  border: 1px solid var(--color-neutral-gray);
+  border-radius: var(--border-radius-xs);
+  display: flex;
+  gap: var(--spacing-md);
+  justify-content: space-between;
+  padding: var(--spacing-md) var(--spacing-lg);
+}
+
+.itemText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.itemText strong {
+  color: var(--color-text-black);
+  font-family: var(--font-family-bold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.error {
+  color: var(--color-text-error);
+  font-size: var(--font-size-sm);
+  margin: var(--spacing-none);
+  text-align: center;
+}
+
+.divider {
+  align-items: center;
+  color: var(--color-text-gray-light);
+  display: flex;
+  font-size: var(--font-size-sm);
+  gap: var(--spacing-md);
+}
+
+.divider::before,
+.divider::after {
+  background-color: var(--color-neutral-gray);
+  content: '';
+  flex: 1;
+  height: 1px;
+}
+
+.hint {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-xs, 0.75rem);
+  margin: var(--spacing-none);
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .card {
+    padding: var(--spacing-2xl) var(--spacing-lg);
+  }
+
+  .item {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

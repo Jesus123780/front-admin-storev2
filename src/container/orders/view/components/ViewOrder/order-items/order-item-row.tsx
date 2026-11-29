@@ -1,15 +1,18 @@
 'use client'
 import { Icon, Image } from 'pkg-components'
 import { memo } from 'react'
+
 import type { SaleCalculatedLine } from '../../types/order'
-import type { OrderItemCart } from './order-item.types'
-import { getItemAmounts, label, resolveImage } from './order-item.utils'
-import { formatCOP } from '../helpers/order-format'
 import { isPositiveMoney } from '../helpers/order-financials'
+import { formatCOP } from '../helpers/order-format'
+import type { OrderItemCart } from './order-item.types'
+import {
+ getItemAmounts, label, resolveImage 
+} from './order-item.utils'
 import { OrderItemDetails } from './order-item-details'
 import styles from './order-item-row.module.css'
-const OrderItemRow = memo(function OrderItemRow({item,line,currency='COP'}:{item:OrderItemCart;line?:SaleCalculatedLine;currency?:string}) {
- const product=item.products, {quantity,unit,original,free,subtotal}=getItemAmounts(item)
+const OrderItemRow = memo(function OrderItemRow({ item,line,currency='COP' }:{item:OrderItemCart;line?:SaleCalculatedLine;currency?:string}) {
+ const product=item.products, { quantity,unit,original,free,subtotal }=getItemAmounts(item)
  // A verified aggregate is not authorization to attach a line to the wrong item.
  const match=line && line.id===item.shoppingCartId && line.quantity===quantity && line.free===free ? line : undefined
  const productName=label(product?.pName,'Producto sin nombre'), image=resolveImage(product?.ProImage)

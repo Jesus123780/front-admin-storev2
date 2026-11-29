@@ -1,4 +1,4 @@
-import { OrderRecord, OrderStatusType } from "@/container/orders/types"
+import { OrderRecord, OrderStatusType } from '@/container/orders/types'
 
 /** Domain interpretation: 4/5 are reserved FINANCIAL states in the current backend. */
 export const isFinancialStatus = (status: OrderStatusType): boolean =>
@@ -23,14 +23,14 @@ export type FinancialPresentation = {
 export function getFinancialPresentation(order: OrderRecord, statuses: OrderStatusType[]): FinancialPresentation {
   const id = order.idStatus == null ? '' : String(order.idStatus)
   const state = statuses.find(item => String(item.idStatus) === id)
-  if (state?.state === 4) return {
+  if (state?.state === 4) {return {
     label: 'Venta concluida', tone: 'success',
     tooltip: 'Estado de la venta, independiente de la preparación. No confirma por sí solo la liquidación externa del pago.'
-  }
-  if (state?.state === 5) return {
+  }}
+  if (state?.state === 5) {return {
     label: 'Venta rechazada', tone: 'danger',
     tooltip: 'Estado de la venta. No se cambia arrastrando una tarjeta.'
-  }
+  }}
   return {
     label: 'Estado de venta no disponible', tone: 'neutral',
     tooltip: 'El listado debe incluir idStatus para identificar el estado financiero; no se deduce del Kanban.'

@@ -7,7 +7,7 @@ const navLinks = [
   { href: '/dashboard', icon: 'home', label: 'Home' },
   { href: '/search', icon: 'IconSearch', label: 'Explore' },
   { href: '/config', icon: 'IconConfig', label: 'Config' },
-  { href: '/configuration', icon: 'IconUser', label: 'Profile' }
+  { href: '/configuration/profile', icon: 'IconUser', label: 'Profile' }
 ]
 
 export const Footer = () => {

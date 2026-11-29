@@ -1,9 +1,10 @@
 
 'use client'
 
+import './user-preferences.css'
+
 import { usePathname } from 'next/navigation'
 import Script from 'next/script'
-import { ROUTES } from 'pkg-components'
 import { useEffect, useState } from 'react'
 
 import { ElectronUpdateModal } from '@/components/ElectronUpdateModal'
@@ -11,23 +12,12 @@ import { LoadingProvider } from '@/components/Loader/Context/Context'
 import { Loader } from '@/components/Loader/index'
 import { MemoLayout } from '@/container/Layout'
 import Context from '@/context/Context'
+import { VISUAL_PREFERENCES_BOOT_SCRIPT } from '@/utils/preferences/userPreferences'
+import { isWithoutLayout } from '@/utils/routes/layoutlessRoutes'
 
 import Auth from '../../apollo/Auth'
 import ApolloClientProvider from './providers/ApolloProvider'
 import QueryProvider from './providers/QueryProvider'
-
-const ROUTES_WITHOUT_LAYOUT = new Set([
-  ROUTES.index,
-  ROUTES.login,
-  ROUTES.merchant,
-  ROUTES.register,
-  ROUTES['forgot-password'],
-  ROUTES['verify-email'],
-  ROUTES['reset-password'],
-  ROUTES.success,
-  '/verify-email',
-
-])
 
 export default function RootLayout({
   children
@@ -52,7 +42,8 @@ export default function RootLayout({
   }, [])
 
   return (
-    <html lang='es'>
+    // Light until the app theme is resolved: no dark flash on public pages.
+    <html data-theme='light' lang='es' style={{ colorScheme: 'light' }} suppressHydrationWarning>
       <Script
         id='google-tag-manager'
         strategy='afterInteractive'
@@ -75,6 +66,10 @@ export default function RootLayout({
         }}
       />
 
+      <head>
+        {/* Applies the cached text size/density before first paint. */}
+        <script dangerouslySetInnerHTML={{ __html: VISUAL_PREFERENCES_BOOT_SCRIPT }} id='visual-preferences-boot' />
+      </head>
       <body>
         <LoadingProvider>
           <ElectronUpdateModal />
@@ -85,7 +80,7 @@ export default function RootLayout({
               <Context>
                 <ApolloClientProvider>
                   <Auth>
-                    {ROUTES_WITHOUT_LAYOUT.has(pathname)
+                    {isWithoutLayout(pathname)
                       ? children
                       : (
                         <MemoLayout>

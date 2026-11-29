@@ -41,6 +41,7 @@ import { TeamStore } from '@/container/TeamStore';
 import WhatsAppDashboard from '@/container/whatsapp/components/WhatsAppDashboard';
 import { Context } from '@/context/Context';
 
+import { useAccess } from '../../../context/AccessContext'
 import { Loading } from '../components';
 import { useComponents } from '../context';
 import { AddComponentModal } from './AddComponentModal';
@@ -185,6 +186,9 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
     ];
     const { sendNotification } = useContext(Context);
     const [editMode, setEditMode] = useState(false);
+    // RBAC: layout changes are persisted with dashboard:update.
+    const { canOperation } = useAccess();
+    const canEditDashboard = canOperation('updateDashboardComponent');
     const [showAddModal, setShowAddModal] = useState(false);
 
     const [localLayout, setLocalLayout] = useState(
@@ -228,7 +232,7 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
     }, [items]);
 
     const handleLayoutChange = (newLayout: GridStackLayoutItem[]): void => {
-        console.log({newLayout})
+        console.log({ newLayout })
         if (!editMode || skipUpdate) {
             const mapped = localLayout.map((item) => {
                 const found = newLayout.find((l) => l.i === item.id);
@@ -475,7 +479,7 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
         <div style={{ width: '100%', marginRight: '10px' }}>
             <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
 
-            <Row justifyContent='space-between' alignItems='center' gap='lg'>
+            {canEditDashboard && <Row justifyContent='space-between' alignItems='center' gap='lg'>
                 <ToggleSwitch
                     checked={editMode}
                     id='edit_mode'
@@ -495,7 +499,7 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
 
                 </Row>
 
-            </Row>
+            </Row>}
 
             <AddComponentModal
                 show={showAddModal}

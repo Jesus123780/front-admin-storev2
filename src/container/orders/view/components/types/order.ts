@@ -54,6 +54,7 @@ export type Order = {
   discount?: number
   __typename?: string
   statusOrder: { name: string, backgroundColor: string, color: string }
+  settlement?: import('npm-pkg-hook').SaleSettlement | null
   paymentMethod: PaymentMethod
 }
 

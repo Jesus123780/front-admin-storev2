@@ -12,6 +12,7 @@ import {
 } from 'pkg-components'
 import React from 'react'
 
+import { displayStatus } from '../../../helpers/settlement'
 import { type OrderGroup, OrderItem } from '../../../types'
 
 interface IListOrders {
@@ -80,7 +81,7 @@ export const ListOrders: React.FC<IListOrders> = ({
                                     <StatusBadge
                                         id={order.pCodeRef}
                                         size='md'
-                                        statusOrder={statusOrder}
+                                        statusOrder={displayStatus(statusOrder as never, order.settlement) as typeof statusOrder}
                                     />
                                 </TableCell>
 

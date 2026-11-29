@@ -4,7 +4,7 @@
 .modalContent {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-2xl, 24px);
+  gap: var(--spacing-2xl, 1.5rem);
   width: 100%;
   min-width: 0;
 }
@@ -15,8 +15,8 @@
 .warningPanel {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-md, 8px);
-  padding: var(--spacing-xl, 16px);
+  gap: var(--spacing-md, 0.5rem);
+  padding: var(--spacing-xl, 1rem);
   background: var(--color-primary-red-bg, #fff4f4);
   border: 1px solid #f2d6d3;
   border-left: 4px solid var(--color-primary-red-dark, #a21b11);
@@ -26,7 +26,7 @@
 .warningTitle {
   margin: 0;
   color: var(--color-primary-red-darker, #5c0f0a);
-  font-size: var(--font-size-md, 14px);
+  font-size: var(--font-size-md, 0.875rem);
   font-weight: var(--font-weight-bold, 700);
   line-height: 1.5;
 }
@@ -34,7 +34,7 @@
 .warningDescription {
   margin: 0;
   color: var(--color-neutral-black, #282828);
-  font-size: var(--font-size-md, 14px);
+  font-size: var(--font-size-md, 0.875rem);
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -46,7 +46,7 @@
 .unavailableMessage {
   margin: 0;
   color: var(--color-primary-red-darker, #5c0f0a);
-  font-size: var(--font-size-sm, 12px);
+  font-size: var(--font-size-sm, 0.75rem);
   line-height: 1.6;
 }
 
@@ -56,8 +56,8 @@
 .modalWarning {
   display: flex;
   align-items: flex-start;
-  gap: var(--spacing-lg, 12px);
-  padding: var(--spacing-xl, 16px);
+  gap: var(--spacing-lg, 0.75rem);
+  padding: var(--spacing-xl, 1rem);
   background: var(--color-primary-red-bg, #fff4f4);
   border: 1px solid #f0d4d1;
   border-radius: var(--border-radius-md, 12px);
@@ -73,7 +73,7 @@
   color: var(--color-base-white, #ffffff);
   background: var(--color-primary-red-dark, #a21b11);
   border-radius: 50%;
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: var(--font-weight-bold, 700);
   line-height: 1;
 }
@@ -85,7 +85,7 @@
 .modalWarningTitle {
   margin: 0 0 var(--spacing-xs, 2px);
   color: var(--color-primary-red-darker, #5c0f0a);
-  font-size: var(--font-size-md, 14px);
+  font-size: var(--font-size-md, 0.875rem);
   font-weight: var(--font-weight-bold, 700);
   line-height: 1.5;
 }
@@ -93,7 +93,7 @@
 .modalWarningDescription {
   margin: 0;
   color: var(--color-neutral-black, #282828);
-  font-size: var(--font-size-sm, 12px);
+  font-size: var(--font-size-sm, 0.75rem);
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -112,7 +112,7 @@
 .confirmForm {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-md, 8px);
+  gap: var(--spacing-md, 0.5rem);
   width: 100%;
   min-width: 0;
 }
@@ -120,13 +120,13 @@
 .confirmInstruction {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-md, 8px);
-  margin-bottom: var(--spacing-md, 8px);
+  gap: var(--spacing-md, 0.5rem);
+  margin-bottom: var(--spacing-md, 0.5rem);
 }
 
 .inputLabel {
   color: var(--color-neutral-black, #282828);
-  font-size: var(--font-size-md, 14px);
+  font-size: var(--font-size-md, 0.875rem);
   font-weight: var(--font-weight-bold, 700);
   line-height: 1.5;
 }
@@ -134,20 +134,20 @@
 .inputDescription {
   margin: 0;
   color: var(--color-neutral-gray-dark, #666666);
-  font-size: var(--font-size-sm, 12px);
+  font-size: var(--font-size-sm, 0.75rem);
   line-height: 1.6;
 }
 
 .expectedId {
   display: block;
   width: 100%;
-  padding: var(--spacing-lg, 12px);
+  padding: var(--spacing-lg, 0.75rem);
   color: var(--color-neutral-black, #282828);
   background: var(--color-neutral-gray-white, #f9f9f9);
   border: 1px solid var(--color-neutral-gray, #e5e5e5);
   border-radius: var(--border-radius-sm, 10px);
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-  font-size: var(--font-size-sm, 12px);
+  font-size: var(--font-size-sm, 0.75rem);
   font-weight: var(--font-weight-semibold, 600);
   line-height: 1.7;
   overflow-wrap: anywhere;
@@ -160,14 +160,14 @@
   width: 100%;
   min-width: 0;
   min-height: 46px;
-  padding: 12px 14px;
+  padding: 0.75rem 0.875rem;
   color: var(--color-neutral-black, #282828);
   background: var(--color-background-white, #ffffff);
   border: 1px solid var(--color-neutral-gray-silver, #c4c4c4);
   border-radius: var(--border-radius-sm, 10px);
   outline: none;
   font-family: inherit;
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.5;
   transition:
     border-color 160ms ease,
@@ -216,7 +216,7 @@
   min-height: 18px;
   margin: 0;
   color: transparent;
-  font-size: var(--font-size-sm, 12px);
+  font-size: var(--font-size-sm, 0.75rem);
   line-height: 1.5;
 }
 
@@ -236,9 +236,9 @@
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: var(--spacing-md, 8px);
-  margin-top: var(--spacing-lg, 12px);
-  padding-top: var(--spacing-xl, 16px);
+  gap: var(--spacing-md, 0.5rem);
+  margin-top: var(--spacing-lg, 0.75rem);
+  padding-top: var(--spacing-xl, 1rem);
   border-top: 1px solid var(--color-neutral-gray, #e5e5e5);
 }
 
@@ -247,13 +247,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--spacing-md, 8px);
+  gap: var(--spacing-md, 0.5rem);
   min-height: 44px;
-  padding: 11px 16px;
+  padding: 0.6875rem 1rem;
   border: 1px solid transparent;
   border-radius: var(--border-radius-sm, 10px);
   font-family: inherit;
-  font-size: var(--font-size-md, 14px);
+  font-size: var(--font-size-md, 0.875rem);
   font-weight: var(--font-weight-semibold, 600);
   line-height: 1.4;
   text-align: center;
@@ -306,7 +306,7 @@
 .loadingMessage {
   margin: 0;
   color: var(--color-neutral-gray-dark, #666666);
-  font-size: var(--font-size-sm, 12px);
+  font-size: var(--font-size-sm, 0.75rem);
   line-height: 1.6;
   text-align: center;
 }
@@ -357,7 +357,7 @@
    ========================================================= */
 @media (max-width: 600px) {
   .warningPanel {
-    padding: var(--spacing-lg, 12px);
+    padding: var(--spacing-lg, 0.75rem);
   }
 
   .modalActions {

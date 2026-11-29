@@ -596,3 +596,17 @@
     transform: none;
   }
 }
+.password_link {
+  color: var(--color-text-gray-light);
+  display: block;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-sm);
+  margin-top: var(--spacing-md);
+  text-align: center;
+  text-decoration: none;
+}
+
+.password_link:hover {
+  color: var(--color-primary-red);
+  text-decoration: underline;
+}

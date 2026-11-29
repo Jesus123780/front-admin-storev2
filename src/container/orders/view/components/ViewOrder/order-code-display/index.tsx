@@ -1,7 +1,8 @@
 'use client'
 
-import React from 'react'
 import { Icon, ImageQRCode } from 'pkg-components'
+import React from 'react'
+
 import styles from './order-code-display.module.css'
 
 export interface CodeDisplayProps { pCodeRef?: string | null }

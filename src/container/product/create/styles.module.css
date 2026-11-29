@@ -83,7 +83,7 @@
     align-items: center;
     justify-content: space-between;
 
-    gap: var(--spacing-md, 12px);
+    gap: var(--spacing-md, 0.75rem);
 
     width: 100%;
     min-width: 0;
@@ -91,7 +91,7 @@
     /* Guarantee a visible, tappable footer height. */
     min-height: 56px;
 
-    padding: var(--spacing-md, 12px) var(--spacing-lg, 16px);
+    padding: var(--spacing-md, 0.75rem) var(--spacing-lg, 1rem);
 
     background-color: var(--color-base-white);
     border-top: 1px solid var(--color-neutral-gray);
@@ -117,13 +117,13 @@
 
     align-items: start;
 
-    gap: var(--spacing-lg, 16px);
+    gap: var(--spacing-lg, 1rem);
 
     width: 100%;
     min-width: 0;
     min-height: 100%;
 
-    padding: var(--spacing-lg, 16px);
+    padding: var(--spacing-lg, 1rem);
 
     background-color: var(--color-base-white);
 
@@ -143,9 +143,9 @@
     display: flex;
     flex-direction: column;
 
-    gap: var(--spacing-lg, 12px);
+    gap: var(--spacing-lg, 0.75rem);
 
-    padding: var(--spacing-xl, 16px);
+    padding: var(--spacing-xl, 1rem);
 
     background-color: var(--color-base-white);
     border: var(--border-width-xs, 1px) solid var(--color-neutral-gray);
@@ -156,7 +156,7 @@
     display: flex;
     align-items: center;
 
-    gap: var(--spacing-md, 8px);
+    gap: var(--spacing-md, 0.5rem);
 }
 
 /* Each labelled block (step 1 / step 2) */
@@ -164,7 +164,7 @@
     display: flex;
     flex-direction: column;
 
-    gap: var(--spacing-md, 8px);
+    gap: var(--spacing-md, 0.5rem);
 
     width: 100%;
     min-width: 0;
@@ -175,7 +175,7 @@
     flex-wrap: wrap;
     align-items: center;
 
-    gap: var(--spacing-md, 8px);
+    gap: var(--spacing-md, 0.5rem);
 
     width: 100%;
     min-width: 0;
@@ -185,12 +185,12 @@
     display: flex;
     align-items: center;
 
-    gap: var(--spacing-xs, 4px);
+    gap: var(--spacing-xs, 0.25rem);
 
     width: fit-content;
     max-width: 100%;
 
-    padding: var(--spacing-xs, 4px);
+    padding: var(--spacing-xs, 0.25rem);
 
     border: var(--border-width-xs, 1px) solid transparent;
     border-radius: var(--border-radius-xs, 999px);
@@ -217,9 +217,9 @@
     display: flex;
     align-items: center;
 
-    gap: var(--spacing-md, 8px);
+    gap: var(--spacing-md, 0.5rem);
 
-    padding: var(--spacing-md, 8px) var(--spacing-lg, 12px);
+    padding: var(--spacing-md, 0.5rem) var(--spacing-lg, 0.75rem);
 
     background-color: var(--color-background-white-ice);
     border-radius: var(--border-radius-sm, 10px);
@@ -233,12 +233,12 @@
     display: flex;
     flex-direction: column;
 
-    gap: var(--spacing-lg, 16px);
+    gap: var(--spacing-lg, 1rem);
 
     width: 100%;
     min-width: 0;
 
-    padding: var(--spacing-lg, 16px);
+    padding: var(--spacing-lg, 1rem);
 
     box-sizing: border-box;
 }
@@ -251,14 +251,14 @@
     display: flex;
     flex-direction: column;
 
-    gap: var(--spacing-xl, 24px);
+    gap: var(--spacing-xl, 1.5rem);
 
     width: 100%;
     max-width: 1100px;
     min-width: 0;
 
     margin: 0 auto;
-    padding: clamp(16px, 3vw, 32px);
+    padding: clamp(1rem, 3vw, 2rem);
     height: 100%;
 
 }
@@ -269,12 +269,12 @@
     display: flex;
     flex-direction: column;
 
-    gap: var(--spacing-sm, 8px);
+    gap: var(--spacing-sm, 0.5rem);
 
     width: 100%;
     min-width: 0;
 
-    padding-bottom: var(--spacing-lg, 16px);
+    padding-bottom: var(--spacing-lg, 1rem);
 
     border-bottom: 1px solid var(--color-neutral-gray);
 
@@ -290,7 +290,7 @@
 
     align-items: stretch;
 
-    gap: var(--spacing-lg, 16px);
+    gap: var(--spacing-lg, 1rem);
 
     width: 100%;
     min-width: 0;
@@ -301,12 +301,12 @@
     flex-direction: column;
     align-items: flex-start;
 
-    gap: var(--spacing-sm, 8px);
+    gap: var(--spacing-sm, 0.5rem);
 
     min-width: 0;
     min-height: 110px;
 
-    padding: var(--spacing-lg, 20px);
+    padding: var(--spacing-lg, 1.25rem);
 
     border: 1px solid var(--color-neutral-gray);
     border-radius: 12px;
@@ -336,12 +336,12 @@
     display: flex;
     flex-direction: column;
 
-    gap: var(--spacing-lg, 16px);
+    gap: var(--spacing-lg, 1rem);
 
     width: 100%;
     min-width: 0;
 
-    padding: var(--spacing-lg, 20px);
+    padding: var(--spacing-lg, 1.25rem);
 
     border: 1px solid var(--color-neutral-gray);
     border-radius: 12px;
@@ -355,12 +355,12 @@
     display: flex;
     flex-direction: column;
 
-    gap: var(--spacing-xs, 4px);
+    gap: var(--spacing-xs, 0.25rem);
 
     width: 100%;
     min-width: 0;
 
-    padding-bottom: var(--spacing-md, 12px);
+    padding-bottom: var(--spacing-md, 0.75rem);
 
     border-bottom: 1px solid var(--color-neutral-gray);
 
@@ -409,9 +409,9 @@
     .container_steps_actions {
         flex-wrap: wrap;
 
-        gap: var(--spacing-sm, 8px);
+        gap: var(--spacing-sm, 0.5rem);
 
-        padding: var(--spacing-sm, 8px);
+        padding: var(--spacing-sm, 0.5rem);
     }
 
     .container_steps_actions>* {
@@ -421,17 +421,17 @@
 
 @media (max-width: 480px) {
     .container_availability {
-        gap: var(--spacing-lg, 16px);
-        padding: var(--spacing-md, 12px);
+        gap: var(--spacing-lg, 1rem);
+        padding: var(--spacing-md, 0.75rem);
     }
 
     .availability_option,
     .availability_schedule {
-        padding: var(--spacing-md, 12px);
+        padding: var(--spacing-md, 0.75rem);
     }
 
     .container_steps_actions {
-        gap: 8px;
+        gap: 0.5rem;
     }
 }
 

@@ -11,6 +11,7 @@ import OrderItems from './order-items'
 import styles from './order-page.module.css'
 import OrderPayments from './order-payments'
 import OrderTotals, { type PropsTotals } from './order-totals'
+import { FinancialHistory } from './refund-view/FinancialHistory'
 import { RefundInventoryDetails } from './refund-view/OrderRefundView'
 import { RefundStatus } from './refund-view/RefundStatus'
 
@@ -78,6 +79,7 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
               pCodeRef={orderCode}
               status={order?.statusOrder?.name}
               statusOrder={order?.statusOrder}
+              settlement={order?.settlement}
               createdAt={order?.createdAt}
               modalView={modalView}
             />
@@ -97,6 +99,7 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
                 <RefundInventoryDetails
                   summary={refundSummary}
                 />
+                <FinancialHistory saleReference={orderCode} />
                 <CodeDisplay pCodeRef={orderCode} />
               </div>
 

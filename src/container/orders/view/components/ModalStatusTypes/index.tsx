@@ -1,7 +1,7 @@
 import { AwesomeModal, getGlobalStyle } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 
-import OrderTypesContextProviders from '@/container/StatusTypeOrder/providers'
+import { OrderWorkflowEditor } from '../OrderWorkflowEditor'
 
 interface IModalStatusTypes {
     openModalStatusTypes: boolean
@@ -20,13 +20,13 @@ export const ModalStatusTypes: React.FC<IModalStatusTypes> = ({
                 onConfirm={() => { return setOpenModalStatusTypes(false) }}
                 onHide={() => { return setOpenModalStatusTypes(false) }}
                 padding={20}
-                title='Tipos de estado de orden'
+                title='Estados y flujo de órdenes'
                 question={false}
                 show={openModalStatusTypes}
                 size={MODAL_SIZES.large}
                 zIndex={getGlobalStyle('--z-index-high')}
             >
-                <OrderTypesContextProviders />
+                <OrderWorkflowEditor />
             </AwesomeModal>
         </div>
     )

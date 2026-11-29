@@ -1,7 +1,8 @@
 'use client'
 
-import { useId, useState } from 'react'
 import { useOrderBoardHistory } from 'npm-pkg-hook'
+import { useId, useState } from 'react'
+
 import styles from './styles.module.css'
 
 export interface OrderBoardHistoryProps {
@@ -12,7 +13,7 @@ export interface OrderBoardHistoryProps {
 
 const formatHistoryDate = (value: string): string => {
   const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
+  if (Number.isNaN(date.getTime())) {return value}
   return new Intl.DateTimeFormat('es-CO', {
     dateStyle: 'medium',
     timeStyle: 'short',

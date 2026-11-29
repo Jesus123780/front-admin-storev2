@@ -1,6 +1,6 @@
 'use client'
 
-import { getGlobalStyle, Icon, Tag } from 'pkg-components'
+import { Icon, Tag } from 'pkg-components'
 import React from 'react'
 
 import { minorCOP, RefundOrderSummaryView } from '../OrderRefundView'

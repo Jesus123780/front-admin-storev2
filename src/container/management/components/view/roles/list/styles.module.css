@@ -1,0 +1,280 @@
+/* =====================================================
+ * ROLES LIST
+ * Tokens: pkg-components/assets/styles/tokens.css
+ * ===================================================== */
+
+.table_card {
+  font-family: var(--font-family-regular);
+  background-color: var(--color-background-white);
+  border: var(--border-width-xs) solid var(--color-neutral-gray-light);
+  border-radius: var(--border-radius-sm);
+  box-shadow: var(--box-shadow-2xs);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  width: 100%;
+}
+
+.table_toolbar {
+  align-items: center;
+  border-bottom: var(--border-width-xs) solid var(--color-neutral-gray-light);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+  justify-content: space-between;
+  padding: var(--spacing-lg) var(--spacing-xl);
+}
+
+.table_toolbar strong {
+  font-family: var(--font-family-medium);
+  color: var(--color-text-black);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.selection_actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.table_notice {
+  background-color: var(--color-feedback-warning-light);
+  color: var(--color-text-black);
+  font-size: var(--font-size-sm);
+  margin: var(--spacing-none);
+  padding: var(--spacing-sm) var(--spacing-xl);
+}
+
+.muted {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-sm);
+  margin: var(--spacing-none);
+}
+
+.roles_table_wrapper {
+  min-width: 0;
+  overflow-x: auto;
+  width: 100%;
+}
+
+.roles_droppable {
+  min-width: 48rem;
+}
+
+/* ---------- Cells ---------- */
+
+.role_cell {
+  align-items: center;
+  font-family: var(--font-family-regular);
+  color: var(--color-text-black);
+  display: flex;
+  font-size: var(--font-size-sm);
+  min-height: 3.5rem;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--spacing-sm) var(--spacing-md);
+}
+
+.role_cell:focus-visible {
+  outline: var(--border-width-md) solid var(--color-secondary-blue);
+  outline-offset: -2px;
+}
+
+.role_cell_protected {
+  background-color: var(--color-background-gray-light);
+}
+
+.role_cell_center {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.role_header_selection {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--spacing-xs);
+  position: relative;
+}
+
+.selection_indicator {
+  background-color: var(--color-primary-red);
+  border-radius: var(--border-radius-full);
+  color: var(--color-text-white);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-xs);
+  min-width: 1.25rem;
+  padding: 2px var(--spacing-xs);
+  text-align: center;
+}
+
+.priority_cell {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--spacing-sm);
+}
+
+.drag_handle {
+  align-items: center;
+  border-radius: var(--border-radius-xs);
+  cursor: grab;
+  display: inline-flex;
+  justify-content: center;
+  padding: var(--spacing-xs);
+  transition: background-color 160ms ease;
+}
+
+.drag_handle:hover {
+  background-color: var(--color-background-gray-light);
+}
+
+.drag_handle:active {
+  cursor: grabbing;
+}
+
+.drag_placeholder {
+  display: inline-block;
+  height: 28px;
+  width: 28px;
+}
+
+.priority_number {
+  align-items: center;
+  background-color: var(--color-background-gray-light);
+  border-radius: var(--border-radius-full);
+  color: var(--color-text-black);
+  display: inline-flex;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  height: 1.75rem;
+  justify-content: center;
+  min-width: 1.75rem;
+  padding: 0 var(--spacing-xs);
+}
+
+.priority_protected {
+  background-color: var(--color-primary-red-bg);
+  color: var(--color-primary-red);
+}
+
+.role_identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.role_identity strong {
+  font-family: var(--font-family-medium);
+  font-weight: var(--font-weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.protected_label {
+  color: var(--color-primary-red);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.role_description {
+  color: var(--color-text-gray-light);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.permission_count {
+  align-items: baseline;
+  display: inline-flex;
+  gap: var(--spacing-xs);
+}
+
+.permission_count strong {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.date_cell {
+  color: var(--color-text-gray-light);
+  white-space: nowrap;
+}
+
+.role_row_actions {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--spacing-xs);
+}
+
+/* ---------- Empty / footer ---------- */
+
+.table_empty_state {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-3xl) var(--spacing-xl);
+  text-align: center;
+}
+
+.operation_spinner {
+  animation: spin 800ms linear infinite;
+  border: var(--border-width-lg) solid var(--color-neutral-gray-light);
+  border-radius: var(--border-radius-full);
+  border-top-color: var(--color-primary-red);
+  height: 1.75rem;
+  width: 1.75rem;
+}
+
+.selection_footer {
+  background-color: var(--color-primary-red-bg);
+  border-top: var(--border-width-xs) solid var(--color-neutral-gray-light);
+  color: var(--color-text-black);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--font-size-sm);
+  gap: var(--spacing-sm);
+  justify-content: space-between;
+  padding: var(--spacing-md) var(--spacing-xl);
+}
+
+.visually_hidden {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 768px) {
+  .table_toolbar,
+  .table_notice,
+  .selection_footer {
+    padding-left: var(--spacing-lg);
+    padding-right: var(--spacing-lg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .operation_spinner,
+  .drag_handle {
+    animation: none;
+    transition: none;
+  }
+}

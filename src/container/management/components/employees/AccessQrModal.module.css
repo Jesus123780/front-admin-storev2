@@ -1,0 +1,176 @@
+.layout {
+  display: grid;
+  gap: var(--spacing-xl);
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.qr_column {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.qr_box {
+  background-color: var(--color-base-white);
+  border: var(--border-width-xs) solid var(--color-neutral-gray-light);
+  border-radius: var(--border-radius-sm);
+  box-sizing: content-box;
+  height: 200px;
+  padding: var(--spacing-md);
+  position: relative;
+  transition: opacity 200ms ease, filter 200ms ease;
+  width: 200px;
+}
+
+.qr_box > svg,
+.qr_box > canvas,
+.qr_box > img {
+  height: 100%;
+  width: 100%;
+}
+
+.qr_faded > :not(.qr_overlay) {
+  filter: blur(3px);
+  opacity: var(--opacity-40);
+}
+
+.qr_overlay {
+  align-items: center;
+  background-color: var(--color-base-white);
+  border-radius: var(--border-radius-full);
+  box-shadow: var(--box-shadow-2xs);
+  color: var(--color-text-black);
+  display: flex;
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-sm);
+  left: 50%;
+  padding: var(--spacing-xs) var(--spacing-md);
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+
+.countdown {
+  align-items: center;
+  display: grid;
+  gap: var(--spacing-sm);
+  grid-template-columns: 1fr auto;
+  width: 100%;
+}
+
+.progress {
+  background-color: var(--color-neutral-gray-light);
+  border-radius: var(--border-radius-full);
+  height: 6px;
+  overflow: hidden;
+}
+
+.progress_bar {
+  background-color: var(--color-feedback-success-dark);
+  display: block;
+  height: 100%;
+  transform-origin: left center;
+  transition: transform 250ms linear, background-color 200ms ease;
+}
+
+.progress_bar[data-low='true'] {
+  background-color: var(--color-feedback-error-dark);
+}
+
+.clock {
+  color: var(--color-text-black);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.clock[data-low='true'] {
+  color: var(--color-text-error);
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  min-width: 0;
+}
+
+.status {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.dot {
+  background-color: var(--color-neutral-gray-silver);
+  border-radius: var(--border-radius-full);
+  height: 10px;
+  width: 10px;
+}
+
+.status[data-status='WAITING'] .dot,
+.status[data-status='VERIFYING'] .dot {
+  animation: pulse 1.4s ease-in-out infinite;
+  background-color: var(--color-feedback-warning-dark);
+}
+
+.status[data-status='REDEEMED'] .dot { background-color: var(--color-feedback-success-dark); }
+.status[data-status='EXPIRED'] .dot,
+.status[data-status='REVOKED'] .dot,
+.status[data-status='ERROR'] .dot { background-color: var(--color-feedback-error-dark); }
+
+.offline {
+  background-color: var(--color-feedback-warning-light);
+  border-radius: var(--border-radius-full);
+  font-size: var(--font-size-xs);
+  padding: 2px var(--spacing-sm);
+}
+
+.details {
+  background-color: var(--color-background-gray-light);
+  border-radius: var(--border-radius-xs);
+  display: grid;
+  gap: var(--spacing-xs) var(--spacing-md);
+  grid-template-columns: auto 1fr;
+  margin: var(--spacing-none);
+  padding: var(--spacing-md);
+}
+
+.details dt {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-sm);
+}
+
+.details dd {
+  color: var(--color-text-black);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-sm);
+  margin: var(--spacing-none);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  justify-content: flex-end;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+
+@media (max-width: 640px) {
+  .layout { grid-template-columns: 1fr; }
+  .actions { justify-content: stretch; }
+  .actions > * { flex: 1 1 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr_box, .progress_bar { transition: none; }
+  .status .dot { animation: none !important; }
+}

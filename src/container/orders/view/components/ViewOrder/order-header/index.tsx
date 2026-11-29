@@ -1,10 +1,12 @@
 'use client'
 
+import type { SaleSettlement } from 'npm-pkg-hook'
 import {
  CopyToClipboard, Icon, Text 
 } from 'pkg-components'
 import React from 'react'
 
+import { settlementDisplay } from '../../../../helpers/settlement'
 import { formatOrderDate, parseOrderDate } from '../helpers/order-format'
 import styles from './order-header.module.css'
 
@@ -20,20 +22,25 @@ type Props = {
   status?: string | null
   createdAt?: string | null
   statusOrder?: OrderStatus | null
+  settlement?: Pick<SaleSettlement, 'state' | 'refundPending'> | null
 }
 
 const OrderHeader: React.FC<Props> = ({
   pCodeRef,
   status,
   createdAt,
-  statusOrder
+  statusOrder,
+  settlement
 }) => {
   const safeCode = pCodeRef.trim()
-  const label = status?.trim() || statusOrder?.name?.trim() || 'Estado desconocido'
+  const operational = status?.trim() || statusOrder?.name?.trim() || 'Estado desconocido'
+  // The financial state wins once money moved back; the operational one stays as context.
+  const financial = settlementDisplay(settlement)
+  const label = financial?.label ?? operational
   // El backend define los colores del estado. Variables del theme como fallback.
   const badgeStyle: React.CSSProperties = {
-    backgroundColor: statusOrder?.backgroundColor || 'var(--color-background-gray-light, #f5f5f5)',
-    color: statusOrder?.color || 'var(--color-text-black, #282828)'
+    backgroundColor: financial?.backgroundColor || statusOrder?.backgroundColor || 'var(--color-background-gray-light, #f5f5f5)',
+    color: financial?.color || statusOrder?.color || 'var(--color-text-black, #282828)'
   }
   const validCreatedAt = parseOrderDate(createdAt)
 
@@ -62,7 +69,8 @@ const OrderHeader: React.FC<Props> = ({
         </div>
       </div>
       <div className={styles.meta}>
-        <span className={styles.badge} style={badgeStyle}>{label}</span>
+        <span className={styles.badge} style={badgeStyle} title={financial?.description}>{label}</span>
+        {financial && <span className={styles.operational}>Estado operativo: {operational}</span>}
         {createdAt && (
           <div className={styles.date}>
             <span aria-hidden="true"><Icon icon="IconSimpleCalendar" size={17} /></span>

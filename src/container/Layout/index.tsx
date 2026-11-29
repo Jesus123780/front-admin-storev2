@@ -17,12 +17,15 @@ import {
   useConnection,
   useCreateDeliveryTime,
   useDeliveryTime,
+  useFinancialActivity,
+  useFinancialRealtime,
   useGetResolvedConfiguration,
   useLogout,
   useManageNewOrder,
   useManageQueryParams,
   useMobile,
   useModules,
+  useMyAccess,
   usePosition,
   usePushNotifications,
   useScrollHook,
@@ -54,11 +57,13 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState
 } from 'react'
 
 import packageJson from '../../../package.json'
+import { AccessProvider } from '../../context/AccessContext'
 import { Context } from '../../context/Context'
 import { Categories } from '../categories'
 import { Clients } from '../clients'
@@ -66,9 +71,14 @@ import { CreateSales } from '../orders/create'
 import { useDevServerStatus } from '../orders/view/hooks'
 import { Product } from '../product'
 import { ScheduleTimings } from '../schedule'
+import { AccessGuard } from './AccessGuard'
+import { AccessSync } from './AccessSync'
 import { Footer } from './Footer/index'
 import { heights, widths } from './helpers'
+import { StoreMembershipCheck } from './StoreMembershipCheck'
+import { StoreSwitcher } from './StoreSwitcher'
 import styles from './styles.module.css'
+import { UserPreferencesSync } from './UserPreferencesSync'
 
 interface MemoLayoutProps {
   children: React.ReactNode
@@ -304,8 +314,35 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
 
   const idStore = dataStore?.idStore ?? ''
 
+  // Effective permissions in the active store (deny by default).
+  const { can: canAccess } = useMyAccess({ skip: !idStore })
+  const canCreateSale = canAccess('orders', 'create')
+  // Members without settings access land on their own profile instead.
+  const settingsHref = canAccess('settings', 'read') ? '/configuration' : '/configuration/profile'
+  const canSeeSales = canAccess('orders', 'read') || canAccess('dashboard', 'read')
+  const canSeeFinance = canAccess('finance', 'read') || canAccess('dashboard', 'read')
+
+  // Quick actions of the side menu, by role.
+  const asideActions = useMemo(() => ({
+    createProduct: canAccess('products', 'create'),
+    createCategory: canAccess('categories', 'create'),
+    createSale: canCreateSale,
+    editModules: canAccess('settings', 'update'),
+    editDeliveryTime: canAccess('schedules', 'update'),
+    editGoals: canAccess('settings', 'update') || canAccess('dashboard', 'update')
+  }), [canAccess, canCreateSale])
+
   const [count, { loading: loadingCount }] =
-    useTotalSales()
+    useTotalSales({ skip: !canSeeSales })
+
+  // Refunds and cancellations: notifications panel + live refresh of every
+  // financial view (indicators, orders, dashboard) after committed changes.
+  const [financialActivity, { loading: financialActivityLoading }] =
+    useFinancialActivity(20, Boolean(idStore) && canSeeFinance)
+  useFinancialRealtime(idStore, Boolean(idStore) && canSeeFinance)
+  const handleOpenSale = useCallback((saleReference: string) => {
+    router.push(`/orders/${encodeURIComponent(saleReference)}`)
+  }, [router])
 
   // --------------------------------------------------
   // Layout
@@ -843,7 +880,8 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   const showModal = false
 
   return (
-    <>
+    // Whole shell (header, side menu, lateral modals, pages) shares the access.
+    <AccessProvider storeId={idStore}>
       <Head>
         <title>
           {countOrders > 0
@@ -941,6 +979,10 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
       >
         <Header
           count={count}
+          financialActivity={financialActivity}
+          financialActivityLoading={financialActivityLoading}
+          onOpenSale={handleOpenSale}
+          activitySeenKey={`venty:financial-activity:seen:${idStore}:${dataUser?.id ?? ''}`}
           countOrders={countOrders}
           errorPush={errorPush}
           handleOpenMenu={handleOpenMenu}
@@ -959,6 +1001,8 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           userConsent={userConsent}
           userSubscription={userSubscription}
           salesOpen={salesOpen}
+          canCreateSale={canCreateSale}
+          settingsHref={settingsHref}
           setIsOpenOrder={handleSetIsOpenOrder}
           setSalesOpen={setSalesOpen}
           style={style}
@@ -982,6 +1026,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           loadingDeliveryTime={loadingDeliveryTime}
           logicalVersion={logicalVersion}
           modules={modulesOrder}
+          can={asideActions}
           onDragEnd={onDragEnd}
           salesOpen={salesOpen}
           setCollapsed={setCollapsed}
@@ -1001,12 +1046,21 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           }}
           className={styles.main_app_content}
         >
-          {children}
+          <AccessSync idStore={idStore} />
+          <UserPreferencesSync />
+          <StoreSwitcher idStore={idStore} />
+          <StoreMembershipCheck idStore={idStore}>
+            <AccessGuard modules={modulesOrder}>
+              {children}
+            </AccessGuard>
+          </StoreMembershipCheck>
 
-          <CreateSales
-            setShow={setSalesOpen}
-            show={salesOpen}
-          />
+          {canCreateSale && (
+            <CreateSales
+              setShow={setSalesOpen}
+              show={salesOpen}
+            />
+          )}
         </div>
 
         <Footer />
@@ -1050,7 +1104,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           </LateralModal>
         </div>
       </main>
-    </>
+    </AccessProvider>
   )
 }
 

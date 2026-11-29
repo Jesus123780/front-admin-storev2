@@ -3,7 +3,6 @@
 
 import Link from 'next/link'
 import {
-  encryptSession,
   fetchJson,
   useLoading,
   useRegisterDeviceUser,
@@ -13,7 +12,6 @@ import {
   Button,
   Column,
   getGlobalStyle,
-  GoogleLogin,
   Icon,
   LoadingButton
 } from 'pkg-components'
@@ -28,14 +26,13 @@ import React, {
 import { getDeviceId } from '../../../apollo/getDeviceId'
 import pkg from '../../../package.json'
 import { Context } from '../../context/Context'
-import { decodeToken } from '../../utils'
+import { buildSessionCookies, type SessionResponseData } from '../../utils/session/buildSessionCookies'
+import { GoogleIdTokenError, requestGoogleIdToken } from '../../utils/session/googleIdToken'
+import { safeNextPath, withNext } from '../../utils/session/nextPath'
 import styles from './styles.module.css'
 
 const AUTH_ENDPOINT = '/api/auth'
 const ELECTRON_AUTH_TIMEOUT_MS = 180_000
-
-const SESSION_COOKIE_NAME =
-  process.env.NEXT_PUBLIC_SESSION_NAME || 'session_name'
 
 const GOOGLE_CLIENT_ID =
   process.env.NEXT_PUBLIC_CLIENT_ID_LOGIN_GOOGLE || ''
@@ -51,16 +48,6 @@ const PRIVACY_URL = process.env.NEXT_PUBLIC_PRIVACY_URL
  */
 const IS_DEV = process.env.NODE_ENV === 'development'
 
-/**
- * Mock credentials used by the development-only quick login.
- */
-const DEV_LOGIN_EMAIL =
-  process.env.NEXT_PUBLIC_DEV_LOGIN_EMAIL ||
-  'prueba_local_43@local.test'
-
-const DEV_LOGIN_ID =
-  process.env.NEXT_PUBLIC_DEV_LOGIN_ID || 'dev-user-local'
-
 interface LoginProps {
   googleLoaded?: boolean
 
@@ -68,21 +55,6 @@ interface LoginProps {
    * Enables the optional Google One Tap prompt.
    */
   enableGoogleOneTap?: boolean
-}
-
-interface AuthUser {
-  name?: string
-  username?: string
-  lastName?: string
-  email: string
-  id?: string
-  image?: string
-  imageUrl?: string
-  locationFormat?: unknown[]
-}
-
-interface UserPayload {
-  user: AuthUser
 }
 
 interface LoginApiUser {
@@ -100,32 +72,17 @@ interface LoginApiData {
   store?: LoginApiStore
 }
 
+/** Verifiable credential sent to the backend (never client-decoded claims). */
+type LoginCredential =
+  | { kind: 'google', idToken: string }
+  | { kind: 'dev' }
+
 interface LoginApiResponse {
   success?: boolean
   ok?: boolean
   message?: string
+  error?: string
   data?: LoginApiData
-}
-
-interface GoogleLoginProfile {
-  name?: string
-  email?: string
-  familyName?: string
-  googleId?: string
-  imageUrl?: string
-}
-
-interface GoogleLoginResult {
-  profileObj?: GoogleLoginProfile
-  tokenId?: string
-}
-
-interface GoogleClaims {
-  name?: string
-  family_name?: string
-  email?: string
-  sub?: string
-  picture?: string
 }
 
 interface GoogleCredentialResponse {
@@ -156,6 +113,8 @@ interface ElectronUserInfo {
 }
 
 interface ElectronAuthPayload {
+  /** Google ID token, verified again by the backend. */
+  id_token?: string
   user_info?: ElectronUserInfo
 }
 
@@ -184,21 +143,6 @@ interface ElectronIpcRenderer {
 /**
  * Normalizes a string or numeric identifier.
  */
-const normalizeIdentifier = (value: unknown): string => {
-  if (typeof value === 'string') {
-    return value.trim()
-  }
-
-  if (
-    typeof value === 'number' &&
-    Number.isFinite(value)
-  ) {
-    return String(value)
-  }
-
-  return ''
-}
-
 /**
  * Returns a user-friendly error message.
  */
@@ -309,7 +253,9 @@ export const Login: React.FC<LoginProps> = ({
   const electronAuthTimeoutRef =
     useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const isLoading = loading || electronAuthPending
+  const [googleCodePending, setGoogleCodePending] =
+    useState(false)
+  const isLoading = loading || electronAuthPending || googleCodePending
 
   /**
    * Clears the Electron authentication timeout.
@@ -348,18 +294,13 @@ export const Login: React.FC<LoginProps> = ({
    * @param payload - Authenticated user profile.
    */
   const doLoginFlow = useCallback(
-    async (payload: UserPayload): Promise<void> => {
-      const user = payload?.user
-
-      const email = user?.email?.trim()
-      const userId = normalizeIdentifier(user?.id)
-
-      if (!email || !userId) {
-        throw new Error('Invalid user payload')
-      }
-
+    async (credential: LoginCredential): Promise<void> => {
       if (!BACKEND_URL) {
         throw new Error('Backend URL is not configured')
+      }
+
+      if (credential.kind === 'google' && !credential.idToken) {
+        throw new Error('Google no devolvió una credencial válida.')
       }
 
       const deviceId = await getDeviceId()
@@ -370,34 +311,18 @@ export const Login: React.FC<LoginProps> = ({
         )
       }
 
-      const name =
-        user.name?.trim() ||
-        email.split('@')[0] ||
-        'Usuario'
+      // SECURITY: only a Google ID token (verified by the backend) proves
+      // the identity; profile data decoded in the browser is never sent.
+      const endpoint = credential.kind === 'google'
+        ? `${AUTH_ENDPOINT}/google`
+        : `${AUTH_ENDPOINT}/dev`
 
-      const body = {
-        name,
-        username: user.username?.trim() || name,
-        lastName: user.lastName?.trim() || name,
-        email,
-
-        // Preserved for compatibility with the current backend.
-        // This value must never be treated as proof of Google identity.
-        password: userId,
-
-        locationFormat: user.locationFormat ?? [],
-
-        useragent:
-          typeof navigator !== 'undefined'
-            ? navigator.userAgent
-            : null,
-
-        deviceId,
-        imageUrl: user.imageUrl ?? user.image ?? ''
-      }
+      const body = credential.kind === 'google'
+        ? { idToken: credential.idToken }
+        : {}
 
       const requestLogin = await fetchJson(
-        `${BACKEND_URL}${AUTH_ENDPOINT}`,
+        `${BACKEND_URL}${endpoint}`,
         {
           method: 'POST',
           headers: {
@@ -417,81 +342,18 @@ export const Login: React.FC<LoginProps> = ({
 
       if (!successfulResponse) {
         throw new Error(
+          requestLogin?.error ||
           requestLogin?.message ||
           'No fue posible validar tus credenciales.'
         )
       }
 
       const responseData = requestLogin.data
-      const userResponse = responseData?.user
 
-      const token = normalizeIdentifier(
-        responseData?.token
+      // Validates the payload and builds every session cookie at once.
+      const { cookies, storeId } = buildSessionCookies(
+        responseData as SessionResponseData
       )
-
-      const authenticatedUserId = normalizeIdentifier(
-        userResponse?.id
-      )
-
-      if (
-        !userResponse ||
-        !token ||
-        !authenticatedUserId
-      ) {
-        throw new Error(
-          'Invalid login response structure'
-        )
-      }
-
-      const storeId = normalizeIdentifier(
-        responseData?.store?.idStore
-      )
-
-      const refreshToken = normalizeIdentifier(
-        responseData?.refreshToken
-      )
-
-      const encryptedData = encryptSession(
-        JSON.stringify(responseData)
-      )
-
-      if (!encryptedData) {
-        throw new Error(
-          'No fue posible preparar la sesión del usuario.'
-        )
-      }
-
-      /**
-       * Save the session in one operation to avoid partial session state.
-       * Empty values also prevent stale merchant/store identifiers from
-       * surviving a subsequent login without a store.
-       */
-      const cookies = [
-        {
-          name: 'restaurant',
-          value: storeId
-        },
-        {
-          name: 'merchant',
-          value: storeId
-        },
-        {
-          name: 'usuario',
-          value: authenticatedUserId
-        },
-        {
-          name: 'session',
-          value: token
-        },
-        {
-          name: 'refreshToken',
-          value: refreshToken
-        },
-        {
-          name: SESSION_COOKIE_NAME,
-          value: encryptedData
-        }
-      ]
 
       await handleSession({ cookies })
 
@@ -521,9 +383,10 @@ export const Login: React.FC<LoginProps> = ({
         )
       }
 
-      const destination = storeId
+      // Return to a pending invitation when the login started there.
+      const destination = safeNextPath() ?? (storeId
         ? '/dashboard'
-        : '/merchant'
+        : '/merchant')
 
       window.location.assign(destination)
     },
@@ -537,7 +400,7 @@ export const Login: React.FC<LoginProps> = ({
    * Processes Google authentication while preventing concurrent logins.
    */
   const responseGoogle = useCallback(
-    async (payload: UserPayload): Promise<void> => {
+    async (credential: LoginCredential): Promise<void> => {
       if (loginInProgressRef.current) {
         return
       }
@@ -549,7 +412,7 @@ export const Login: React.FC<LoginProps> = ({
 
       try {
         await wrap(async () => {
-          await doLoginFlow(payload)
+          await doLoginFlow(credential)
         })
       } catch (error) {
         notifyLoginError(error)
@@ -580,32 +443,9 @@ export const Login: React.FC<LoginProps> = ({
           )
         }
 
-        const claims = decodeToken(
-          response.credential
-        ) as GoogleClaims
-
-        if (!claims?.email || !claims?.sub) {
-          throw new Error(
-            'Google no devolvió los datos necesarios para iniciar sesión.'
-          )
-        }
-
-        const userName =
-          claims.name ||
-          claims.email.split('@')[0]
-
         await responseGoogle({
-          user: {
-            name: userName,
-            username: userName,
-            lastName:
-              claims.family_name || userName,
-            email: claims.email,
-            id: claims.sub,
-            image: claims.picture,
-            imageUrl: claims.picture,
-            locationFormat: []
-          }
+          kind: 'google',
+          idToken: response.credential
         })
       } catch (error) {
         notifyLoginError(error)
@@ -727,39 +567,19 @@ export const Login: React.FC<LoginProps> = ({
         | ElectronAuthPayload
         | undefined
 
-      const userInfo = eventData?.user_info
+      const idToken = eventData?.id_token
 
-      if (
-        !userInfo?.email ||
-        !userInfo?.sub
-      ) {
+      if (!idToken) {
         resetElectronAuthentication()
-
         notifyLoginError(
           new Error(
-            'La autenticación no devolvió los datos necesarios del usuario.'
+            'La autenticación no devolvió una credencial válida de Google.'
           )
         )
-
         return
       }
 
-      const userName =
-        userInfo.name ||
-        userInfo.email.split('@')[0]
-
-      void responseGoogle({
-        user: {
-          name: userName,
-          username: userName,
-          lastName: userName,
-          email: userInfo.email,
-          id: userInfo.sub,
-          image: userInfo.picture,
-          imageUrl: userInfo.picture,
-          locationFormat: []
-        }
-      })
+      void responseGoogle({ kind: 'google', idToken })
     }
 
     const errorListener: ElectronListener = () => {
@@ -864,71 +684,41 @@ export const Login: React.FC<LoginProps> = ({
   ])
 
   /**
-   * Handles the legacy Google login button response.
+   * Web Google login keeping the custom button.
+   *
+   * requestGoogleIdToken opens the Google popup (authorization-code flow) and
+   * /api/google_auth exchanges the code server side for the Google ID token
+   * that the backend verifies. Called synchronously inside the click handler
+   * so popup blockers allow it.
    */
-  const handleWebGoogleSuccess = async (
-    response: unknown
-  ): Promise<void> => {
-    const googleResponse =
-      response as GoogleLoginResult
-
-    const profile = googleResponse?.profileObj
-
-    const email = profile?.email?.trim()
-
-    const googleId = normalizeIdentifier(
-      profile?.googleId
-    )
-
-    if (!email || !googleId) {
-      notifyLoginError(
-        new Error(
-          'Google no devolvió los datos necesarios para iniciar sesión.'
-        )
-      )
-
-      return
-    }
-
-    const name =
-      profile?.name?.trim() ||
-      email.split('@')[0]
-
-    await responseGoogle({
-      user: {
-        name,
-        username: name,
-        lastName: profile?.familyName || name,
-        email,
-        id: googleId,
-        image: profile?.imageUrl,
-        imageUrl: profile?.imageUrl,
-        locationFormat: []
-      }
-    })
+  const handleWebGoogleLogin = (): void => {
+    requestGoogleIdToken()
+      .then(async idToken => {
+        setGoogleCodePending(false)
+        await responseGoogle({ kind: 'google', idToken })
+      })
+      .catch(error => {
+        setGoogleCodePending(false)
+        if (error instanceof GoogleIdTokenError && error.cancelled) {
+          sendNotification({
+            title: 'Inicio de sesión cancelado',
+            description: 'Puedes volver a intentarlo cuando quieras.',
+            backgroundColor: 'warning'
+          })
+          return
+        }
+        notifyLoginError(error)
+      })
+    setGoogleCodePending(true)
   }
 
   /**
    * Development-only quick login using mock credentials.
    */
   const handleDevQuickLogin = async (): Promise<void> => {
-    const name =
-      DEV_LOGIN_EMAIL.split('@')[0] ||
-      'Usuario Dev'
-
-    await responseGoogle({
-      user: {
-        name,
-        username: name,
-        lastName: name,
-        email: DEV_LOGIN_EMAIL,
-        id: DEV_LOGIN_ID,
-        locationFormat: []
-      }
-    })
+    // Backend: POST /api/auth/dev, only outside production with ALLOW_DEV_LOGIN.
+    await responseGoogle({ kind: 'dev' })
   }
-const DEV_LOGIN_ID =
-  process.env.NEXT_PUBLIC_DEV_LOGIN_ID || 'dev-user-local'
 
 const LOGIN_BUTTON_STYLES: React.CSSProperties = {
   width: '100%',
@@ -947,10 +737,6 @@ const LOGIN_BUTTON_STYLES: React.CSSProperties = {
   boxSizing: 'border-box'
 }
 
-interface LoginProps {
-  googleLoaded?: boolean
-  enableGoogleOneTap?: boolean
-}
 return (
   <main className={styles.container}>
     <div
@@ -1020,61 +806,28 @@ return (
                 </span>
               </Button>
             ) : (
-              <GoogleLogin
-                clientId={GOOGLE_CLIENT_ID}
-                onSuccess={(response) => {
-                  void handleWebGoogleSuccess(response)
-                }}
-                onFailure={(error) => {
-                  const authError = error as {
-                    error?: string
-                  } | null
-
-                  if (
-                    authError?.error === 'popup_closed_by_user' ||
-                    authError?.error === 'user_cancelled'
-                  ) {
-                    return
-                  }
-
-                  notifyLoginError(error)
-                }}
-                onPopupClosed={(reason: string) => {
-                  if (reason !== 'user') {
-                    return
-                  }
-
-                  sendNotification({
-                    title: 'Inicio de sesión cancelado',
-                    description:
-                      'Puedes volver a intentarlo cuando quieras.',
-                    backgroundColor: 'warning'
-                  })
-                }}
-                render={({ onClick, disabled }) => (
                   <Button
                     color='black'
                     disabled={
-                      disabled ||
+                      !googleLoaded ||
                       isLoading ||
                       !GOOGLE_CLIENT_ID
                     }
                     styles={LOGIN_BUTTON_STYLES}
                     onClick={() => {
                       if (
-                        disabled ||
                         isLoading ||
                         !GOOGLE_CLIENT_ID
                       ) {
                         return
                       }
 
-                      onClick()
+                      handleWebGoogleLogin()
                     }}
                     type='button'
                   >
                     <span className={styles.button_content}>
-                      {loading ? (
+                      {isLoading ? (
                         <LoadingButton
                           color={getGlobalStyle(
                             '--color-primary-red'
@@ -1094,10 +847,21 @@ return (
                       )}
                     </span>
                   </Button>
-                )}
-              />
             )}
           </div>
+
+          {/* Employees activated by invitation */}
+          <Link
+            className={styles.password_link}
+            href={safeNextPath() ? withNext('/login/password', safeNextPath() as string) : '/login/password'}
+          >
+            Ingresar con correo y contraseña
+          </Link>
+
+          {/* Temporary employee access (camera or direct link) */}
+          <Link className={styles.password_link} href='/login/qr'>
+            Ingresar con código QR
+          </Link>
 
           {/* Configuration error */}
           {!GOOGLE_CLIENT_ID && !isElectron && (

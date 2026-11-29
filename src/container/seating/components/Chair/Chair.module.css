@@ -9,7 +9,7 @@
   background-color: #ffffff;
   border-radius: 12px;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
-  padding: 4px;
+  padding: 0.25rem;
   border: 1px solid #e5e7eb;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
   user-select: none;
@@ -30,7 +30,7 @@
 
 /* Número de asiento */
 .seatNumber {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   color: #4b5563;
   margin-top: 2px;

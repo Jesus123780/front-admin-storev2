@@ -15,6 +15,7 @@ import React, {
   useState
 } from 'react'
 
+import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 
 const DISABLED_STATE = 0
@@ -33,6 +34,8 @@ interface RestoreProductInput {
 }
 
 export const DisabledProductsContainer = () => {
+  const { canOperation } = useAccess()
+  const canRestore = canOperation('updateStatusProduct')
   const { sendNotification } = useContext(Context)
 
   const [search, setSearch] = useState('')
@@ -206,7 +209,7 @@ export const DisabledProductsContainer = () => {
       handleSearch={handleSearch}
       onApplyFilters={handleApplyFilters}
       onClearFilters={handleClearFilters}
-      handleRestore={handleRestore}
+      handleRestore={canRestore ? handleRestore : undefined}
       sendNotification={sendNotification}
     />
   )

@@ -1,10 +1,10 @@
 import { getGlobalStyle, LateralModal } from 'pkg-components'
 import React from 'react'
 
+import { OrderStatusType } from '@/container/orders/types'
 import OrderDetail from '@/container/orders/view/components/ViewOrder'
 
 import { SaleResponse } from '../ViewOrder/OrderDetailClient'
-import { OrderStatusType } from '@/container/orders/types'
 
 interface IModalOrder {
   order: SaleResponse

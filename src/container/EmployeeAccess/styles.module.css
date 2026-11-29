@@ -1,0 +1,22 @@
+.enter {
+  animation: access-enter 240ms ease-out;
+}
+
+.notice {
+  background-color: var(--color-feedback-warning-light);
+  border-radius: var(--border-radius-xs);
+  color: var(--color-text-black);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-md);
+  margin: var(--spacing-none);
+  padding: var(--spacing-sm) var(--spacing-md);
+}
+
+@keyframes access-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter { animation: none; }
+}

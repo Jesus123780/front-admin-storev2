@@ -36,4 +36,16 @@ describe('DashboardMetricCard', () => {
     const { container } = render(<DashboardMetricCard label='Pedidos' iconName='IconShopping' value={3}/>)
     expect(container.querySelector('dl')).toBeNull()
   })
+  it('explains the figure in an accessible tooltip', () => {
+    render(<DashboardMetricCard label='Ventas efectivas' iconName='IconShopping' value={1} hint='No incluye ventas devueltas por completo.'/>)
+    const tooltip = screen.getByRole('tooltip')
+    expect(tooltip.textContent).toBe('No incluye ventas devueltas por completo.')
+    expect(screen.getByRole('button', { name: 'Qué significa Ventas efectivas' }).getAttribute('aria-describedby')).toBe(tooltip.id)
+  })
+  it('formats count and money figures of the breakdown separately', () => {
+    render(<DashboardMetricCard label='Ventas efectivas' iconName='IconShopping' value={1}
+      breakdown={[{ label: 'Ventas originales', value: 2 }, { label: 'Ticket promedio', value: 2000, currency: true }]}/>)
+    expect(screen.getByText('Ventas originales').nextElementSibling?.textContent).toBe('2')
+    expect(screen.getByText('Ticket promedio').nextElementSibling?.textContent).toMatch(/^\$ 2[.,]000$/)
+  })
 })

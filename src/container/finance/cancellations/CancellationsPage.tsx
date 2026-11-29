@@ -27,6 +27,7 @@ import {
   useState
 } from 'react'
 
+import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import styles from './CancellationsPage.module.css'
 
@@ -190,8 +191,10 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
   const accessData = cashContextData?.cashManagementContext
   const access = accessData?.storeId === storeId ? accessData : undefined
   const canAudit = access?.enabled === true && access.canAudit
-  const canMove = access?.enabled === true && access.canMove
-  const canApprove = access?.enabled === true && access.canApprove
+  // Same operations the backend authorizes (refunds:cancel / refunds:approve).
+  const { canOperation } = useAccess()
+  const canMove = access?.enabled === true && canOperation('withdrawPendingSaleCancellation')
+  const canApprove = access?.enabled === true && canOperation('confirmExternalSaleCancellation')
   const canExecuteFull = canMove && canApprove
 
   const { data: registerData, loading: registersLoading, refetch: refetchRegisters } = useCashRegisters(

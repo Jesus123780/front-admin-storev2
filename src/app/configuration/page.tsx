@@ -11,14 +11,30 @@ import {
 } from 'pkg-components'
 import React from 'react'
 
+import { useAccess } from '@/context/AccessContext'
+
 interface SettingOption {
   title: string
   description: string
   icon: string
   path: string
+  ownerOnly?: boolean
 }
 
 const options: SettingOption[] = [
+  {
+    title: 'Configuración general',
+    description: 'Moneda, impuestos, pedidos, inventario, recibos y caja.',
+    icon: 'IconConfig',
+    path: '/configuration/general',
+    ownerOnly: true
+  },
+  {
+    title: 'Mi perfil',
+    description: 'Tus preferencias personales: idioma, apariencia y avisos.',
+    icon: 'IconUser',
+    path: '/configuration/profile'
+  },
   {
     title: 'Perfil del negocio',
     description: 'Administra los datos, el logo y la información de tu tienda.',
@@ -47,6 +63,8 @@ const options: SettingOption[] = [
 
 const Configuration = () => {
   const router = useRouter()
+  const { isOwner } = useAccess()
+  const visibleOptions = options.filter(option => !option.ownerOnly || isOwner)
 
   return (
     <Column
@@ -66,7 +84,7 @@ const Configuration = () => {
       <Divider marginTop={getGlobalStyle('--spacing-xl')} />
 
       <Column style={{ gap: getGlobalStyle('--spacing-md') }}>
-        {options.map((option) => (
+        {visibleOptions.map((option) => (
           <Row
             key={option.path}
             onClick={() => router.push(option.path)}

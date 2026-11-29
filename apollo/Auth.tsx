@@ -23,6 +23,7 @@ import React, {
 
 import { Context } from '@/context/Context'
 
+import { ACCESS_REVOKED_FLAG } from '../src/utils/access/revokeSession'
 import { isLoggedVar } from './helpers/is-logged-var'
 import {
   getAccessToken,
@@ -397,13 +398,27 @@ export default function Auth({ children }: AuthProps) {
       SESSION_EXPIRED_FLAG
     )
 
-    sendNotification?.({
-      title: 'Sesión expirada',
-      description:
-        'Tu sesión ha expirado. Inicia sesión nuevamente.',
-      backgroundColor: '#E74C3C',
-      position: 'top-right'
-    })
+    // Access revoked in real time (employee suspended/removed) has its own notice.
+    const revokedMessage = globalThis.sessionStorage.getItem(ACCESS_REVOKED_FLAG)
+
+    if (revokedMessage) {
+      globalThis.sessionStorage.removeItem(ACCESS_REVOKED_FLAG)
+    }
+
+    sendNotification?.(revokedMessage
+      ? {
+          title: 'Acceso suspendido',
+          description: `${revokedMessage} Si crees que es un error, contacta al administrador del comercio.`,
+          backgroundColor: '#E74C3C',
+          position: 'top-right'
+        }
+      : {
+          title: 'Sesión expirada',
+          description:
+            'Tu sesión ha expirado. Inicia sesión nuevamente.',
+          backgroundColor: '#E74C3C',
+          position: 'top-right'
+        })
 
     // Limpiamos únicamente el parámetro de sesión expirada
     // y conservamos los demás parámetros de la URL.

@@ -1,7 +1,7 @@
 .optionalContainer {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 1rem;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -10,7 +10,7 @@
 .optionalGroup {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0.5rem;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -20,11 +20,11 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: 16px;
-  row-gap: 8px;
+  column-gap: 1rem;
+  row-gap: 0.5rem;
   width: 100%;
   min-width: 0;
-  padding: 12px 14px;
+  padding: 0.75rem 0.875rem;
   box-sizing: border-box;
   background: var(--color-base-white);
   border: 1px solid var(--color-neutral-gray-silver);
@@ -34,7 +34,7 @@
 .optionalGroupTitleWrapper {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25rem;
   min-width: 0;
 }
 
@@ -42,7 +42,7 @@
   margin: 0;
   min-width: 0;
   color: var(--color-text-primary);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -51,7 +51,7 @@
 .optionalGroupTitleDesc {
   margin: 0;
   color: var(--color-text-inactive);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 400;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -62,7 +62,7 @@
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 10px 12px;
+  gap: 0.625rem 0.75rem;
   min-width: 0;
 }
 
@@ -70,12 +70,12 @@
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .optionalLoading {
   color: var(--color-text-inactive);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   line-height: 1.4;
   white-space: nowrap;
@@ -85,10 +85,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 1rem;
   width: 100%;
   min-width: 0;
-  padding: 12px 14px;
+  padding: 0.75rem 0.875rem;
   box-sizing: border-box;
   background: var(--color-base-white);
   border: 1px solid var(--color-neutral-gray-silver);
@@ -109,7 +109,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25rem;
   min-width: 0;
 }
 
@@ -117,7 +117,7 @@
   margin: 0;
   min-width: 0;
   color: var(--color-text-primary);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -126,7 +126,7 @@
 .optionalOptionIndex {
   margin: 0;
   color: var(--color-text-inactive);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 400;
   line-height: 1.35;
 }
@@ -135,7 +135,7 @@
   .optionalGroupHeader {
     grid-template-columns: minmax(0, 1fr);
     align-items: flex-start;
-    padding: 10px 12px;
+    padding: 0.625rem 0.75rem;
   }
 
   .optionalGroupMeta {
@@ -144,8 +144,8 @@
   }
 
   .optionalOption {
-    gap: 10px;
-    padding: 11px 12px;
+    gap: 0.625rem;
+    padding: 0.6875rem 0.75rem;
   }
 }
 

@@ -1,5 +1,6 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import os from 'node:os'
 import process from 'node:process'
 
 /** ESM __dirname workaround */
@@ -21,8 +22,34 @@ const singletonModules = [
   '@tanstack/query-core',
 ]
 
+/**
+ * LAN IPv4 of this machine (Wi‑Fi first). Invitation links are shared as
+ * http://<lan-ip>:3000 in development, so the dev server must accept it.
+ */
+const lanIpv4 = () => {
+  const virtual = /^(lo|docker|br-|veth|vmnet|vboxnet|utun|awdl|llw|bridge|tun|tap|zt|tailscale|wg)/i
+  const preferred = /^(en0|wlan|wl|wi-?fi|wireless|eth0|en1|ethernet)/i
+  const candidates = []
+  for (const [name, configs] of Object.entries(os.networkInterfaces())) {
+    if (!configs || virtual.test(name)) continue
+    for (const config of configs) {
+      if (config.family === 'IPv4' && !config.internal && !config.address.startsWith('169.254.')) {
+        candidates.push({ name, address: config.address })
+      }
+    }
+  }
+  return (candidates.find(item => preferred.test(item.name)) ?? candidates[0])?.address ?? null
+}
+
+const devLanIp = process.env.NODE_ENV === 'production' ? null : lanIpv4()
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Allow opening the dev server from other devices on the same Wi‑Fi.
+  // The nip.io name (192-168-x-x.nip.io) is what invitation links use, since
+  // WhatsApp does not turn bare-IP URLs into links.
+  allowedDevOrigins: devLanIp ? [devLanIp, `${devLanIp.replace(/\./g, '-')}.nip.io`] : [],
+
   output: 'standalone',
   outputFileTracingRoot: __dirname, // ✅ Root correcto para evitar warnings y builds fallidos
 

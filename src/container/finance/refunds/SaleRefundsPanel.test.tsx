@@ -8,6 +8,11 @@ import { SaleRefundsPanel } from './SaleRefundsPanel'
 
 const request = jest.fn()
 let busy = false
+// Permissions are covered by the access layer; this suite tests the refund flow.
+jest.mock('../../../context/AccessContext', () => ({
+  useAccess: () => ({ canOperation: () => true })
+}))
+
 jest.mock('npm-pkg-hook', () => ({
   useSaleRefunds: () => ({
     preview: {

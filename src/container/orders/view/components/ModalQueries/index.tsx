@@ -1,9 +1,12 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
 import { Icon, Text } from 'pkg-components'
-import type { DateRangeValue } from '../../types'
+import {
+ useEffect, useId, useRef, useState 
+} from 'react'
+
 import { fromDateInput, localDateInput } from '../../../utils/orders'
+import type { DateRangeValue } from '../../types'
 import styles from './styles.module.css'
 
 interface Props {
@@ -22,7 +25,7 @@ export function ModalQueries({ open, range, onApply, onClose }: Props) {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {return}
     setFrom(localDateInput(range.fromDate))
     setTo(localDateInput(range.toDate))
     setError('')
@@ -31,13 +34,13 @@ export function ModalQueries({ open, range, onApply, onClose }: Props) {
   }, [open, range.fromDate, range.toDate])
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {return}
     function handleKey(event: KeyboardEvent) {
       if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
-      if (event.key !== 'Tab') return
+      if (event.key !== 'Tab') {return}
       const controls = Array.from(modalRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])') ?? [])
       const first = controls[0], last = controls[controls.length - 1]
-      if (!first || !last) return
+      if (!first || !last) {return}
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
     }
@@ -45,7 +48,7 @@ export function ModalQueries({ open, range, onApply, onClose }: Props) {
     return () => document.removeEventListener('keydown', handleKey)
   }, [open, onClose])
 
-  if (!open) return null
+  if (!open) {return null}
   const apply = () => {
     if (!from || !to) { setError('Selecciona ambas fechas.'); return }
     const fromDate = fromDateInput(from, false)
@@ -57,7 +60,7 @@ export function ModalQueries({ open, range, onApply, onClose }: Props) {
     onApply({ fromDate, toDate })
   }
   return (
-    <div className={styles.overlay} onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
+    <div className={styles.overlay} onMouseDown={event => { if (event.target === event.currentTarget) {onClose()} }}>
       <section ref={modalRef} className={styles.modal} role="dialog" aria-modal="true" aria-labelledby={headingId}>
         <div className={styles.header}>
           <div className={styles.heading}><div className={styles.headingIcon}><Icon icon="IconCalendar" size={20} color="currentColor" /></div><div><Text as="h2" id={headingId} customSize="1.12rem" weight={700}>Filtrar por fechas</Text><Text as="p" color="gray-dark" customSize="0.76rem">Selecciona el rango de órdenes que deseas consultar</Text></div></div>

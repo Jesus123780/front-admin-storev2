@@ -29,6 +29,7 @@ import {
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import { useContext, useState } from 'react'
 
+import { useAccess } from '../../context/AccessContext'
 import { Context } from '../../context/Context'
 import { FormClients } from './Form'
 import styles from './styles.module.css'
@@ -132,6 +133,9 @@ const CLIENT_COLUMNS = [
 
 export const Clients = () => {
   const { sendNotification } = useContext(Context)
+  const { canOperation } = useAccess()
+  const canCreateClient = canOperation('createClients')
+  const canDeleteClient = canOperation('deleteClient')
 
   const [loading, setLoading] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
@@ -682,6 +686,7 @@ export const Clients = () => {
           Realizar consulta
         </RippleButton>
 
+        {canCreateClient && (
         <RippleButton
           height='60px'
           onClick={() => {
@@ -702,6 +707,7 @@ export const Clients = () => {
         >
           Crear nuevo cliente
         </RippleButton>
+        )}
       </div>
 
       <Divider
@@ -1021,7 +1027,7 @@ export const Clients = () => {
                           minWidth: 0
                         }}
                       >
-                        {ourStaticClient && (
+                        {ourStaticClient && canDeleteClient && (
                           <Button
                             border='none'
                             type='button'

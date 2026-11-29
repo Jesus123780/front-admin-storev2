@@ -11,7 +11,7 @@
 }
 
 .row_sales {
-    gap: 20px;
+    gap: 1.25rem;
     background-color: var(--color-neutral-gray-light);
     display: flex;
     padding: var(--spacing-2xl);
@@ -29,7 +29,7 @@
 .card {
     border-radius: 8px;
     cursor: pointer;
-    margin: 15px 0;
+    margin: 0.9375rem 0;
     max-height: 200px;
     min-height: 200px;
     padding: 0.75rem;

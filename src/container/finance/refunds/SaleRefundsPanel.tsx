@@ -7,6 +7,7 @@ import {
  useContext, useEffect, useMemo, useRef, useState 
 } from 'react'
 
+import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard'
 import styles from './SaleRefundsPanel.module.css'
@@ -42,6 +43,10 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
       disposition: dispositions[line.shoppingCartId] ?? 'RESTOCK' }] : []
   }), [preview, quantities, dispositions])
   const disabled = busy || loading
+  const { canOperation } = useAccess()
+  const canRequest = canOperation('requestSaleRefund')
+  const canConfirm = canOperation('confirmExternalSaleRefund')
+  const canCancel = canOperation('cancelSaleRefund')
   // preventClose/onBeforeClose for this inline flow; an uncertain attempt keeps its key only in memory.
   const { confirmLeave } = useFinancialLeaveGuard({
     busy,
@@ -108,7 +113,7 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
       <Text as='h1' weight={700} customSize='clamp(1.25rem,3vw,1.8rem)'>Devoluciones de ventas</Text>
       <Text as='p' color='gray-light'>Busca la venta, selecciona las unidades y confirma cómo se devolverá el dinero.</Text>
     </header>
-    <form className={styles.search} onSubmit={e=>{e.preventDefault();if(saleReference.trim()!==searched&&!confirmLeave()){return};setSearched(saleReference.trim());setQuantities({})}}>
+    <form className={styles.search} onSubmit={e=>{e.preventDefault();if(saleReference.trim()!==searched&&!confirmLeave()){return}setSearched(saleReference.trim());setQuantities({})}}>
       <label htmlFor='saleRefundReference'>Referencia de venta</label>
       <div className={styles.row}><input id='saleRefundReference' value={saleReference} onChange={e=>setSaleReference(e.target.value)} placeholder='Ej. T-52285375' required/>
         <button type='submit' disabled={disabled}>Buscar venta</button></div>
@@ -153,9 +158,9 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
         </section>}
         {cashArmed&&cash&&<p role='alert' className={styles.error}>Confirma físicamente que entregaste al cliente el importe correcto. El siguiente clic registrará el reembolso y la salida de caja.</p>}
         <p className={styles.help}>{cash?'Se entregará efectivo desde la caja activa y se registrará REFUND_CASH.':'La solicitud quedará pendiente hasta que un supervisor confirme el abono del proveedor externo.'}</p>
-        <button type='button' disabled={disabled||reason.trim().length===0||(!preview.lines.some(l=>l.remainingQuantity>0))||(scope==='SELECTED'&&selectedLines.length===0)} onClick={()=>{ if(cash&&!cashArmed){setCashArmed(true);return} void submit() }}>
+        {canRequest ? <button type='button' disabled={disabled||reason.trim().length===0||(!preview.lines.some(l=>l.remainingQuantity>0))||(scope==='SELECTED'&&selectedLines.length===0)} onClick={()=>{ if(cash&&!cashArmed){setCashArmed(true);return} void submit() }}>
           {busy?'Procesando…':cash?(cashArmed?'Confirmar entrega de efectivo':'Revisar devolución de efectivo'):'Solicitar devolución externa'}
-        </button>
+        </button> : <p className={styles.help}>Tu rol puede consultar devoluciones, pero no solicitarlas.</p>}
       </div>
       <div className={styles.card}>
         <Text as='h2' customSize={18} weight={700}>Historial y confirmaciones</Text>
@@ -164,8 +169,8 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
           <strong>{formatMinor(refund.amountMinor)}</strong>
           <small>{refund.status==='PENDING_EXTERNAL'?'Pendiente de proveedor':refund.status==='COMPLETED'?'Confirmada':'Cancelada'} · {refund.reason}</small>
           {refund.status==='PENDING_EXTERNAL'&&<div className={styles.row}>
-            <button className={styles.secondary} disabled={disabled} type='button' onClick={()=>{setConfirmId(refund.id);setCancelId('')}}>Confirmar abono</button>
-            <button className={styles.secondary} disabled={disabled} type='button' onClick={()=>{setCancelId(refund.id);setConfirmId('')}}>Cancelar</button>
+            {canConfirm&&<button className={styles.secondary} disabled={disabled} type='button' onClick={()=>{setConfirmId(refund.id);setCancelId('')}}>Confirmar abono</button>}
+            {canCancel&&<button className={styles.secondary} disabled={disabled} type='button' onClick={()=>{setCancelId(refund.id);setConfirmId('')}}>Cancelar</button>}
           </div>}
           {confirmId===refund.id&&<div className={styles.confirm}><p>Solo un supervisor distinto debe confirmar después de verificar el proveedor.</p>
             <label>Referencia externa<input value={externalReference} maxLength={200} onChange={e=>setExternalReference(e.target.value)} placeholder='ID real del reembolso'/></label>

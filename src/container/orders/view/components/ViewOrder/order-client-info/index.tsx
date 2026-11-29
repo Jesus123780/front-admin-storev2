@@ -1,7 +1,7 @@
 'use client'
 
-import React from 'react'
 import { Icon } from 'pkg-components'
+import React from 'react'
 
 import type { Client, Store } from '../../types/order'
 import { formatOrderDate, formatText } from '../helpers/order-format'

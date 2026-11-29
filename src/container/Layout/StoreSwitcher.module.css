@@ -1,0 +1,36 @@
+/* Compact store switcher shown only to accounts with several stores. */
+.switcher {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-sm);
+  justify-content: flex-end;
+  padding: var(--spacing-sm) var(--spacing-lg) 0;
+}
+
+.label {
+  color: var(--color-text-gray-light);
+  font-family: var(--font-family-regular);
+  font-size: var(--font-size-sm);
+}
+
+.select {
+  background-color: var(--color-background-white);
+  border: 1px solid var(--color-neutral-gray);
+  border-radius: var(--border-radius-xs);
+  color: var(--color-text-black);
+  font-family: var(--font-family-regular);
+  font-size: var(--font-size-sm);
+  max-width: min(18rem, 60vw);
+  min-height: 32px;
+  padding: 0 var(--spacing-sm);
+}
+
+.select:focus-visible {
+  outline: 2px solid var(--color-primary-red);
+  outline-offset: 1px;
+}
+
+.error {
+  color: var(--color-text-error);
+  font-size: var(--font-size-sm);
+}

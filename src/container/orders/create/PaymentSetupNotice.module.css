@@ -3,20 +3,20 @@
 .waiting {
   box-sizing: border-box;
   width: 100%;
-  margin-top: var(--spacing-lg, 12px);
-  padding: var(--spacing-lg, 12px) var(--spacing-xl, 16px);
+  margin-top: var(--spacing-lg, 0.75rem);
+  padding: var(--spacing-lg, 0.75rem) var(--spacing-xl, 1rem);
   border: 1px solid var(--color-neutral-gray, #e6e6e6);
   border-radius: var(--border-radius-md, 12px);
   color: var(--color-text-black, #282828);
   background: var(--color-neutral-gray-white, #ffffff);
-  font-size: var(--font-size-sm, 14px);
+  font-size: var(--font-size-sm, 0.875rem);
   line-height: 1.5;
 }
 .notice { border-color: var(--color-primary-pink-light, #ffc2c2); background: var(--color-primary-red-bg, #fff4f4); }
-.notice strong { display: block; margin-bottom: var(--spacing-xs, 4px); font-weight: 700; }
-.notice p { margin: var(--spacing-sm, 8px) 0; }
+.notice strong { display: block; margin-bottom: var(--spacing-xs, 0.25rem); font-weight: 700; }
+.notice p { margin: var(--spacing-sm, 0.5rem) 0; }
 .notice .detail { opacity: .82; }
-.notice a { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--color-primary-red2, #c00000); text-underline-offset: 3px; font-weight: 600; }
+.notice a { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 40px; color: var(--color-primary-red2, #c00000); text-underline-offset: 3px; font-weight: 600; }
 .notice a:focus-visible { outline: 2px solid var(--color-secondary-blue, #0062ff); outline-offset: 3px; border-radius: 4px; }
 .ok { border-color: var(--color-neutral-gray, #e6e6e6); }
 .waiting { color: var(--color-text-gray-light, #666666); }

@@ -2,16 +2,17 @@
 'use client'
 
 import {
+  OrderBoardMoveError,
   useGetSale,
   useManageQueryParams,
+  useMoveOrderOnBoard,
+  useOrderBoardColumns,
   useOrdersFromStore,
   useOrderStatusTypes,
   usePrintSaleTicket
 } from 'npm-pkg-hook'
-
 import { Icon, Text } from 'pkg-components'
 import { EOrderQueryParams } from 'pkg-components/stories/organisms/ModalDetailOrder/type'
-
 import {
   useCallback,
   useContext,
@@ -23,28 +24,8 @@ import {
 
 import { Context } from '@/context/Context'
 
-import { DragOrders } from './components/DragOrders'
-import { ListOrders } from './components/ListOrders'
-import { ModalOrder } from './components/ModalOrder'
-import { ModalQueries } from './components/ModalQueries'
-import { ModalStatusTypes } from './components/ModalStatusTypes'
-import { OrdersSummary } from './components/OrdersSummary'
-import { OrdersToolbar } from './components/OrdersToolbar'
-import {
-  OrdersEmpty,
-  OrdersError,
-  OrdersSkeleton
-} from './components/OrdersStates'
-
-import type {
-  DateRangeValue,
-  OrderDetailsState,
-  OrderRecord,
-  OrdersLayout,
-  OrdersPreset,
-  OrdersSort
-} from './types'
-
+import { useAccess } from '../../../context/AccessContext'
+import { exportOrderPdf } from '../utils/exportOrderPdf'
 import {
   applyOrderFilters,
   extractSale,
@@ -53,9 +34,28 @@ import {
   orderStatusName,
   presetRange
 } from '../utils/orders'
-
-import { exportOrderPdf } from '../utils/exportOrderPdf'
+import { BoardRejectFlow, type RejectFlow } from './components/BoardRejectFlow'
+import { DragOrders } from './components/DragOrders'
+import { ListOrders } from './components/ListOrders'
+import { ModalOrder } from './components/ModalOrder'
+import { ModalQueries } from './components/ModalQueries'
+import { ModalStatusTypes } from './components/ModalStatusTypes'
+import {
+  OrdersEmpty,
+  OrdersError,
+  OrdersSkeleton
+} from './components/OrdersStates'
+import { OrdersSummary } from './components/OrdersSummary'
+import { OrdersToolbar } from './components/OrdersToolbar'
 import styles from './styles.module.css'
+import type {
+  DateRangeValue,
+  OrderDetailsState,
+  OrderRecord,
+  OrdersLayout,
+  OrdersPreset,
+  OrdersSort
+} from './types'
 
 export interface OrdersViewProps {
   query?: EOrderQueryParams
@@ -267,13 +267,61 @@ export function OrdersView({ query }: OrdersViewProps) {
     sort
   ])
 
-  const visibleStatuses = useMemo(() => {
-    if (selectedStatuses.length === 0) return statuses
+  // Board columns and their rules come from the backend (incl. the derived DEVUELTAS).
+  const board = useOrderBoardColumns()
+  const visibleBoardColumns = useMemo(() => board.columns.filter(column =>
+    column.kind === 'DERIVED' || selectedStatuses.length === 0 || selectedStatuses.includes(column.title)
+  ), [board.columns, selectedStatuses])
 
-    return statuses.filter(
-      status => selectedStatuses.includes(status.name)
-    )
-  }, [selectedStatuses, statuses])
+  const { moveOrder } = useMoveOrderOnBoard()
+  const { canOperation } = useAccess()
+  const canMoveOrders = canOperation('moveOrderBoardStatus')
+  const canManageStatuses = canOperation('createOrderStatusType') || canOperation('saveOrderWorkflow')
+  const [movingCode, setMovingCode] = useState<string | null>(null)
+  const [lastMovedCode, setLastMovedCode] = useState<string | null>(null)
+  const [rejectFlow, setRejectFlow] = useState<RejectFlow>(null)
+
+  const handleBoardMove = useCallback(async (code: string, fromColumnId: string, toColumnId: string) => {
+    if (movingCode) { return }
+    // Workflow hint from the backend (it validates again): avoid a round trip for an obviously forbidden move.
+    const source = board.columns.find(column => column.id === fromColumnId)
+    const target = board.columns.find(column => column.id === toColumnId)
+    if (source?.category === 'INTERNAL' && target?.category === 'INTERNAL' && source.allowedTargets && !source.allowedTargets.includes(toColumnId)) {
+      sendNotification({
+        title: 'Flujo de la tienda',
+        description: source.locked
+          ? `${source.title} es un estado final: la orden no puede pasar a otro estado interno.`
+          : `El flujo no permite pasar de ${source.title} a ${target.title}. Ajusta el flujo en «Estados» → Flujo.`,
+        backgroundColor: 'warning'
+      })
+      // The hint may be stale (workflow changed in another session): refresh the rules for the next try.
+      void board.refetch()
+      return
+    }
+    setMovingCode(code)
+    try {
+      const result = await moveOrder({ pCodeRef: code, expectedStatusId: fromColumnId, toStatusId: toColumnId })
+      setLastMovedCode(code)
+      sendNotification({ title: 'Orden movida', description: `${code} ahora está en ${result.data?.toStatusName ?? 'su nueva columna'}.`, backgroundColor: 'success' })
+    } catch (error) {
+      const code_ = error instanceof OrderBoardMoveError ? error.code : null
+      if (code_ === 'REQUIRES_PAID_CANCELLATION') { setRejectFlow({ kind: 'PAID', saleReference: code }) }
+      else if (code_ === 'REQUIRES_UNPAID_CANCELLATION') { setRejectFlow({ kind: 'UNPAID', saleReference: code }) }
+      else if (code_ === 'WORKFLOW_STATUS_LOCKED' || code_ === 'WORKFLOW_TRANSITION_NOT_ALLOWED') {
+        void board.refetch()
+        sendNotification({ title: 'Flujo de la tienda',
+          description: error instanceof Error ? error.message : 'El flujo de la tienda no permite este movimiento.', backgroundColor: 'warning' })
+      } else {
+        sendNotification({ title: 'No se movió la orden',
+          description: error instanceof Error ? error.message : 'Intenta nuevamente.', backgroundColor: 'warning' })
+      }
+    } finally {
+      setMovingCode(null)
+      // The server is the source of truth for where every card lives.
+      void refetch()
+    }
+  }, [movingCode, moveOrder, refetch, sendNotification, board])
+
 
   const hasFilters =
     Boolean(search.trim()) ||
@@ -325,7 +373,7 @@ export function OrdersView({ query }: OrdersViewProps) {
     syncUrl = true
   ) => {
     const normalized = code.trim()
-    if (!normalized) return
+    if (!normalized) {return}
 
     const sequence = ++detailSequence.current
 
@@ -337,12 +385,12 @@ export function OrdersView({ query }: OrdersViewProps) {
       order: null
     })
 
-    if (syncUrl) handleQuery('sale', normalized)
+    if (syncUrl) {handleQuery('sale', normalized)}
 
     try {
       const order = await fetchSale(normalized)
 
-      if (sequence !== detailSequence.current) return
+      if (sequence !== detailSequence.current) {return}
 
       setDetail({
         open: true,
@@ -352,7 +400,7 @@ export function OrdersView({ query }: OrdersViewProps) {
         order
       })
     } catch (error) {
-      if (sequence !== detailSequence.current) return
+      if (sequence !== detailSequence.current) {return}
 
       setDetail({
         open: true,
@@ -401,7 +449,7 @@ export function OrdersView({ query }: OrdersViewProps) {
       didInitDeepLink.current = true
 
       const code = readCode()
-      if (code) void openSale(code, false)
+      if (code) {void openSale(code, false)}
     }
 
     const syncFromHistory = () => {
@@ -463,7 +511,7 @@ export function OrdersView({ query }: OrdersViewProps) {
   // --------------------------------------------
 
   const downloadPdf = useCallback(async (code: string) => {
-    if (downloadingCode) return
+    if (downloadingCode) {return}
 
     setDownloadingCode(code)
 
@@ -597,7 +645,7 @@ export function OrdersView({ query }: OrdersViewProps) {
             void refresh()
           }}
           refreshing={refreshing}
-          onManageStatuses={() => setOpenManageStatuses(true)}
+          onManageStatuses={canManageStatuses ? () => setOpenManageStatuses(true) : undefined}
         />
 
         <div className={styles.contentHeading}>
@@ -664,7 +712,12 @@ export function OrdersView({ query }: OrdersViewProps) {
             {layout === 'columns' ? (
               <DragOrders
                 orders={visible}
-                statusTypes={visibleStatuses}
+                boardColumns={visibleBoardColumns}
+                statusTypes={statuses}
+                canMove={canMoveOrders}
+                onMove={(code, from, to) => { void handleBoardMove(code, from, to) }}
+                movingCode={movingCode}
+                lastMovedCode={lastMovedCode}
                 onOpen={code => {
                   void openSale(code)
                 }}
@@ -709,6 +762,12 @@ export function OrdersView({ query }: OrdersViewProps) {
           </Text>
         </div>
       </div>
+
+      <BoardRejectFlow
+        flow={rejectFlow}
+        onClose={() => setRejectFlow(null)}
+        onRejected={() => { void refetch() }}
+      />
 
       <ModalQueries
         open={openDateFilter}

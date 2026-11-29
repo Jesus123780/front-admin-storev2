@@ -1,5 +1,5 @@
 .title {
-    padding: 30px;
+    padding: 1.875rem;
 }
 .container_stores {
     height: 650px;
@@ -7,7 +7,7 @@
     flex-direction: column;
     max-height: 650px;
     max-width: 600px;
-    padding: 10px;
+    padding: 0.625rem;
     overflow: hidden auto ;
     background-color: var(--color-base-white);
 }
@@ -21,7 +21,7 @@
     cursor: pointer;
     display: flex;
     justify-content: space-between;
-    padding: 20px;
+    padding: 1.25rem;
     transition: transform 0.3s ease, box-shadow 0.3s ease, background-color 0.3s ease;
     width: 100%;
 }

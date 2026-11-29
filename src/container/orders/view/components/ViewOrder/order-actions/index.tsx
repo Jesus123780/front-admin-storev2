@@ -1,7 +1,8 @@
 'use client'
 
-import React, { useState, useRef } from 'react'
 import { Icon, RippleButton } from 'pkg-components'
+import React, { useRef,useState } from 'react'
+
 import styles from './order-actions.module.css'
 
 interface OrderActionsProps {
@@ -16,7 +17,7 @@ export const OrderActions: React.FC<OrderActionsProps> = React.memo(({ handlePri
   const [error, setError] = useState('')
 
   const onPrint = async () => {
-    if (lock.current || printing || disabled || !handlePrint) return
+    if (lock.current || printing || disabled || !handlePrint) {return}
     lock.current = true
     setPrinting(true)
     setError('')

@@ -1,10 +1,10 @@
 .container__success-invoice {
-    padding: 30px;
+    padding: 1.875rem;
     background-color: #fcebea;
 }
 .wrapper__success-invoice {
     display: grid;
-    gap: 48px;
+    gap: 3rem;
     grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
     justify-content: center;
     cursor: pointer;
@@ -18,7 +18,7 @@
 
 .card__success-invoice {
     background-color: var(--color-background-primary-light);
-    padding: 20px;
+    padding: 1.25rem;
     border-radius: 10px;
     box-shadow: var(--box-shadow-xs);
     width: 100%;
@@ -28,7 +28,7 @@
     display: grid;
     grid-template-columns: auto 1fr auto;
     align-items: center;
-    gap: 10px;
+    gap: 0.625rem;
   }
   
   .card__success-invoice-icon {
