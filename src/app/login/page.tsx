@@ -21,6 +21,7 @@ export default function Entrar() {
                 />
                 <Login
                     googleLoaded={googleLoaded}
+                    enableGoogleOneTap={true}
                 />
             </>
         </Column>

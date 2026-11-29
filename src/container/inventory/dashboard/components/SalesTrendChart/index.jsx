@@ -409,6 +409,8 @@ export const SalesTrendChart = ({
 
   const totalRevenue = toSafeNumber(trend?.totalRevenue)
   const totalOrders = toSafeNumber(trend?.totalOrders)
+  const totalGrossRevenue = toSafeNumber(trend?.totalGrossRevenue)
+  const totalRefunds = toSafeNumber(trend?.totalRefunds)
 
   /**
    * Allows navigating data points using the keyboard.
@@ -839,6 +841,12 @@ export const SalesTrendChart = ({
                     <strong>
                       {formatCurrency(averageTicket(totalRevenue, totalOrders), { currency })}
                     </strong>
+                  </Text>
+                )}
+                {totalRefunds > 0 && (
+                  <Text as='span' className={styles.headerSubItem} size='sm'>
+                    Bruto <strong>{formatCurrency(totalGrossRevenue, { currency })}</strong>
+                    {' · '}Devoluciones <strong>−{formatCurrency(totalRefunds, { currency })}</strong>
                   </Text>
                 )}
                 <span className={styles.granularityTag}>

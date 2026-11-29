@@ -8,6 +8,7 @@ import {
 } from 'react'
 
 import { Context } from '../../../context/Context'
+import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard'
 import styles from './SaleRefundsPanel.module.css'
 
 const formatMinor = (minor: string) => {
@@ -41,6 +42,11 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
       disposition: dispositions[line.shoppingCartId] ?? 'RESTOCK' }] : []
   }), [preview, quantities, dispositions])
   const disabled = busy || loading
+  // preventClose/onBeforeClose for this inline flow; an uncertain attempt keeps its key only in memory.
+  const { confirmLeave } = useFinancialLeaveGuard({
+    busy,
+    dirty: Boolean(reason.trim() || externalReference.trim() || selectedLines.length || pendingAttempt.current)
+  })
   useEffect(() => { setCashArmed(false) }, [searched, scope, quantities, dispositions, reason, cashSessionId, defaultDisposition])
   async function submit() {
     if (!searched || !preview) {return}
@@ -61,6 +67,10 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
       const refund = await request({ ...data,idempotencyKey: attempt.key })
       pendingAttempt.current = null
       setCashArmed(false)
+      // Clear the form: a second click must not issue another refund for the remaining units.
+      setQuantities({})
+      setDispositions({})
+      setReason('')
       void accounting.refetch().catch(() => undefined)
       sendNotification({ title: refund.status==='COMPLETED'?'Devolución confirmada':'Devolución solicitada',
         description:refund.status==='COMPLETED'?'El dinero y el inventario se registraron.':'Pendiente de comprobar el abono externo. No se ha contabilizado como reembolsado.',
@@ -98,7 +108,7 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
       <Text as='h1' weight={700} customSize='clamp(1.25rem,3vw,1.8rem)'>Devoluciones de ventas</Text>
       <Text as='p' color='gray-light'>Busca la venta, selecciona las unidades y confirma cómo se devolverá el dinero.</Text>
     </header>
-    <form className={styles.search} onSubmit={e=>{e.preventDefault();setSearched(saleReference.trim());setQuantities({})}}>
+    <form className={styles.search} onSubmit={e=>{e.preventDefault();if(saleReference.trim()!==searched&&!confirmLeave()){return};setSearched(saleReference.trim());setQuantities({})}}>
       <label htmlFor='saleRefundReference'>Referencia de venta</label>
       <div className={styles.row}><input id='saleRefundReference' value={saleReference} onChange={e=>setSaleReference(e.target.value)} placeholder='Ej. T-52285375' required/>
         <button type='submit' disabled={disabled}>Buscar venta</button></div>

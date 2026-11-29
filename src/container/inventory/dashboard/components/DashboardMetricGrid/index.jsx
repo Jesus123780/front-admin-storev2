@@ -13,7 +13,7 @@ export const DashboardMetricGrid = ({ filter, currency, periodLabel }) => {
   const common = { loading: loading && !summary }
   return (
     <div className={styles.grid}>
-      <DashboardMetricCard {...common} comparisonLabel={comparison} currencySymbol={getCurrencySymbol(currency)} featured iconName='IconDollar' isCurrency label={periodLabel ? `Ingresos totales - ${periodLabel}` : 'Ingresos totales'} metric={summary?.revenue} sparkline={summary?.revenueSparkline ?? []} value={summary?.revenue?.value}/>
+      <DashboardMetricCard {...common} comparisonLabel={comparison} currencySymbol={getCurrencySymbol(currency)} breakdown={[{ label: 'Ventas brutas', value: summary?.grossRevenue?.value }, { label: 'Devoluciones', value: summary?.refunds?.value, negative: true }]} featured iconName='IconDollar' isCurrency label={periodLabel ? `Ingreso neto - ${periodLabel}` : 'Ingreso neto'} metric={summary?.revenue} sparkline={summary?.revenueSparkline ?? []} value={summary?.revenue?.value}/>
       <DashboardMetricCard {...common} comparisonLabel={comparison} iconName='IconShopping' iconTone='blue' label='Total de pedidos' metric={summary?.orders} sparkline={summary?.ordersSparkline ?? []} value={summary?.orders?.value}/>
       <DashboardMetricCard {...common} iconName='IconInventory' iconTone='purple' label='Productos' metric={summary?.products} subtitle='Catálogo activo' value={summary?.products?.value}/>
       <DashboardMetricCard {...common} iconName='IconUser' iconTone='rose' label='Clientes activos' metric={summary?.activeCustomers} subtitle='Clientes activos registrados' value={summary?.activeCustomers?.value}/>

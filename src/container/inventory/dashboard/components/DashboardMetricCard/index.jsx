@@ -19,7 +19,7 @@ const isNumeric = value => (typeof value === 'number' || (typeof value === 'stri
 export const DashboardMetricCard = ({
   label, value, iconName, isCurrency = false, currencySymbol = '$',
   metric = null, sparkline = [], comparisonLabel = '', subtitle = '',
-  featured = false, loading = false, iconTone = 'green'
+  featured = false, loading = false, iconTone = 'green', breakdown = []
 }) => {
   const className = `${styles.card} ${featured ? styles.featured : ''}`
   if (loading) {
@@ -63,6 +63,23 @@ export const DashboardMetricCard = ({
         )}
       </div>
 
+      {breakdown.length > 0 && (
+        <dl className={styles.breakdown}>
+          {breakdown.map(item => {
+            const known = isNumeric(item.value)
+            const amount = known ? String(numberFormat(Math.abs(Number(item.value)))) : '—'
+            const sign = known && item.negative && Number(item.value) !== 0 ? '−' : ''
+
+            return (
+              <div className={styles.breakdownItem} key={item.label}>
+                <dt>{item.label}</dt>
+                <dd>{sign}{known && isCurrency ? `${currencySymbol} ` : ''}{amount}</dd>
+              </div>
+            )
+          })}
+        </dl>
+      )}
+
       <footer className={styles.footer}>
         {showComparison && (
           <span aria-label={`Variación ${meta.label}: ${changeText} ${comparisonLabel}`} className={`${styles.trend} ${styles[`trend_${trend}`]}`}>
@@ -88,5 +105,11 @@ DashboardMetricCard.propTypes = {
   subtitle: PropTypes.string,
   featured: PropTypes.bool,
   loading: PropTypes.bool,
-  iconTone: PropTypes.oneOf(['green', 'blue', 'purple', 'rose'])
+  iconTone: PropTypes.oneOf(['green', 'blue', 'purple', 'rose']),
+  /** Secondary figures shown under the value, e.g. gross and refunds behind a net amount. */
+  breakdown: PropTypes.arrayOf(PropTypes.shape({
+    label: PropTypes.string.isRequired,
+    value: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+    negative: PropTypes.bool
+  }))
 }
