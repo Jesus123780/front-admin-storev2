@@ -1,7 +1,12 @@
 'use client';
-import { buildDeliveryUpdate, changeDraftMode, DELIVERY_MODE_INFO, DELIVERY_MODES, deliveryAdminError, editDeliveryDraft, formatDeliveryMoney, initialDeliveryDraft, normalizeDeliveryDraft, useDeliveryMethodMutations, useGetAllDeliveryMethods, useStore } from 'npm-pkg-hook';
+import {
+ buildDeliveryUpdate, changeDraftMode, DELIVERY_MODE_INFO, DELIVERY_MODES, deliveryAdminError, editDeliveryDraft, formatDeliveryMoney, initialDeliveryDraft, normalizeDeliveryDraft, useDeliveryMethodMutations, useGetAllDeliveryMethods, useStore 
+} from 'npm-pkg-hook';
 import type { FormEvent } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+ useEffect, useMemo, useRef, useState 
+} from 'react';
+
 import styles from './styles.module.css';
 export type DeliveryMode = 'NONE' | 'MERCHANT' | 'MERCHANT_EXTERNAL' | 'THIRD_PARTY_COLLECTED' | 'THIRD_PARTY_DIRECT' | 'MERCHANT_SUBSIDIZED' | 'MERCHANT_SUBSIDIZED_EXTERNAL';
 export interface DeliveryMethod {
@@ -131,9 +136,9 @@ function DeliveryMethodsManager({ storeId }: {
         const result = catalog.methods.filter(m => (filter === 'ALL' || m.active === (filter === 'ACTIVE')) &&
             term(`${m.name} ${m.code} ${DELIVERY_MODE_INFO[m.mode].label}`).includes(query));
         if (sort === 'NAME')
-            result.sort((a, b) => collator.compare(a.name, b.name));
+            {result.sort((a, b) => collator.compare(a.name, b.name));}
         if (sort === 'ACTIVE')
-            result.sort((a, b) => Number(b.active) - Number(a.active) || collator.compare(a.name, b.name));
+            {result.sort((a, b) => Number(b.active) - Number(a.active) || collator.compare(a.name, b.name));}
         return result;
     }, [catalog.methods, filter, search, sort]);
     const resetFilters = () => { setFilter('ALL'); setSearch(''); setSort('DEFAULT'); };
@@ -148,9 +153,9 @@ function DeliveryMethodsManager({ storeId }: {
     } }, [editor]);
     const closeEditor = () => { setEditor(null); titleRef.current?.focus(); };
     const startCreate = () => { if (locked || !catalog.ready)
-        return; setNotice(null); setDraft(initialDeliveryDraft()); setEditor({ kind: 'create' }); };
+        {return;} setNotice(null); setDraft(initialDeliveryDraft()); setEditor({ kind: 'create' }); };
     const startEdit = (m: ManagedDeliveryMethod) => { if (locked || !catalog.ready)
-        return; setNotice(null); setDraft(editDeliveryDraft(m)); setEditor({ kind: 'edit', original: m }); };
+        {return;} setNotice(null); setDraft(editDeliveryDraft(m)); setEditor({ kind: 'edit', original: m }); };
     const patch = <K extends keyof DeliveryMethodDraft,>(key: K, value: DeliveryMethodDraft[K]) => setDraft(current => ({ ...current, [key]: value }));
     async function run(work: () => Promise<void>) {
         if (actionLock.current || !catalog.ready) {

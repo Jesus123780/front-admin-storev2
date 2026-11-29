@@ -15,9 +15,7 @@ import {
   getGlobalStyle,
   GoogleLogin,
   Icon,
-  LoadingButton,
-  ROUTES,
-  Text
+  LoadingButton
 } from 'pkg-components'
 import React, {
   useCallback,
@@ -58,7 +56,7 @@ const IS_DEV = process.env.NODE_ENV === 'development'
  */
 const DEV_LOGIN_EMAIL =
   process.env.NEXT_PUBLIC_DEV_LOGIN_EMAIL ||
-  'prueba_local_41@local.test'
+  'prueba_local_43@local.test'
 
 const DEV_LOGIN_ID =
   process.env.NEXT_PUBLIC_DEV_LOGIN_ID || 'dev-user-local'

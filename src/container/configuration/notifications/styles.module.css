@@ -1,0 +1,39 @@
+/* Order alerts settings — scoped tokens, same palette as the delivery settings. */
+.page {
+  --nt-bg: var(--color-background-white, #fff);
+  --nt-ink: var(--color-text-black, #282828);
+  --nt-muted: var(--color-text-gray-light, #666);
+  --nt-border: var(--color-neutral-gray, #e5e5e5);
+  --nt-accent: var(--color-background-primary, #ea1d2c);
+  --nt-success: var(--color-feedback-success-dark, #50a773);
+  --nt-radius: var(--border-radius-md, 12px);
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  padding: clamp(16px, 3vw, 36px);
+  color: var(--nt-ink);
+  font-family: var(--font-family-regular, sans-serif);
+  font-size: var(--font-size-md, 14px);
+  line-height: 1.5;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.header h1 { margin: 0 0 4px; font-size: clamp(1.25rem, 3vw, 1.6rem); font-weight: 700; }
+.header p, .help, .note { margin: 0; color: var(--nt-muted); }
+.card { display: grid; gap: 16px; padding: 20px; border: 1px solid var(--nt-border); border-radius: var(--nt-radius); background: var(--nt-bg); min-width: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.row > div { min-width: 0; flex: 1 1 260px; }
+.row h2 { margin: 0 0 4px; font-size: 1rem; font-weight: 600; }
+.badge { padding: 4px 10px; border-radius: 999px; font-size: .75rem; font-weight: 600; white-space: nowrap; background: #f1f4f2; color: var(--nt-muted); }
+.badge[data-state='active'] { background: #e8f6ee; color: #08764e; }
+.badge[data-state='blocked'] { background: #fff0f1; color: #a82d40; }
+.error { margin: 0; color: #a82d40; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions:empty { display: none; }
+.actions button { font: inherit; padding: 10px 16px; border: 0; border-radius: 8px; background: var(--nt-accent); color: #fff; font-weight: 600; cursor: pointer; }
+.actions button.secondary { background: transparent; color: var(--nt-ink); border: 1px solid var(--nt-border); }
+.actions button:disabled { opacity: .55; cursor: not-allowed; }
+.actions button:focus-visible { outline: 2px solid var(--color-secondary-blue, #0062ff); outline-offset: 2px; }
+.note { font-size: .85rem; }
