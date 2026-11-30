@@ -9,6 +9,8 @@ import {
 } from 'pkg-components'
 import { type FormEvent, useState } from 'react'
 
+import { BRAND_NAME } from '@/utils/brand'
+
 import { loginWithPassword } from '../../utils/session/loginWithPassword'
 import { withNext } from '../../utils/session/nextPath'
 import { useSetSession } from '../../utils/session/useSetSession'
@@ -135,7 +137,7 @@ export const Invitation = ({ token }: { token: string }) => {
         <header className={styles.header}>
           <h1>Únete a {preview.storeName}</h1>
           <p className={styles.muted}>
-            {preview.employeeName ? `Hola ${preview.employeeName}, ` : ''}te invitaron a trabajar en Venty.
+            {preview.employeeName ? `Hola ${preview.employeeName}, ` : ''}te invitaron a trabajar en {BRAND_NAME}.
           </p>
         </header>
 

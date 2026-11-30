@@ -1,3 +1,5 @@
+import { BRAND_NAME } from '@/utils/brand'
+
 import type { OrderRecord } from '../types'
 import {
  clientName, formatCOP, formatOrderDate, orderAmount 
@@ -67,7 +69,7 @@ export async function exportOrderPdf(order: OrderRecord): Promise<void> {
     text(`Estado de devoluciones: ${order.refundSummary.commercialStatus}`, 9)
   }
   line()
-  text('Documento informativo generado desde Venty. No reemplaza una factura electrónica ni un comprobante fiscal.', 8)
+  text(`Documento informativo generado desde ${BRAND_NAME}. No reemplaza una factura electrónica ni un comprobante fiscal.`, 8)
   const cleanCode = order.pCodeRef.replace(/[^\w-]/g, '_').slice(0, 90)
   pdf.save(`orden-${cleanCode}.pdf`)
 }

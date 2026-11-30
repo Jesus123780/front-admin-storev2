@@ -1,3 +1,5 @@
+import { BRAND_NAME } from '@/utils/brand'
+
 import { FAQS } from '../../constants/content'
 import shared from '../../shared.module.css'
 import { Reveal } from '../Reveal'
@@ -15,7 +17,7 @@ export const FrequentlyAskedQuestions = () => (
         <p className={shared.eyebrow}>Preguntas frecuentes</p>
         <h2 className={shared.title} id='faq-title'>Resolvemos tus dudas</h2>
         <p className={shared.lead}>
-          Lo que más nos preguntan antes de empezar con Venty.
+          Lo que más nos preguntan antes de empezar con {BRAND_NAME}.
         </p>
       </Reveal>
 

@@ -1,3 +1,5 @@
+import { BRAND_NAME } from '@/utils/brand'
+
 import type {
   BusinessType,
   FaqItem,
@@ -75,12 +77,12 @@ export const GETTING_STARTED: readonly GettingStartedStep[] = [
 
 export const FAQS: readonly FaqItem[] = [
   {
-    question: '¿Cómo creo mi comercio en Venty?',
+    question: `¿Cómo creo mi comercio en ${BRAND_NAME}?`,
     answer: 'Crea tu cuenta con tu correo y completa el registro del comercio en cinco pasos: datos iniciales, información legal, actividad económica, ubicación y confirmación. Si sales a mitad del proceso, tu avance queda guardado para que continúes después.'
   },
   {
-    question: '¿Venty sirve solo para restaurantes?',
-    answer: 'No. Venty está pensado para cualquier comercio que venda productos: restaurantes, cafeterías, tiendas, minimercados, panaderías y negocios minoristas. Las mesas y los pedidos se usan solo si tu negocio los necesita.'
+    question: `¿${BRAND_NAME} sirve solo para restaurantes?`,
+    answer: `No. ${BRAND_NAME} está pensado para cualquier comercio que venda productos: restaurantes, cafeterías, tiendas, minimercados, panaderías y negocios minoristas. Las mesas y los pedidos se usan solo si tu negocio los necesita.`
   },
   {
     question: '¿Qué métodos de pago puedo registrar en el punto de venta?',
@@ -100,7 +102,7 @@ export const FAQS: readonly FaqItem[] = [
   },
   {
     question: '¿Puedo usar un lector de códigos?',
-    answer: 'Sí. Venty permite escanear códigos de barras y códigos QR para encontrar productos más rápido al vender.'
+    answer: `Sí. ${BRAND_NAME} permite escanear códigos de barras y códigos QR para encontrar productos más rápido al vender.`
   },
   {
     question: '¿Puedo administrar varios comercios con la misma cuenta?',

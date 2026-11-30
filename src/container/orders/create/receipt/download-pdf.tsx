@@ -5,6 +5,8 @@ import {
 } from '@react-pdf/renderer'
 import React from 'react'
 
+import { BRAND_NAME } from '@/utils/brand'
+
 import type { InvoiceSnapshot } from '../sale-invoice-snapshot'
 import {
  formatReceiptMoney, paymentRows, receiptRows 
@@ -23,7 +25,7 @@ export async function downloadConfirmedReceipt(snapshot:InvoiceSnapshot,texts:Re
     {view.items.map(item=><View key={item.key} style={styles.line}><View style={styles.row}><Text style={[styles.label,styles.strong]}>{item.name}{item.free?' (Cortesia)':''}</Text><Text style={styles.value}>{formatReceiptMoney(item.total)}</Text></View><Text style={styles.muted}>{item.quantity} x {formatReceiptMoney(item.unitPrice)} / ud.</Text>{item.discountAmount!==null&&item.discountAmount>0&&<Text style={styles.muted}>Descuento producto: {formatReceiptMoney(item.discountAmount)}</Text>}{item.extras.map(e=><View key={e.key} style={[styles.row,styles.extra]}><Text style={styles.label}>{e.quantity} x {e.name}</Text><Text style={styles.value}>{formatReceiptMoney(e.total)}</Text></View>)}{item.optionals.map(g=><View key={g.key} style={styles.extra}><Text>{g.name}</Text>{g.options.map(s=><Text key={s.key} style={styles.muted}>- {s.name}</Text>)}</View>)}{item.comment&&<Text style={styles.muted}>Nota: {item.comment}</Text>}</View>)}
     <Text style={styles.title}>Resumen de compra</Text>{receiptRows(view.financials).map(r=><View key={r.label} style={r.label==='Total a cobrar en POS'?[styles.row,styles.total]:styles.row} wrap={false}><Text style={styles.label}>{r.label==='Total a cobrar en POS'?'Total registrado en POS':r.label}</Text><Text style={styles.value}>{r.effect==='SUBTRACT'?'- ':''}{r.value}</Text></View>)}
     <Text style={styles.title}>Pago</Text>{paymentRows(view.payment).map(r=><View key={r.label} style={styles.row}><Text style={styles.label}>{r.label}</Text><Text style={styles.value}>{r.value}</Text></View>)}
-    {view.financials.warnings.map(w=><Text key={w} style={styles.muted}>{w}</Text>)}<Text style={styles.footer}>{footerText} · Venty POS</Text>
+    {view.financials.warnings.map(w=><Text key={w} style={styles.muted}>{w}</Text>)}<Text style={styles.footer}>{footerText} · {BRAND_NAME} POS</Text>
   </Page></Document>
   const blob=await pdf(doc).toBlob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`VENTA_${reference.replace(/[^a-zA-Z0-9_-]/g,'_')}.pdf`;document.body.appendChild(link);try{link.click()}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 }

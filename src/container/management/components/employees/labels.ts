@@ -1,4 +1,6 @@
 import { getDateFormatter } from 'npm-pkg-hook'
+
+import { BRAND_NAME } from '@/utils/brand'
 export const EMPLOYEE_STATUS_LABEL: Record<string, { label: string, color: 'success' | 'warning' | 'gray' | 'error' }> = {
   INVITED: { label: 'Invitado', color: 'warning' },
   ACTIVE: { label: 'Activo', color: 'success' },
@@ -23,7 +25,7 @@ export const CHANNEL_LABEL: Record<string, string> = {
 export const SENDER_LABEL: Record<string, string> = {
   USER: 'Mi WhatsApp',
   STORE: 'WhatsApp del comercio',
-  SYSTEM: 'Venty'
+  SYSTEM: BRAND_NAME
 }
 
 export const SESSION_STATUS_LABEL: Record<string, string> = {

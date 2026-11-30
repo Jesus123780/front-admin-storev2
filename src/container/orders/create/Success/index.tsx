@@ -11,6 +11,8 @@ import {
 } from 'pkg-components'
 import React from 'react'
 
+import { BRAND_NAME } from '@/utils/brand'
+
 import { useModalLayer } from '../modalLayers'
 import styles from './styles.module.css'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
@@ -151,7 +153,7 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
           })}
         </div>
         <Divider marginBottom='0.9375rem' />
-        <AlertInfo message={`Mira y gestiona tus pedidos realizados en tienda ${process.env.NEXT_PUBLIC_BUSINESS_TITLE}`} type='warning' />
+        <AlertInfo message={`Mira y gestiona tus pedidos realizados en tienda ${BRAND_NAME}`} type='warning' />
       </div>
 
     </AwesomeModal>

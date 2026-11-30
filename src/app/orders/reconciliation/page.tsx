@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 
 import SalesReconciliation from '@/container/orders/reconciliation'
-export const metadata: Metadata = { title:'Conciliación financiera | Venty',description:'Auditoría de ventas registradas' }
+import { BRAND_NAME } from '@/utils/brand'
+export const metadata: Metadata = { title:`Conciliación financiera | ${BRAND_NAME}`,description:'Auditoría de ventas registradas' }
 export default function Page(){return <SalesReconciliation/>}

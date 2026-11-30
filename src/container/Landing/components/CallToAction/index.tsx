@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { ROUTES } from 'pkg-components/utils'
 
+import { BRAND_NAME } from '@/utils/brand'
+
 import shared from '../../shared.module.css'
 import { LandingIcon } from '../LandingIcon'
 import { Reveal } from '../Reveal'
@@ -20,7 +22,7 @@ export const CallToAction = () => (
         <div className={styles.copy}>
           <h2 className={styles.title} id='cta-title'>Tu próximo gran negocio comienza aquí.</h2>
           <p className={styles.lead}>
-            Administra, vende y haz crecer tu comercio con Venty. Crea tu cuenta y configura tu
+            Administra, vende y haz crecer tu comercio con {BRAND_NAME}. Crea tu cuenta y configura tu
             tienda en minutos.
           </p>
           <div className={styles.actions}>

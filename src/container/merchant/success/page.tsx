@@ -11,6 +11,8 @@ import {
 } from 'pkg-components'
 import { useState } from 'react'
 
+import { BRAND_NAME } from '@/utils/brand'
+
 import styles from './page.module.css'
 
 export default function RegisterSuccessContainer() {
@@ -93,7 +95,7 @@ export default function RegisterSuccessContainer() {
           lineHeight='relaxed'
         >
           Tu usuario y tu comercio se crearon correctamente.
-          ¡Bienvenido a Venty!
+          ¡Bienvenido a {BRAND_NAME}!
         </Text>
 
         <div className={styles.summary}>

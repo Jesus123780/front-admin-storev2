@@ -4,6 +4,8 @@
 import { useElectronUpdater } from 'npm-pkg-hook'
 import { useEffect, useRef, useState } from 'react'
 
+import { BRAND_NAME } from '@/utils/brand'
+
 import styles from './styles.module.css'
 
 type VisibleStatus =
@@ -42,14 +44,13 @@ const shouldShow = (
   )
 }
 
-
 /**
  * El error técnico se conserva en electron-log desde el proceso principal.
  * En la interfaz solo mostramos información útil y accionable.
  */
 const getFriendlyUpdateError = (message: string | null): string => {
   if (!message) {
-    return 'No pudimos comprobar las actualizaciones. Puedes seguir usando Venty e intentarlo más tarde.'
+    return `No pudimos comprobar las actualizaciones. Puedes seguir usando ${BRAND_NAME} e intentarlo más tarde.`
   }
 
   if (
@@ -58,14 +59,14 @@ const getFriendlyUpdateError = (message: string | null): string => {
     message.includes('Cannot find') && message.includes('release artifacts') ||
     (message.includes('404') && message.includes('releases/download'))
   ) {
-    return 'La actualización aún no está disponible para tu equipo. Puedes seguir usando Venty e intentarlo más tarde.'
+    return `La actualización aún no está disponible para tu equipo. Puedes seguir usando ${BRAND_NAME} e intentarlo más tarde.`
   }
 
   if (/ENOTFOUND|ETIMEDOUT|ECONNRESET|ERR_INTERNET_DISCONNECTED|network|fetch failed|internet|offline/i.test(message)) {
     return 'No pudimos conectarnos para buscar actualizaciones. Comprueba tu conexión e inténtalo nuevamente.'
   }
 
-  return 'No pudimos completar la actualización. Venty sigue disponible; puedes intentarlo más tarde.'
+  return `No pudimos completar la actualización. ${BRAND_NAME} sigue disponible; puedes intentarlo más tarde.`
 }
 
 const formatMb = (bytes: number): string => {
@@ -353,7 +354,7 @@ export const ElectronUpdateModal = () => {
         )}
 
         <p className={styles.footer}>
-          Venty {currentVersion ? `v${currentVersion}` : ''}
+          {BRAND_NAME} {currentVersion ? `v${currentVersion}` : ''}
           {' · '}
           Actualizaciones
         </p>

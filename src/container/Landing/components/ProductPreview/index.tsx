@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react'
 
+import { BRAND_NAME } from '@/utils/brand'
+
 import {
   DEMO_CART,
   DEMO_CART_TOTAL,
@@ -16,11 +18,11 @@ import styles from './styles.module.css'
 const SIDEBAR_ICONS = ['IconGrid', 'IconSales', 'IconInventory', 'IconWallet', 'IconUser', 'IconChart'] as const
 const FLOATING_GOODS = ['IconBread', 'IconDrink', 'IconShopping'] as const
 
-/** Ilustración del panel de Venty con datos ficticios. No consulta el backend. */
+/** Ilustración del panel de {BRAND_NAME} con datos ficticios. No consulta el backend. */
 export const ProductPreview = () => (
   <figure className={styles.stage}>
     <figcaption className={shared.visuallyHidden}>
-      Vista ilustrativa del panel de Venty con ventas, caja y un ticket del punto de venta. {DEMO_LABEL}.
+      Vista ilustrativa del panel de {BRAND_NAME} con ventas, caja y un ticket del punto de venta. {DEMO_LABEL}.
     </figcaption>
 
     {FLOATING_GOODS.map((icon, index) => (

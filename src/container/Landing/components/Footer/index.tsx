@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { ROUTES } from 'pkg-components/utils'
 
+import { BRAND_NAME } from '@/utils/brand'
+
 import { NAV_ITEMS } from '../../constants/content'
 import shared from '../../shared.module.css'
 import { Brand } from '../Brand'
@@ -51,7 +53,7 @@ export const Footer = () => (
       </nav>
     </div>
     <div className={`${shared.container} ${styles.bottom}`}>
-      <p>© {new Date().getFullYear()} Venty. Todos los derechos reservados.</p>
+      <p>© {new Date().getFullYear()} {BRAND_NAME}. Todos los derechos reservados.</p>
     </div>
   </footer>
 )
