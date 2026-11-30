@@ -99,12 +99,12 @@ export function LoadingProvider({
   )
 }
 
-export function useVentyLoading() {
+export function useLoading() {
   const context = useContext(LoadingContext)
 
   if (!context) {
     throw new Error(
-      'useVentyLoading debe usarse dentro de LoadingProvider'
+      'useLoading debe usarse dentro de LoadingProvider'
     )
   }
 
