@@ -1,0 +1,12 @@
+@media (prefers-reduced-motion: no-preference) {
+  .reveal {
+    transition:
+      opacity var(--landing-duration) var(--landing-ease) var(--reveal-delay, 0ms),
+      transform var(--landing-duration) var(--landing-ease) var(--reveal-delay, 0ms);
+  }
+
+  .reveal[data-reveal='pending'] {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}

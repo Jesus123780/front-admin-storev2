@@ -1,0 +1,274 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-index-50);
+  background: color-mix(in srgb, var(--landing-surface) 82%, transparent);
+  backdrop-filter: saturate(1.6) blur(14px);
+  -webkit-backdrop-filter: saturate(1.6) blur(14px);
+  border-bottom: var(--border-width-xs, 1px) solid transparent;
+  transition:
+    border-color var(--landing-duration-fast) var(--landing-ease),
+    box-shadow var(--landing-duration-fast) var(--landing-ease),
+    background-color var(--landing-duration-fast) var(--landing-ease);
+}
+
+.header[data-scrolled='true'],
+.header[data-open='true'] {
+  background: color-mix(in srgb, var(--landing-surface) 94%, transparent);
+  border-bottom-color: var(--landing-line);
+  box-shadow: 0 8px 24px -20px rgb(27 33 56 / 40%);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-xl);
+  height: var(--landing-header-height);
+}
+
+.desktopNav {
+  display: none;
+}
+
+.navList {
+  display: flex;
+  gap: var(--spacing-sm);
+  padding: 0;
+  list-style: none;
+}
+
+.navLink {
+  position: relative;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--landing-touch);
+  padding: 0 var(--spacing-lg);
+  border-radius: var(--border-radius-full);
+  color: var(--landing-muted);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  transition: color var(--landing-duration-fast) var(--landing-ease), background-color var(--landing-duration-fast) var(--landing-ease);
+}
+
+.navLink:hover {
+  color: var(--landing-ink);
+  background: var(--landing-subtle);
+}
+
+.navLink[aria-current='location'] {
+  color: var(--landing-ink);
+}
+
+.navLink::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: var(--spacing-sm);
+  width: var(--spacing-sm);
+  height: var(--spacing-sm);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-brand);
+  opacity: 0;
+  transform: translateX(-50%) scale(0);
+  transition: opacity var(--landing-duration-fast) var(--landing-ease), transform var(--landing-duration-fast) var(--landing-ease);
+}
+
+.navLink[aria-current='location']::after {
+  opacity: 1;
+  transform: translateX(-50%) scale(1);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+}
+
+.loginLink {
+  display: none;
+  align-items: center;
+  min-height: var(--landing-touch);
+  padding: 0 var(--spacing-lg);
+  color: var(--landing-ink);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+.loginLink:hover {
+  color: var(--landing-brand-ink);
+}
+
+.cta {
+  display: none;
+  padding-inline: var(--spacing-xl);
+  font-size: var(--font-size-md);
+}
+
+.toggle {
+  display: inline-grid;
+  place-items: center;
+  width: var(--landing-touch);
+  height: var(--landing-touch);
+  padding: 0;
+  border: var(--border-width-xs, 1px) solid var(--landing-line);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-surface);
+  color: var(--landing-ink);
+  cursor: pointer;
+}
+
+.toggleBars,
+.toggleBars::before,
+.toggleBars::after {
+  display: block;
+  width: 1.1rem;
+  height: 2px;
+  border-radius: var(--border-radius-full);
+  background: currentColor;
+  transition: transform var(--landing-duration-fast) var(--landing-ease), opacity var(--landing-duration-fast) var(--landing-ease);
+}
+
+.toggleBars {
+  position: relative;
+}
+
+.toggleBars::before,
+.toggleBars::after {
+  content: '';
+  position: absolute;
+  left: 0;
+}
+
+.toggleBars::before {
+  transform: translateY(-6px);
+}
+
+.toggleBars::after {
+  transform: translateY(6px);
+}
+
+.header[data-open='true'] .toggleBars {
+  background: transparent;
+}
+
+.header[data-open='true'] .toggleBars::before {
+  background: var(--landing-ink);
+  transform: rotate(45deg);
+}
+
+.header[data-open='true'] .toggleBars::after {
+  background: var(--landing-ink);
+  transform: rotate(-45deg);
+}
+
+/* Panel móvil */
+.panel {
+  position: absolute;
+  inset: 100% 0 auto;
+  max-height: calc(100dvh - var(--landing-header-height));
+  overflow-y: auto;
+  padding-block: var(--spacing-xl) var(--spacing-3xl);
+  background: var(--landing-surface);
+  border-bottom: var(--border-width-xs, 1px) solid var(--landing-line);
+  box-shadow: var(--landing-shadow-raised);
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition:
+    opacity var(--landing-duration-fast) var(--landing-ease),
+    transform var(--landing-duration-fast) var(--landing-ease),
+    visibility 0s linear var(--landing-duration-fast);
+}
+
+.header[data-open='true'] .panel {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.panelList {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+
+.panelList li {
+  border-bottom: var(--border-width-xs, 1px) solid var(--landing-line);
+}
+
+.panelLink {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--landing-touch) + var(--spacing-md));
+  color: var(--landing-ink);
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-tight);
+  text-decoration: none;
+}
+
+.panelActions {
+  display: grid;
+  gap: var(--spacing-lg);
+  margin-top: var(--spacing-2xl);
+}
+
+.scrim {
+  /* backdrop-filter del header lo convierte en bloque contenedor: se posiciona bajo él. */
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 100dvh;
+  z-index: var(--z-index--1);
+  padding: 0;
+  border: 0;
+  background: var(--color-background-overline);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--landing-duration-fast) var(--landing-ease);
+}
+
+.header[data-open='true'] .scrim {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .header[data-open='true'] .panelList li {
+    animation: itemIn 320ms var(--landing-ease) both;
+    animation-delay: calc(var(--item-index, 0) * 40ms);
+  }
+}
+
+@keyframes itemIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (min-width: 30em) {
+  .cta {
+    display: inline-flex;
+  }
+}
+
+@media (min-width: 64em) {
+  .desktopNav {
+    display: block;
+  }
+
+  .loginLink {
+    display: inline-flex;
+  }
+
+  .toggle,
+  .panel,
+  .scrim {
+    display: none;
+  }
+}

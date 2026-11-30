@@ -1,0 +1,118 @@
+.layout {
+  display: grid;
+  gap: var(--spacing-3xl);
+}
+
+.intro {
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-xl);
+}
+
+.list {
+  display: grid;
+  gap: var(--spacing-md);
+}
+
+.item {
+  border: var(--border-width-xs, 1px) solid var(--landing-line);
+  border-radius: var(--landing-radius-lg);
+  background: var(--landing-surface);
+  transition: border-color var(--landing-duration-fast) var(--landing-ease), box-shadow var(--landing-duration-fast) var(--landing-ease);
+}
+
+.item[open] {
+  border-color: color-mix(in srgb, var(--landing-brand) 35%, var(--landing-line));
+  box-shadow: var(--landing-shadow);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-xl);
+  min-height: calc(var(--landing-touch) + var(--spacing-xl));
+  padding: var(--spacing-lg) var(--spacing-xl);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  list-style: none;
+  cursor: pointer;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary:hover {
+  color: var(--landing-brand-ink);
+}
+
+.marker {
+  position: relative;
+  flex: none;
+  width: var(--spacing-3xl);
+  height: var(--spacing-3xl);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-subtle);
+}
+
+.marker::before,
+.marker::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.75rem;
+  height: 2px;
+  border-radius: var(--border-radius-full);
+  background: currentColor;
+  transform: translate(-50%, -50%);
+  transition: transform var(--landing-duration-fast) var(--landing-ease);
+}
+
+.marker::after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.item[open] .marker {
+  background: var(--landing-brand);
+  color: var(--landing-on-brand);
+}
+
+.item[open] .marker::after {
+  transform: translate(-50%, -50%) rotate(0deg);
+}
+
+.answer {
+  max-width: 44rem;
+  padding: 0 var(--spacing-xl) var(--spacing-xl);
+  color: var(--landing-muted);
+  font-size: var(--font-size-lg);
+  line-height: 1.65;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .item[open] .answer {
+    animation: answerIn 280ms var(--landing-ease);
+  }
+}
+
+@keyframes answerIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (min-width: 64em) {
+  .layout {
+    grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+    gap: var(--spacing-7xl);
+  }
+
+  .intro {
+    position: sticky;
+    top: calc(var(--landing-header-height) + var(--spacing-3xl));
+    align-self: start;
+  }
+}

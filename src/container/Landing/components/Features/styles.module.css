@@ -1,0 +1,479 @@
+.bento {
+  display: grid;
+  gap: var(--spacing-xl);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.card {
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: var(--spacing-2xl);
+  min-width: 0;
+  padding: var(--spacing-2xl);
+  overflow: hidden;
+  border: var(--border-width-xs, 1px) solid var(--landing-line);
+  border-radius: var(--landing-radius-xl);
+  background: var(--landing-surface);
+  box-shadow: var(--landing-shadow);
+  transition:
+    transform var(--landing-duration-fast) var(--landing-ease),
+    box-shadow var(--landing-duration-fast) var(--landing-ease),
+    border-color var(--landing-duration-fast) var(--landing-ease);
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--landing-brand) 30%, var(--landing-line));
+  box-shadow: var(--landing-shadow-raised);
+}
+
+.cardCopy {
+  display: grid;
+  gap: var(--spacing-md);
+  align-content: start;
+}
+
+.cardTitle {
+  margin-top: var(--spacing-md);
+  font-size: var(--landing-h3);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-tight);
+}
+
+.cardText {
+  color: var(--landing-muted);
+  font-size: var(--font-size-lg);
+}
+
+.visual {
+  align-self: end;
+  font-size: var(--font-size-sm);
+}
+
+/* POS: tarjeta protagonista en tono oscuro */
+.pos .card {
+  background: var(--landing-dark);
+  border-color: var(--landing-dark);
+  color: var(--landing-on-brand);
+}
+
+.pos .cardText {
+  color: color-mix(in srgb, var(--landing-on-brand) 76%, transparent);
+}
+
+.posGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-md);
+}
+
+.posTile,
+.posTileActive {
+  display: grid;
+  justify-items: start;
+  align-content: space-between;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-lg);
+  border: var(--border-width-xs, 1px) solid color-mix(in srgb, var(--landing-on-brand) 14%, transparent);
+  border-radius: var(--landing-radius);
+  background: color-mix(in srgb, var(--landing-on-brand) 6%, transparent);
+  transition: transform var(--landing-duration-fast) var(--landing-ease);
+}
+
+.posTileActive {
+  border-color: var(--landing-brand);
+  background: var(--landing-brand);
+}
+
+.posName {
+  font-weight: var(--font-weight-semibold);
+}
+
+.posPrice {
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+.card:hover .posTile:nth-child(3n + 2) {
+  transform: translateY(-3px);
+}
+
+/* Inventario */
+.stockList {
+  display: grid;
+  gap: var(--spacing-lg);
+  padding: 0;
+  list-style: none;
+}
+
+.stockRow {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: var(--spacing-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.stockOk {
+  color: var(--landing-muted);
+}
+
+.stockLow {
+  color: var(--color-text-error);
+  font-weight: var(--font-weight-bold);
+}
+
+.stockTrack {
+  display: block;
+  height: var(--spacing-md);
+  overflow: hidden;
+  border-radius: var(--border-radius-full);
+  background: var(--landing-subtle);
+}
+
+.stockFill,
+.stockFillLow {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--landing-ink);
+  transform: scaleX(var(--level));
+  transform-origin: left;
+}
+
+.stockFillLow {
+  background: var(--landing-brand);
+}
+
+/* Finanzas */
+.financeCard {
+  display: grid;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xl);
+  border-radius: var(--landing-radius-lg);
+  background: var(--landing-subtle);
+}
+
+.financeLabel {
+  color: var(--landing-muted);
+}
+
+.financeValue {
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-black);
+  letter-spacing: var(--letter-spacing-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.spark {
+  width: 100%;
+  height: 3.5rem;
+  margin-top: var(--spacing-md);
+  overflow: visible;
+}
+
+.sparkArea {
+  fill: color-mix(in srgb, var(--landing-success-strong) 14%, transparent);
+}
+
+.sparkLine {
+  fill: none;
+  stroke: var(--landing-success-strong);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Equipo */
+.teamList {
+  display: grid;
+  gap: var(--spacing-md);
+  padding: 0;
+  list-style: none;
+}
+
+.teamList li {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-lg);
+  padding: var(--spacing-md);
+  border: var(--border-width-xs, 1px) solid var(--landing-line);
+  border-radius: var(--landing-radius);
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: var(--spacing-3xl);
+  height: var(--spacing-3xl);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-accent-soft);
+  color: var(--color-secondary-blue-dark);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.teamName {
+  flex: 1;
+  font-weight: var(--font-weight-semibold);
+}
+
+.rolePill {
+  padding: var(--spacing-xs) var(--spacing-md);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-subtle);
+  color: var(--landing-muted);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Pedidos */
+.pipeline {
+  display: grid;
+  gap: var(--spacing-md);
+  padding: 0;
+  list-style: none;
+}
+
+.pipeline li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md) var(--spacing-lg);
+  border-radius: var(--landing-radius);
+  background: var(--landing-subtle);
+  border-left: 3px solid var(--color-neutral-gray-silver);
+}
+
+.pipeline li[data-step='1'] {
+  border-left-color: var(--landing-warning);
+}
+
+.pipeline li[data-step='2'] {
+  border-left-color: var(--landing-success-strong);
+}
+
+.orderId {
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.orderStatus {
+  color: var(--landing-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+/* Reportes */
+.report {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2xl);
+}
+
+.donut {
+  flex: none;
+  width: 6rem;
+  aspect-ratio: 1;
+  border-radius: var(--border-radius-full);
+  background: conic-gradient(
+    var(--landing-brand) 0 var(--split-a),
+    var(--landing-ink) 0 var(--split-b),
+    var(--landing-accent) 0
+  );
+  mask: radial-gradient(circle, transparent 52%, #000 53%);
+  -webkit-mask: radial-gradient(circle, transparent 52%, #000 53%);
+}
+
+.legend {
+  display: grid;
+  gap: var(--spacing-md);
+  padding: 0;
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+}
+
+.legend strong {
+  margin-left: auto;
+  padding-left: var(--spacing-md);
+}
+
+.legendSwatch {
+  width: var(--spacing-lg);
+  height: var(--spacing-lg);
+  border-radius: var(--border-radius-2xs);
+  background: var(--landing-brand);
+}
+
+.legend li:nth-child(2) .legendSwatch {
+  background: var(--landing-ink);
+}
+
+.legend li:nth-child(3) .legendSwatch {
+  background: var(--landing-accent);
+}
+
+/* Y además */
+.more {
+  margin-top: var(--spacing-4xl);
+  padding-top: var(--spacing-3xl);
+  border-top: var(--border-width-xs, 1px) solid var(--landing-line);
+}
+
+.moreTitle {
+  margin-bottom: var(--spacing-2xl);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.moreList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--spacing-2xl) var(--spacing-3xl);
+  padding: 0;
+  list-style: none;
+}
+
+.moreItem {
+  display: flex;
+  gap: var(--spacing-lg);
+  align-items: flex-start;
+}
+
+.moreItem strong {
+  display: block;
+  font-weight: var(--font-weight-semibold);
+}
+
+.moreIcon {
+  margin-top: var(--spacing-xs);
+  color: var(--landing-brand-ink);
+}
+
+.moreText {
+  color: var(--landing-muted);
+  font-size: var(--font-size-md);
+}
+
+@media (min-width: 48em) {
+  .bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pos {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 64em) {
+  .bento {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .pos {
+    grid-column: span 4;
+    grid-row: span 2;
+  }
+
+  .inventory,
+  .finance {
+    grid-column: span 2;
+  }
+
+  .team,
+  .orders,
+  .reports {
+    grid-column: span 2;
+  }
+
+  .pos .posGrid {
+    gap: var(--spacing-lg);
+  }
+
+  .pos .posTile,
+  .pos .posTileActive {
+    padding: var(--spacing-xl);
+    min-height: 8.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card:hover {
+    transform: translateY(-4px);
+  }
+
+  [data-reveal='visible'] .stockFill,
+  [data-reveal='visible'] .stockFillLow {
+    animation: fillIn 1s var(--landing-ease) both 200ms;
+  }
+
+  [data-reveal='visible'] .sparkLine {
+    stroke-dasharray: 1;
+    animation: draw 1.4s var(--landing-ease) both 200ms;
+  }
+
+  [data-reveal='visible'] .donut {
+    animation: spinIn 1s var(--landing-ease) both 200ms;
+  }
+}
+
+@keyframes fillIn {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes spinIn {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.85);
+  }
+}
+
+/* Barra de cobro dentro de la tarjeta POS */
+.posCheckout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-md) var(--spacing-xl);
+  margin-top: var(--spacing-xl);
+  padding: var(--spacing-lg);
+  border: var(--border-width-xs, 1px) solid color-mix(in srgb, var(--landing-on-brand) 14%, transparent);
+  border-radius: var(--landing-radius-lg);
+  background: color-mix(in srgb, var(--landing-on-brand) 6%, transparent);
+}
+
+.posScan {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  color: color-mix(in srgb, var(--landing-on-brand) 76%, transparent);
+}
+
+.posTotal {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.posTotal strong {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-black);
+}
+
+.posCharge {
+  padding: var(--spacing-md) var(--spacing-2xl);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-brand);
+  font-weight: var(--font-weight-bold);
+}

@@ -1,0 +1,140 @@
+.hero {
+  position: relative;
+  padding-block: clamp(var(--spacing-3xl), 6vw, var(--spacing-8xl)) clamp(var(--spacing-6xl), 8vw, var(--spacing-10xl));
+  isolation: isolate;
+}
+
+/* Retícula de punto de venta + halo de marca. Solo decorativo. */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(60% 55% at 85% 20%, color-mix(in srgb, var(--landing-brand) 12%, transparent), transparent 70%),
+    radial-gradient(40% 40% at 5% 90%, color-mix(in srgb, var(--landing-accent) 8%, transparent), transparent 70%),
+    linear-gradient(var(--landing-line) 1px, transparent 1px) 0 0 / 3rem 3rem,
+    linear-gradient(90deg, var(--landing-line) 1px, transparent 1px) 0 0 / 3rem 3rem;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, #000 30%, transparent 80%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, #000 30%, transparent 80%);
+  opacity: 0.7;
+}
+
+.grid {
+  display: grid;
+  gap: clamp(var(--spacing-4xl), 6vw, var(--spacing-7xl));
+  align-items: center;
+}
+
+.copy {
+  display: grid;
+  gap: var(--spacing-2xl);
+  justify-items: start;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-sm) var(--spacing-lg);
+  border: var(--border-width-xs, 1px) solid var(--landing-line);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-surface);
+  color: var(--landing-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wider);
+  box-shadow: var(--landing-shadow);
+}
+
+.pillDot {
+  width: var(--spacing-md);
+  height: var(--spacing-md);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-brand);
+  box-shadow: 0 0 0 4px var(--landing-brand-soft);
+}
+
+.title {
+  font-size: var(--landing-display);
+  font-weight: var(--font-weight-black);
+  letter-spacing: var(--letter-spacing-tightest);
+  line-height: 1;
+  text-wrap: balance;
+}
+
+.titleAccent {
+  display: block;
+  color: var(--landing-brand-ink);
+}
+
+.lead {
+  max-width: 36rem;
+  color: var(--landing-muted);
+  font-size: var(--landing-lead);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-lg);
+  width: 100%;
+}
+
+.proof {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md) var(--spacing-2xl);
+  padding: 0;
+  list-style: none;
+  color: var(--landing-muted);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+}
+
+.proof li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-md);
+}
+
+.check {
+  display: inline-grid;
+  place-items: center;
+  width: var(--spacing-2xl);
+  height: var(--spacing-2xl);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-success-soft);
+  color: var(--landing-success-strong);
+}
+
+@media (max-width: 29.99em) {
+  .ctas > * {
+    flex: 1 1 100%;
+  }
+}
+
+@media (min-width: 64em) {
+  .grid {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .copy > * {
+    animation: rise 700ms var(--landing-ease) both;
+  }
+
+  .copy > :nth-child(2) { animation-delay: 60ms; }
+  .copy > :nth-child(3) { animation-delay: 120ms; }
+  .copy > :nth-child(4) { animation-delay: 180ms; }
+  .copy > :nth-child(5) { animation-delay: 240ms; }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}

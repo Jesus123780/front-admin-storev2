@@ -1,0 +1,120 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--spacing-xl);
+  padding: 0;
+  list-style: none;
+}
+
+.cardWrap {
+  height: 100%;
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-md);
+  height: 100%;
+  padding: var(--spacing-xl) var(--spacing-xl) var(--spacing-2xl);
+  border: var(--border-width-xs, 1px) solid var(--landing-line);
+  border-radius: var(--landing-radius-xl);
+  background: var(--landing-surface);
+  transition:
+    transform var(--landing-duration-fast) var(--landing-ease),
+    box-shadow var(--landing-duration-fast) var(--landing-ease);
+}
+
+.card:hover {
+  box-shadow: var(--landing-shadow-raised);
+}
+
+/* Composición visual propia por categoría (sin fotografías de terceros). */
+.art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  margin-bottom: var(--spacing-md);
+  overflow: hidden;
+  border-radius: var(--landing-radius-lg);
+  background:
+    radial-gradient(circle at 20% 120%, color-mix(in srgb, var(--landing-brand) 22%, transparent), transparent 55%),
+    repeating-linear-gradient(135deg, transparent 0 14px, color-mix(in srgb, var(--landing-brand) 6%, transparent) 14px 15px),
+    var(--landing-brand-soft);
+  color: var(--landing-brand-ink);
+}
+
+.art[data-variant='1'] {
+  background:
+    radial-gradient(circle at 80% -20%, color-mix(in srgb, var(--landing-accent) 22%, transparent), transparent 55%),
+    repeating-linear-gradient(45deg, transparent 0 14px, color-mix(in srgb, var(--landing-accent) 7%, transparent) 14px 15px),
+    var(--landing-accent-soft);
+  color: var(--color-secondary-blue-dark);
+}
+
+.art[data-variant='2'] {
+  background:
+    radial-gradient(circle at 50% 130%, color-mix(in srgb, var(--landing-warning) 35%, transparent), transparent 60%),
+    repeating-linear-gradient(90deg, transparent 0 18px, color-mix(in srgb, var(--landing-ink) 5%, transparent) 18px 19px),
+    var(--landing-subtle);
+  color: var(--landing-ink);
+}
+
+.artIcon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--spacing-7xl);
+  height: var(--spacing-7xl);
+  border-radius: var(--landing-radius-lg);
+  background: var(--landing-surface);
+  box-shadow: var(--landing-shadow-raised);
+  transition: transform var(--landing-duration) var(--landing-ease);
+}
+
+.artRing {
+  position: absolute;
+  width: calc(var(--spacing-10xl) + var(--spacing-3xl));
+  aspect-ratio: 1;
+  border: var(--border-width-xs, 1px) dashed currentColor;
+  border-radius: var(--border-radius-full);
+  opacity: 0.35;
+}
+
+.title {
+  font-size: var(--landing-h3);
+  font-weight: var(--font-weight-bold);
+}
+
+.text {
+  color: var(--landing-muted);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-md);
+  padding: 0;
+  list-style: none;
+}
+
+.tags li {
+  padding: var(--spacing-xs) var(--spacing-md);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-subtle);
+  border: var(--border-width-xs, 1px) solid var(--landing-line);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card:hover {
+    transform: translateY(-4px);
+  }
+
+  .card:hover .artIcon {
+    transform: rotate(-6deg) scale(1.06);
+  }
+}

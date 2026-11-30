@@ -1,0 +1,91 @@
+/*
+ * Landing pública (/).
+ * Tokens base: pkg-components/stories/assets/public/global.{light,dark}.css
+ * Los tokens --landing-* son semánticos y viven SOLO dentro de .landing:
+ * no alteran el dashboard ni el POS.
+ */
+.landing {
+  /* Layout */
+  --landing-container: 75rem;
+  --landing-gutter: clamp(var(--spacing-xl), 4vw, var(--spacing-4xl));
+  --landing-section-space: clamp(var(--spacing-7xl), 9vw, var(--spacing-10xl));
+  --landing-header-height: var(--spacing-7xl);
+  --landing-touch: 2.75rem; /* área táctil mínima (44px, WCAG 2.5.8) */
+
+  /* Color semántico (alias de tokens base) */
+  --landing-ink: var(--color-text-black);
+  --landing-muted: var(--color-text-gray-light);
+  --landing-surface: var(--color-background-white);
+  --landing-subtle: var(--color-neutral-gray-white);
+  --landing-line: var(--color-neutral-gray);
+  --landing-brand: var(--color-background-primary);
+  --landing-brand-ink: var(--color-text-primary);
+  --landing-brand-soft: var(--color-background-primary-light);
+  --landing-accent: var(--color-secondary-blue);
+  --landing-accent-soft: var(--color-secondary-blue-bg);
+  --landing-warning: var(--color-feedback-warning-light);
+  --landing-on-brand: var(--color-text-white);
+  --landing-dark: var(--color-neutral-black);
+  /* Verde positivo con texto blanco ≥ 4.5:1. --color-background-success (#00a650) solo alcanza 3:1. */
+  --landing-success-strong: #007a3d;
+  --landing-success-soft: color-mix(in srgb, var(--landing-success-strong) 12%, var(--landing-surface));
+
+  /* Forma y profundidad */
+  --landing-radius: var(--border-radius-md);
+  --landing-radius-lg: var(--border-radius-lg);
+  --landing-radius-xl: calc(var(--border-radius-lg) * 1.4);
+  --landing-shadow: var(--box-shadow-2xs);
+  --landing-shadow-raised: 0 1px 2px rgb(27 33 56 / 6%), 0 18px 40px -18px rgb(27 33 56 / 28%);
+
+  /* Tipografía */
+  --landing-display: clamp(var(--font-size-5xl), 1.2rem + 4.4vw, calc(var(--font-size-6xl) * 1.55));
+  --landing-h2: clamp(var(--font-size-3xl), 1rem + 2.6vw, var(--font-size-6xl));
+  --landing-h3: var(--font-size-titles-md);
+  --landing-lead: clamp(var(--font-size-lg), 0.9rem + 0.45vw, var(--font-size-2xl));
+
+  /* Movimiento (sin tokens base de animación en el sistema) */
+  --landing-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --landing-duration: 600ms;
+  --landing-duration-fast: 180ms;
+
+  background: var(--landing-surface);
+  color: var(--landing-ink);
+  font-family: var(--font-family-sans), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  line-height: 1.5;
+  min-height: 100vh;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+.landing :where(a, button, summary):focus-visible {
+  outline: var(--border-width-md, 2px) solid var(--landing-accent);
+  outline-offset: 3px;
+  border-radius: var(--border-radius-xs);
+}
+
+.landing :where(section[id]) {
+  scroll-margin-top: calc(var(--landing-header-height) + var(--spacing-xl));
+}
+
+.skipLink {
+  position: absolute;
+  top: var(--spacing-md);
+  left: var(--spacing-md);
+  z-index: var(--z-index-9999);
+  padding: var(--spacing-md) var(--spacing-xl);
+  border-radius: var(--landing-radius);
+  background: var(--landing-dark);
+  color: var(--landing-on-brand);
+  font-weight: var(--font-weight-semibold);
+  transform: translateY(-200%);
+}
+
+.skipLink:focus {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing {
+    scroll-behavior: smooth;
+  }
+}

@@ -1,0 +1,423 @@
+.stage {
+  position: relative;
+  padding: var(--spacing-3xl) var(--spacing-md) var(--spacing-8xl);
+  container-type: inline-size;
+}
+
+/* Ventana del panel */
+.window {
+  position: relative;
+  overflow: hidden;
+  border: var(--border-width-xs, 1px) solid var(--landing-line);
+  border-radius: var(--landing-radius-xl);
+  background: var(--landing-surface);
+  box-shadow: var(--landing-shadow-raised);
+  font-size: var(--font-size-sm);
+}
+
+.chrome {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-lg);
+  padding: var(--spacing-lg) var(--spacing-xl);
+  border-bottom: var(--border-width-xs, 1px) solid var(--landing-line);
+  background: var(--landing-subtle);
+}
+
+.dots {
+  display: inline-flex;
+  gap: var(--spacing-sm);
+}
+
+.dots i {
+  width: var(--spacing-md);
+  height: var(--spacing-md);
+  border-radius: var(--border-radius-full);
+  background: var(--color-neutral-gray-silver);
+}
+
+.address {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--landing-muted);
+  font-weight: var(--font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.sidebar {
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-md);
+  padding: var(--spacing-xl) var(--spacing-md);
+  border-right: var(--border-width-xs, 1px) solid var(--landing-line);
+}
+
+.sideItem,
+.sideActive {
+  display: grid;
+  place-items: center;
+  width: var(--spacing-3xl);
+  height: var(--spacing-3xl);
+  border-radius: var(--border-radius-xs);
+  color: var(--landing-muted);
+}
+
+.sideActive {
+  background: var(--landing-brand-soft);
+  color: var(--landing-brand-ink);
+}
+
+.main {
+  display: grid;
+  gap: var(--spacing-lg);
+  padding: var(--spacing-xl);
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-md);
+}
+
+.kpi {
+  display: grid;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-lg);
+  border: var(--border-width-xs, 1px) solid var(--landing-line);
+  border-radius: var(--landing-radius);
+}
+
+.kpiLabel {
+  color: var(--landing-muted);
+  font-size: var(--font-size-xs);
+}
+
+.kpiValue {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-extrabold);
+  letter-spacing: var(--letter-spacing-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpiTrend {
+  width: fit-content;
+  padding: 0 var(--spacing-sm);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-success-soft);
+  color: var(--landing-success-strong);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.chartCard {
+  padding: var(--spacing-lg);
+  border: var(--border-width-xs, 1px) solid var(--landing-line);
+  border-radius: var(--landing-radius);
+}
+
+.chartHead {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: var(--spacing-lg);
+  font-weight: var(--font-weight-semibold);
+}
+
+.chartLegend {
+  color: var(--landing-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+.bars {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--spacing-sm);
+  height: 6.5rem;
+}
+
+.bar {
+  height: 100%;
+  border-radius: var(--border-radius-2xs) var(--border-radius-2xs) 0 0;
+  background: linear-gradient(to top, var(--landing-brand), color-mix(in srgb, var(--landing-brand) 55%, var(--landing-surface)));
+  transform: scaleY(var(--bar));
+  transform-origin: bottom;
+}
+
+.bar:nth-last-child(-n + 1) {
+  background: var(--landing-ink);
+}
+
+.movements {
+  display: grid;
+  gap: var(--spacing-sm);
+  padding: 0;
+  list-style: none;
+}
+
+.movements li {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md) var(--spacing-xs);
+  border-bottom: var(--border-width-xs, 1px) solid var(--landing-line);
+}
+
+.movements li:last-child {
+  border-bottom: 0;
+}
+
+.dotIn,
+.dotOut {
+  width: var(--spacing-md);
+  height: var(--spacing-md);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-success-strong);
+}
+
+.dotOut {
+  background: var(--landing-brand);
+}
+
+.movementLabel {
+  flex: 1;
+  font-weight: var(--font-weight-medium);
+}
+
+.movementAmount {
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ticket del POS */
+.ticket {
+  position: absolute;
+  left: 0;
+  bottom: var(--spacing-md);
+  display: grid;
+  gap: var(--spacing-md);
+  width: min(15.5rem, 62%);
+  padding: var(--spacing-xl);
+  border: var(--border-width-xs, 1px) solid var(--landing-line);
+  border-radius: var(--landing-radius-lg);
+  background: var(--landing-surface);
+  box-shadow: var(--landing-shadow-raised);
+  font-size: var(--font-size-sm);
+}
+
+.ticketHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--landing-ink);
+  font-weight: var(--font-weight-bold);
+}
+
+.ticketLines {
+  display: grid;
+  gap: var(--spacing-sm);
+  padding: 0 0 var(--spacing-md);
+  border-bottom: var(--border-width-xs, 1px) dashed var(--color-neutral-gray-silver);
+  list-style: none;
+  color: var(--landing-muted);
+}
+
+.ticketLines li,
+.ticketTotal {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.ticketTotal strong {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-black);
+}
+
+.ticketPay {
+  display: grid;
+  place-items: center;
+  min-height: var(--spacing-4xl);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-brand);
+  color: var(--landing-on-brand);
+  font-weight: var(--font-weight-bold);
+}
+
+/* Chips flotantes */
+.chipCash,
+.chipStock {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md) var(--spacing-lg);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-surface);
+  box-shadow: var(--landing-shadow-raised);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.chipCash {
+  top: var(--spacing-md);
+  right: 0;
+  background: var(--landing-success-strong);
+  color: var(--landing-on-brand);
+}
+
+.chipStock {
+  right: var(--spacing-xl);
+  bottom: var(--spacing-2xl);
+  color: var(--landing-ink);
+}
+
+/* #CC870F no alcanza 4.5:1 como texto: el color de alerta queda solo en el icono. */
+.chipStock > span {
+  color: var(--color-text-warning);
+}
+
+.livePulse {
+  width: var(--spacing-md);
+  height: var(--spacing-md);
+  border-radius: var(--border-radius-full);
+  background: currentColor;
+}
+
+/* Productos de distintos comercios alrededor de la escena */
+.good {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--spacing-5xl);
+  height: var(--spacing-5xl);
+  border: var(--border-width-xs, 1px) solid var(--landing-line);
+  border-radius: var(--landing-radius-lg);
+  background: var(--landing-surface);
+  color: var(--landing-brand-ink);
+  box-shadow: var(--landing-shadow-raised);
+}
+
+.good:nth-of-type(1) { top: 0; left: 46%; transform: rotate(-8deg); }
+.good:nth-of-type(2) { top: 42%; right: -2%; transform: rotate(6deg); color: var(--landing-accent); }
+.good:nth-of-type(3) { bottom: 0; left: 58%; transform: rotate(-4deg); }
+
+/* Pantallas pequeñas: el panel se simplifica, no solo se encoge. */
+@container (max-width: 34rem) {
+  .sidebar,
+  .movements,
+  .address,
+  .good:nth-of-type(1),
+  .good:nth-of-type(2) {
+    display: none;
+  }
+
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpi:nth-child(3) {
+    display: none;
+  }
+
+  .chipStock {
+    display: none;
+  }
+
+  .chipCash {
+    right: var(--spacing-md);
+  }
+
+  /* El ticket deja de tapar el gráfico: se apila bajo el panel. */
+  .ticket {
+    position: relative;
+    bottom: auto;
+    width: min(15rem, 82%);
+    margin: calc(-1 * var(--spacing-3xl)) 0 0 var(--spacing-md);
+  }
+}
+
+/* La regla del propio contenedor no puede ir en su container query. */
+@media (max-width: 40em) {
+  .stage {
+    padding-bottom: var(--spacing-3xl);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .window {
+    animation: windowIn 900ms var(--landing-ease) 150ms both;
+  }
+
+  .bar {
+    animation: barGrow 900ms var(--landing-ease) both;
+    animation-delay: calc(500ms + var(--bar-index) * 45ms);
+  }
+
+  .ticket {
+    animation: popIn 700ms var(--landing-ease) 700ms both;
+  }
+
+  .chipCash {
+    animation: popIn 600ms var(--landing-ease) 950ms both;
+  }
+
+  .chipStock {
+    animation: popIn 600ms var(--landing-ease) 1150ms both;
+  }
+
+  .good {
+    animation: goodIn 700ms var(--landing-ease) both;
+    animation-delay: calc(400ms + var(--good-index) * 90ms);
+  }
+
+  .livePulse {
+    animation: pulse 2.4s ease-in-out 3;
+  }
+}
+
+@keyframes windowIn {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.98);
+  }
+}
+
+@keyframes barGrow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+}
+
+@keyframes goodIn {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}

@@ -1,0 +1,19 @@
+.icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+/* Algunos SVG del set ignoran `size`; se acotan para mantener el ritmo visual. */
+.icon > * {
+  display: grid;
+  place-items: center;
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.icon svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  fill: currentColor;
+}

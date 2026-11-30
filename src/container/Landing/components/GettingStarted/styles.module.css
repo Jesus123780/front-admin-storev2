@@ -1,0 +1,102 @@
+.steps {
+  position: relative;
+  display: grid;
+  gap: var(--spacing-xl);
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.stepItem {
+  position: relative;
+  min-width: 0;
+}
+
+.step {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-md);
+  height: 100%;
+  padding: var(--spacing-2xl) var(--spacing-xl) var(--spacing-2xl) calc(var(--spacing-6xl) + var(--spacing-md));
+  border: var(--border-width-xs, 1px) solid var(--landing-line);
+  border-radius: var(--landing-radius-xl);
+  background: var(--landing-surface);
+}
+
+.number {
+  position: absolute;
+  top: var(--spacing-2xl);
+  left: var(--spacing-xl);
+  display: grid;
+  place-items: center;
+  width: var(--spacing-4xl);
+  height: var(--spacing-4xl);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-brand);
+  color: var(--landing-on-brand);
+  font-weight: var(--font-weight-extrabold);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepItem:last-child .number {
+  background: var(--landing-ink);
+}
+
+.title {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.text {
+  color: var(--landing-muted);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xl) var(--spacing-2xl);
+  margin-top: var(--spacing-4xl);
+}
+
+.note {
+  color: var(--landing-muted);
+}
+
+.link {
+  color: var(--landing-brand-ink);
+  font-weight: var(--font-weight-semibold);
+  text-underline-offset: 3px;
+}
+
+/* Línea de progreso que conecta los pasos (móvil: vertical). */
+.steps::before {
+  content: '';
+  position: absolute;
+  top: var(--spacing-4xl);
+  bottom: var(--spacing-4xl);
+  left: calc(var(--spacing-xl) + var(--spacing-2xl) - 1px);
+  width: 2px;
+  background: linear-gradient(var(--landing-brand), var(--landing-line));
+}
+
+@media (min-width: 64em) {
+  .steps {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .step {
+    padding: calc(var(--spacing-6xl) + var(--spacing-xl)) var(--spacing-xl) var(--spacing-2xl);
+  }
+
+  .steps::before {
+    top: calc(var(--spacing-2xl) + var(--spacing-2xl) - 1px);
+    left: var(--spacing-4xl);
+    right: var(--spacing-4xl);
+    bottom: auto;
+    width: auto;
+    height: 2px;
+    background: linear-gradient(90deg, var(--landing-brand), var(--landing-line));
+  }
+}

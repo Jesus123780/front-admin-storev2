@@ -1,0 +1,181 @@
+/*
+ * El reset global de pkg-components fuerza `width: 100%` y `text-align: start`
+ * sobre div, p, ul, li, h1-h6… Dentro de la landing se restablece el flujo normal.
+ * Se declara aquí (primer CSS del árbol) para que las clases de componentes lo sobrescriban.
+ */
+.root :where(div, dl, dt, dd, ul, ol, li, h1, h2, h3, h4, h5, h6, p) {
+  width: auto;
+  text-align: inherit;
+}
+
+.root :where(figure) {
+  margin: 0;
+}
+
+/* Primitivas compartidas por las secciones de la landing. */
+.container {
+  width: min(100% - 2 * var(--landing-gutter), var(--landing-container));
+  margin-inline: auto;
+}
+
+.section {
+  padding-block: var(--landing-section-space);
+  position: relative;
+}
+
+.sectionSubtle {
+  background: var(--landing-subtle);
+}
+
+.sectionHeader {
+  display: grid;
+  gap: var(--spacing-xl);
+  max-width: 44rem;
+  margin-bottom: clamp(var(--spacing-3xl), 5vw, var(--spacing-6xl));
+}
+
+.sectionHeaderCenter {
+  composes: sectionHeader;
+  margin-inline: auto;
+  text-align: center;
+  justify-items: center;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  width: fit-content;
+  color: var(--landing-brand-ink);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-wider);
+  text-transform: uppercase;
+}
+
+.eyebrow::before {
+  content: '';
+  width: var(--spacing-xl);
+  height: var(--border-width-md, 2px);
+  border-radius: var(--border-radius-full);
+  background: currentColor;
+}
+
+.title {
+  font-size: var(--landing-h2);
+  font-weight: var(--font-weight-extrabold);
+  letter-spacing: var(--letter-spacing-tighter);
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.lead {
+  color: var(--landing-muted);
+  font-size: var(--landing-lead);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-md);
+  min-height: var(--landing-touch);
+  padding: var(--spacing-lg) var(--spacing-2xl);
+  border: var(--border-width-xs, 1px) solid transparent;
+  border-radius: var(--border-radius-full);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform var(--landing-duration-fast) var(--landing-ease),
+    box-shadow var(--landing-duration-fast) var(--landing-ease),
+    background-color var(--landing-duration-fast) var(--landing-ease),
+    border-color var(--landing-duration-fast) var(--landing-ease);
+}
+
+.button svg {
+  transition: transform var(--landing-duration-fast) var(--landing-ease);
+}
+
+.button:hover svg {
+  transform: translateX(3px);
+}
+
+.button:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+.buttonPrimary {
+  composes: button;
+  background: var(--landing-brand);
+  color: var(--landing-on-brand);
+  box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--landing-brand) 80%, transparent);
+}
+
+.buttonPrimary:hover {
+  background: var(--color-primary-red2);
+  box-shadow: 0 14px 28px -12px color-mix(in srgb, var(--landing-brand) 90%, transparent);
+}
+
+.buttonSecondary {
+  composes: button;
+  background: var(--landing-surface);
+  border-color: var(--landing-line);
+  color: var(--landing-ink);
+}
+
+.buttonSecondary:hover {
+  border-color: var(--landing-ink);
+}
+
+.buttonLarge {
+  padding: var(--spacing-xl) var(--spacing-3xl);
+  font-size: var(--font-size-xl);
+}
+
+.demoTag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-md);
+  border-radius: var(--border-radius-full);
+  background: var(--landing-subtle);
+  border: var(--border-width-xs, 1px) dashed var(--color-neutral-gray-silver);
+  color: var(--landing-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wider);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Contenedor de iconos del átomo Icon (decorativos). */
+.iconBadge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--spacing-4xl);
+  height: var(--spacing-4xl);
+  border-radius: var(--landing-radius);
+  background: var(--landing-brand-soft);
+  color: var(--landing-brand-ink);
+}
+
+.iconBadge svg {
+  fill: currentColor;
+}

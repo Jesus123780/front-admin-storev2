@@ -1,0 +1,13 @@
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--landing-touch);
+  color: var(--landing-brand-ink);
+}
+
+/* El logotipo es apaisado (≈ 2.6:1): se ajusta por ancho para evitar caja cuadrada. */
+.brand span > *,
+.brand span svg {
+  width: 5.75rem;
+  height: auto;
+}
