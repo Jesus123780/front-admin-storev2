@@ -1,41 +1,14 @@
 'use client'
 
-import { useQuery } from '@apollo/client'
 import {
-  type CSSProperties, type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState
+  type CSSProperties, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState
 } from 'react'
 
-import {
-  MY_STORES, type MyStoreItem, storeCookies
-} from '../../utils/access/storeQueries'
-import {
-  AccountLinkRequestError,
-  fetchLinkedAccounts, type LinkedAccount, type SwitchProof, switchToLinkedAccount
-} from '../../utils/session/accountLinks'
-import { buildSessionCookies } from '../../utils/session/buildSessionCookies'
-import {
-  GoogleIdTokenError, loadGoogleIdentity, requestGoogleIdToken
-} from '../../utils/session/googleIdToken'
-import { navigateTo } from '../../utils/session/navigate'
-import { useSetSession } from '../../utils/session/useSetSession'
 import styles from './StoreSwitcher.module.css'
+import {
+  roleHint, type StoreSwitchController, useStoreSwitch
+} from './useStoreSwitch'
 
-const LINKS_PAGE = '/account/links'
-
-interface SwitchOption {
-  /** `store|id`, `account|userId|id` or `action|links`. */
-  value: string
-  label: string
-  hint?: string
-  kind: 'store' | 'account' | 'action'
-}
-
-interface SwitchGroup {
-  label: string
-  options: SwitchOption[]
-}
-
-const roleHint = (isOwner: boolean): string => (isOwner ? 'Propietario' : 'Empleado')
 
 /** Up to two initials for the store avatar ("Remo comidas" -> "RC"). */
 const initialsOf = (name: string): string => {
@@ -71,30 +44,26 @@ const LinkIcon = () => (
   </svg>
 )
 
-interface StepUp {
-  userId: string
-  idStore: string
-  email: string
-}
-
 /**
- * Moves between every store the person can open:
- *  - stores of the signed-in account (owner or employee): only the active
- *    store cookie changes;
- *  - stores of linked accounts (same person, proven at link time): the
- *    backend issues a session of that account (its own permissions). If the
- *    target account was not proven recently it asks to confirm it (Google or
- *    its password) before switching.
- * The backend re-validates membership and the link on every request.
+ * Selector de comercio. La lógica (comercios, cuentas vinculadas, verificación)
+ * vive en `useStoreSwitch`; si se pasa `controller` se comparte esa instancia
+ * (p. ej. con el menú de cuenta del Aside) y este componente no consulta nada.
  */
-export const StoreSwitcher = ({ idStore }: { idStore: string }) => {
-  const [handleSession] = useSetSession()
-  const [switching, setSwitching] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [linked, setLinked] = useState<LinkedAccount[]>([])
-  const [stepUp, setStepUp] = useState<StepUp | null>(null)
-  const [googleReady, setGoogleReady] = useState(false)
-  const [password, setPassword] = useState('')
+export const StoreSwitcher = ({
+  idStore,
+  variant = 'page',
+  controller
+}: {
+  idStore: string
+  /** 'header': compacto, sin padding y con el menú alineado a la izquierda. */
+  variant?: 'page' | 'header'
+  controller?: StoreSwitchController
+}) => {
+  const own = useStoreSwitch(controller ? '' : idStore)
+  const {
+    current, groups, selectedValue, switching, error, stepUp, googleReady,
+    password, setPassword, onSelect, confirmWithGoogle, confirmWithPassword, cancelStepUp
+  } = controller ?? own
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -102,55 +71,8 @@ export const StoreSwitcher = ({ idStore }: { idStore: string }) => {
   const optionRefs = useRef<Array<HTMLLIElement | null>>([])
   const listId = useId()
   const labelId = useId()
-  const { data } = useQuery<{ myStores: MyStoreItem[] }>(MY_STORES, {
-    skip: !idStore,
-    fetchPolicy: 'cache-and-network',
-    errorPolicy: 'all'
-  })
-
-  useEffect(() => {
-    if (!idStore) {return}
-    let active = true
-    // Temporary (QR) sessions get 403 here: simply no linked accounts.
-    fetchLinkedAccounts()
-      .then(accounts => { if (active) {setLinked(accounts)} })
-      .catch(() => { if (active) {setLinked([])} })
-    return () => { active = false }
-  }, [idStore])
-
-  useEffect(() => {
-    if (!stepUp) {return}
-    loadGoogleIdentity().then(() => setGoogleReady(true)).catch(() => setGoogleReady(false))
-  }, [stepUp])
-
-  const stores = useMemo(() => data?.myStores ?? [], [data])
-  const current = stores.find(store => store.idStore === idStore)
-
-  const groups = useMemo<SwitchGroup[]>(() => [
-    {
-      label: 'Esta cuenta',
-      options: stores.map(store => ({
-        value: `store|${store.idStore}`, label: store.storeName, hint: roleHint(store.isOwner), kind: 'store' as const
-      }))
-    },
-    ...linked.filter(account => account.stores.length > 0).map(account => ({
-      label: account.email,
-      options: account.stores.map(store => ({
-        value: `account|${account.userId}|${store.idStore}`, label: store.storeName, hint: roleHint(store.isOwner), kind: 'account' as const
-      }))
-    })),
-    {
-      label: 'Cuentas',
-      options: [{
-        value: 'action|links',
-        label: linked.length > 0 ? 'Administrar cuentas vinculadas…' : 'Vincular otra cuenta mía…',
-        kind: 'action' as const
-      }]
-    }
-  ], [linked, stores])
 
   const flat = useMemo(() => groups.flatMap(group => group.options), [groups])
-  const selectedValue = `store|${idStore}`
 
   const close = useCallback((restoreFocus: boolean) => {
     setOpen(false)
@@ -177,47 +99,6 @@ export const StoreSwitcher = ({ idStore }: { idStore: string }) => {
   }, [activeIndex, open])
 
   if (!idStore || !current) {return null}
-
-  const switchAccount = async (userId: string, targetStore: string, proof: SwitchProof = {}) => {
-    setSwitching(true)
-    setError(null)
-    try {
-      const session = await switchToLinkedAccount(userId, targetStore, proof)
-      const { cookies } = buildSessionCookies(session)
-      await handleSession({ cookies })
-      navigateTo('/dashboard')
-    } catch (cause) {
-      setSwitching(false)
-      if (cause instanceof AccountLinkRequestError && cause.code === 'STEP_UP_REQUIRED') {
-        const email = linked.find(account => account.userId === userId)?.email ?? ''
-        setStepUp({ userId, idStore: targetStore, email })
-        return
-      }
-      setError(cause instanceof Error ? cause.message : 'No fue posible cambiar de cuenta.')
-    }
-  }
-
-  const onSelect = async (value: string) => {
-    const [kind, first, second] = value.split('|')
-    if (switching) {return}
-    setError(null)
-    setStepUp(null)
-
-    if (kind === 'action') {
-      navigateTo(LINKS_PAGE)
-      return
-    }
-    if (kind === 'store' && first && first !== idStore) {
-      setSwitching(true)
-      await handleSession({ cookies: storeCookies(first) })
-      // Full reload: every cached query belongs to the previous store.
-      navigateTo('/dashboard')
-      return
-    }
-    if (kind === 'account' && first && second) {
-      await switchAccount(first, second)
-    }
-  }
 
   const openMenu = (index?: number) => {
     if (switching) {return}
@@ -262,27 +143,8 @@ export const StoreSwitcher = ({ idStore }: { idStore: string }) => {
     }
   }
 
-  const confirmWithGoogle = () => {
-    if (!stepUp || switching) {return}
-    // Opens the popup synchronously inside this click.
-    requestGoogleIdToken()
-      .then(async idToken => { await switchAccount(stepUp.userId, stepUp.idStore, { idToken }) })
-      .catch(cause => {
-        if (!(cause instanceof GoogleIdTokenError && cause.cancelled)) {
-          setError(cause instanceof Error ? cause.message : 'No fue posible confirmar con Google.')
-        }
-      })
-  }
-
-  const confirmWithPassword = async (event: FormEvent) => {
-    event.preventDefault()
-    if (!stepUp || switching || !password) {return}
-    await switchAccount(stepUp.userId, stepUp.idStore, { password })
-    setPassword('')
-  }
-
   return (
-    <div className={styles.wrapper}>
+    <div className={`${styles.wrapper} ${variant === 'header' ? styles.inHeader : ''}`}>
       <div className={styles.switcher} ref={rootRef}>
         <span className={styles.label} id={labelId}>Comercio</span>
         <button
@@ -388,7 +250,7 @@ export const StoreSwitcher = ({ idStore }: { idStore: string }) => {
                 Confirmar
               </button>
             </form>
-            <button className={styles.link} disabled={switching} type='button' onClick={() => { setStepUp(null); setPassword('') }}>
+            <button className={styles.link} disabled={switching} type='button' onClick={cancelStepUp}>
               Cancelar
             </button>
           </div>

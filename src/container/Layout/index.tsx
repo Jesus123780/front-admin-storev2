@@ -69,6 +69,7 @@ import { Context } from '../../context/Context'
 import {
  isWithinQuietHours, useStoreSettings, useUserPreferences 
 } from '../../hooks/useAppSettings'
+import { storeImageUrl } from '../../utils/images/storeImageUrl'
 import { playChime } from '../../utils/preferences/notificationSound'
 import { Categories } from '../categories'
 import { Clients } from '../clients'
@@ -84,6 +85,7 @@ import { StoreMembershipCheck } from './StoreMembershipCheck'
 import { StoreSwitcher } from './StoreSwitcher'
 import styles from './styles.module.css'
 import { UserPreferencesSync } from './UserPreferencesSync'
+import { useStoreSwitch } from './useStoreSwitch'
 
 interface MemoLayoutProps {
   children: React.ReactNode
@@ -318,6 +320,21 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   const [dataStore] = useStore()
 
   const idStore = dataStore?.idStore ?? ''
+  // Una sola instancia para el selector del header y el menú de cuenta del Aside.
+  const storeSwitch = useStoreSwitch(idStore)
+  // Menú de cuenta: "Agregar comercio" ya cubre vincular una cuenta, así que la acción
+  // de enlaces solo se muestra para administrar las que ya existen.
+  const accountGroups = useMemo(() => storeSwitch.groups
+    .map(group => ({
+      label: group.label,
+      options: group.options
+        .filter(option => option.kind !== 'action' || storeSwitch.hasLinkedAccounts)
+        .map(option => ({
+          ...option,
+          selected: option.value === storeSwitch.selectedValue
+        }))
+    }))
+    .filter(group => group.options.length > 0), [storeSwitch.groups, storeSwitch.hasLinkedAccounts, storeSwitch.selectedValue])
 
   // Effective permissions in the active store (deny by default).
   const { can: canAccess } = useMyAccess({ skip: !idStore })
@@ -1021,6 +1038,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           onClickSendNotification={onClickSendNotification}
           onClickEnablePushNotifications={onClickEnablePushNotifications}
           onClickLogout={onClickLogout}
+          logoutUser={dataUser}
           pushNotificationSupported={pushNotificationSupported}
           pushServerSubscriptionId={pushServerSubscriptionId}
           userConsent={userConsent}
@@ -1033,11 +1051,13 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           style={style}
           theme={theme}
           toggleTheme={handleToggleTheme}
+          storeSlot={<StoreSwitcher idStore={idStore} variant='header' controller={storeSwitch} />}
         />
 
         <Aside
           collapsed={collapsed ? true : undefined}
           dataStore={dataStore}
+          storeLogoUrl={storeImageUrl(dataStore?.Image)}
           pathname={pathname}
           search={searchParams?.toString() ?? ''}
           isCollapsedMenu={isCollapsedMenu}
@@ -1059,6 +1079,13 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           setSalesOpen={setSalesOpen}
           setShowComponentModal={setShowComponentModal}
           version={version}
+          user={dataUser}
+          settingsHref='/configuration'
+          profileHref='/configuration/profile'
+          onLogout={async () => { await onClickLogout() }}
+          accountGroups={accountGroups}
+          onSelectAccount={value => { void storeSwitch.onSelect(value) }}
+          onAddAccount={storeSwitch.addStore}
         />
 
         <div
@@ -1074,7 +1101,6 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
         >
           <AccessSync idStore={idStore} />
           <UserPreferencesSync />
-          <StoreSwitcher idStore={idStore} />
           <StoreMembershipCheck idStore={idStore}>
             <AccessGuard modules={modulesOrder}>
               {children}

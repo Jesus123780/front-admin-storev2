@@ -314,3 +314,56 @@ li + li > .group {
   outline: 2px solid var(--color-primary-red);
   outline-offset: 1px;
 }
+
+/* Variante header: vive junto al logo del Header de pkg-components. */
+.inHeader {
+  position: relative;
+  align-items: flex-start;
+  padding-bottom: 0;
+}
+
+/* Confirmación y errores flotan bajo el selector para no estirar el header. */
+.inHeader .stepUp,
+.inHeader .error {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 50;
+}
+
+.inHeader .stepUp {
+  width: min(24rem, calc(100vw - 2rem));
+  max-width: none;
+  margin: 0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.inHeader .error {
+  white-space: nowrap;
+}
+
+.inHeader .switcher {
+  justify-content: flex-start;
+  padding: 0;
+}
+
+/* La etiqueta queda solo para lectores de pantalla (aria-labelledby). */
+.inHeader .label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.inHeader .menu {
+  right: auto;
+  left: 0;
+}
+
+@media (max-width: 768px) {
+  .inHeader .trigger {
+    max-width: 11rem;
+  }
+}
