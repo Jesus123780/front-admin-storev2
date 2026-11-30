@@ -11,10 +11,14 @@ import { BannerStore } from 'pkg-components'
 import React, {
   memo,
   useContext,
-  useEffect
+  useEffect,
+  useState
 } from 'react'
 
+import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { storeImageUrl } from '../../../utils/images/storeImageUrl'
+import { type StoreInfo, StoreInfoPanel } from './StoreInfoPanel'
 
 interface BannerProps {
   isMobile: boolean
@@ -22,23 +26,7 @@ interface BannerProps {
   store: IStoreInterface
 }
 
-/**
- * Convierte el nombre del archivo en la URL del endpoint
- * encargado de servir las imágenes almacenadas.
- */
-const getImageUrl = (filename?: string | null): string | undefined => {
-  const normalizedFilename = String(filename ?? '').trim()
-
-  if (
-    !normalizedFilename ||
-    normalizedFilename === 'null' ||
-    normalizedFilename === 'undefined'
-  ) {
-    return undefined
-  }
-
-  return `/api/images/${encodeURIComponent(normalizedFilename)}`
-}
+const getImageUrl = storeImageUrl
 
 export const Banner = ({
   isMobile,
@@ -62,6 +50,7 @@ export const Banner = ({
     handleInputChangeLogo,
     handleUpdateBanner,
     handleDeleteLogo,
+    hasLogo,
     onTargetClick,
     onTargetClickLogo,
     src
@@ -158,13 +147,8 @@ export const Banner = ({
   // ACTIONS
   // --------------------------------------------------
 
-  const handleClose = () => {
-    sendNotification({
-      title: 'Banner',
-      description: 'Muy pronto',
-      position: 'top-right'
-    })
-  }
+  const [showInfo, setShowInfo] = useState(false)
+  const { can } = useAccess()
 
   // --------------------------------------------------
   // BANNER PROPS
@@ -176,9 +160,11 @@ export const Banner = ({
     fileInputRefLogo,
     HandleDeleteBanner,
     handleInputChangeLogo,
-    handleClose,
+    onShowInfo: () => setShowInfo(true),
+    hasBanner: Boolean(store?.banner),
     handleUpdateBanner,
     handleDeleteLogo,
+    hasLogo: hasLogo && Boolean(store?.Image),
     isEdit: true,
     isEmtySchedules,
     isLoading,
@@ -206,7 +192,19 @@ export const Banner = ({
     store
   }
 
-  return <BannerStore {...props} />
+  return (
+    <>
+      <BannerStore {...props} />
+      <StoreInfoPanel
+        show={showInfo}
+        onHide={() => setShowInfo(false)}
+        store={store as StoreInfo}
+        statusText={props.open}
+        openNow={Boolean(props.openNow)}
+        canEdit={can('settings', 'update')}
+      />
+    </>
+  )
 }
 
 export const ManageBanner = memo(Banner)
