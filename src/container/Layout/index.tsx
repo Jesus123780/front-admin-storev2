@@ -14,6 +14,7 @@ import {
   newMessageSubscription,
   newStoreOrderSubscription,
   paymentMethodCards,
+  StoreDateFormatProvider,
   useConnection,
   useCreateDeliveryTime,
   useDeliveryTime,
@@ -65,13 +66,17 @@ import React, {
 import packageJson from '../../../package.json'
 import { AccessProvider } from '../../context/AccessContext'
 import { Context } from '../../context/Context'
+import {
+ isWithinQuietHours, useStoreSettings, useUserPreferences 
+} from '../../hooks/useAppSettings'
+import { playChime } from '../../utils/preferences/notificationSound'
 import { Categories } from '../categories'
 import { Clients } from '../clients'
 import { CreateSales } from '../orders/create'
 import { useDevServerStatus } from '../orders/view/hooks'
 import { Product } from '../product'
 import { ScheduleTimings } from '../schedule'
-import { AccessGuard } from './AccessGuard'
+import { AccessGuard, START_PAGE_FLAG } from './AccessGuard'
 import { AccessSync } from './AccessSync'
 import { Footer } from './Footer/index'
 import { heights, widths } from './helpers'
@@ -317,8 +322,6 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // Effective permissions in the active store (deny by default).
   const { can: canAccess } = useMyAccess({ skip: !idStore })
   const canCreateSale = canAccess('orders', 'create')
-  // Members without settings access land on their own profile instead.
-  const settingsHref = canAccess('settings', 'read') ? '/configuration' : '/configuration/profile'
   const canSeeSales = canAccess('orders', 'read') || canAccess('dashboard', 'read')
   const canSeeFinance = canAccess('finance', 'read') || canAccess('dashboard', 'read')
 
@@ -365,7 +368,12 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // Authentication
   // --------------------------------------------------
 
-  const { onClickLogout } = useLogout({})
+  const { onClickLogout: logout } = useLogout({})
+  // The next sign-in (maybe another employee) must apply its own start page.
+  const onClickLogout = useCallback(async (params?: Parameters<typeof logout>[0]) => {
+    try { window.sessionStorage.removeItem(START_PAGE_FLAG) } catch { /* storage unavailable */ }
+    await logout(params)
+  }, [logout])
 
   // --------------------------------------------------
   // Push notifications
@@ -433,10 +441,25 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // Order notifications
   // --------------------------------------------------
 
-  const playNotificationSound = useCallback(() => {
-    // Add your sound playback here if required.
+  // Store switch (newOrderSound) + personal choice (sound, volume, quiet
+  // hours, on-screen toasts). Read through refs so the order subscription
+  // callbacks stay stable.
+  const { settings: storeSettings } = useStoreSettings({ skip: !idStore })
+  const { settings: userPreferences } = useUserPreferences()
+  const alertSettingsRef = useRef({ storeSettings, userPreferences })
+  alertSettingsRef.current = { storeSettings, userPreferences }
 
+  const playNotificationSound = useCallback(() => {
+    const { storeSettings: store, userPreferences: prefs } = alertSettingsRef.current
+    if (!store.newOrderSound || !prefs.soundEnabled) { return }
+    if (prefs.quietHoursEnabled && isWithinQuietHours(prefs.quietHoursFrom, prefs.quietHoursTo)) { return }
+    playChime(prefs.soundVolume)
   }, [])
+
+  const sendOrderNotification = useCallback<typeof sendNotification>((options) => {
+    if (!alertSettingsRef.current.userPreferences.showOrderToasts) { return }
+    sendNotification(options)
+  }, [sendNotification])
 
   const handleNewMessage = useCallback(() => {
     playNotificationSound()
@@ -459,7 +482,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     idStore,
     setCountOrders,
     setIsOpenOrder,
-    sendNotification,
+    sendNotification: sendOrderNotification,
     playNotificationSound
   })
 
@@ -882,6 +905,8 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   return (
     // Whole shell (header, side menu, lateral modals, pages) shares the access.
     <AccessProvider storeId={idStore}>
+      {/* Store regional settings (date pattern, timezone) for every date in the app. */}
+      <StoreDateFormatProvider skip={!idStore}>
       <Head>
         <title>
           {countOrders > 0
@@ -1002,7 +1027,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           userSubscription={userSubscription}
           salesOpen={salesOpen}
           canCreateSale={canCreateSale}
-          settingsHref={settingsHref}
+          settingsHref='/configuration'
           setIsOpenOrder={handleSetIsOpenOrder}
           setSalesOpen={setSalesOpen}
           style={style}
@@ -1014,6 +1039,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           collapsed={collapsed ? true : undefined}
           dataStore={dataStore}
           pathname={pathname}
+          search={searchParams?.toString() ?? ''}
           isCollapsedMenu={isCollapsedMenu}
           handleCollapsedMenu={handleCollapsedMenu}
           handleClick={handleClick}
@@ -1104,6 +1130,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           </LateralModal>
         </div>
       </main>
+      </StoreDateFormatProvider>
     </AccessProvider>
   )
 }

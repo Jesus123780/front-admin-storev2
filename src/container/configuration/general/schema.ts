@@ -10,8 +10,6 @@ export const STORE_SETTINGS_DEFAULTS: SettingsValues = {
   timezone: 'America/Bogota',
   taxRate: 0,
   pricesIncludeTax: true,
-  priceRounding: 'none',
-  allowSaleWithoutStock: false,
   requireClientOnSale: false,
   maxDiscountPercent: 20,
   suggestedTipPercent: 0,
@@ -22,7 +20,6 @@ export const STORE_SETTINGS_DEFAULTS: SettingsValues = {
   lowStockThreshold: 5,
   notifyLowStock: true,
   trackStockMovements: true,
-  receiptPaperSize: '80',
   receiptShowLogo: true,
   receiptAutoPrint: false,
   receiptCopies: 1,
@@ -93,20 +90,8 @@ export const STORE_SETTINGS_SECTIONS: SettingsSectionSchema[] = [
     fields: [
       { key: 'taxRate', label: 'Impuesto por defecto', type: 'number', min: 0, max: 100, step: 0.5, suffix: '%' },
       { key: 'pricesIncludeTax', label: 'Los precios incluyen impuesto', type: 'toggle' },
-      {
-        key: 'priceRounding',
-        label: 'Redondeo del total',
-        type: 'segmented',
-        options: [
-          { label: 'Ninguno', value: 'none' },
-          { label: 'A 50', value: '50' },
-          { label: 'A 100', value: '100' },
-          { label: 'A 1.000', value: '1000' }
-        ]
-      },
       { key: 'maxDiscountPercent', label: 'Descuento máximo permitido', description: 'Tope para los descuentos que aplica el equipo.', type: 'number', min: 0, max: 100, suffix: '%' },
       { key: 'suggestedTipPercent', label: 'Propina sugerida', type: 'number', min: 0, max: 30, suffix: '%' },
-      { key: 'allowSaleWithoutStock', label: 'Permitir vender sin stock', type: 'toggle' },
       { key: 'requireClientOnSale', label: 'Exigir cliente en cada venta', type: 'toggle' }
     ]
   },
@@ -145,16 +130,6 @@ export const STORE_SETTINGS_SECTIONS: SettingsSectionSchema[] = [
     title: 'Recibos e impresión',
     icon: 'IconPrint',
     fields: [
-      {
-        key: 'receiptPaperSize',
-        label: 'Tamaño de papel',
-        type: 'segmented',
-        options: [
-          { label: '58 mm', value: '58' },
-          { label: '80 mm', value: '80' },
-          { label: 'Carta', value: 'letter' }
-        ]
-      },
       { key: 'receiptShowLogo', label: 'Mostrar logo', type: 'toggle' },
       { key: 'receiptAutoPrint', label: 'Imprimir al cerrar la venta', type: 'toggle' },
       { key: 'receiptCopies', label: 'Copias', type: 'number', min: 1, max: 5 },

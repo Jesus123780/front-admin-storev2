@@ -8,8 +8,11 @@ import {
 import { type ReactNode, useEffect } from 'react'
 
 import { useAccess } from '../../context/AccessContext'
+import { useUserPreferences } from '../../hooks/useAppSettings'
 import { ruleForPath } from '../../utils/access/routePermissions'
 import styles from './AccessGuard.module.css'
+
+export const START_PAGE_FLAG = 'venty:start-page-applied'
 
 interface MenuModule {
   mPath?: string | null
@@ -36,6 +39,25 @@ export const AccessGuard = ({
   const first = (modules as MenuModule[]).find(module => module?.mPath)
   const firstPath = first?.subModules?.find(sub => sub?.smPath)?.smPath ?? first?.mPath ?? null
   const target = firstPath ? `/${firstPath.replace(/^\/+/, '')}` : null
+
+  const { settings: preferences, loading: preferencesLoading } = useUserPreferences()
+  const startPage = preferences.startPage
+  const startRule = ruleForPath(startPage)
+  const startAllowed = ready && !loading && (!startRule || canAny(startRule.views, startRule.action ?? 'read'))
+
+  // Personal start page: applied once per browser session on the post-login
+  // landing, so the user can still open the dashboard afterwards.
+  useEffect(() => {
+    if (pathname !== '/dashboard' || preferencesLoading || !startAllowed) {return}
+    if (!startPage.startsWith('/') || startPage === '/dashboard') {return}
+    try {
+      if (window.sessionStorage.getItem(START_PAGE_FLAG)) {return}
+      window.sessionStorage.setItem(START_PAGE_FLAG, '1')
+    } catch {
+      return
+    }
+    router.replace(startPage)
+  }, [pathname, preferencesLoading, router, startAllowed, startPage])
 
   // The post-login landing (/dashboard) jumps to the first allowed section.
   useEffect(() => {

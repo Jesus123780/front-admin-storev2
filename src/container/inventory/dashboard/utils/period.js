@@ -1,6 +1,6 @@
-import {
- DEFAULT_LOCALE, DEFAULT_TIMEZONE, formatDate 
-} from './format'
+import { getDateFormatter, toLocalYMD } from 'npm-pkg-hook'
+
+import { formatDate } from './format'
 
 /**
  * @typedef {('day'|'15-days'|'month'|'custom')} PeriodPreset
@@ -13,19 +13,8 @@ import {
  * @param {string} [timezone] - IANA timezone.
  * @returns {string} ISO date (YYYY-MM-DD).
  */
-export const getTodayInTimezone = (timezone = DEFAULT_TIMEZONE) => {
-  try {
-    // en-CA yields YYYY-MM-DD ordering regardless of locale.
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).format(new Date())
-  } catch {
-    return new Date().toISOString().slice(0, 10)
-  }
-}
+export const getTodayInTimezone = (timezone = getDateFormatter().settings.timezone) =>
+  toLocalYMD(new Date(), timezone)
 
 /**
  * Builds the GraphQL DashboardFilterInput period fields from UI state.
@@ -63,7 +52,7 @@ export const buildPeriodFilter = ({ preset, referenceDate, customRange, timezone
  * @returns {string} Readable period label for display next to the selector.
  */
 export const getPeriodLabel = ({ preset, referenceDate, customRange, timezone }) => {
-  const opts = { locale: DEFAULT_LOCALE, timezone }
+  const opts = { locale: getDateFormatter().settings.locale, timezone }
 
   if (preset === 'custom' && customRange?.from && customRange?.to) {
     const from = formatDate(`${customRange.from}T12:00:00`, {

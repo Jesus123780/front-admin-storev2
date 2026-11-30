@@ -16,6 +16,7 @@ import {
   useStore,
   type WithdrawPendingSaleCancellationInput
 } from 'npm-pkg-hook'
+import { getDateFormatter } from 'npm-pkg-hook'
 import { Button, Text } from 'pkg-components'
 import {
   type FormEvent,
@@ -72,11 +73,7 @@ const DISPOSITION_OPTIONS: Array<{ value: CancellationDisposition; label: string
 ]
 
 function bogotaToday(): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit'
-  }).formatToParts(new Date())
-  const part = (type: string) => parts.find(item => item.type === type)?.value ?? ''
-  return `${part('year')}-${part('month')}-${part('day')}`
+  return getDateFormatter().toLocalYMD(new Date())
 }
 
 function shiftDate(iso: string, days: number): string {
@@ -100,11 +97,7 @@ function showMoney(raw: string | null | undefined): string {
 }
 
 function readableDate(value: string | null | undefined): string {
-  if (!value) {return '—'}
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('es-CO', {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota'
-  }).format(date)
+  return getDateFormatter().formatDateTime(value, { fallback: '—' })
 }
 
 function attemptFingerprint(value: Attempt): string {

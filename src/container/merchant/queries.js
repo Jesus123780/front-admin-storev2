@@ -126,3 +126,14 @@ createAt
 }
 }
 `
+export const GET_ECONOMIC_ACTIVITIES = gql`
+query economicActivities($search: String) {
+  economicActivities(search: $search) {
+    eaId
+    eaCode
+    eaName
+    eaSection
+    eaSectionName
+  }
+}
+`

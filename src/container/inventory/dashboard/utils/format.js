@@ -11,7 +11,9 @@
  * business may operate in another currency; the data model is single-currency.
  */
 
-import { numberFormat } from 'npm-pkg-hook'
+import {
+  getDateFormatter, numberFormat, toDate
+} from 'npm-pkg-hook'
 
 export const DEFAULT_LOCALE = 'es-CO'
 export const DEFAULT_CURRENCY = 'COP'
@@ -117,13 +119,14 @@ export const formatCompact = (value, locale = DEFAULT_LOCALE) => {
  * @returns {string} Formatted date, or '—' when invalid.
  */
 export const formatDate = (value, options = {}) => {
+  const { settings } = getDateFormatter()
   const {
-    locale = DEFAULT_LOCALE,
-    timezone = DEFAULT_TIMEZONE,
+    locale = settings.locale,
+    timezone = settings.timezone,
     dateStyleOptions = { day: '2-digit', month: 'short' }
   } = options
-  const date = value instanceof Date ? value : new Date(value)
-  if (Number.isNaN(date.getTime())) {return '—'}
+  const date = toDate(value)
+  if (!date) {return '—'}
   try {
     return new Intl.DateTimeFormat(locale, { timeZone: timezone, ...dateStyleOptions }).format(date)
   } catch {

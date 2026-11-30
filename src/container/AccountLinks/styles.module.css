@@ -135,3 +135,23 @@
   flex-direction: column;
   gap: var(--spacing-md);
 }
+
+.help {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-md);
+}
+
+.help summary {
+  color: var(--color-text-black);
+  cursor: pointer;
+  font-family: var(--font-family-bold);
+}
+
+.help ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: var(--spacing-sm) 0 0;
+  padding-left: var(--spacing-lg);
+}

@@ -29,12 +29,14 @@
     "target": "ES2017"
   },
   "include": [
-    "next-env.d.ts",
-    "electron.d.ts",
-    "decs.d.ts",
     "**/*.ts",
     "**/*.tsx",
-    ".next/types/**/*.ts"
+    ".next-e2e/types/**/*.ts",
+    ".next/types/**/*.ts",
+    "decs.d.ts",
+    "electron.d.ts",
+    "next-env.d.ts",
+    ".next-orders-dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

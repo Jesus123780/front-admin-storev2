@@ -7,6 +7,7 @@ import {
   useEmployeeAccessQr,
   useEmployeeAccessStatus
 } from 'npm-pkg-hook'
+import { getDateFormatter } from 'npm-pkg-hook'
 import {
   AwesomeModal,
   Button,
@@ -46,7 +47,7 @@ const formatClock = (seconds: number): string => {
 }
 
 const timeOf = (value: string | null): string =>
-  value ? new Date(value).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }) : ''
+  getDateFormatter().formatTime(value)
 
 /** Status as the admin should read it (local countdown + backend truth). */
 const viewStatus = (state: EmployeeAccessState | null, secondsLeft: number): ViewStatus => {

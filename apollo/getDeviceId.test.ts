@@ -110,3 +110,16 @@ describe('getDeviceId', () => {
     expect(r1).not.toBe(r2)
   })
 })
+describe('getDeviceId without Web Crypto (plain HTTP on a LAN IP)', () => {
+  it('returns the same SHA-256 id using the JS fallback', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
+    Object.defineProperty(globalThis, 'crypto', { configurable: true, value: {} })
+    try {
+      mockGetFingerprint.mockReturnValue(123456789)
+      const id = await getDeviceId()
+      expect(id).toBe(createHash('sha256').update('123456789').digest('hex'))
+    } finally {
+      if (descriptor) { Object.defineProperty(globalThis, 'crypto', descriptor) }
+    }
+  })
+})

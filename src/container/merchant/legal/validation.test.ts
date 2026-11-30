@@ -1,0 +1,44 @@
+import {
+ buildRegisterInput, formatAddress, MERCHANT_STEPS, type MerchantForm,validateMerchantStep 
+} from './validation'
+
+const legal: MerchantForm = {
+  personType: 'NATURAL', documentType: 'CC', documentNumber: '1020304050',
+  businessName: 'Pedro Pérez', taxRegime: 'NO_RESPONSABLE_IVA'
+}
+
+describe('validateMerchantStep', () => {
+  it('valida datos iniciales', () => {
+    expect(Object.keys(validateMerchantStep(MERCHANT_STEPS.BASIC, {}))).toEqual(['storeOwner', 'storeName', 'uPhoNum'])
+    expect(validateMerchantStep(MERCHANT_STEPS.BASIC, { storeOwner: 'Ana', storeName: 'La 10', uPhoNum: '+57 300 123 4567' })).toEqual({})
+  })
+
+  it('exige NIT y representante a persona jurídica', () => {
+    const errors = validateMerchantStep(MERCHANT_STEPS.LEGAL, { ...legal, personType: 'JURIDICA' })
+    expect(errors.documentType).toBeDefined()
+    expect(errors.legalRepresentative).toBeDefined()
+    expect(validateMerchantStep(MERCHANT_STEPS.LEGAL, legal)).toEqual({})
+  })
+
+  it('exige categoría y actividad principal, máx 3 secundarias', () => {
+    expect(Object.keys(validateMerchantStep(MERCHANT_STEPS.ACTIVITY, {}))).toEqual(['catStore', 'primaryActivity'])
+    expect(validateMerchantStep(MERCHANT_STEPS.ACTIVITY, {
+      catStore: 'c1', primaryActivity: '5611', secondaryActivities: ['1', '2', '3', '4']
+    }).secondaryActivities).toBeDefined()
+  })
+
+  it('exige ubicación completa y aceptaciones', () => {
+    expect(Object.keys(validateMerchantStep(MERCHANT_STEPS.LOCATION, {}, {})).length).toBe(7)
+    expect(Object.keys(validateMerchantStep(MERCHANT_STEPS.CONFIRM, { acceptTerms: true }))).toEqual(['acceptPrivacy', 'acceptFundsOrigin'])
+  })
+})
+
+describe('buildRegisterInput', () => {
+  it('arma dirección e input legal', () => {
+    const form: MerchantForm = { ...legal, documentNumber: '1.020.304.050', viaPrincipal: '10', secVia: '5-20', uLocation: 'Local 2', primaryActivity: '5611', secondaryActivities: ['4711'], acceptTerms: true, acceptPrivacy: true, acceptFundsOrigin: true }
+    expect(formatAddress('Calle', form)).toBe('Calle 10 # 5-20, Local 2')
+    const input = buildRegisterInput({ form, location: { countryId: 'co' }, roadName: 'Calle', email: 'a@b.co' })
+    expect(input.legal).toMatchObject({ documentNumber: '1020304050', primaryActivity: '5611', secondaryActivities: ['4711'], legalRepresentative: null })
+    expect(input.addressStore).toBe('Calle 10 # 5-20, Local 2')
+  })
+})

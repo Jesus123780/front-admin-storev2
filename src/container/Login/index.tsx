@@ -3,10 +3,7 @@
 
 import Link from 'next/link'
 import {
-  fetchJson,
-  useLoading,
-  useRegisterDeviceUser,
-  useSetSession
+ fetchJson, useLoading, useRegisterDeviceUser 
 } from 'npm-pkg-hook'
 import {
   Button,
@@ -29,6 +26,7 @@ import { Context } from '../../context/Context'
 import { buildSessionCookies, type SessionResponseData } from '../../utils/session/buildSessionCookies'
 import { GoogleIdTokenError, requestGoogleIdToken } from '../../utils/session/googleIdToken'
 import { safeNextPath, withNext } from '../../utils/session/nextPath'
+import { useSetSession } from '../../utils/session/useSetSession'
 import styles from './styles.module.css'
 
 const AUTH_ENDPOINT = '/api/auth'
@@ -317,9 +315,11 @@ export const Login: React.FC<LoginProps> = ({
         ? `${AUTH_ENDPOINT}/google`
         : `${AUTH_ENDPOINT}/dev`
 
+      // Dev login: the backend uses DEV_LOGIN_EMAIL, or this email as fallback.
+      const devEmail = process.env.NEXT_PUBLIC_DEV_LOGIN_EMAIL?.trim()
       const body = credential.kind === 'google'
         ? { idToken: credential.idToken }
-        : {}
+        : (devEmail ? { email: devEmail } : {})
 
       const requestLogin = await fetchJson(
         `${BACKEND_URL}${endpoint}`,

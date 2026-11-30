@@ -1,52 +1,92 @@
+import type { OrderBoardColumnRule } from 'npm-pkg-hook'
 import { getGlobalStyle, LateralModal } from 'pkg-components'
 import React from 'react'
 
-import { OrderStatusType } from '@/container/orders/types'
+import type { OrderDetailsState } from '@/container/orders/types'
 import OrderDetail from '@/container/orders/view/components/ViewOrder'
 
-import { SaleResponse } from '../ViewOrder/OrderDetailClient'
+import { financeOf } from '../../model/orderBoard'
+import { OrderBoardHistory } from '../OrderBoardHistory'
+import styles from './styles.module.css'
 
 interface IModalOrder {
-  order: SaleResponse
-  status: OrderStatusType | undefined
-  onOpen: (code: string) => void
+  state: OrderDetailsState
+  columns: readonly OrderBoardColumnRule[]
+  /** Board column of the order as the board shows it (the detail query does not carry it). */
+  columnId?: string | null
+  onClose: () => void
+  onRetry: () => void
   onPrint: (code: string) => void
   onPdf: (code: string) => void
-  busyPdf?: boolean
+  downloading?: boolean
 }
 
+/**
+ * Master–detail: the order opens in a side panel (full screen on small viewports)
+ * without leaving the board. Board position and financial state come from the same
+ * model as the cards; the board history lives here, collapsed by default.
+ */
 export const ModalOrder: React.FC<IModalOrder> = ({
-state, statuses, onClose, onRetry, onPrint, onPdf, downloading,
+  state, columns, columnId, onClose, onRetry, onPrint, onPdf, downloading = false
 }) => {
-    // https://co.mileroticos.com/escorts/dulce-vip-blanquita-peli-negra-lista-para-estrenar/26212082/
-    return (
+  const order = state.order
+  const code = order?.pCodeRef ?? state.code
+  const resolvedColumnId = columnId ?? order?.boardColumnId ?? null
+  const column = resolvedColumnId ? columns.find(c => c.id === resolvedColumnId) : undefined
+  const finance = order ? financeOf(order) : null
+
+  return (
     <LateralModal
+      open={Boolean(state.open)}
+      handleClose={onClose}
+      direction="right"
+      duration={300}
+      style={{
+        zIndex: getGlobalStyle('--z-index-modal'),
+        top: 0,
+        right: 0,
+        width: 'min(100vw, 640px)',
+        height: '100dvh',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden'
+      }}
+    >
+      <div className={styles.toolbar}>
+        <div className={styles.position}>
+          {column && <span className={styles.column}><i aria-hidden="true" style={{ background: column.backgroundColor ?? 'var(--color-neutral-gray-silver)' }} />{column.title}</span>}
+          {finance?.label && <span className={styles.flag} data-tone={finance.tone}>{finance.label}</span>}
+        </div>
+        <div className={styles.actions}>
+          <button type="button" onClick={() => onPrint(code)} disabled={!order}>Imprimir</button>
+          <button type="button" onClick={() => onPdf(code)} disabled={!order || downloading}>{downloading ? 'Generando…' : 'PDF'}</button>
+          <button type="button" onClick={onClose} aria-label="Cerrar detalle">Cerrar</button>
+        </div>
+      </div>
 
-  open={Boolean(state.open)}
-  handleClose={onClose}
-  direction="right"
-  duration={400}
-  style={{
-    zIndex: getGlobalStyle('--z-index-modal'),
-    top: 0,
-    right: 0,
-    width: 'min(100vw, 640px)',
-    height: '100dvh',
-    display: 'flex',
-    flexDirection: 'column',
-    overflow: 'hidden'
-  }}
->
-
-  <OrderDetail
-    key={String(state?.order?.pCodeRef)}
-    loading={false}
-    order={state?.order}
-    modalView={true}
-    handlePrint={() => onPrint(String(state?.order?.pCodeRef))}
-  />
-
-
-</LateralModal>
-    )
+      {state.error
+        ? (
+          <div className={styles.error} role="alert">
+            <p>{state.error}</p>
+            <button type="button" onClick={onRetry}>Reintentar</button>
+          </div>
+          )
+        : (
+          <div className={styles.body}>
+            <OrderDetail
+              key={code || '__empty__'}
+              loading={state.loading}
+              order={order as never}
+              modalView
+              handlePrint={() => onPrint(code)}
+            />
+            {order && (
+              <section className={styles.history} aria-label="Movimientos en el tablero">
+                <OrderBoardHistory key={code} pCodeRef={code} active={state.open} />
+              </section>
+            )}
+          </div>
+          )}
+    </LateralModal>
+  )
 }

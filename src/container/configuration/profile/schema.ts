@@ -29,15 +29,7 @@ export const USER_PREFERENCES_SECTIONS: SettingsSectionSchema[] = [
     id: 'general',
     title: 'General',
     fields: [
-      {
-        key: 'language',
-        label: 'Idioma',
-        type: 'select',
-        options: [
-          { label: 'Español', value: 'es' },
-          { label: 'English', value: 'en' }
-        ]
-      },
+      // 'language' stays in the defaults but is hidden until the app has i18n.
       {
         key: 'startPage',
         label: 'Página de inicio',

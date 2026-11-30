@@ -2,6 +2,8 @@
 
 import { Cookies } from 'npm-pkg-hook'
 
+import { cookieSecurity } from '../../src/utils/session/cookieSecurity'
+
 /**
  * Centralized access-token + refresh coordination.
  *
@@ -70,11 +72,8 @@ export const setAccessToken = (token: string): void => {
     // Mirror into the (non-HttpOnly) session cookie for compatibility with the
     // existing auth-header builder. Not security-sensitive: the refresh token
     // is the protected credential and stays HttpOnly server-side.
-    Cookies.set(SESSION_COOKIE, token, {
-      path: '/',
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax'
-    })
+    // HTTPS-only only when served over https (closed POS runs on http).
+    Cookies.set(SESSION_COOKIE, token, { path: '/', ...cookieSecurity() })
   } catch {
     // ignore cookie write errors; in-memory token still works for this tab
   }

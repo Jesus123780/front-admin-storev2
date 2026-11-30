@@ -1,7 +1,7 @@
 'use client'
 
 import { useMutation, useQuery } from '@apollo/client'
-import { useSetSession } from 'npm-pkg-hook'
+import { getDateFormatter } from 'npm-pkg-hook'
 import { Button, Loading } from 'pkg-components'
 import React, { useState } from 'react'
 
@@ -14,16 +14,12 @@ import {
   storeCookies
 } from '../../utils/access/storeQueries'
 import { navigateTo } from '../../utils/session/navigate'
+import { useSetSession } from '../../utils/session/useSetSession'
 import { Restaurant } from './index'
 import styles from './MerchantEntry.module.css'
 
-const formatDate = (value?: string | null): string => {
-  if (!value) {return ''}
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? ''
-    : new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeZone: 'America/Bogota' }).format(date)
-}
+const formatDate = (value?: string | null): string =>
+  getDateFormatter().formatDate(value)
 
 /** Codes after which the list is stale: reload it instead of retrying. */
 const STALE_CODES = new Set(['INVITATION_INVALID', 'INVITATION_EXPIRED', 'INVITATION_ALREADY_USED'])

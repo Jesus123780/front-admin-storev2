@@ -2,12 +2,14 @@
 
 import { useRouter } from 'next/navigation'
 import {
- useMyAccess, useMyAccessStatus, useMyStores, useSetSession
+ useMyAccess, useMyAccessStatus, useMyStores 
 } from 'npm-pkg-hook'
 import { Button, Text } from 'pkg-components'
 import {
  type ReactNode, useEffect, useState 
 } from 'react'
+
+import { useSetSession } from '../../utils/session/useSetSession'
 
 /** useSetSession skips empty values, so stale store cookies are removed explicitly. */
 const clearStoreCookies = (): void => {

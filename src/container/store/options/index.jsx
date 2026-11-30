@@ -16,7 +16,8 @@ import styles from './styles.module.css'
 
 export const ButtonsAction = ({
   handle = (number, name, bool) => { return { number, name, bool } },
-  onDeleteStore = () => {}
+  onDeleteStore = () => {},
+  onTransferOwnership = () => {}
 }) => {
   const { setShowComponentModal } = useContext(Context)
   // Each action is shown only when the role can run its backend operation.
@@ -58,6 +59,15 @@ export const ButtonsAction = ({
       operation: 'storeTableCreate',
       icon: 'IconBox',
       onClick: () => { return handle(5, 'categories', true) },
+      style: {
+        minWidth: '200px'
+      }
+    },
+    {
+      label: 'Transferir propiedad',
+      operation: 'transferStoreOwnership',
+      icon: 'IconUser',
+      onClick: () => { return onTransferOwnership() },
       style: {
         minWidth: '200px'
       }
@@ -116,5 +126,6 @@ export const ButtonsAction = ({
 
 ButtonsAction.propTypes = {
   handle: PropTypes.func,
-  onDeleteStore: PropTypes.func
+  onDeleteStore: PropTypes.func,
+  onTransferOwnership: PropTypes.func
 }

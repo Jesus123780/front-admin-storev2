@@ -14,11 +14,11 @@ import type {
  ReceiptClient, ReceiptFinancials, ReceiptPayment,ReceiptProduct, ReceiptStore 
 } from './types'
 
-export function ReceiptHeader({ store }: { store: ReceiptStore }) {
+export function ReceiptHeader({ store, showLogo = true, note }: { store: ReceiptStore, showLogo?: boolean, note?: string }) {
   const [failed, setFailed] = useState('')
   return <header className={styles.header}>
     <div className={styles.brandMark} aria-hidden='true'>{process.env.NEXT_PUBLIC_BUSINESS_TITLE || 'VENTY'} <span>·</span> POS</div>
-    {store.logo && failed !== store.logo && <div className={styles.logoWrapper} onErrorCapture={() => setFailed(store.logo)}>
+    {showLogo && store.logo && failed !== store.logo && <div className={styles.logoWrapper} onErrorCapture={() => setFailed(store.logo)}>
       <Image src={store.logo} alt={`Logo de ${store.name}`} className={styles.logo} />
     </div>}
     <h1 className={styles.storeName}>{store.name}</h1>
@@ -26,6 +26,7 @@ export function ReceiptHeader({ store }: { store: ReceiptStore }) {
       {store.nit && <span>NIT: {store.nit}</span>}
       {store.address && <span>{store.address}</span>}
       {store.phone && <span>Tel. {store.phone}</span>}
+      {note?.trim() && <span className={styles.headerNote}>{note.trim()}</span>}
     </div>
   </header>
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { useDateFormat } from 'npm-pkg-hook'
 import { useState } from 'react'
 
 import {
@@ -12,7 +13,7 @@ import {
   SalesTrendChart
 } from './dashboard/components'
 import { useDashboardFilters } from './dashboard/hooks/useDashboardFilters'
-import { DEFAULT_CURRENCY, DEFAULT_TIMEZONE } from './dashboard/utils/format'
+import { DEFAULT_CURRENCY } from './dashboard/utils/format'
 import styles from './styles.module.css'
 import { TopProductsList } from './TopProducts'
 
@@ -30,7 +31,9 @@ import { TopProductsList } from './TopProducts'
  * @param {string} [props.currency] - ISO currency code for monetary values.
  * @returns {JSX.Element} The dashboard.
  */
-export const InventoryC = ({ timezone = DEFAULT_TIMEZONE, currency = DEFAULT_CURRENCY } = {}) => {
+export const InventoryC = ({ timezone: timezoneProp, currency = DEFAULT_CURRENCY }: { timezone?: string, currency?: string } = {}) => {
+  const storeTimezone = useDateFormat().settings.timezone
+  const timezone = timezoneProp ?? storeTimezone
   const {
     preset,
     referenceDate,

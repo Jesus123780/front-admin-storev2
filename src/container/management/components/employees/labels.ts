@@ -1,3 +1,4 @@
+import { getDateFormatter } from 'npm-pkg-hook'
 export const EMPLOYEE_STATUS_LABEL: Record<string, { label: string, color: 'success' | 'warning' | 'gray' | 'error' }> = {
   INVITED: { label: 'Invitado', color: 'warning' },
   ACTIVE: { label: 'Activo', color: 'success' },
@@ -40,8 +41,5 @@ export const errorMessage = (error: unknown, fallback = 'No fue posible completa
 }
 
 export const formatDateTime = (value?: string | null): string => {
-  if (!value) {return '—'}
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {return '—'}
-  return new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' }).format(date)
+  return getDateFormatter().formatDateTime(value, { fallback: '—' })
 }

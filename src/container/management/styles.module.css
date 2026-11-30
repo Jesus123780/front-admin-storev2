@@ -10,17 +10,26 @@
   font-family: var(--font-family-regular);
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-2xl);
-  margin: 0 auto;
-  max-width: var(--width-max-desktop);
-  padding: var(--spacing-xl);
+  gap: var(--spacing-xl);
   width: 100%;
+  min-width: 0;
+  padding: var(--spacing-2xl);
+  box-sizing: border-box;
 }
 
+/* Title + description, then the Roles/Empleados tabs. */
 .page_header {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--spacing-lg);
+}
+
+.page_title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  min-width: 0;
 }
 
 .page_header h1 {
@@ -32,30 +41,51 @@
   margin: var(--spacing-none);
 }
 
-.stepper {
-  max-width: 25rem;
-  width: 100%;
+.page_header p {
+  margin: var(--spacing-none);
 }
 
+.stepper {
+  width: 100%;
+  max-width: 25rem;
+}
+
+.stepper:empty {
+  display: none;
+}
+
+/* Search + "Incluir inactivos" + primary action, one aligned row. */
 .toolbar {
-  align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-lg);
+  align-items: center;
   justify-content: space-between;
+  gap: var(--spacing-lg);
 }
 
 .toolbar_filters {
-  align-items: center;
   display: flex;
-  flex: 1 1 20rem;
+  flex: 1 1 28rem;
   flex-wrap: wrap;
-  gap: var(--spacing-lg);
+  align-items: center;
+  gap: var(--spacing-lg) var(--spacing-2xl);
+  min-width: 0;
 }
 
-.toolbar_search {
+.toolbar_filters > * {
+  flex: 0 0 auto;
+  width: auto;
+  margin: var(--spacing-none);
+}
+
+.toolbar_filters > .toolbar_search {
   flex: 1 1 16rem;
-  max-width: 28rem;
+  max-width: 26rem;
+}
+
+.toolbar > button {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .toggle_label {

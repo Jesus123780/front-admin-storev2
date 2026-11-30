@@ -7,7 +7,8 @@ const config: Config = {
 
   testMatch: [
     '<rootDir>/src/**/*.(test|spec).ts',
-    '<rootDir>/src/**/*.(test|spec).tsx'
+    '<rootDir>/src/**/*.(test|spec).tsx',
+    '<rootDir>/apollo/**/*.(test|spec).ts'
   ],
 
   moduleNameMapper: {

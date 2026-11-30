@@ -17,13 +17,19 @@
 }
 
 .table_toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  border-bottom: var(--border-width-xs) solid var(--color-neutral-gray-light);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-md);
-  justify-content: space-between;
+  gap: var(--spacing-md) var(--spacing-xl);
   padding: var(--spacing-lg) var(--spacing-xl);
+  border-bottom: var(--border-width-xs) solid var(--color-neutral-gray-light);
+}
+
+.table_toolbar > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .table_toolbar strong {
@@ -31,13 +37,25 @@
   color: var(--color-text-black);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-md);
 }
 
 .selection_actions {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--spacing-sm);
+}
+
+.selection_actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  width: auto;
+  margin: var(--spacing-none);
+  white-space: nowrap;
 }
 
 .table_notice {
@@ -263,6 +281,8 @@
 }
 
 @media (max-width: 768px) {
+  .table_toolbar { grid-template-columns: minmax(0, 1fr); }
+  .selection_actions { justify-content: flex-start; }
   .table_toolbar,
   .table_notice,
   .selection_footer {
@@ -277,4 +297,21 @@
     animation: none;
     transition: none;
   }
+}
+
+/* ---------- Alignment fixes ---------- */
+
+/* Button wraps icon + label in an inner span. */
+.selection_actions > button > span {
+  gap: var(--spacing-md);
+}
+
+/* Cell content follows the column alignment (centered columns). */
+.permission_count {
+  justify-content: center;
+}
+
+.role_row_actions {
+  justify-content: center;
+  gap: var(--spacing-lg);
 }

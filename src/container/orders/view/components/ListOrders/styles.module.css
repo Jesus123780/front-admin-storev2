@@ -1,0 +1,16 @@
+.root { display: grid; gap: 12px; min-width: 0; font-family: var(--font-family-regular, 'Poppins', sans-serif); }
+.root :where(span, button, p) { font-family: inherit; }
+.code { padding: 0; border: 0; background: none; color: var(--color-text-black); font: inherit; font-size: var(--font-size-md, .875rem); font-weight: 600; cursor: pointer; }
+.code:hover { text-decoration: underline; }
+.muted { color: var(--color-text-gray-light); font-size: var(--font-size-sm, .8125rem); }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: var(--font-size-sm, .8125rem); font-weight: 600; }
+.status i { width: 8px; height: 8px; border-radius: 50%; }
+.finance { font-size: var(--font-size-sm, .8125rem); color: var(--color-text-gray-light); }
+.finance[data-tone='warning'] { color: var(--color-text-warning); font-weight: 600; }
+.finance[data-tone='danger'] { color: var(--color-text-error); font-weight: 600; }
+.number { display: block; width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+.actions { display: inline-flex; gap: 2px; }
+.actions button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: var(--color-icons-gray); cursor: pointer; }
+.actions button:hover { background: var(--color-neutral-gray-light); color: var(--color-text-black); }
+.actions button:disabled { cursor: progress; opacity: .5; }
+.code:focus-visible, .actions button:focus-visible { outline: 2px solid var(--color-secondary-blue); outline-offset: 2px; }

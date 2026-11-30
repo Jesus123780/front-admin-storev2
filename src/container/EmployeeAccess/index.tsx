@@ -2,10 +2,7 @@
 
 import Link from 'next/link'
 import {
-  type RedeemEmployeeAccessResult,
-  useEmployeeAccessPreview,
-  useEmployeeAccessRedemption,
-  useSetSession
+ type RedeemEmployeeAccessResult, useEmployeeAccessPreview, useEmployeeAccessRedemption 
 } from 'npm-pkg-hook'
 import { Button, InputHooks } from 'pkg-components'
 import { type FormEvent, useState } from 'react'
@@ -13,6 +10,7 @@ import { type FormEvent, useState } from 'react'
 import { buildSessionCookies } from '../../utils/session/buildSessionCookies'
 import { loginWithPassword } from '../../utils/session/loginWithPassword'
 import { resetPassword } from '../../utils/session/passwordReset'
+import { useSetSession } from '../../utils/session/useSetSession'
 import styles from '../invitation/styles.module.css'
 import { PasswordFields } from '../PasswordRecovery/PasswordFields'
 import { isSubmittable } from '../PasswordRecovery/passwordPolicy'

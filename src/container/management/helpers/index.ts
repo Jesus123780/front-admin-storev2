@@ -1,3 +1,5 @@
+import { getDateFormatter } from 'npm-pkg-hook'
+
 import {
   type PermissionAction,
   type Role,
@@ -206,18 +208,7 @@ export function dateBounds(
 }
 
 export function formatDate(value?: string | null): string {
-  if (!value) {return '—'}
-
-  const date = new Date(value)
-
-  if (Number.isNaN(date.getTime())) {return '—'}
-
-  return new Intl.DateTimeFormat('es-CO', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'America/Bogota'
-  }).format(date)
+  return getDateFormatter().formatDate(value, { fallback: '—' })
 }
 
 

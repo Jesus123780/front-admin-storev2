@@ -1,109 +1,52 @@
-import {
-  Divider,
-  getGlobalStyle,
-  InputHooks,
-  PhoneInput
-} from 'pkg-components'
+import { InputHooks, PhoneInput } from 'pkg-components'
+import React from 'react'
 
-interface DataForm {
-  storeOwner: string
-  storeName: string
-  email: string
-  uPhoNum: string
-}
-
-interface DataUser {
-  email: string
-}
-
-interface ErrorForm {
-  storeOwner?: string
-  storeName?: string
-  email?: string
-  uPhoNum?: string
-}
+import type { MerchantForm, StepErrors } from '../../legal/validation'
+import styles from './steps.module.css'
 
 interface StepCeroProps {
-  dataForm?: DataForm
-  dataUser?: DataUser
+  dataForm?: MerchantForm
+  errors?: StepErrors
   email?: string
-  errorForm?: ErrorForm
-  handleChange?: (event: { target: { name: string; value: string } }) => void
+  setField?: (name: keyof MerchantForm, value: unknown) => void
 }
 
-export const StepCero = ({
-  dataForm = {
-    storeOwner: '',
-    storeName: '',
-    email: '',
-    uPhoNum: ''
-  },
-  dataUser = {
-    email: ''
-  },
-  email = '',
-  errorForm = {},
-  handleChange = () => { return }
-}: StepCeroProps) => {
-  return (
-    <div>
-      <div>
-        <InputHooks
-          tabIndex={0}
-          error={errorForm?.storeOwner}
-          name='storeOwner'
-          onChange={handleChange}
-          required
-          title='Nombre del dueño de la tienda *'
-          value={dataForm?.storeOwner}
-          width='100%'
-          step={0}
-        />
-        <Divider marginBottom={getGlobalStyle('--spacing-2xl')} />
-        <InputHooks
-          error={errorForm?.storeName}
-          name='storeName'
-          onChange={handleChange}
-          required
-          title='Nombre de la tienda *'
-          value={dataForm?.storeName}
-          width='100%'
-          step={0}
-          tabIndex={1}
-
-        />
-        <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-        <InputHooks
-          disabled={true}
-          error={errorForm?.email}
-          name='email'
-          onChange={handleChange}
-          required
-          title='Correo.'
-          value={email ?? dataUser?.email}
-          width='100%'
-          step={0}
-
-        />
-        <PhoneInput
-          name='uPhoNum'
-          step={0}
-          tabIndex={2}
-          error={Boolean(errorForm?.uPhoNum)}
-          title='Número de teléfono *'
-          value={dataForm?.uPhoNum}
-          onChange={(value) => {
-            const event = {
-              target: {
-                name: 'uPhoNum',
-                value
-              }
-            }
-            handleChange?.(event)
-          }}
-          required={true}
-        />
-      </div>
+export const StepCero = ({ dataForm = {}, errors = {}, email = '', setField = () => undefined }: StepCeroProps) => (
+  <div>
+    <div className={styles.field}>
+      <InputHooks
+        name='storeOwner'
+        title='Nombre del dueño de la tienda *'
+        value={dataForm.storeOwner ?? ''}
+        error={Boolean(errors.storeOwner)}
+        messageError={errors.storeOwner}
+        onChange={(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setField('storeOwner', e.target.value)}
+        width='100%'
+      />
     </div>
-  )
-}
+    <div className={styles.field}>
+      <InputHooks
+        name='storeName'
+        title='Nombre comercial de la tienda *'
+        value={dataForm.storeName ?? ''}
+        error={Boolean(errors.storeName)}
+        messageError={errors.storeName}
+        onChange={(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setField('storeName', e.target.value)}
+        width='100%'
+      />
+      <p className={styles.hint}>Es el nombre que verán tus clientes.</p>
+    </div>
+    <div className={styles.field}>
+      <InputHooks disabled name='email' title='Correo de la cuenta' value={email} width='100%' />
+    </div>
+    <div className={styles.field}>
+      <span className={styles.label}>Teléfono de contacto *</span>
+      <PhoneInput
+        name='uPhoNum'
+        value={dataForm.uPhoNum ?? ''}
+        onChange={(value: string) => setField('uPhoNum', value)}
+      />
+      {errors.uPhoNum && <p className={styles.error}>{errors.uPhoNum}</p>}
+    </div>
+  </div>
+)

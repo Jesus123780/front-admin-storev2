@@ -1,6 +1,6 @@
 'use client'
 
-import { useOrderBoardHistory } from 'npm-pkg-hook'
+import { getDateFormatter, useOrderBoardHistory } from 'npm-pkg-hook'
 import { useId, useState } from 'react'
 
 import styles from './styles.module.css'
@@ -11,15 +11,8 @@ export interface OrderBoardHistoryProps {
   active?: boolean
 }
 
-const formatHistoryDate = (value: string): string => {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {return value}
-  return new Intl.DateTimeFormat('es-CO', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'America/Bogota'
-  }).format(date)
-}
+const formatHistoryDate = (value: string): string =>
+  getDateFormatter().formatDateTime(value, { fallback: value })
 
 /** Lazy, accessible history timeline for the existing LateralModal. */
 export function OrderBoardHistory({

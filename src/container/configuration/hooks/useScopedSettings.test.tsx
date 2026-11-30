@@ -1,0 +1,103 @@
+import { act, renderHook } from '@testing-library/react'
+import React from 'react'
+
+import { Context } from '../../../context/Context'
+import { useScopedSettings } from './useScopedSettings'
+
+type Deferred = { resolve: (value: { success: boolean, message: string }) => void }
+
+const pending: Deferred[] = []
+const upsertConfiguration = jest.fn(() => new Promise(resolve => { pending.push({ resolve }) }))
+const stored = { configurations: [{ key: 'taxRate', value: 5 }] as Array<{ key: string, value: unknown }> }
+
+jest.mock('npm-pkg-hook', () => ({
+  ConfigurationScope: { STORE: 'STORE', USER: 'USER', APP: 'APP' },
+  useGetConfigurations: () => ({ configurations: stored.configurations, loading: false, refetch: jest.fn() }),
+  useUpsertConfiguration: () => ({ upsertConfiguration }),
+  useResetConfiguration: () => ({ resetConfiguration: jest.fn() })
+}))
+
+const sendNotification = jest.fn()
+const wrapper = ({ children }: { children: React.ReactNode }) => (
+  <Context.Provider value={{ sendNotification } as never}>{children}</Context.Provider>
+)
+
+const defaults = { taxRate: 0, autoAccept: false }
+
+const setup = () => renderHook(
+  () => useScopedSettings({ scope: 'STORE' as never, componentName: 'StoreSettings', defaults }),
+  { wrapper }
+)
+
+const flush = async () => { await act(async () => { await Promise.resolve() }) }
+
+describe('useScopedSettings', () => {
+  beforeEach(() => {
+    pending.length = 0
+    upsertConfiguration.mockClear()
+    sendNotification.mockClear()
+  })
+
+  it('merges stored values over defaults and reports customized keys', () => {
+    const { result } = setup()
+    expect(result.current.values).toEqual({ taxRate: 5, autoAccept: false })
+    expect(result.current.customizedKeys).toEqual(['taxRate'])
+  })
+
+  it('serializes writes per key and sends only the latest queued value', async () => {
+    const { result } = setup()
+    act(() => {
+      result.current.onChange('autoAccept', true)
+      result.current.onChange('autoAccept', false)
+      result.current.onChange('autoAccept', true)
+    })
+    expect(upsertConfiguration).toHaveBeenCalledTimes(1)
+    expect(result.current.values.autoAccept).toBe(true)
+
+    await act(async () => { pending[0].resolve({ success: true, message: '' }) })
+    await flush()
+    // The middle value (false) is skipped: last write wins.
+    expect(upsertConfiguration).toHaveBeenCalledTimes(1)
+    expect(result.current.status.autoAccept).toBe('saved')
+  })
+
+  it('sends the newer value when it differs from the in-flight one', async () => {
+    const { result } = setup()
+    act(() => {
+      result.current.onChange('taxRate', 10)
+      result.current.onChange('taxRate', 19)
+    })
+    await act(async () => { pending[0].resolve({ success: true, message: '' }) })
+    await flush()
+    expect(upsertConfiguration).toHaveBeenCalledTimes(2)
+    expect(upsertConfiguration).toHaveBeenLastCalledWith(expect.objectContaining({ key: 'taxRate', value: 19 }))
+  })
+
+  it('rolls back to the server value and notifies on failure', async () => {
+    const { result } = setup()
+    act(() => { result.current.onChange('taxRate', 50) })
+    expect(result.current.values.taxRate).toBe(50)
+    await act(async () => { pending[0].resolve({ success: false, message: 'Sin permiso' }) })
+    await flush()
+    expect(result.current.values.taxRate).toBe(5)
+    expect(result.current.status.taxRate).toBe('error')
+    expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ description: 'Sin permiso' }))
+  })
+})
+
+describe('useScopedSettings — server changes after a save', () => {
+  it('shows a newer server value once the optimistic one was confirmed', async () => {
+    stored.configurations = [{ key: 'taxRate', value: 5 }]
+    const { result, rerender } = setup()
+    act(() => { result.current.onChange('taxRate', 19) })
+    await act(async () => { pending[pending.length - 1].resolve({ success: true, message: '' }) })
+    await flush()
+
+    stored.configurations = [{ key: 'taxRate', value: 19 }]
+    rerender()
+    stored.configurations = [{ key: 'taxRate', value: 7 }]
+    rerender()
+    expect(result.current.values.taxRate).toBe(7)
+    stored.configurations = [{ key: 'taxRate', value: 5 }]
+  })
+})

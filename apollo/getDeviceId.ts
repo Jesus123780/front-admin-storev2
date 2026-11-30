@@ -1,15 +1,24 @@
 import { ClientJS } from 'clientjs'
 
+import { sha256 } from './sha256'
+
+const toHex = (bytes: Uint8Array): string =>
+  Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('')
+
 export const getDeviceId = async () => {
   const client = new ClientJS()
   const fingerprint = String(client.getFingerprint())
+  const data = new TextEncoder().encode(fingerprint)
 
-  // Usar Web Crypto API para SHA-256 en el navegador
-  const encoder = new TextEncoder()
-  const data = encoder.encode(fingerprint)
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data)
-  const hashArray = Array.from(new Uint8Array(hashBuffer))
-  const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
-
-  return hashHex
+  // Web Crypto only exists in secure contexts (HTTPS / localhost). Over plain
+  // HTTP on a LAN IP it is undefined: use the identical pure-JS SHA-256.
+  const subtle = globalThis.crypto?.subtle
+  if (subtle?.digest) {
+    try {
+      return toHex(new Uint8Array(await subtle.digest('SHA-256', data)))
+    } catch {
+      // Fall through to the JS implementation.
+    }
+  }
+  return toHex(sha256(data))
 }

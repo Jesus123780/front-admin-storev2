@@ -3,6 +3,7 @@
 import {
   convertDateFormat,
   filterKeyObject,
+  getDateFormatter,
   useDeleteClients,
   useEditClient,
   useFormTools,
@@ -830,18 +831,7 @@ export const Clients = () => {
                  * puede ser null.
                  */
                 const fullDate =
-                  createAt
-                    ? new Date(
-                        createAt
-                      ).toLocaleDateString(
-                        'es-CO',
-                        {
-                          year: 'numeric',
-                          month: '2-digit',
-                          day: '2-digit'
-                        }
-                      )
-                    : ''
+                  getDateFormatter().formatDate(createAt)
 
                 return (
                   <Section

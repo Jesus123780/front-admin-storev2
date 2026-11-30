@@ -17,6 +17,14 @@ import {
 import { GoogleIdTokenError, requestGoogleIdToken } from '../../utils/session/googleIdToken'
 import styles from './styles.module.css'
 
+const formatDay = (value?: string | null): string => {
+  if (!value) {return ''}
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? ''
+    : `el ${new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeZone: 'America/Bogota' }).format(date)}`
+}
+
 const message = (cause: unknown, fallback: string): string =>
   cause instanceof Error && cause.message ? cause.message : fallback
 
@@ -124,6 +132,11 @@ export const AccountLinks = ({ googleReady }: { googleReady: boolean }) => {
                       ? account.stores.map(store => `${store.storeName}${store.isOwner ? ' (propietario)' : ''}`).join(' · ')
                       : 'Sin comercios'}
                   </span>
+                  {account.expiresAt && (
+                    <span className={styles.muted}>
+                      Vinculada {formatDay(account.linkedAt)} · vence {formatDay(account.expiresAt)}
+                    </span>
+                  )}
                 </div>
                 <Button
                   disabled={Boolean(busy)}
@@ -179,10 +192,16 @@ export const AccountLinks = ({ googleReady }: { googleReady: boolean }) => {
           </Button>
         </form>
 
-        <p className={styles.hint}>
-          Por seguridad te pediremos iniciar sesión con la otra cuenta. Le avisaremos por correo, y si alguna de las dos
-          cambia su contraseña el vínculo se anula.
-        </p>
+        <details className={styles.help}>
+          <summary>¿Cómo te protegemos?</summary>
+          <ul>
+            <li><strong>Para vincular</strong> debes iniciar sesión con la otra cuenta (Google o su contraseña). Saber el correo no basta.</li>
+            <li><strong>Para cambiar</strong> a otra cuenta, si no la usaste en los últimos 15 minutos te pediremos confirmarla otra vez.</li>
+            <li><strong>El vínculo vence</strong> a los 90 días; para seguir usándolo, vuelve a vincular la cuenta.</li>
+            <li><strong>Se anula solo</strong> si cualquiera de las dos cuentas cambia su contraseña o cierra sesión en todos sus dispositivos.</li>
+            <li>Cada cuenta conserva <strong>sus propios permisos</strong>: cambiar de cuenta no suma permisos.</li>
+          </ul>
+        </details>
       </section>
     </main>
   )

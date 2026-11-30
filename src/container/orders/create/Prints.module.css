@@ -85,6 +85,7 @@
 .ticket .storeName { max-width: 100%; color: var(--ticket-text); font-family: var(--font-family-bold, sans-serif), sans-serif; font-weight: 700; font-size: clamp(1.1875rem, 6cqi, 1.5625rem); letter-spacing: -.035em; line-height: 1.18; }
 .storeInfo { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--ticket-muted); font-size: var(--font-size-sm, 0.75rem); line-height: 1.55; }
 .storeInfo span { width: auto; max-width: 100%; }
+.headerNote { white-space: pre-line; text-align: center; }
 .reference { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.3125rem; margin-top: var(--spacing-xl, 1rem); padding: var(--spacing-lg, 0.75rem) var(--spacing-md, 0.5rem); border: 1px solid var(--ticket-border); border-radius: var(--border-radius-md, 12px); }
 .ticket .eyebrow { width: auto; color: var(--ticket-muted); font-family: var(--font-family-medium, sans-serif), sans-serif; font-size: var(--font-size-xs, 0.6875rem); line-height: 1.4; font-weight: 600; letter-spacing: .055em; text-transform: uppercase; }
 .referenceCode { width: auto; max-width: 100%; font-family: var(--font-family-bold, sans-serif), sans-serif; font-size: var(--font-size-xl, 1.125rem); font-weight: 700; letter-spacing: -.025em; line-height: 1.3; overflow-wrap: anywhere; }

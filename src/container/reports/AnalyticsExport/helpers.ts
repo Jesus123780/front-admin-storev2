@@ -1,3 +1,5 @@
+import { getDateFormatter } from 'npm-pkg-hook'
+
 import type { ReportJobStatus } from './reports.types'
 
 /**
@@ -55,17 +57,8 @@ export const toYMD = (date: Date): string => {
  * @param iso - ISO string or null.
  * @returns A short, human-readable date-time, or an em dash when missing.
  */
-export const formatDateTime = (iso?: string | null): string => {
-  if (!iso) {return '—'}
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) {return '—'}
-  return d.toLocaleString('es-CO', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-}
+export const formatDateTime = (iso?: string | null): string =>
+  getDateFormatter().formatDateTime(iso, { fallback: '—' })
 
 /**
  * Formats a duration in milliseconds into a compact human string.

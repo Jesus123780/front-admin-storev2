@@ -31,6 +31,21 @@ export const DATE_KEYS_REGEX = /(^createdAt$|^updatedAt$|created_at|updated_at)/
 
 export const cache = new InMemoryCache({
   typePolicies: {
+    /**
+     * Orders: pCodeRef is unique per store table (tenant), so the stable identity is
+     * idStore + pCodeRef; the store in the key also keeps tenants apart in the cache.
+     * Objects without both fields (some legacy queries) stay unnormalized.
+     */
+    StoreOrders: {
+      keyFields: order => {
+        const { idStore, pCodeRef, id } = order as { idStore?: unknown; pCodeRef?: unknown; id?: unknown }
+        if (typeof idStore === 'string' && idStore !== '' && typeof pCodeRef === 'string' && pCodeRef !== '') {
+          return `StoreOrders:${idStore}:${pCodeRef}`
+        }
+        // Legacy selections without store/code keep Apollo's previous default identity.
+        return typeof id === 'string' || typeof id === 'number' ? `StoreOrders:${String(id)}` : false
+      }
+    },
     Query: {
       fields: {
         isLogged: {

@@ -8,7 +8,11 @@ import { ACCEPT_MY_INVITATION, MY_PENDING_INVITATIONS } from '../../utils/access
 
 const handleSession = jest.fn()
 
-jest.mock('npm-pkg-hook', () => ({ useSetSession: () => [handleSession] }))
+jest.mock('../../utils/session/useSetSession', () => ({ useSetSession: () => [handleSession] }))
+jest.mock('npm-pkg-hook', () => ({
+  useSetSession: () => [handleSession],
+  getDateFormatter: () => ({ formatDate: (value?: string | null) => String(value ?? '') })
+}))
 
 jest.mock('pkg-components', () => ({
   Button: ({ children, onClick, disabled, loading }: { children: React.ReactNode, onClick?: () => void, disabled?: boolean, loading?: boolean }) =>

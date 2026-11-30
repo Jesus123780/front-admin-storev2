@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import {
- useAcceptInvitation, useInvitationPreview, useSetSession
+ getDateFormatter, useAcceptInvitation, useInvitationPreview 
 } from 'npm-pkg-hook'
 import {
  Button, InputHooks, Loading
@@ -11,15 +11,11 @@ import { type FormEvent, useState } from 'react'
 
 import { loginWithPassword } from '../../utils/session/loginWithPassword'
 import { withNext } from '../../utils/session/nextPath'
+import { useSetSession } from '../../utils/session/useSetSession'
 import styles from './styles.module.css'
 
-const formatDate = (value?: string | null): string => {
-  if (!value) {return ''}
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? ''
-    : new Intl.DateTimeFormat('es-CO', { dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Bogota' }).format(date)
-}
+const formatDate = (value?: string | null): string =>
+  getDateFormatter().formatLongDate(value, { time: true })
 
 const MESSAGES: Record<string, { title: string, body: string }> = {
   ACCEPTED: { title: 'Invitación ya utilizada', body: 'Tu acceso ya está activo. Inicia sesión para entrar al comercio.' },

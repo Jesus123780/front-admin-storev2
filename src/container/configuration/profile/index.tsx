@@ -17,7 +17,7 @@ import {
 
 /** Personal preferences of the signed-in user (owner or employee). */
 export default function ProfileSettings () {
-  const { values: stored, status, loading, onChange } = useScopedSettings({
+  const { values: stored, status, loading, onChange, customizedKeys, resetting, resetKeys } = useScopedSettings({
     scope: ConfigurationScope.USER,
     componentName: USER_PREFERENCES_COMPONENT,
     defaults: USER_PREFERENCES_DEFAULTS
@@ -36,7 +36,10 @@ export default function ProfileSettings () {
       badge='Solo tú'
       description='Tus preferencias personales. No afectan a otros miembros del equipo.'
       loading={loading}
+      customizedKeys={customizedKeys}
       onChange={onChange}
+      onReset={(keys) => { void resetKeys(keys) }}
+      resetting={resetting}
       sections={USER_PREFERENCES_SECTIONS}
       status={status}
       title='Mi perfil'

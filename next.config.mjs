@@ -1,4 +1,5 @@
 import { dirname, join } from 'node:path'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import process from 'node:process'
@@ -21,6 +22,20 @@ const singletonModules = [
   '@tanstack/react-query',
   '@tanstack/query-core',
 ]
+
+/** Packages imported by npm-pkg-hook that this app does not declare itself. */
+const linkedPackageDeps = ['file-saver']
+
+const require = createRequire(import.meta.url)
+
+/** Package directory of `moduleName`, looked up from each path in order. */
+const resolveFrom = (moduleName, paths) => {
+  try {
+    return dirname(require.resolve(`${moduleName}/package.json`, { paths }))
+  } catch {
+    return null
+  }
+}
 
 /**
  * LAN IPv4 of this machine (Wi‑Fi first). Invitation links are shared as
@@ -45,6 +60,8 @@ const devLanIp = process.env.NODE_ENV === 'production' ? null : lanIpv4()
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // E2E (Playwright) runs its own dev server next to yours: separate build dir.
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   // Allow opening the dev server from other devices on the same Wi‑Fi.
   // The nip.io name (192-168-x-x.nip.io) is what invitation links use, since
   // WhatsApp does not turn bare-IP URLs into links.
@@ -54,6 +71,10 @@ const nextConfig = {
   outputFileTracingRoot: __dirname, // ✅ Root correcto para evitar warnings y builds fallidos
 
   transpilePackages: ['npm-pkg-hook', 'pkg-components'],
+
+  // The floating dev badge covered the mobile footer ("Inicio"). Build/runtime
+  // errors still open the error overlay; only the idle badge is hidden.
+  devIndicators: false,
 
   env: {
     NEXTAUTH_URL: process.env.NEXTAUTH_URL,
@@ -84,6 +105,13 @@ const nextConfig = {
         'node_modules',
         moduleName,
       )
+    }
+
+    // Dependencies of linked packages (npm-pkg-hook): `npm link` prunes the
+    // hoisted copy from this app, so resolve them from wherever they exist.
+    for (const moduleName of linkedPackageDeps) {
+      const resolved = resolveFrom(moduleName, [__dirname, join(__dirname, 'node_modules', 'npm-pkg-hook')])
+      if (resolved) config.resolve.alias[moduleName] = resolved
     }
 
     return config

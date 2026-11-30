@@ -6,13 +6,14 @@ import {
   useOrderWorkflow,
   useOrderWorkflowActions
 } from 'npm-pkg-hook'
-import { Button } from 'pkg-components'
+import { Button, SortableList } from 'pkg-components'
 import React, {
   useContext, useEffect, useId, useMemo, useState
 } from 'react'
 
 import { Context } from '@/context/Context'
 
+import { useAccess } from '../../../../../context/AccessContext'
 import {
   hasTransition, sameDraft, toDraft, toggleLocked, toggleTransition, toInput, type WorkflowDraft
 } from './draft'
@@ -93,71 +94,102 @@ const Swatch = ({ status }: { status: Pick<OrderWorkflowStatus, 'backgroundColor
 function StatusesPanel ({ internal, financial, workflowEnabled }: { internal: OrderWorkflowStatus[]; financial: OrderWorkflowStatus[]; workflowEnabled: boolean }) {
   const notify = useNotify()
   const actions = useOrderWorkflowActions()
+  const { canOperation } = useAccess()
+  const canCreate = canOperation('createOrderStatusType')
+  const canEdit = canOperation('updateOrderStatusType')
+  const canReorder = canOperation('updateOrderStatusPriorities')
+  const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [color, setColor] = useState('#2563eb')
   const [editing, setEditing] = useState<string | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  /** Order shown while a reorder is being saved (rolled back if it fails). */
+  const [pendingOrder, setPendingOrder] = useState<string[] | null>(null)
   const formId = useId()
+
+  const ordered = useMemo(() => {
+    if (!pendingOrder) { return internal }
+    const rank = new Map(pendingOrder.map((id, index) => [id, index]))
+    return [...internal].sort((a, b) => (rank.get(a.idStatus) ?? 0) - (rank.get(b.idStatus) ?? 0))
+  }, [internal, pendingOrder])
 
   const create = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!name.trim()) {return}
+    if (!name.trim()) { return }
     try {
       await actions.createStatus({ name: name.trim(), description: description.trim() || null, backgroundColor: color, color: '#ffffff' })
       notify('Estado creado', `${name.trim().toUpperCase()} quedó como estado interno al final del tablero.`, 'success')
       setName('')
       setDescription('')
+      setCreating(false)
     } catch (error) { notify('No se creó el estado', messageOf(error), 'error') }
   }
 
-  const move = async (index: number, delta: -1 | 1) => {
-    const ids = internal.map(s => s.idStatus)
-    const target = index + delta
-    if (target < 0 || target >= ids.length) {return
-    ;}[ids[index], ids[target]] = [ids[target], ids[index]]
-    try { await actions.reorderStatuses(ids) } catch (error) { notify('No se reordenó', messageOf(error), 'error') }
-  }
-
-  const remove = async (status: OrderWorkflowStatus) => {
-    setConfirmDelete(null)
+  const reorder = async (ids: string[]) => {
+    setPendingOrder(ids)
     try {
-      await actions.deleteStatus(status.idStatus)
-      notify('Estado eliminado', `${status.name} ya no aparece en el tablero ni en el flujo.`, 'success')
-    } catch (error) { notify('No se eliminó el estado', messageOf(error), 'error') }
+      await actions.reorderStatuses(ids)
+    } catch (error) {
+      notify('No se reordenó', messageOf(error), 'error')
+    } finally {
+      setPendingOrder(null)
+    }
+  }
+  const move = (index: number, delta: -1 | 1) => {
+    const ids = ordered.map(s => s.idStatus)
+    const target = index + delta
+    if (target < 0 || target >= ids.length) { return }
+    const [moved] = ids.splice(index, 1)
+    ids.splice(target, 0, moved)
+    void reorder(ids)
   }
 
   return (
     <div className={styles.panel}>
-      <form className={styles.createForm} onSubmit={event => { void create(event) }} aria-labelledby={`${formId}-title`}>
-        <h3 id={`${formId}-title`} className={styles.sectionTitle}>Nuevo estado interno</h3>
-        <p className={styles.muted}>Los estados que creas son operativos: no mueven dinero ni contabilidad.</p>
-        <div className={styles.createRow}>
-          <label className={styles.field}>
-            <span>Nombre</span>
-            <input className={styles.input} value={name} onChange={e => setName(e.target.value)} maxLength={40} required placeholder="Ej. EMPACANDO" />
-          </label>
-          <label className={styles.field}>
-            <span>Descripción</span>
-            <input className={styles.input} value={description} onChange={e => setDescription(e.target.value)} maxLength={180} placeholder="Opcional" />
-          </label>
-          <label className={styles.fieldColor}>
-            <span>Color</span>
-            <input type="color" className={styles.color} value={color} onChange={e => setColor(e.target.value)} />
-          </label>
-          <Button disabled={!name.trim() || actions.loading} loading={actions.loading} primary type="submit">Crear</Button>
-        </div>
-      </form>
-
       <section aria-labelledby={`${formId}-internal`}>
-        <h3 id={`${formId}-internal`} className={styles.sectionTitle}>Internos <span className={styles.muted}>· orden del tablero</span></h3>
-        <ol className={styles.list}>
-          {internal.map((status, index) => (
-            <li key={status.idStatus} className={styles.row}>
+        <div className={styles.sectionHead}>
+          <h3 id={`${formId}-internal`} className={styles.sectionTitle}>Estados internos <span className={styles.muted}>· orden de las columnas</span></h3>
+          {canCreate && !creating && (
+            <button type="button" className={styles.addButton} onClick={() => setCreating(true)} aria-expanded={false} aria-controls={`${formId}-create`}>+ Nuevo estado</button>
+          )}
+        </div>
+
+        {creating && (
+          <form id={`${formId}-create`} className={styles.createForm} onSubmit={event => { void create(event) }} aria-label="Nuevo estado interno">
+            <div className={styles.createRow}>
+              <label className={styles.field}>
+                <span>Nombre</span>
+                <input className={styles.input} value={name} onChange={e => setName(e.target.value)} maxLength={40} required placeholder="Ej. EMPACANDO" autoFocus />
+              </label>
+              <label className={styles.field}>
+                <span>Descripción</span>
+                <input className={styles.input} value={description} onChange={e => setDescription(e.target.value)} maxLength={180} placeholder="Opcional" />
+              </label>
+              <label className={styles.fieldColor}>
+                <span>Color</span>
+                <input type="color" className={styles.color} value={color} onChange={e => setColor(e.target.value)} />
+              </label>
+              <Button disabled={actions.loading} onClick={() => setCreating(false)} type="button">Cancelar</Button>
+              <Button disabled={!name.trim() || actions.loading} loading={actions.loading} primary type="submit">Crear</Button>
+            </div>
+            <p className={styles.muted}>Es operativo: no mueve dinero ni contabilidad. Se agrega al final de los estados internos.</p>
+          </form>
+        )}
+
+        <SortableList<OrderWorkflowStatus>
+          items={ordered}
+          getId={s => s.idStatus}
+          disabled={!canReorder || actions.loading || pendingOrder !== null}
+          onReorder={ids => { void reorder(ids) }}
+          ariaLabel="Estados internos en el orden del tablero"
+          handleLabel={s => `Reordenar ${s.name}`}
+          renderItem={(status, { handle, index }) => (
+            <div className={styles.row}>
               {editing === status.idStatus
                 ? <StatusEditRow status={status} onDone={() => setEditing(null)} />
                 : (
                   <>
+                    {canReorder ? handle : <span className={styles.handleSpacer} aria-hidden="true" />}
                     <Swatch status={status} />
                     <div className={styles.rowText}>
                       <strong>{status.name}</strong>
@@ -166,34 +198,31 @@ function StatusesPanel ({ internal, financial, workflowEnabled }: { internal: Or
                     <span className={status.custom ? styles.tagCustom : styles.tagSystem}>{status.custom ? 'Propio' : 'Sistema'}</span>
                     {workflowEnabled && status.locked && <span className={styles.tagLocked}>Final</span>}
                     <div className={styles.rowActions}>
-                      <button type="button" className={styles.iconButton} disabled={index === 0 || actions.loading} onClick={() => { void move(index, -1) }} aria-label={`Subir ${status.name}`}>↑</button>
-                      <button type="button" className={styles.iconButton} disabled={index === internal.length - 1 || actions.loading} onClick={() => { void move(index, 1) }} aria-label={`Bajar ${status.name}`}>↓</button>
-                      <button type="button" className={styles.linkButton} onClick={() => setEditing(status.idStatus)}>Editar</button>
-                      {status.custom && (confirmDelete === status.idStatus
-                        ? (
-                          <span className={styles.confirm} role="group" aria-label={`Confirmar eliminación de ${status.name}`}>
-                            <button type="button" className={styles.dangerButton} onClick={() => { void remove(status) }}>Eliminar</button>
-                            <button type="button" className={styles.linkButton} onClick={() => setConfirmDelete(null)}>Cancelar</button>
-                          </span>
-                        )
-                        : <button type="button" className={styles.linkButton} onClick={() => setConfirmDelete(status.idStatus)}>Eliminar</button>)}
+                      {canReorder && (
+                        <>
+                          <button type="button" className={styles.iconButton} disabled={index === 0 || actions.loading} onClick={() => move(index, -1)} aria-label={`Subir ${status.name}`}>↑</button>
+                          <button type="button" className={styles.iconButton} disabled={index === ordered.length - 1 || actions.loading} onClick={() => move(index, 1)} aria-label={`Bajar ${status.name}`}>↓</button>
+                        </>
+                      )}
+                      {canEdit && <button type="button" className={styles.linkButton} onClick={() => setEditing(status.idStatus)}>Editar</button>}
                     </div>
                   </>
-                )}
-            </li>
-          ))}
-        </ol>
+                  )}
+            </div>
+          )}
+        />
       </section>
 
       <section aria-labelledby={`${formId}-financial`} className={styles.financialBox}>
-        <h3 id={`${formId}-financial`} className={styles.sectionTitle}>Financieros <span className={styles.muted}>· afectan la contabilidad</span></h3>
+        <h3 id={`${formId}-financial`} className={styles.sectionTitle}>Financieros <span className={styles.muted}>· afectan dinero y contabilidad</span></h3>
         <p className={styles.muted}>
-          Se gestionan con las ventas, devoluciones y cancelaciones: no se crean, editan ni bloquean aquí.
-          DEVUELTAS es una columna derivada de las devoluciones confirmadas.
+          Se gestionan con cobros, devoluciones y cancelaciones: no se crean, editan, reordenan ni bloquean aquí.
+          DEVUELTAS es una columna calculada a partir de las devoluciones confirmadas.
         </p>
         <ul className={styles.list}>
           {financial.map(status => (
             <li key={status.idStatus} className={styles.row}>
+              <span className={styles.handleSpacer} aria-hidden="true" />
               <Swatch status={status} />
               <div className={styles.rowText}><strong>{status.name}</strong></div>
               <span className={styles.tagFinancial}>Financiero</span>
@@ -263,6 +292,10 @@ function WorkflowPanel ({ internal, workflow, onReload }: {
   const deadEnds = draft.enabled
     ? internal.filter(s => !draft.locked.has(s.idStatus) && !ids.some(to => hasTransition(draft, s.idStatus, to)))
     : []
+  // A status nobody can enter from another internal one (only reachable from CONCLUIDA).
+  const unreachable = draft.enabled
+    ? internal.slice(1).filter(s => !ids.some(from => hasTransition(draft, from, s.idStatus)))
+    : []
 
   const save = async () => {
     try {
@@ -298,6 +331,12 @@ function WorkflowPanel ({ internal, workflow, onReload }: {
         <p className={styles.warning} role="status">
           Sin salida: {deadEnds.map(s => s.name).join(', ')}. Las órdenes en {deadEnds.length === 1 ? 'ese estado' : 'esos estados'} solo
           podrán concluirse o cancelarse. Marca a dónde pueden pasar o decláralos «Estado final».
+        </p>
+      )}
+      {unreachable.length > 0 && (
+        <p className={styles.warning} role="status">
+          Sin entrada: {unreachable.map(s => s.name).join(', ')}. Ningún estado interno lleva a {unreachable.length === 1 ? 'él' : 'ellos'};
+          solo se llega desde CONCLUIDA. Márcalo como destino en el estado anterior.
         </p>
       )}
 

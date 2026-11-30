@@ -1,4 +1,6 @@
-import { getAccessToken } from '../../../apollo/helpers/session-token'
+import {
+  getAccessToken, refreshSession, shouldProactivelyRefresh
+} from '../../../apollo/helpers/session-token'
 import type { MyStoreItem } from '../access/storeQueries'
 import { resolveBackendUrl } from '../network/resolveBackendUrl'
 import type { SessionResponseData } from './buildSessionCookies'
@@ -9,6 +11,10 @@ export interface LinkedAccount {
   name: string
   email: string
   stores: MyStoreItem[]
+  /** When the link was created or renewed (ISO). */
+  linkedAt?: string | null
+  /** When it expires; after that it must be linked again (ISO). */
+  expiresAt?: string | null
 }
 
 interface ApiResponse<T> {
@@ -28,11 +34,10 @@ export class AccountLinkRequestError extends Error {
 const authUrl = (path: string): string =>
   `${resolveBackendUrl(process.env.NEXT_PUBLIC_URL_BACK_SERVER)}/api/auth${path}`
 
-/**
- * Authenticated call with the current access token. Credentials are included
- * so the backend can rotate the HttpOnly refresh cookie on account switch.
- */
-const request = async <T>(path: string, init: { method?: 'GET' | 'POST', body?: unknown } = {}): Promise<T> => {
+/** 401s that mean "the session token is no longer valid" (refresh and retry). */
+const SESSION_401_CODES = new Set([undefined, 'NOT_LINKED'])
+
+const send = async <T>(path: string, init: { method?: 'GET' | 'POST', body?: unknown }) => {
   const token = getAccessToken()
   const response = await fetch(authUrl(path), {
     method: init.method ?? 'GET',
@@ -44,8 +49,26 @@ const request = async <T>(path: string, init: { method?: 'GET' | 'POST', body?: 
     },
     ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) })
   })
-
   const payload = await response.json().catch(() => null) as ApiResponse<T> | null
+  return { response, payload }
+}
+
+/**
+ * Authenticated call with the current access token. Access tokens are
+ * short-lived: refresh first when close to expiry and retry once when the
+ * backend says the session token expired (never on wrong credentials).
+ * Credentials are included so the backend can rotate the HttpOnly refresh
+ * cookie on account switch.
+ */
+const request = async <T>(path: string, init: { method?: 'GET' | 'POST', body?: unknown } = {}): Promise<T> => {
+  if (shouldProactivelyRefresh()) {await refreshSession().catch(() => null)}
+
+  let { response, payload } = await send<T>(path, init)
+  if (response.status === 401 && SESSION_401_CODES.has(payload?.code)) {
+    const refreshed = await refreshSession().catch(() => null)
+    if (refreshed) {({ response, payload } = await send<T>(path, init))}
+  }
+
   if (!response.ok || payload?.success === false || payload?.data === undefined) {
     throw new AccountLinkRequestError(
       payload?.error ?? 'No fue posible completar la operación.',
@@ -68,6 +91,16 @@ export const linkAccountWithPassword = async (email: string, password: string): 
 export const unlinkAccount = async (userId: string): Promise<boolean> =>
   (await request<{ removed: boolean }>('/links/unlink', { method: 'POST', body: { userId } })).removed
 
-/** Returns a regular login payload of the linked account (its own token). */
-export const switchToLinkedAccount = async (userId: string, idStore?: string): Promise<SessionResponseData> =>
-  await request<SessionResponseData>('/switch', { method: 'POST', body: { userId, idStore } })
+/** Fresh proof of the target account (step-up). */
+export interface SwitchProof {
+  idToken?: string
+  password?: string
+}
+
+/**
+ * Returns a regular login payload of the linked account (its own token).
+ * Throws code STEP_UP_REQUIRED when the target account must be confirmed:
+ * call again with a `proof` (Google ID token or its password).
+ */
+export const switchToLinkedAccount = async (userId: string, idStore?: string, proof: SwitchProof = {}): Promise<SessionResponseData> =>
+  await request<SessionResponseData>('/switch', { method: 'POST', body: { userId, idStore, ...proof } })

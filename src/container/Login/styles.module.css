@@ -40,6 +40,32 @@
   box-sizing: border-box;
 }
 
+/* Círculo decorativo estilo iFood: anclado a la izquierda, se corta
+   arriba/abajo y su borde derecho pasa por detrás del formulario. */
+.container::before {
+  position: absolute;
+
+  content: '';
+
+  top: 50%;
+  left: 0;
+
+  height: max(170vh, 60rem);
+  aspect-ratio: 1;
+
+  border-radius: 50%;
+
+  background-color: var(--color-primary-pink-light);
+
+  opacity: var(--opacity-75);
+
+  transform: translate(calc(-100% + 62vw), -50%);
+
+  pointer-events: none;
+
+  z-index: -1;
+}
+
 /* =========================================================
    DECORATIVE PANEL
    ========================================================= */
@@ -60,27 +86,6 @@
   z-index: var(--z-index-0);
 }
 
-.card::before {
-  position: absolute;
-
-  content: '';
-
-  top: 50%;
-  right: 0;
-
-  width: clamp(48rem, 80vw, 80rem);
-  aspect-ratio: 1;
-
-  border-radius: 0 100% 100% 0;
-
-  background-color: var(--color-primary-pink-light);
-
-  opacity: var(--opacity-75);
-
-  transform: translateY(-50%);
-
-  pointer-events: none;
-}
 
 /* =========================================================
    LOGIN FORM
@@ -477,14 +482,10 @@
     overflow: hidden;
   }
 
-  .card::before {
-    top: 50%;
-    left: 0;
-    right: auto;
+  .container::before {
+    height: 140vw;
 
-    width: clamp(36rem, 110vw, 64rem);
-
-    transform: translate(-85%, -50%);
+    transform: translate(calc(-100% + 90vw), -50%);
   }
 
   .form_login {
@@ -509,13 +510,13 @@
     padding-inline: var(--spacing-xl);
   }
 
-  .card::before {
+  .container::before {
     top: 0;
-    left: 0;
+    left: 50%;
 
-    width: 140vw;
+    height: 160vw;
 
-    transform: translate(-45%, -75%);
+    transform: translate(-50%, -70%);
   }
 
   .form_login {

@@ -51,6 +51,7 @@ import { ProductView } from '../product/view/product'
 import { TableSeating } from '../seating'
 import { Banner } from './banner'
 import { DeleteStore } from './deleteStore'
+import { TransferOwnership } from './transferOwnership'
 import { ButtonsAction } from './options/index'
 import { StickyBoundaryCategories } from './StickyBoundaryCategories'
 import styles from './styles.module.css'
@@ -215,6 +216,7 @@ export const Store: React.FC = () => {
   const [modal, setModal] =
     useState<boolean>(false)
 
+  const [showTransferOwnership, setShowTransferOwnership] = useState(false)
   const [showDeleteStore, setShowDeleteStore] =
     useState<boolean>(false)
 
@@ -1463,6 +1465,9 @@ const handleUpdateImageProduct = useCallback(
           onDeleteStore={() => {
             setShowDeleteStore(true)
           }}
+          onTransferOwnership={() => {
+            setShowTransferOwnership(true)
+          }}
         />
 
         <div
@@ -1532,6 +1537,27 @@ const handleUpdateImageProduct = useCallback(
             setShowDeleteStore(false)
           }}
         />
+      </AwesomeModal>
+
+      <AwesomeModal
+        customHeight='auto'
+        footer={false}
+        header={true}
+        height='auto'
+        onCancel={() => { setShowTransferOwnership(false) }}
+        onHide={() => { setShowTransferOwnership(false) }}
+        padding={getGlobalStyle('--spacing-2xl')}
+        show={showTransferOwnership}
+        size='min(560px, calc(100vw - 24px))'
+        title='Transferir la propiedad del comercio'
+        zIndex={getGlobalStyle('--z-index-modal')}
+      >
+        {showTransferOwnership && (
+          <TransferOwnership
+            storeName={String(nameStore ?? storeName ?? '')}
+            onCancel={() => { setShowTransferOwnership(false) }}
+          />
+        )}
       </AwesomeModal>
 
       <AwesomeModal

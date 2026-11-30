@@ -1,81 +1,137 @@
 'use client'
 
+import { DropdownMenu, Icon } from 'pkg-components'
 import {
- CopyToClipboard, Icon, Text 
-} from 'pkg-components'
-import type { CSSProperties } from 'react'
+ type ReactNode, useRef, useState 
+} from 'react'
 
-import { OrderRecord, OrderStatusType } from '@/container/orders/types'
+import type { OrderRecord } from '@/container/orders/types'
 
-import { displayStatus } from '../../../../helpers/settlement'
 import {
- clientName, formatCOP, formatOrderTime, orderAmount, orderItemsCount 
+ clientName, formatCOP, formatOrderTime, parseOrderDate 
 } from '../../../../utils/orders'
-import { OrderBoardHistory } from '../../OrderBoardHistory'
-import { OrderStatusBadge } from '../OrderStatusBadge'
+import { financeOf } from '../../../model/orderBoard'
 import styles from './styles.module.css'
+
+export interface OrderCardMoveTarget { id: string; title: string; financial: boolean }
 
 interface Props {
   order: OrderRecord
-  status: OrderStatusType | undefined
+  /** Keyboard-operable drag handle from KanbanDnd (absent when the card cannot be dragged). */
+  dragHandle?: ReactNode
   onOpen: (code: string) => void
+  onCopy: (code: string) => void
   onPrint: (code: string) => void
   onPdf: (code: string) => void
   busyPdf?: boolean
+  /** Destinations allowed by the workflow and the financial policy ("Mover a…"). */
+  moveTargets?: OrderCardMoveTarget[]
+  onMoveTo?: (code: string, targetColumnId: string) => void
+  /** A move of THIS order is waiting for the server. */
+  pending?: boolean
+  /** Clock used for "hace N min" (injectable for deterministic tests). */
+  now?: Date
 }
 
-export function OrderCard({ order, status, onOpen, onPrint, onPdf, busyPdf }: Props) {
-  const amount = orderAmount(order)
-  // Once money went back, the net is what the sale is worth now; the original stays visible.
-  const refunded = order.settlement && (order.settlement.state === 'FULLY_REFUNDED' || order.settlement.state === 'PARTIALLY_REFUNDED')
-  const netAmount = refunded ? Number(order.settlement!.netMinor) / 100 : amount
-  const quantity = orderItemsCount(order)
+/** "hace 5 min" within the last hour, otherwise the local time of the order. */
+export function elapsedLabel (createdAt: string | null | undefined, now: Date): string {
+  const date = parseOrderDate(createdAt)
+  if (!date) { return '—' }
+  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000)
+  if (minutes >= 0 && minutes < 1) { return 'ahora' }
+  if (minutes >= 1 && minutes < 60) { return `hace ${minutes} min` }
+
+  return formatOrderTime(createdAt)
+}
+
+/**
+ * Compact operational card (default variant, see docs/design/ORDERS_UX_SPECIFICATION.md):
+ * code, value and time first; context second; money only when something happened.
+ * The operational status is NOT repeated here: the column already says it.
+ */
+export function OrderCard ({
+  order, dragHandle, onOpen, onCopy, onPrint, onPdf, busyPdf = false, moveTargets = [], onMoveTo, pending = false, now = new Date()
+}: Props) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const finance = financeOf(order)
   const client = clientName(order)
+  const items = order.itemsCount ?? null
+  const context = [
+    items !== null ? `${items} ${items === 1 ? 'producto' : 'productos'}` : null,
+    client
+  ].filter(Boolean).join(' · ')
+  const code = order.pCodeRef
+
+  const openMenu = () => {
+    const rect = menuButton.current?.getBoundingClientRect()
+    setMenu(rect ? { x: rect.right - 200, y: rect.bottom + 4 } : { x: 0, y: 0 })
+  }
+  const closeMenu = () => {
+    setMenu(null)
+    menuButton.current?.focus()
+  }
+  const options = [
+    { optionName: 'Abrir detalle', icon: 'IconArrowRight', action: () => onOpen(code) },
+    { optionName: 'Copiar código', icon: 'IconCopy', action: () => onCopy(code) },
+    { optionName: 'Imprimir', icon: 'IconPrint', action: () => onPrint(code) },
+    { optionName: busyPdf ? 'Generando PDF…' : 'Descargar PDF', icon: 'IconPdf', action: () => onPdf(code), disabled: busyPdf },
+    ...moveTargets.map((target, index) => ({
+      optionName: `Mover a ${target.title}${target.financial ? ' · financiero' : ''}`,
+      icon: 'IconArrowRight',
+      separatorBefore: index === 0,
+      disabled: pending || !onMoveTo,
+      action: () => onMoveTo?.(code, target.id)
+    }))
+  ]
+
   return (
-    <article className={styles.card} style={{ '--card-accent': status?.backgroundColor ?? '#E5E5E5' } as CSSProperties}>
+    <article className={styles.card} data-pending={pending} aria-busy={pending}>
       <div className={styles.top}>
-        <button className={styles.code} type="button" onClick={() => onOpen(order.pCodeRef)} aria-label={`Ver detalle de orden ${order.pCodeRef}`}>
-          <Icon icon="IconTicket" size={16} color="currentColor" />
-          <Text as="span" weight={700} customSize="0.86rem">#{order.pCodeRef}</Text>
+        {dragHandle}
+        <button className={styles.code} type="button" onClick={() => onOpen(code)} aria-label={`Ver detalle de la orden ${code}`}>
+          #{code}
         </button>
-        <Text as="time" color="gray-dark" customSize="0.72rem" title={order.createdAt ?? ''}>{formatOrderTime(order.createdAt)}</Text>
+        <time className={styles.time} dateTime={order.createdAt ?? undefined} title={order.createdAt ?? ''}>
+          {elapsedLabel(order.createdAt, now)}
+        </time>
+        <button
+          ref={menuButton}
+          type="button"
+          className={styles.more}
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
+          aria-label={`Acciones de la orden ${code}`}
+          // While open, keep the menu's outside-mousedown from closing it before this click toggles it.
+          onMouseDown={event => { if (menu !== null) { event.stopPropagation() } }}
+          onClick={() => { if (menu !== null) { closeMenu() } else { openMenu() } }}
+        >
+          <Icon icon="IconDost" size={18} color="currentColor" />
+        </button>
       </div>
-      <div className={styles.main}>
-        <Text as="p" weight={700} customSize="1.12rem" className={styles.amount}>{formatCOP(netAmount)}</Text>
-        {refunded && (
-          <Text as="p" color="gray-dark" customSize="0.72rem">
-            Original <s>{formatCOP(Number(order.settlement!.originalMinor) / 100)}</s> · devuelto {formatCOP(Number(order.settlement!.confirmedRefundMinor) / 100)}
-          </Text>
-        )}
-        <Text as="p" color="gray-dark" customSize="0.77rem" truncate>
-          {client ?? (quantity !== null ? `${quantity} ${quantity === 1 ? 'producto' : 'productos'}` : 'Consultar información de la orden')}
-        </Text>
-        {client && quantity !== null && <Text as="p" color="gray-dark" customSize="0.72rem">{quantity} {quantity === 1 ? 'producto' : 'productos'}</Text>}
-      </div>
-            <div className={styles.historySlot}>
-              <OrderBoardHistory
-                key={order.pCodeRef}
-                pCodeRef={order.pCodeRef}
-                active={true}
-              />
-            </div>
-      <div className={styles.footer}>
-        <OrderStatusBadge status={displayStatus(status, order.settlement) as typeof status} fallback={typeof order.status === 'string' ? order.status : 'Sin estado'} compact />
-        <div className={styles.actions}>
-          <div className={styles.copy} onClick={event => event.stopPropagation()}>
-            <CopyToClipboard text={order.pCodeRef} showText={false} label="Copiar" copiedMessage="Copiado" />
-          </div>
-          <button type="button" className={styles.action} onClick={() => onPrint(order.pCodeRef)} aria-label={`Imprimir orden ${order.pCodeRef}`} title="Imprimir">
-            <Icon icon="IconPrint" size={17} color="currentColor" />
-          </button>
-          <button type="button" className={styles.action} disabled={busyPdf} onClick={() => onPdf(order.pCodeRef)} aria-label={`Descargar PDF de ${order.pCodeRef}`} title="Descargar PDF">
-            <Icon icon={busyPdf ? 'IconLoading' : 'IconPdf'} size={17} color="currentColor" />
-          </button>
-          <button type="button" className={styles.action} onClick={() => onOpen(order.pCodeRef)} aria-label={`Abrir orden ${order.pCodeRef}`} title="Abrir detalle">
-            <Icon icon="IconArrowRight" size={17} color="currentColor" />
-          </button>
-        </div>
-      </div>
+
+      <p className={styles.amount}>
+        {formatCOP(finance.amount)}
+        {finance.state === 'FULLY_REFUNDED' && <span className={styles.amountNote}> neto</span>}
+      </p>
+
+      {context && <p className={styles.context}>{context}</p>}
+
+      {finance.refundedAmount !== null && (
+        <p className={styles.breakdown}>
+          Original {formatCOP(finance.originalAmount)} · Devuelto {formatCOP(finance.refundedAmount)}
+        </p>
+      )}
+      {finance.label && <span className={styles.flag} data-tone={finance.tone}>{finance.label}</span>}
+      {pending && <span className={styles.pending} role="status">Guardando…</span>}
+
+      <DropdownMenu
+        show={menu !== null}
+        position={menu ?? undefined}
+        onClose={closeMenu}
+        options={options}
+        ariaLabel={`Acciones de la orden ${code}`}
+      />
     </article>
   )
 }

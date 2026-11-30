@@ -44,7 +44,9 @@ import React, {
 
 import { MENU_OPTIONS } from '@/context/helpers'
 
+import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { useStoreSettings } from '../../../hooks/useAppSettings'
 import { ModalScanner } from '../../ModalScanner'
 import { CashPOSPanel } from './CashPOSPanel'
 import { CashRealtimeStatus } from './CashRealtimeStatus'
@@ -61,6 +63,7 @@ import { ProductNotFoundDialog } from './ProductNotFoundDialog'
 import { buildPreviewReceipt, formatReceiptMoney } from './receipt/financial-receipt'
 import { GET_CONFIRMED_RECEIPT } from './receipt/queries'
 import { createInvoiceSnapshot } from './sale-invoice-snapshot'
+import { validateSaleRules } from './saleRules'
 import { SubItems } from './SubItems'
 import { SuccessSaleModal } from './Success'
 
@@ -622,6 +625,9 @@ export const CreateSales = ({
     return data?.PRODUCT?.find(item => item.pId === pId)
   }
 
+  const { isOwner } = useAccess()
+  const { settings: storeSettings } = useStoreSettings()
+
   const handleSubmit = async () => {
     if (submitLockRef.current || loadingRegisterSale || cashOperationLocked || isOpeningCash || saleSuccess || completedCheckoutRef.current) { return }
     if (!data?.PRODUCT?.length) {
@@ -634,6 +640,18 @@ export const CreateSales = ({
     }
     if (!cashCheckout?.canSubmit) {
       sendNotification({ title: 'Verifica el cobro', description: cashCheckout?.message || 'Completa los datos del pago.', backgroundColor: 'warning' })
+      return
+    }
+    const ruleViolation = validateSaleRules({
+      gross: Number(cartIntegrity?.gross ?? 0),
+      discount: Number(cartIntegrity?.discount ?? 0),
+      clientId: values?.cliId ?? null,
+      isOwner,
+      maxDiscountPercent: storeSettings.maxDiscountPercent,
+      requireClientOnSale: storeSettings.requireClientOnSale
+    })
+    if (ruleViolation) {
+      sendNotification({ ...ruleViolation, backgroundColor: 'warning' })
       return
     }
     submitLockRef.current = true
@@ -660,7 +678,7 @@ export const CreateSales = ({
       if (!response?.success || !response.data) { throw new Error(response?.message || 'No se pudo consultar la venta') }
       const invoice = createInvoiceSnapshot(response.data, reference, dataStore.idStore)
       const { downloadConfirmedReceipt } = await import('./receipt/download-pdf')
-      await downloadConfirmedReceipt(invoice)
+      await downloadConfirmedReceipt(invoice, { header: storeSettings.receiptHeader, footer: storeSettings.receiptFooter })
     } catch (error) {
       sendNotification({ title: 'Comprobante no disponible', description: error instanceof Error ? error.message : 'Consulta el detalle de la venta registrada.', backgroundColor: 'warning' })
     } finally { downloadLockRef.current = false }

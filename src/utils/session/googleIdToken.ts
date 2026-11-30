@@ -80,3 +80,26 @@ export const requestGoogleIdToken = async (): Promise<string> => {
   }
   return result.id_token
 }
+
+const GIS_SRC = 'https://accounts.google.com/gsi/client'
+let gisLoading: Promise<void> | null = null
+
+/**
+ * Loads Google Identity Services once (pages outside /login do not include
+ * it). Resolves when `requestGoogleIdToken` can be called.
+ */
+export const loadGoogleIdentity = async (): Promise<void> => {
+  if (typeof window === 'undefined' || isGoogleIdentityReady()) {return}
+  gisLoading ??= new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = GIS_SRC
+    script.async = true
+    script.onload = () => resolve()
+    script.onerror = () => {
+      gisLoading = null
+      reject(new GoogleIdTokenError('No fue posible cargar Google. Revisa tu conexión.'))
+    }
+    document.head.appendChild(script)
+  })
+  await gisLoading
+}

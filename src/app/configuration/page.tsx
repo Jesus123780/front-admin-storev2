@@ -1,119 +1,85 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
-import {
-  Column,
-  Divider,
-  getGlobalStyle,
-  Icon,
-  Row,
-  Text
-} from 'pkg-components'
-import React from 'react'
+import { SettingsHub,type SettingsHubGroup } from 'pkg-components'
+import React, { useMemo } from 'react'
 
 import { useAccess } from '@/context/AccessContext'
 
-interface SettingOption {
-  title: string
-  description: string
-  icon: string
-  path: string
-  ownerOnly?: boolean
-}
-
-const options: SettingOption[] = [
-  {
-    title: 'Configuración general',
-    description: 'Moneda, impuestos, pedidos, inventario, recibos y caja.',
-    icon: 'IconConfig',
-    path: '/configuration/general',
-    ownerOnly: true
-  },
-  {
-    title: 'Mi perfil',
-    description: 'Tus preferencias personales: idioma, apariencia y avisos.',
-    icon: 'IconUser',
-    path: '/configuration/profile'
-  },
-  {
-    title: 'Perfil del negocio',
-    description: 'Administra los datos, el logo y la información de tu tienda.',
-    icon: 'IconStore',
-    path: '/merchant'
-  },
-  {
-    title: 'Horarios',
-    description: 'Define los horarios de atención de tu tienda.',
-    icon: 'time',
-    path: '/schedules'
-  },
-  {
-    title: 'Roles y usuarios',
-    description: 'Gestiona los usuarios y permisos del equipo.',
-    icon: 'IconPlusUser',
-    path: '/management'
-  },
-  {
-    title: 'Notificaciones',
-    description: 'Configura las notificaciones de nuevos pedidos y mensajes.',
-    icon: 'IconNotification',
-    path: '/configuration/notifications'
-  }
-]
-
 const Configuration = () => {
-  const router = useRouter()
-  const { isOwner } = useAccess()
-  const visibleOptions = options.filter(option => !option.ownerOnly || isOwner)
+  const { isOwner, can, canAny } = useAccess()
+
+  const groups = useMemo<SettingsHubGroup[]>(() => [
+    {
+      id: 'account',
+      title: 'Tu cuenta',
+      description: 'Solo te afecta a ti.',
+      items: [
+        {
+          title: 'Mi perfil',
+          description: 'Página de inicio, apariencia, sonidos y avisos personales.',
+          icon: 'IconUser',
+          href: '/configuration/profile'
+        },
+        {
+          title: 'Notificaciones',
+          description: 'Activa los avisos de pedidos y mensajes en este dispositivo.',
+          icon: 'IconNotification',
+          href: '/configuration/notifications'
+        }
+      ]
+    },
+    {
+      id: 'business',
+      title: 'Negocio',
+      description: 'Aplica a todo el comercio.',
+      items: [
+        ...(isOwner
+          ? [{
+              title: 'Configuración general',
+              description: 'Moneda, impuestos, pedidos, inventario, recibos y caja.',
+              icon: 'IconConfig',
+              href: '/configuration/general',
+              badge: 'Solo propietario'
+            }]
+          : []),
+        ...(can('settings')
+          ? [{
+              title: 'Perfil del negocio',
+              description: 'Datos, logo e información pública de tu tienda.',
+              icon: 'IconStore',
+              href: '/merchant'
+            }]
+          : []),
+        ...(can('schedules')
+          ? [{
+              title: 'Horarios',
+              description: 'Días y horas de atención de tu tienda.',
+              icon: 'time',
+              href: '/schedules'
+            }]
+          : [])
+      ]
+    },
+    {
+      id: 'team',
+      title: 'Equipo',
+      items: canAny(['roles', 'employees'])
+        ? [{
+            title: 'Roles y usuarios',
+            description: 'Invita empleados y define qué puede hacer cada rol.',
+            icon: 'IconPlusUser',
+            href: '/management'
+          }]
+        : []
+    }
+  ], [can, canAny, isOwner])
 
   return (
-    <Column
-      style={{
-        maxWidth: getGlobalStyle('--width-max-desktop'),
-        margin: '0 auto',
-        padding: getGlobalStyle('--spacing-md')
-      }}
-    >
-      <Text as='h2' size='3xl' weight='semibold'>
-        Configuración
-      </Text>
-      <Text as='p' size='md'>
-        Administra las preferencias y los datos de tu tienda.
-      </Text>
-
-      <Divider marginTop={getGlobalStyle('--spacing-xl')} />
-
-      <Column style={{ gap: getGlobalStyle('--spacing-md') }}>
-        {visibleOptions.map((option) => (
-          <Row
-            key={option.path}
-            onClick={() => router.push(option.path)}
-            style={{
-              alignItems: 'center',
-              cursor: 'pointer',
-              gap: getGlobalStyle('--spacing-md'),
-              padding: getGlobalStyle('--spacing-md'),
-              border: `1px solid ${getGlobalStyle('--color-neutral-gray-light')}`,
-              borderRadius: getGlobalStyle('--border-radius-sm')
-            }}
-          >
-            <Icon
-              icon={option.icon}
-              size={28}
-              color={getGlobalStyle('--color-icons-primary')}
-            />
-            <Column>
-              <Text as='h3' size='lg' weight='semibold'>
-                {option.title}
-              </Text>
-              <Text as='p' size='sm' color='gray-dark'>
-                {option.description}
-              </Text>
-            </Column>
-          </Row>
-        ))}
-      </Column>
-    </Column>
+    <SettingsHub
+      description='Administra tus preferencias y los datos de tu tienda.'
+      groups={groups}
+      title='Configuración'
+    />
   )
 }
 

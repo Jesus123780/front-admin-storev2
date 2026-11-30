@@ -456,3 +456,58 @@
     text-align: left;
   }
 }
+
+.toolbar_actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+/* ---------- Toolbar: filters left, actions right, one aligned row ---------- */
+@media (min-width: 769px) {
+  .toolbar { flex-wrap: nowrap; }
+  .filters { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; }
+}
+
+.toolbar_actions {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.toolbar_actions > button {
+  width: auto;
+  margin: var(--spacing-none);
+  white-space: nowrap;
+}
+
+/* Actions column hugs the right edge; owner/self label included. */
+.table td:last-child {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.row_actions {
+  flex-wrap: nowrap;
+}
+
+.filters > .search {
+  flex: 1 1 18rem;
+  min-width: 14rem;
+  max-width: 26rem;
+}
+
+.filters > .status_filter {
+  flex: 0 0 15rem;
+  max-width: 15rem;
+}
+
+.toolbar > .filters {
+  flex: 1 1 0%;
+}
+
+.toolbar > .toolbar_actions {
+  flex: 0 0 auto;
+  width: max-content;
+}

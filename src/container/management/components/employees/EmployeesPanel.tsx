@@ -27,6 +27,7 @@ import { Context } from '../../../../context/Context'
 import { buildPaginationItems, isProtectedRole } from '../../helpers'
 import type { Role } from '../../types'
 import { AccessQrModal } from './AccessQrModal'
+import { EmployeeActivity } from './EmployeeActivity'
 import { InviteEmployeeModal } from './InviteEmployeeModal'
 import {
   CHANNEL_LABEL,
@@ -97,6 +98,7 @@ export const EmployeesPanel = ({ roles }: Props) => {
   const [newRole, setNewRole] = useState('')
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [historyTarget, setHistoryTarget] = useState<EmployeeMember | null>(null)
+  const [showStoreActivity, setShowStoreActivity] = useState(false)
   const [accessTarget, setAccessTarget] = useState<EmployeeMember | null>(null)
   const { invitations, loading: historyLoading } = useEmployeeInvitations(historyTarget?.eId, !historyTarget)
 
@@ -136,7 +138,7 @@ export const EmployeesPanel = ({ roles }: Props) => {
 
   const renderActions = (employee: EmployeeMember) => {
     if (employee.isOwner || employee.isSelf) {
-      return <span className={styles.muted}>{employee.isOwner ? 'Propietario' : 'Tú'}</span>
+      return <div className={styles.row_actions}><span className={styles.muted}>{employee.isOwner ? 'Propietario' : 'Tú'}</span></div>
     }
 
     return (
@@ -208,11 +210,16 @@ export const EmployeesPanel = ({ roles }: Props) => {
           </div>
         </div>
 
-        {canInvite && (
-          <Button primary type='button' onClick={() => setInviteTarget(null)}>
-            Invitar empleado
+        <div className={styles.toolbar_actions}>
+          <Button type='button' onClick={() => setShowStoreActivity(true)}>
+            Historial de cambios
           </Button>
-        )}
+          {canInvite && (
+            <Button primary type='button' onClick={() => setInviteTarget(null)}>
+              Invitar empleado
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className={styles.table_card}>
@@ -377,7 +384,7 @@ export const EmployeesPanel = ({ roles }: Props) => {
         padding='var(--spacing-xl)'
         show={historyTarget !== null}
         size={styles.modal_wide}
-        title='Historial de invitaciones'
+        title='Historial del empleado'
         zIndex={getGlobalStyle('--z-index-99999')}
         onCancel={() => setHistoryTarget(null)}
         onHide={() => setHistoryTarget(null)}
@@ -385,6 +392,7 @@ export const EmployeesPanel = ({ roles }: Props) => {
         <div className={styles.dialog}>
           <p className={styles.muted}>{historyTarget?.name ?? historyTarget?.email}</p>
           {historyLoading && <p className={styles.muted}>Cargando…</p>}
+          <Text as='h3' font='bold' size='md'>Invitaciones</Text>
           <ul className={styles.history}>
             {invitations.map(item => (
               <li key={item.idInvitation}>
@@ -397,7 +405,25 @@ export const EmployeesPanel = ({ roles }: Props) => {
               </li>
             ))}
           </ul>
+          <Text as='h3' font='bold' size='md'>Cambios</Text>
+          {historyTarget && <EmployeeActivity eId={historyTarget.eId} />}
         </div>
+      </AwesomeModal>
+
+      {/* Store-wide activity: who did what to which employee */}
+      <AwesomeModal
+        footer={false}
+        header
+        customHeight='min-content'
+        padding='var(--spacing-xl)'
+        show={showStoreActivity}
+        size={styles.modal_wide}
+        title='Historial de cambios en empleados'
+        zIndex={getGlobalStyle('--z-index-99999')}
+        onCancel={() => setShowStoreActivity(false)}
+        onHide={() => setShowStoreActivity(false)}
+      >
+        {showStoreActivity && <EmployeeActivity />}
       </AwesomeModal>
 
       <AccessQrModal employee={accessTarget} onClose={() => setAccessTarget(null)} />

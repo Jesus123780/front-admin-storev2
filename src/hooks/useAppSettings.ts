@@ -1,0 +1,119 @@
+'use client'
+
+import { ConfigurationScope, useGetConfigurations } from 'npm-pkg-hook'
+import { useMemo } from 'react'
+
+import {
+  STORE_SETTINGS_COMPONENT,
+  STORE_SETTINGS_DEFAULTS
+} from '../container/configuration/general/schema'
+import {
+  USER_PREFERENCES_COMPONENT,
+  USER_PREFERENCES_DEFAULTS
+} from '../container/configuration/profile/schema'
+
+/** Effective store-wide settings (readable by every member, writable by the owner). */
+export interface StoreSettings {
+  currency: string
+  numberFormat: string
+  dateFormat: string
+  timezone: string
+  taxRate: number
+  pricesIncludeTax: boolean
+  requireClientOnSale: boolean
+  maxDiscountPercent: number
+  suggestedTipPercent: number
+  autoAcceptOrders: boolean
+  defaultPrepTimeMinutes: number
+  orderCancelWindowMinutes: number
+  newOrderSound: boolean
+  lowStockThreshold: number
+  notifyLowStock: boolean
+  trackStockMovements: boolean
+  receiptShowLogo: boolean
+  receiptAutoPrint: boolean
+  receiptCopies: number
+  receiptHeader: string
+  receiptFooter: string
+  cashRequireOpening: boolean
+  cashBlindClose: boolean
+  cashMaxDifference: number
+}
+
+/** Personal preferences of the signed-in user. */
+export interface UserPreferences {
+  language: string
+  startPage: string
+  fontScale: string
+  density: string
+  reduceMotion: boolean
+  tablePageSize: string
+  confirmBeforeDelete: boolean
+  keyboardShortcuts: boolean
+  soundEnabled: boolean
+  soundVolume: number
+  toastPosition: string
+  showOrderToasts: boolean
+  quietHoursEnabled: boolean
+  quietHoursFrom: string
+  quietHoursTo: string
+}
+
+/**
+ * Merges stored values over the defaults, ignoring unknown keys and values
+ * whose type does not match the default (corrupt or legacy data).
+ */
+export const mergeWithDefaults = <T>(
+  defaults: Record<string, unknown>,
+  stored: ReadonlyArray<{ key: string, value: unknown }>
+): T => {
+  const result: Record<string, unknown> = { ...defaults }
+  for (const { key, value } of stored) {
+    if (!(key in defaults) || value === null || value === undefined) {continue}
+    if (typeof value !== typeof defaults[key]) {continue}
+    result[key] = value
+  }
+  return result as T
+}
+
+const useScopedValues = <T>(
+  scope: ConfigurationScope,
+  componentName: string,
+  defaults: Record<string, unknown>,
+  skip: boolean
+) => {
+  const { configurations, loading } = useGetConfigurations({
+    scope,
+    componentName,
+    skip,
+    fetchPolicy: 'cache-and-network'
+  })
+  const settings = useMemo(
+    () => mergeWithDefaults<T>(defaults, configurations as Array<{ key: string, value: unknown }>),
+    [configurations, defaults]
+  )
+  return { settings, loading: loading && (configurations as unknown[]).length === 0 }
+}
+
+export const useStoreSettings = ({ skip = false }: { skip?: boolean } = {}) =>
+  useScopedValues<StoreSettings>(ConfigurationScope.STORE, STORE_SETTINGS_COMPONENT, STORE_SETTINGS_DEFAULTS, skip)
+
+export const useUserPreferences = ({ skip = false }: { skip?: boolean } = {}) =>
+  useScopedValues<UserPreferences>(ConfigurationScope.USER, USER_PREFERENCES_COMPONENT, USER_PREFERENCES_DEFAULTS, skip)
+
+const toMinutes = (time: string): number | null => {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time)
+  if (!match) {return null}
+  return Number(match[1]) * 60 + Number(match[2])
+}
+
+/** True when `now` falls inside [from, to), supporting ranges past midnight. */
+export const isWithinQuietHours = (from: string, to: string, now: Date = new Date()): boolean => {
+  const start = toMinutes(from)
+  const end = toMinutes(to)
+  if (start === null || end === null || start === end) {return false}
+  const current = now.getHours() * 60 + now.getMinutes()
+  return start < end
+    ? current >= start && current < end
+    : current >= start || current < end
+}

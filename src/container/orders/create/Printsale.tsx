@@ -6,6 +6,7 @@ import React, {
  type CSSProperties,useCallback, useEffect, useMemo, useRef, useState 
 } from 'react'
 
+import { useStoreSettings } from '../../../hooks/useAppSettings'
 import styles from './Prints.module.css'
 import { downloadReceiptDebug } from './receipt/debug'
 import { buildPreviewReceipt } from './receipt/financial-receipt'
@@ -19,7 +20,10 @@ import {
 import type { PrintsMemoProps } from './receipt/types'
 export type { PrintsMemoProps } from './receipt/types'
 
-export const PrintsMemo: React.FC<PrintsMemoProps> = ({ data, dataClientes, values, handleSubmit, code, isPrinting, promiseResolveRef, componentRef, saleDate, mode = 'preview', submitting = false, paper = 'auto', printableWidthMm, thankYouMessage = 'Gracias por su compra', onPrintPreparationIssue, previewInput, persistedView, checkoutBlocked = false, persistedStore, persistedClient }) => {
+export const PrintsMemo: React.FC<PrintsMemoProps> = ({ data, dataClientes, values, handleSubmit, code, isPrinting, promiseResolveRef, componentRef, saleDate, mode = 'preview', submitting = false, paper = 'auto', printableWidthMm, thankYouMessage, onPrintPreparationIssue, previewInput, persistedView, checkoutBlocked = false, persistedStore, persistedClient }) => {
+  // Owner-defined receipt texts (Configuración general › Recibos).
+  const { settings: receiptSettings } = useStoreSettings()
+  const footerText = thankYouMessage ?? (receiptSettings.receiptFooter.trim() || 'Gracias por su compra')
   const [dataStore] = useStore()
   const { yearMonthDay, longDayName } = useFormatDate({})
   const store = mode === 'receipt' ? persistedStore ?? normalizeStore(null) : normalizeStore(dataStore)
@@ -71,9 +75,9 @@ export const PrintsMemo: React.FC<PrintsMemoProps> = ({ data, dataClientes, valu
   return <div className={styles.page} data-printing={isPrinting}>
     <div className={styles.ticketWrapper}><div className={styles.stage}>
       <div ref={setTicketRef} className={styles.ticket} id='ticket' data-paper={paper} data-printing={isPrinting} data-long={(view?.items.length ?? 0) > 20} style={customStyle} aria-label={mode === 'preview' ? 'Vista previa del ticket de venta' : 'Ticket de venta'}>
-        <div className={styles.paperTop}><ReceiptHeader store={store} /><div className={styles.reference}><span className={styles.eyebrow}>{mode === 'preview' ? 'Vista previa · Ticket de venta' : 'Comprobante de venta'}</span><strong className={styles.referenceCode}>{codeText ? `#${codeText}` : 'Referencia pendiente'}</strong>{date ? <time className={styles.referenceDate} dateTime={date.iso}>{date.label}</time> : <span className={styles.referenceDate}>{mode === 'preview' ? `Vista previa · ${yearMonthDay} ${longDayName}` : 'Fecha no disponible'}</span>}</div></div>
+        <div className={styles.paperTop}><ReceiptHeader note={receiptSettings.receiptHeader} showLogo={receiptSettings.receiptShowLogo} store={store} /><div className={styles.reference}><span className={styles.eyebrow}>{mode === 'preview' ? 'Vista previa · Ticket de venta' : 'Comprobante de venta'}</span><strong className={styles.referenceCode}>{codeText ? `#${codeText}` : 'Referencia pendiente'}</strong>{date ? <time className={styles.referenceDate} dateTime={date.iso}>{date.label}</time> : <span className={styles.referenceDate}>{mode === 'preview' ? `Vista previa · ${yearMonthDay} ${longDayName}` : 'Fecha no disponible'}</span>}</div></div>
         <Perforation />
-        {view ? <><div className={styles.paperBody}><ReceiptClientInfo client={client}/><ReceiptProducts items={view.items}/></div><Perforation/><div className={styles.paperBottom}><ReceiptSummary financials={view.financials} payment={view.payment} mode={mode}/>{view.financials.warnings.map(w => <p className={styles.dataNotice} key={w}>{w}</p>)}<footer className={styles.footer}><div className={styles.footerMark}>{process.env.NEXT_PUBLIC_BUSINESS_TITLE || 'VENTY'}</div><p className={styles.thanks}>{thankYouMessage}</p><p className={styles.footerMessage}>{mode === 'preview' ? 'Vista previa · No acredita un pago' : 'Conserve este comprobante'}</p></footer></div></> : <div className={styles.paperBottom}><p className={styles.dataNotice} role='status'>{issue}</p><p className={styles.dataNotice}>No se mostrará un total sin verificar.</p></div>}
+        {view ? <><div className={styles.paperBody}><ReceiptClientInfo client={client}/><ReceiptProducts items={view.items}/></div><Perforation/><div className={styles.paperBottom}><ReceiptSummary financials={view.financials} payment={view.payment} mode={mode}/>{view.financials.warnings.map(w => <p className={styles.dataNotice} key={w}>{w}</p>)}<footer className={styles.footer}><div className={styles.footerMark}>{process.env.NEXT_PUBLIC_BUSINESS_TITLE || 'VENTY'}</div><p className={styles.thanks}>{footerText}</p><p className={styles.footerMessage}>{mode === 'preview' ? 'Vista previa · No acredita un pago' : 'Conserve este comprobante'}</p></footer></div></> : <div className={styles.paperBottom}><p className={styles.dataNotice} role='status'>{issue}</p><p className={styles.dataNotice}>No se mostrará un total sin verificar.</p></div>}
         <div className={styles.zigzag} aria-hidden='true'/>
       </div>
     </div></div>

@@ -1,57 +1,53 @@
 'use client'
 
-// Keep these imports aligned with the local app's actual exports.
 import type { OrderBoardColumnRule } from 'npm-pkg-hook'
 import {
-  Column,
-  getGlobalStyle,
-  Icon,
   type KanbanColumn,
+  type KanbanColumnMove,
   KanbanDnd,
   type KanbanMove
 } from 'pkg-components'
-import { SwipeableCard } from 'pkg-components/stories/molecules/SwipeableCard'
-import { useMemo, useState } from 'react'
+import {
+ useCallback, useEffect, useMemo, useState
+} from 'react'
 
-import type { OrderRecord, OrderStatusType } from '../../types'
-import { orderStatusName } from '../../utils/orders'
+import type { OrderRecord } from '../../types'
+import {
+  canMoveBetween, isReorderableColumn, moveTargetsFrom, type OrderBoardModel, UNCLASSIFIED_COLUMN_ID
+} from '../model/orderBoard'
 import styles from './styles.module.css'
 import { OrderCard } from './ViewOrder/OrderCard'
 
-type BoardItem = {
-  id: string
-  order: OrderRecord
-  /** Operational status of the order (badge); kept even in derived columns. */
-  status?: OrderStatusType
-  /** Column rule from the backend: cards of this column cannot be dragged. */
-  locked?: boolean
-}
+type BoardItem = { id: string; order: OrderRecord; columnId: string }
 
 export interface DragOrdersProps {
-  orders: OrderRecord[]
-  /** Visible columns and their rules, as decided by the backend (getOrderBoardColumns). */
-  boardColumns: OrderBoardColumnRule[]
-  /** Status catalog, used for the operational badge of each card. */
-  statusTypes: OrderStatusType[]
+  /** Grouping and columns from the shared board model (single source of truth). */
+  model: OrderBoardModel
+  /** Every board column, also the ones hidden by a filter: "Mover a…" may target them. */
+  allColumns: readonly OrderBoardColumnRule[]
   onOpen: (code: string) => void
+  onCopy: (code: string) => void
   onPrint: (code: string) => void
   onPdf: (code: string) => void
   onMove: (code: string, fromColumnId: string, toColumnId: string) => void
+  /** New position of an internal column (index among the internal columns). */
+  onReorderColumn?: (columnId: string, toIndex: number) => void
   downloadingCode?: string | null
-  movingCode?: string | null
-  lastMovedCode?: string | null
+  /** Orders whose move is waiting for the server (per order: other cards stay operable). */
+  pendingCodes?: ReadonlySet<string>
   /** RBAC (moveOrderBoardStatus): without it the board is read-only. */
   canMove?: boolean
+  /** RBAC (updateOrderStatusPriorities). */
+  canReorder?: boolean
 }
 
 const PAGE_SIZE = 24
-const UNCLASSIFIED_ID = '__unclassified__'
 
 /** Derived columns carry a semantic tone; colors are global theme tokens. */
 const TONE_COLORS: Record<string, { color: string; backgroundColor: string }> = {
-  danger: { color: 'var(--color-text-error)', backgroundColor: 'var(--color-primary-red-bg)' },
-  warning: { color: 'var(--color-text-warning)', backgroundColor: 'var(--color-feedback-warning-light)' },
-  neutral: { color: 'var(--color-text-gray-light)', backgroundColor: 'var(--color-neutral-gray-white)' }
+  danger: { color: 'var(--color-text-error)', backgroundColor: 'var(--color-text-error)' },
+  warning: { color: 'var(--color-text-warning)', backgroundColor: 'var(--color-text-warning)' },
+  neutral: { color: 'var(--color-text-gray-light)', backgroundColor: 'var(--color-neutral-gray-silver)' }
 }
 
 const LockGlyph = () => (
@@ -61,14 +57,14 @@ const LockGlyph = () => (
 )
 
 /**
- * Header chips: FINANCIAL columns move money and accounting (governed by sales
- * and cancellations); INTERNAL ones are operational and follow the store workflow.
+ * Header chips: FINANCIAL columns move money and accounting (governed by sales,
+ * refunds and cancellations); INTERNAL ones are operational and follow the store workflow.
  */
-export function ColumnBadge ({ rule }: { rule: Pick<OrderBoardColumnRule, 'category' | 'locked' | 'allowedTargets'> }) {
+export function ColumnBadge ({ rule }: { rule: Pick<OrderBoardColumnRule, 'category' | 'locked' | 'kind'> }) {
   if (rule.category === 'FINANCIAL') {
     return (
-      <span className={styles.chipFinancial} title="Mueve dinero y contabilidad. Se gestiona con ventas, devoluciones y cancelaciones.">
-        Financiero · afecta la contabilidad
+      <span className={styles.chipFinancial} title="Afecta dinero y contabilidad. Se gestiona con cobros, devoluciones y cancelaciones.">
+        {rule.kind === 'DERIVED' ? 'Calculada · financiera' : 'Financiero'}
       </span>
     )
   }
@@ -77,7 +73,7 @@ export function ColumnBadge ({ rule }: { rule: Pick<OrderBoardColumnRule, 'categ
     <>
       <span className={styles.chipInternal} title="Estado operativo: no genera movimientos contables.">Interno</span>
       {rule.locked && (
-        <span className={styles.chipLocked} title="Estado final del flujo: las órdenes no pueden salir de aquí.">
+        <span className={styles.chipLocked} title="Estado final del flujo: no pasa a otros estados internos; sí puede concluirse o cancelarse.">
           <LockGlyph /> Final
         </span>
       )}
@@ -86,59 +82,37 @@ export function ColumnBadge ({ rule }: { rule: Pick<OrderBoardColumnRule, 'categ
 }
 
 /**
- * Puts each order in the column the backend assigned (boardColumnId). Orders
- * whose column is not visible or unknown go to "SIN CLASIFICAR"; when the
- * backend did not send a column (older API), fall back to the status.
+ * Business adapter over KanbanDnd: drag physics live in pkg-components, rules come
+ * from the backend (via the board model). Only cross-column drops persist.
  */
-export function classifyBoardOrders (orders: readonly OrderRecord[], boardColumns: readonly OrderBoardColumnRule[],
-  statusTypes: readonly OrderStatusType[]) {
-  const statusesById = new Map(statusTypes.map(status => [status.idStatus, status]))
-  const statusesByName = new Map(statusTypes.map(status => [status.name, status]))
-  const groups = new Map<string, BoardItem[]>(boardColumns.map(column => [column.id, []]))
-  const rules = new Map(boardColumns.map(column => [column.id, column]))
-  const unclassified: BoardItem[] = []
-
-  for (const order of orders) {
-    const status = (order.boardStatusId ? statusesById.get(order.boardStatusId as unknown as string) : undefined) ??
-      statusesByName.get(orderStatusName(order, statusTypes as OrderStatusType[]))
-    const columnId = order.boardColumnId ?? status?.idStatus
-    const rule = columnId ? rules.get(columnId) : undefined
-    if (rule) { groups.get(rule.id)!.push({ id: order.pCodeRef, order, status, locked: !rule.itemsDraggable }) }
-    else { unclassified.push({ id: order.pCodeRef, order, status, locked: true }) }
-  }
-
-  return { groups, unclassified }
-}
-
-/**
- * Business adapter. Drag physics/renderClone belong to pkg-components.
- * Only cross-column drops persist: changes to the order inside the same
- * column are not saved as a custom sequence. Column rules come from the backend.
- */
-export function DragOrders({
-  orders,
-  boardColumns,
-  statusTypes,
+export function DragOrders ({
+  model,
+  allColumns,
   onOpen,
+  onCopy,
   onPrint,
   onPdf,
   onMove,
+  onReorderColumn,
   downloadingCode,
-  movingCode,
-  lastMovedCode,
-  canMove = true
+  pendingCodes,
+  canMove = true,
+  canReorder = false
 }: DragOrdersProps) {
   const [limits, setLimits] = useState<Record<string, number>>({})
+  const byId = useMemo(() => new Map(allColumns.map(c => [c.id, c])), [allColumns])
+  // One clock per minute for "hace N min" (not a new Date per card per render).
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const isDraggable = useCallback((item: BoardItem) => canMove && item.columnId !== UNCLASSIFIED_COLUMN_ID &&
+    byId.get(item.columnId)?.itemsDraggable === true && pendingCodes?.has(item.id) !== true, [byId, canMove, pendingCodes])
 
-  const columns = useMemo((): KanbanColumn<BoardItem>[] => {
-    const { groups, unclassified } = classifyBoardOrders(orders, boardColumns, statusTypes)
-
-    const result: KanbanColumn<BoardItem>[] = boardColumns.map(rule => {
-      const group = groups.get(rule.id) ?? []
-      const sorted = lastMovedCode
-        ? [...group].sort((a, b) =>
-          Number(b.id === lastMovedCode) - Number(a.id === lastMovedCode))
-        : group
+  const columns = useMemo((): Array<KanbanColumn<BoardItem>> => {
+    const result: Array<KanbanColumn<BoardItem>> = model.columns.map(rule => {
+      const group = model.groups.get(rule.id) ?? []
       const limit = limits[rule.id] ?? PAGE_SIZE
       const tone = rule.tone ? TONE_COLORS[rule.tone] : undefined
 
@@ -150,210 +124,86 @@ export function DragOrders({
         backgroundColor: rule.backgroundColor ?? tone?.backgroundColor,
         totalCount: group.length,
         dropDisabled: !rule.acceptsDrop,
-        badge: rule.category ? <ColumnBadge rule={rule} /> : undefined,
+        badge: <ColumnBadge rule={rule} />,
         variant: rule.category === 'FINANCIAL' ? 'highlight' : 'default',
-        items: sorted.slice(0, limit),
-        emptyLabel: rule.kind === 'DERIVED' ? 'Sin órdenes en esta columna' : 'Sin órdenes en este estado',
-        footer: group.length > limit ? (
-          <button
-            type="button"
-            className={styles.more}
-            onClick={() => setLimits(previous => ({
-              ...previous,
-              [rule.id]: limit + PAGE_SIZE
-            }))}
-          >
-            Mostrar {Math.min(PAGE_SIZE, group.length - limit)} más
-            {' '}({group.length - limit} restantes)
-          </button>
-        ) : undefined
+        items: group.slice(0, limit).map(order => ({ id: order.pCodeRef, order, columnId: rule.id })),
+        emptyLabel: rule.kind === 'DERIVED' ? 'Sin órdenes devueltas' : 'Sin órdenes',
+        footer: group.length > limit
+          ? (
+            <button
+              type="button"
+              className={styles.more}
+              onClick={() => setLimits(previous => ({ ...previous, [rule.id]: limit + PAGE_SIZE }))}
+            >
+              Mostrar {Math.min(PAGE_SIZE, group.length - limit)} más ({group.length - limit} restantes)
+            </button>
+            )
+          : undefined
       }
     })
 
-    if (unclassified.length) {
+    if (model.unclassified.length) {
       result.push({
-        id: UNCLASSIFIED_ID,
+        id: UNCLASSIFIED_COLUMN_ID,
         title: 'SIN CLASIFICAR',
-        items: unclassified,
+        description: 'Órdenes en un estado que ya no está en el tablero (por ejemplo, un estado eliminado). Ábrelas para revisarlas.',
+        items: model.unclassified.map(order => ({ id: order.pCodeRef, order, columnId: UNCLASSIFIED_COLUMN_ID })),
         dropDisabled: true,
-        totalCount: unclassified.length,
-        emptyLabel: 'Sin órdenes sin clasificar'
+        totalCount: model.unclassified.length,
+        emptyLabel: 'Sin órdenes'
       })
     }
 
     return result
-  }, [orders, boardColumns, statusTypes, limits, lastMovedCode])
+  }, [model, limits])
 
-  const handleMove = ({
-    itemId,
-    sourceColumnId,
-    targetColumnId
-  }: KanbanMove) => {
-    if (
-      movingCode ||
-      sourceColumnId === targetColumnId ||
-      sourceColumnId === UNCLASSIFIED_ID ||
-      targetColumnId === UNCLASSIFIED_ID
-    ) { return }
-    // Column rules (acceptsDrop / itemsDraggable) are enforced by KanbanDnd and, again, by the backend.
-
+  const handleMove = useCallback(({ itemId, sourceColumnId, targetColumnId }: KanbanMove) => {
+    if (sourceColumnId === targetColumnId || pendingCodes?.has(itemId)) { return }
     onMove(itemId, sourceColumnId, targetColumnId)
-  }
+  }, [onMove, pendingCodes])
+
+  const handleColumnMove = useCallback(({ columnId, targetIndex }: KanbanColumnMove) => {
+    onReorderColumn?.(columnId, targetIndex)
+  }, [onReorderColumn])
 
   return (
     <div className={styles.root}>
-      <div className={styles.hint} role="note">
-        <Icon icon="IconDrag" size={16} color="currentColor" />
-        {canMove
-          ? <>Arrastra desde el asa superior hacia otra columna. Los cambios se guardan en el servidor.
-            {' '}Las columnas punteadas son financieras: mover ahí cobra, cancela o refleja devoluciones.</>
-          : 'Vista de solo lectura: tu rol no permite cambiar el estado de las órdenes.'}
-      </div>
+      {!canMove && <p className={styles.hint} role="note">Vista de solo lectura: tu rol no permite mover órdenes.</p>}
       <KanbanDnd<BoardItem>
         columns={columns}
-        ariaLabel="Tablero de órdenes organizado por estados"
-        // Do NOT pass disabled={Boolean(movingCode)} here: movingCode becomes
-        // truthy during RBD's drop animation and disables the active droppable.
-        // The handler guards concurrent operations without changing drag props.
-        isItemDragDisabled={item => !canMove || item.locked === true}
+        ariaLabel="Tablero de órdenes por estado"
+        handlePlacement="item"
+        // Do NOT pass disabled while a move is pending: RBD's drop animation would
+        // lose its droppable. Pending moves are guarded per order instead.
+        isItemDragDisabled={item => !isDraggable(item)}
+        canDrop={(item, source, target) => canMoveBetween(byId.get(source), byId.get(target), item.order) && item.columnId === source}
         onMove={handleMove}
-        renderItem={(item, context) => (
-          <SwipeableCard
-            swipeDirections="both"
-            swipeWidth={110}
-            deleteOnKeyboard
-            rightActions={
-              <Column
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  minHeight: 150,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  padding: '8px 0',
-                  boxSizing: 'border-box'
-                }}
-              >
-                {/* Eliminar */}
-                <button
-                  type='button'
-                  title='Eliminar producto'
-                  onClick={(event) => {
-                    event.stopPropagation()
+        onColumnMove={canReorder && onReorderColumn ? handleColumnMove : undefined}
+        isColumnDragDisabled={column => {
+          const rule = byId.get(column.id)
+          return !rule || !isReorderableColumn(rule)
+        }}
+        renderItem={(item, context) => {
+          const targets = canMove
+            ? moveTargetsFrom(item.columnId, allColumns, item.order).map(t => ({ id: t.id, title: t.title, financial: t.category === 'FINANCIAL' }))
+            : []
 
-                  }}
-                  style={{
-                    border: 'none',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: 40,
-                    height: 40,
-                    flexShrink: 0,
-                    borderRadius: 12,
-                    backgroundColor: getGlobalStyle(
-                      '--color-primary-red-bg'
-                    )
-                  }}
-                >
-                  <Icon
-                    icon='IconDelete'
-                    color={getGlobalStyle(
-                      '--color-icons-primary'
-                    )}
-                    size={18}
-                  />
-                </button>
-
-                {/* Comentario */}
-                <button
-                  type='button'
-                  title='Agregar comentario'
-                  onClick={(event) => {
-                    event.stopPropagation()
-                  }}
-                  style={{
-                    border: 'none',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: 40,
-                    height: 40,
-                    flexShrink: 0,
-                    borderRadius: 12,
-                    backgroundColor: getGlobalStyle(
-                      '--color-feedback-success-dark'
-                    )
-                  }}
-                >
-                  <Icon
-                    icon='IconComment'
-                    color={getGlobalStyle(
-                      '--color-icons-white'
-                    )}
-                    size={18}
-                  />
-                </button>
-
-                {/* Complementos */}
-                <button
-                  type='button'
-                  title='Abrir orden'
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onOpen(String(item?.order?.pCodeRef))
-                  }}
-                  style={{
-                    border: 'none',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: 40,
-                    height: 40,
-                    flexShrink: 0,
-                    borderRadius: 12,
-                    backgroundColor: getGlobalStyle(
-                      '--color-neutral-gray-white'
-                    )
-                  }}
-                >
-                  <Icon
-                    size={20}
-                    icon='IconListBullet'
-                  />
-                </button>
-              </Column>
-            }
-            motion="snappy"
-            animationDuration={450}
-            exitDuration={250}
-            rotateOnSwipe={2}
-            scaleOnSwipe={0.02}
-            gradientAnimation
-            sticky
-            shake
-            autoClose
-            autoCloseDelay={3000}
-            onDelete={() => console.log('Eliminación completa')}
-            onFullSwipeRight={() => console.log('Archivado')}
-          >
+          return (
             <OrderCard
               order={item.order}
-              status={item.status}
+              dragHandle={isDraggable(item) ? context.dragHandle : <span className={styles.handleSpacer} aria-hidden="true" />}
               onOpen={onOpen}
+              onCopy={onCopy}
               onPrint={onPrint}
               onPdf={onPdf}
               busyPdf={downloadingCode === item.id}
+              moveTargets={targets}
+              onMoveTo={(code, to) => onMove(code, item.columnId, to)}
+              pending={pendingCodes?.has(item.id) === true}
+              now={now}
             />
-          </SwipeableCard>
-
-        )}
+          )
+        }}
       />
     </div>
   )

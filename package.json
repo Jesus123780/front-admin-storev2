@@ -195,7 +195,8 @@
     "test:electron": "jest --config jest.electron.config.ts",
     "test:next": "jest --config jest.config.ts",
     "test:watch": "npm run test -- --watch",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "e2e:flows": "playwright test -c playwright.flows.config.ts"
   },
   "version": "1.0.18"
 }

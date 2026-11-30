@@ -1,3 +1,4 @@
+import { getDateFormatter } from 'npm-pkg-hook'
 /** Formatting only. Never quantize a settled value or parse localized monetary text. */
 export function decimalParts(value: unknown): { whole: string; fraction: string } | null {
   if (typeof value !== 'string' && typeof value !== 'number') {return null}
@@ -45,5 +46,5 @@ export function parseOrderDate(value?: string | null): Date | null {
 }
 export function formatOrderDate(value?: string | null): string {
   const date = parseOrderDate(value)
-  return date ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' }).format(date) : formatText(value, 'No registrada')
+  return date ? getDateFormatter().formatDateTime(date) : formatText(value, 'No registrada')
 }

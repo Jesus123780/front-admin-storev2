@@ -1,5 +1,7 @@
 import type { OrderRecord } from '../types'
-import { clientName, formatCOP, formatOrderDate, orderAmount } from './orders'
+import {
+ clientName, formatCOP, formatOrderDate, orderAmount 
+} from './orders'
 
 /** Real PDF export. Install once in the consuming app: npm install jspdf. */
 export async function exportOrderPdf(order: OrderRecord): Promise<void> {
@@ -43,24 +45,24 @@ export async function exportOrderPdf(order: OrderRecord): Promise<void> {
   line()
   text('PRODUCTOS', 11, true)
   const items = order.shoppingCarts ?? []
-  if (!items.length) text('El detalle de productos no está disponible.')
+  if (!items.length) {text('El detalle de productos no está disponible.')}
   items.forEach((item, index) => {
     const name = item.products?.pName || `Producto ${index + 1}`
     const quantity = Number(item.cantProducts) || 0
     text(`${quantity} x ${name}`, 10, true)
-    if (item.comments?.trim()) text(`Nota: ${item.comments.trim()}`, 9, false, 4)
+    if (item.comments?.trim()) {text(`Nota: ${item.comments.trim()}`, 9, false, 4)}
     text(`Precio registrado: ${formatCOP(item.priceProduct ?? item.products?.ProPrice)}`, 9, false, 4)
   })
   line()
   text('RESUMEN FINANCIERO', 11, true)
   const summary = order.financials?.summary
   if (summary?.length) {
-    for (const item of summary) text(`${item.name ?? item.key ?? 'Concepto'}: ${formatCOP(item.value)}`)
+    for (const item of summary) {text(`${item.name ?? item.key ?? 'Concepto'}: ${formatCOP(item.value)}`)}
   } else if (order.totals?.length) {
-    for (const item of order.totals) text(`${item.name ?? item.key ?? 'Concepto'}: ${formatCOP(item.numericValue ?? Number(item.value))}`)
+    for (const item of order.totals) {text(`${item.name ?? item.key ?? 'Concepto'}: ${formatCOP(item.numericValue ?? Number(item.value))}`)}
   }
   text(`TOTAL DE LA ORDEN: ${formatCOP(orderAmount(order))}`, 12, true)
-  if (order.financials?.valid === false) text('Aviso: los importes financieros requieren verificación.', 9)
+  if (order.financials?.valid === false) {text('Aviso: los importes financieros requieren verificación.', 9)}
   if (order.refundSummary?.commercialStatus && order.refundSummary.commercialStatus !== 'NOT_REFUNDED') {
     text(`Estado de devoluciones: ${order.refundSummary.commercialStatus}`, 9)
   }

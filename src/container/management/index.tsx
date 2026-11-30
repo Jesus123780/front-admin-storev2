@@ -282,12 +282,14 @@ export const ContainerManagement = () => {
   return (
     <div className={styles.page}>
       <header className={styles.page_header}>
-        <h1>Gestión de equipo</h1>
+        <div className={styles.page_title}>
+          <h1>Gestión de equipo</h1>
 
-        <p className={styles.muted}>
-          Define roles con permisos por módulo y asígnalos a los
-          empleados de tu comercio.
-        </p>
+          <p className={styles.muted}>
+            Define roles con permisos por módulo y asígnalos a los
+            empleados de tu comercio.
+          </p>
+        </div>
 
         <div className={styles.stepper}>
           {tabs.length > 1 && (

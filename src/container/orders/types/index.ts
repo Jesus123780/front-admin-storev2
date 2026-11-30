@@ -56,7 +56,11 @@ export interface OrderRecord {
   totalProductsPrice?: number | null
   netTotal?: number | null
   valueDelivery?: number | null
-  boardStatusId?: number | null
+  /** Operational position (status id) chosen on the board; null = the financial status itself. */
+  boardStatusId?: string | null
+  idStore?: string | null
+  /** Units sold (sum of line quantities), resolved by the backend in the same batch as `settlement`. */
+  itemsCount?: number | null
   tip?: number | null
   paymentMethod?: OrderPayment | null
   client?: OrderClient | null

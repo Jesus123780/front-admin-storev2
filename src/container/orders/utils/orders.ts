@@ -1,3 +1,5 @@
+import { getDateFormatter } from 'npm-pkg-hook'
+
 import type {
   DateRangeValue,
   OrderRecord,
@@ -43,12 +45,6 @@ export const FALLBACK_ORDER_STATUSES: OrderStatusType[] = [
 const moneyFormatter = new Intl.NumberFormat('es-CO', {
   style: 'currency', currency: 'COP', maximumFractionDigits: 0
 })
-const dateFormatter = new Intl.DateTimeFormat('es-CO', {
-  day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true
-})
-const timeFormatter = new Intl.DateTimeFormat('es-CO', {
-  hour: '2-digit', minute: '2-digit', hour12: true
-})
 
 export function formatCOP(value: number | null | undefined): string {
   return typeof value === 'number' && Number.isFinite(value) ? moneyFormatter.format(value) : '—'
@@ -67,12 +63,12 @@ export function parseOrderDate(value?: string | null): Date | null {
 
 export function formatOrderDate(value?: string | null): string {
   const date = parseOrderDate(value)
-  return date ? dateFormatter.format(date) : 'Fecha no disponible'
+  return date ? getDateFormatter().formatDateTime(date) : 'Fecha no disponible'
 }
 
 export function formatOrderTime(value?: string | null): string {
   const date = parseOrderDate(value)
-  return date ? timeFormatter.format(date) : '—'
+  return date ? getDateFormatter().formatTime(date) : '—'
 }
 
 export function orderAmount(order: OrderRecord): number | null {
@@ -176,114 +172,88 @@ export function applyOrderFilters(
 }
 
 
-const DAY_MS = 86_400_000
-const COLOMBIA_UTC_OFFSET_MS = 5 * 60 * 60 * 1000
 
-const colombiaFormatter = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/Bogota',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit'
-})
+/** Store timezone (StoreSettings → DateFormatProvider); falls back to the formatter default. */
+const storeTimeZone = (): string => getDateFormatter().settings.timezone
 
-function colombiaDateParts(date: Date) {
-  const parts = colombiaFormatter.formatToParts(date)
+const zonedParts = (date: Date, timeZone: string) => {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit'
+  }).formatToParts(date)
+  const get = (type: string): number => Number(parts.find(part => part.type === type)?.value)
 
-  const get = (type: string): number =>
-    Number(parts.find(part => part.type === type)?.value)
-
-  return {
-    year: get('year'),
-    month: get('month'),
-    day: get('day')
-  }
+  return { year: get('year'), month: get('month'), day: get('day'), hour: get('hour'), minute: get('minute'), second: get('second') }
 }
 
-function colombiaDayBoundary(
-  year: number,
-  month: number,
-  day: number,
-  end = false
-): Date {
-  const start = Date.UTC(
-    year,
-    month - 1,
-    day,
-    0, 0, 0, 0
-  ) + COLOMBIA_UTC_OFFSET_MS
+/** Offset of `timeZone` at `date`, in ms (local wall clock − UTC). */
+const zoneOffset = (date: Date, timeZone: string): number => {
+  const p = zonedParts(date, timeZone)
 
-  return new Date(end ? start + DAY_MS - 1 : start)
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(date.getTime() / 1000) * 1000
 }
 
-export function presetRange(
+/** UTC instant of local midnight of a calendar day in `timeZone` (DST-safe: offset re-evaluated at the result). */
+function zonedDayStart (year: number, month: number, day: number, timeZone: string): Date {
+  const wall = Date.UTC(year, month - 1, day)
+  const first = wall - zoneOffset(new Date(wall), timeZone)
+
+  return new Date(wall - zoneOffset(new Date(first), timeZone))
+}
+
+/** Next calendar day (handles month/year ends through Date.UTC normalisation). */
+const nextDay = (year: number, month: number, day: number) => {
+  const d = new Date(Date.UTC(year, month - 1, day + 1))
+
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() }
+}
+const addDays = (year: number, month: number, day: number, delta: number) => {
+  const d = new Date(Date.UTC(year, month - 1, day + delta))
+
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() }
+}
+
+/**
+ * Date range of a preset, in the STORE timezone: "Hoy" is the store's calendar day,
+ * not the browser's nor the server's. Inclusive: [start, next start − 1 ms].
+ */
+export function presetRange (
   preset: Exclude<OrdersPreset, 'custom'>,
-  now = new Date()
+  now = new Date(),
+  timeZone: string = storeTimeZone()
 ): DateRangeValue {
-  const { year, month, day } = colombiaDateParts(now)
-
-  const todayStart = colombiaDayBoundary(
-    year,
-    month,
-    day
-  )
-
-  const days = preset === '7days'
-    ? 7
-    : preset === '30days'
-      ? 30
-      : 1
-
-  if (preset === 'yesterday') {
-    const yesterdayStart = new Date(
-      todayStart.getTime() - DAY_MS
-    )
-
-    return {
-      fromDate: yesterdayStart,
-      toDate: new Date(todayStart.getTime() - 1)
-    }
+  const today = zonedParts(now, timeZone)
+  const endOf = (y: number, m: number, d: number) => {
+    const next = nextDay(y, m, d)
+    return new Date(zonedDayStart(next.year, next.month, next.day, timeZone).getTime() - 1)
   }
+  if (preset === 'yesterday') {
+    const y = addDays(today.year, today.month, today.day, -1)
+    return { fromDate: zonedDayStart(y.year, y.month, y.day, timeZone), toDate: endOf(y.year, y.month, y.day) }
+  }
+  const days = preset === '7days' ? 7 : preset === '30days' ? 30 : 1
+  const first = addDays(today.year, today.month, today.day, -(days - 1))
 
   return {
-    fromDate: new Date(
-      todayStart.getTime() - (days - 1) * DAY_MS
-    ),
-    toDate: new Date(
-      todayStart.getTime() + DAY_MS - 1
-    )
+    fromDate: zonedDayStart(first.year, first.month, first.day, timeZone),
+    toDate: endOf(today.year, today.month, today.day)
   }
 }
 
-export function localDateInput(date: Date): string {
-  const { year, month, day } = colombiaDateParts(date)
+/** YYYY-MM-DD of `date` in the store timezone (for date inputs). */
+export function localDateInput (date: Date, timeZone: string = storeTimeZone()): string {
+  const { year, month, day } = zonedParts(date, timeZone)
 
-  return [
-    year,
-    String(month).padStart(2, '0'),
-    String(day).padStart(2, '0')
-  ].join('-')
+  return [year, String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-')
 }
 
-export function fromDateInput(
-  value: string,
-  end: boolean
-): Date {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return new Date(NaN)
-  }
-
+/** Start (or end, inclusive) of a YYYY-MM-DD day in the store timezone; Invalid Date for bad input. */
+export function fromDateInput (value: string, end: boolean, timeZone: string = storeTimeZone()): Date {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) { return new Date(NaN) }
   const [year, month, day] = value.split('-').map(Number)
+  const start = zonedDayStart(year, month, day, timeZone)
+  if (localDateInput(start, timeZone) !== value) { return new Date(NaN) }
+  if (!end) { return start }
+  const next = nextDay(year, month, day)
 
-  const result = colombiaDayBoundary(
-    year,
-    month,
-    day,
-    end
-  )
-
-  if (localDateInput(result) !== value) {
-    return new Date(NaN)
-  }
-
-  return result
+  return new Date(zonedDayStart(next.year, next.month, next.day, timeZone).getTime() - 1)
 }

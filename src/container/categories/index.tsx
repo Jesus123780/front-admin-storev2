@@ -3,6 +3,7 @@
 
 import { gql, useMutation } from '@apollo/client'
 import {
+  getDateFormatter,
   useCreateCategoryProduct,
   usePaginatedCategories
 } from 'npm-pkg-hook'
@@ -139,12 +140,6 @@ const EDIT_CATEGORY_PRODUCT = gql`
   }
 `
 
-const DATE_FORMATTER = new Intl.DateTimeFormat('es-CO', {
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric'
-})
-
 const NUMBER_FORMATTER = new Intl.NumberFormat('es-CO')
 
 const COLLATOR = new Intl.Collator('es', {
@@ -194,7 +189,7 @@ const formatDate = (value?: CategoryDate): string => {
 
   return timestamp === null
     ? '—'
-    : DATE_FORMATTER.format(timestamp)
+    : getDateFormatter().formatDate(timestamp)
 }
 
 const formatTableDate = (

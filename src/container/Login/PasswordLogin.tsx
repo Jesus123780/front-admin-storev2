@@ -1,12 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { useSetSession } from 'npm-pkg-hook'
 import { Button, InputHooks } from 'pkg-components'
 import { type FormEvent, useState } from 'react'
 
 import { loginWithPassword } from '../../utils/session/loginWithPassword'
 import { safeNextPath, withNext } from '../../utils/session/nextPath'
+import { useSetSession } from '../../utils/session/useSetSession'
 import styles from '../invitation/styles.module.css'
 
 /**

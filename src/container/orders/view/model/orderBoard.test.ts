@@ -1,0 +1,118 @@
+import {
+  buildOrderBoard, canMoveBetween, countByColumn, flattenBoard, minorToMajor, moveTargetsFrom, reorderInternalColumns
+} from './orderBoard'
+import {
+ BOARD_COLUMNS, BOARD_STATUSES, REGRESSION_ORDERS 
+} from './orderBoard.fixtures'
+
+describe('modelo del tablero — casos reales de regresión', () => {
+  const model = buildOrderBoard(REGRESSION_ORDERS, BOARD_COLUMNS, BOARD_STATUSES)
+
+  it('ubica cada orden en la columna que decide el backend', () => {
+    const where = Object.fromEntries([...model.groups].flatMap(([id, list]) => list.map(o => [o.pCodeRef, id])))
+    expect(where).toEqual({
+      'T-11203789': 'st-accepted',
+      'T-30146960': 'st-ready',
+      'T-82319184': 'REFUNDED',
+      'T-18344145': 'st-concluded'
+    })
+  })
+
+  it('cuenta CONCLUIDA 1 y DEVUELTAS 1 (la devuelta no se cuenta como concluida)', () => {
+    expect(model.counts).toMatchObject({ 'st-accepted': 1, 'st-ready': 1, 'st-concluded': 1, REFUNDED: 1, 'st-rejected': 0 })
+    expect(model.metrics).toEqual({ total: 4, toManage: 2, concluded: 1, refunded: 1, rejected: 0, refundPending: 1 })
+  })
+
+  it('agrega dinero en unidades menores: original $28.000, devuelto $7.000, neto $21.000; el pendiente no se descuenta', () => {
+    expect(model.money.originalMinor).toBe(BigInt(2800000))
+    expect(model.money.confirmedRefundMinor).toBe(BigInt(700000))
+    expect(model.money.netMinor).toBe(BigInt(2100000))
+    expect([model.money.originalMinor, model.money.confirmedRefundMinor, model.money.netMinor].map(minorToMajor)).toEqual([28000, 7000, 21000])
+  })
+
+  it('no usa netTotal como importe vigente: la devuelta vale 0 neto aunque netTotal sea 7000', () => {
+    const refunded = REGRESSION_ORDERS.find(o => o.pCodeRef === 'T-82319184')!
+    expect(refunded.netTotal).toBe(7000)
+    expect(minorToMajor(refunded.settlement!.netMinor)).toBe(0)
+  })
+
+  it('filtrar por columna conserva los contadores de los chips y filtra el tablero', () => {
+    const filtered = buildOrderBoard(REGRESSION_ORDERS, BOARD_COLUMNS, BOARD_STATUSES, { selectedColumnIds: ['REFUNDED'] })
+    expect(filtered.columns.map(c => c.id)).toEqual(['REFUNDED'])
+    expect(flattenBoard(filtered).map(o => o.pCodeRef)).toEqual(['T-82319184'])
+    expect(countByColumn(REGRESSION_ORDERS, BOARD_COLUMNS, BOARD_STATUSES)).toMatchObject({ 'st-concluded': 1, REFUNDED: 1 })
+  })
+
+  it('una orden en una columna desconocida queda sin clasificar en lugar de inventar su columna', () => {
+    const odd = buildOrderBoard([{ ...REGRESSION_ORDERS[0], pCodeRef: 'T-X', boardColumnId: 'deleted-status' }], BOARD_COLUMNS, BOARD_STATUSES)
+    expect(odd.unclassified.map(o => o.pCodeRef)).toEqual(['T-X'])
+  })
+})
+
+describe('destinos permitidos', () => {
+  const byId = (id: string) => BOARD_COLUMNS.find(c => c.id === id)
+
+  it('respeta el flujo interno, permite columnas financieras y nunca la derivada', () => {
+    // ESPERA → solo ACEPTADA por flujo; las financieras las decide el backend.
+    expect(moveTargetsFrom('st-wait', BOARD_COLUMNS).map(c => c.id)).toEqual(['st-accepted', 'st-concluded', 'st-rejected'])
+    expect(canMoveBetween(byId('st-wait'), byId('REFUNDED'))).toBe(false)
+  })
+
+  it('un estado final no sale a internos pero sí a financieros', () => {
+    expect(moveTargetsFrom('st-ready', BOARD_COLUMNS).map(c => c.id)).toEqual(['st-concluded', 'st-rejected'])
+  })
+
+  it('RECHAZADA y DEVUELTAS no sueltan tarjetas', () => {
+    expect(moveTargetsFrom('st-rejected', BOARD_COLUMNS)).toEqual([])
+    expect(moveTargetsFrom('REFUNDED', BOARD_COLUMNS)).toEqual([])
+  })
+})
+
+describe('reordenar columnas', () => {
+  it('solo mueve columnas internas y devuelve el nuevo orden interno', () => {
+    expect(reorderInternalColumns(BOARD_COLUMNS, 'st-ready', 0)).toEqual(['st-ready', 'st-wait', 'st-accepted', 'st-process'])
+    expect(reorderInternalColumns(BOARD_COLUMNS, 'st-concluded', 0)).toBeNull()
+    expect(reorderInternalColumns(BOARD_COLUMNS, 'st-wait', 0)).toBeNull()
+  })
+})
+
+describe('lectura financiera de una orden', () => {
+  const { financeOf } = jest.requireActual('./orderBoard') as typeof import('./orderBoard')
+  const get = (code: string) => financeOf(REGRESSION_ORDERS.find(o => o.pCodeRef === code)!)
+
+  it('devuelta totalmente: 0 neto con original y devuelto', () => {
+    expect(get('T-82319184')).toMatchObject({ amount: 0, originalAmount: 7000, refundedAmount: 7000, label: 'Devuelta totalmente', tone: 'danger' })
+  })
+  it('reembolso pendiente: no descuenta el importe', () => {
+    expect(get('T-18344145')).toMatchObject({ amount: 7000, refundedAmount: null, label: 'Reembolso pendiente' })
+  })
+  it('pagada sin novedades: sin etiqueta financiera', () => {
+    expect(get('T-11203789')).toMatchObject({ amount: 7000, label: null })
+  })
+})
+
+describe('correcciones de la auditoría', () => {
+  const { financeOf } = jest.requireActual('./orderBoard') as typeof import('./orderBoard')
+  const byId = (id: string) => BOARD_COLUMNS.find(c => c.id === id)
+
+  it('CONCLUIDA no se ofrece a una orden que no está concluida financieramente (el backend la rechazaría)', () => {
+    const unpaid = { ...REGRESSION_ORDERS[0], statusOrder: { idStatus: 'st-wait', name: 'ESPERA', state: 0 }, boardColumnId: 'st-wait', settlement: null }
+    expect(moveTargetsFrom('st-wait', BOARD_COLUMNS, unpaid).map(c => c.id)).toEqual(['st-accepted', 'st-rejected'])
+    expect(canMoveBetween(byId('st-accepted'), byId('st-concluded'), unpaid)).toBe(false)
+    expect(canMoveBetween(byId('st-accepted'), byId('st-concluded'), REGRESSION_ORDERS[0])).toBe(true)
+  })
+
+  it('el importe de una venta cobrada sale del settlement (neto tras descuento), no del bruto', () => {
+    const discounted = { ...REGRESSION_ORDERS[0], totalProductsPrice: 10000, netTotal: 9000,
+      settlement: { ...REGRESSION_ORDERS[0].settlement!, originalMinor: '900000', netMinor: '900000' } }
+    expect(financeOf(discounted).amount).toBe(9000)
+    expect(financeOf({ ...discounted, settlement: null }).amount).toBe(9000)
+  })
+
+  it('con filtro activo, las órdenes sin clasificar no se cuelan en el total', () => {
+    const odd = { ...REGRESSION_ORDERS[0], pCodeRef: 'T-X', boardColumnId: 'deleted-status' }
+    const filtered = buildOrderBoard([...REGRESSION_ORDERS, odd], BOARD_COLUMNS, BOARD_STATUSES, { selectedColumnIds: ['REFUNDED'] })
+    expect(filtered.metrics.total).toBe(1)
+    expect(filtered.unclassified).toEqual([])
+  })
+})

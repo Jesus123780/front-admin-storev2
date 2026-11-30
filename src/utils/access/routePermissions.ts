@@ -19,6 +19,8 @@ export interface RouteRule {
   writeAction?: PermissionAction
   /** Any active member may open it (personal screens, e.g. own profile). */
   public?: boolean
+  /** Match only the prefix itself, not its sub-paths. */
+  exact?: boolean
 }
 
 export const ROUTE_VIEWS: readonly RouteRule[] = [
@@ -36,7 +38,10 @@ export const ROUTE_VIEWS: readonly RouteRule[] = [
   { prefix: '/analytics/export', views: ['reports'], action: 'export' },
   { prefix: '/analytics', views: ['reports'] },
   { prefix: '/sales', views: ['reports'] },
+  // Personal screens and the settings hub (it filters its own cards).
   { prefix: '/configuration/profile', views: [], public: true },
+  { prefix: '/configuration/notifications', views: [], public: true },
+  { prefix: '/configuration', views: [], public: true, exact: true },
   { prefix: '/configuration', views: ['settings'], writeAction: 'update' },
   { prefix: '/merchant', views: ['settings'], writeAction: 'update' },
   { prefix: '/schedules', views: ['schedules'], writeAction: 'update' },
@@ -47,7 +52,8 @@ export const ROUTE_VIEWS: readonly RouteRule[] = [
 
 export const ruleForPath = (pathname: string | null | undefined): RouteRule | null => {
   if (!pathname) {return null}
-  const rule = ROUTE_VIEWS.find(({ prefix }) => pathname === prefix || pathname.startsWith(`${prefix}/`)) ?? null
+  const rule = ROUTE_VIEWS.find(({ prefix, exact }) =>
+    pathname === prefix || (!exact && pathname.startsWith(`${prefix}/`))) ?? null
   return rule?.public ? null : rule
 }
 

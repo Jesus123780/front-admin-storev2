@@ -31,6 +31,9 @@ import {
   shouldProactivelyRefresh
 } from './helpers/session-token'
 
+/** How often the open tab checks whether the access token needs a refresh. */
+const PROACTIVE_REFRESH_INTERVAL_MS = 30_000
+
 /**
  * Query param usado para avisar que la sesión expiró.
  */
@@ -225,6 +228,7 @@ export default function Auth({ children }: AuthProps) {
    *
    * - Al montar la aplicación.
    * - Cuando la pestaña vuelve a estar visible.
+   * - Cada 30 s mientras la pestaña está visible (tokens de 15 min).
    *
    * No intenta refrescar nuevamente una sesión cuyo logout ya
    * fue procesado y que está en una ruta pública.
@@ -271,7 +275,17 @@ export default function Auth({ children }: AuthProps) {
       onVisibilityChange
     )
 
+    // Access tokens are short-lived (15 min): refresh shortly before expiry
+    // while the tab is open, not only on mount/visibility. Cheap: it only
+    // decodes the token's `exp` until the refresh window is reached.
+    const interval = globalThis.setInterval(() => {
+      if (globalThis.document.visibilityState === 'visible') {
+        void proactiveRefresh()
+      }
+    }, PROACTIVE_REFRESH_INTERVAL_MS)
+
     return () => {
+      globalThis.clearInterval(interval)
       globalThis.document.removeEventListener(
         'visibilitychange',
         onVisibilityChange

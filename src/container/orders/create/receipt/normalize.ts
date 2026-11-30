@@ -1,3 +1,4 @@
+import { getDateFormatter, toDate } from 'npm-pkg-hook'
 import { minor, moneyNumber, productMinor } from 'exact-cart-totals'
 import { formatReceiptMoney } from './financial-receipt'
 import type { Amount, ReceiptClient, ReceiptDiscount, ReceiptExtra, ReceiptOption, ReceiptProduct, ReceiptStore, SourceRecord, ReceiptFinancials, ReceiptPayment } from './types'
@@ -140,11 +141,10 @@ export const discountLabel = (discount: ReceiptDiscount | undefined): string | n
 
 export const receiptDate = (value: string | number | Date | null | undefined): { label: string; iso: string } | null => {
   if (value == null || value === '') return null
-  // Backend timestamps such as 2026-11-14 02:32:10.377 -0500.
-  const normalized = typeof value === 'string' ? value.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s*([+-]\d{2})(\d{2})$/, '$1T$2$3:$4') : value
-  const date = normalized instanceof Date ? normalized : new Date(normalized)
-  if (!Number.isFinite(date.getTime())) return null
-  return { label: new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' }).format(date), iso: date.toISOString() }
+  // toDate also normalizes backend timestamps such as 2026-11-14 02:32:10.377 -0500.
+  const date = toDate(value)
+  if (!date) return null
+  return { label: getDateFormatter().formatDateTime(date), iso: date.toISOString() }
 }
 
 export const hasIncompleteAmounts = (items: readonly ReceiptProduct[], total: Amount): boolean =>
