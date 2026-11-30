@@ -4,7 +4,7 @@ import {
  createContext, type ReactNode, useCallback, useContext, useMemo, useState 
 } from 'react'
 
-/** A table tab waiting to be charged in the POS (the version the cashier saw). */
+/** A table tab to charge in the POS (the items the cashier saw). */
 export interface PendingTableCharge {
   sessionId: string
   tableId: string
@@ -23,29 +23,49 @@ export interface PendingTableCharge {
   }>
 }
 
-interface TableChargeValue {
-  pending: PendingTableCharge | null
-  /** Hands a tab to the POS and opens it. */
-  request: (charge: PendingTableCharge) => void
-  clear: () => void
+/**
+ * What the layout's single POS is doing for a table:
+ * - charge: the tab is loaded in the cart and charged with the normal sale flow;
+ * - order: the POS builds an order (products, extras, optionals, notes) that is
+ *   sent to the tab instead of being charged.
+ */
+export type TablePosMode =
+  | ({ kind: 'charge' } & PendingTableCharge)
+  | { kind: 'order', sessionId: string, tableId: string, tableName: string }
+
+interface TablePosValue {
+  /** Requested by the floor, not yet applied by the POS. */
+  pending: TablePosMode | null
+  /** Applied: the POS shows the table banner and actions. */
+  active: TablePosMode | null
+  request: (mode: TablePosMode) => void
+  /** The POS applied the pending request. */
+  activate: (mode: TablePosMode) => void
+  /** Back to a normal sale. */
+  exit: () => void
 }
 
-const TableChargeContext = createContext<TableChargeValue>({ pending: null, request: () => {}, clear: () => {} })
+const TablePosContext = createContext<TablePosValue>({ pending: null, active: null, request: () => {}, activate: () => {}, exit: () => {} })
 
-/**
- * Bridge between the floor and the single POS instance of the layout: the
- * floor never builds its own cart, the POS loads the tab with useSales.
- */
+/** Bridge between the floor and the layout's single POS instance (no second cart, no duplicated sale logic). */
 export const TableChargeProvider = ({ children, openPos }: { children: ReactNode; openPos: () => void }) => {
-  const [pending, setPending] = useState<PendingTableCharge | null>(null)
-  const request = useCallback((charge: PendingTableCharge) => {
-    setPending(charge)
+  const [pending, setPending] = useState<TablePosMode | null>(null)
+  const [active, setActive] = useState<TablePosMode | null>(null)
+  const request = useCallback((mode: TablePosMode) => {
+    setPending(mode)
     openPos()
   }, [openPos])
-  const clear = useCallback(() => setPending(null), [])
-  const value = useMemo(() => ({ pending, request, clear }), [pending, request, clear])
+  const activate = useCallback((mode: TablePosMode) => {
+    setPending(null)
+    setActive(mode)
+  }, [])
+  const exit = useCallback(() => {
+    setPending(null)
+    setActive(null)
+  }, [])
+  const value = useMemo(() => ({ pending, active, request, activate, exit }), [pending, active, request, activate, exit])
 
-  return <TableChargeContext.Provider value={value}>{children}</TableChargeContext.Provider>
+  return <TablePosContext.Provider value={value}>{children}</TablePosContext.Provider>
 }
 
-export const useTableCharge = (): TableChargeValue => useContext(TableChargeContext)
+export const useTableCharge = (): TablePosValue => useContext(TablePosContext)

@@ -1,0 +1,32 @@
+.preview {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.table {
+  fill: var(--color-base-white, #fff);
+  stroke: var(--color-primary-red, #e01e37);
+  stroke-width: 3;
+}
+
+.chair {
+  fill: var(--color-primary-pink-light, #ffe9ec);
+  stroke: var(--color-primary-red, #e01e37);
+  stroke-width: 1.5;
+}
+
+.label {
+  fill: var(--color-text-black, #2c2c2c);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.muted .table,
+.muted .chair {
+  stroke: var(--color-neutral-gray, #b0b0b0);
+}
+
+.muted .chair {
+  fill: var(--color-neutral-gray-silver, #f0f0f0);
+}

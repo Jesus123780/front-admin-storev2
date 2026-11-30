@@ -36,18 +36,24 @@ import {
 import InputHooks from 'pkg-components/stories/molecules/Inputs/InputHooks/InputHooks';
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst';
 import React, {
- memo, useContext, useEffect, useState 
+ memo, useContext, useEffect, useState
 } from 'react';
 
 import { Context } from '../../../context/Context';
-import { filterKeyObject } from '../../../utils';
 import { Categories } from '../../categories';
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems';
 import { FormProduct } from './Form';
-import { productSchema } from './schema/producSchema';
 import StockSettings from './StockSettings';
 import styles from './styles.module.css';
 import { FoodComponentMemoProps } from './types';
+import {
+    DetailsField,
+    StepValidation,
+    toAmount,
+    validateAvailability,
+    validateDetails,
+    validateExtras,
+} from './validation';
 
 const titleHeaders = [
     'DETALLES',
@@ -60,6 +66,16 @@ interface DayConfig {
     startTime: string;
     endTime: string;
 }
+
+const DAY_NAMES: Record<number, string> = {
+    0: 'domingo',
+    1: 'lunes',
+    2: 'martes',
+    3: 'miércoles',
+    4: 'jueves',
+    5: 'viernes',
+    6: 'sábado',
+};
 
 interface AvailabilityCheck {
     availability: boolean;
@@ -145,6 +161,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     const [openModalDessert, setOpenModalDessert] = useState(true);
 
     const [dayConfigs, setDayConfigs] = useState<Record<number, DayConfig>>({});
+    const [stockConfigValid, setStockConfigValid] = useState(true);
 
     const {
         dataTags,

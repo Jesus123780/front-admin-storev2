@@ -21,6 +21,7 @@ import {
   useFinancialActivity,
   useFinancialRealtime,
   useGetResolvedConfiguration,
+  useInventoryAvailability,
   useLogout,
   useManageNewOrder,
   useManageQueryParams,
@@ -342,6 +343,10 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
 
   // Effective permissions in the active store (deny by default).
   const { can: canAccess } = useMyAccess({ skip: !idStore })
+  // One realtime subscription for the whole app (only for roles that sell or see stock/tables):
+  // every catalog card shows what is still sellable.
+  const seesAvailability = canAccess('orders', 'create') || canAccess('inventory', 'read') || canAccess('tables', 'read')
+  useInventoryAvailability({ storeId: idStore === '' ? null : idStore, skip: !seesAvailability })
   const canCreateSale = canAccess('orders', 'create')
   const canSeeSales = canAccess('orders', 'read') || canAccess('dashboard', 'read')
   const canSeeFinance = canAccess('finance', 'read') || canAccess('dashboard', 'read')

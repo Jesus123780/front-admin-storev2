@@ -46,6 +46,23 @@ export const cache = new InMemoryCache({
         return typeof id === 'string' || typeof id === 'number' ? `StoreOrders:${String(id)}` : false
       }
     },
+    /**
+     * Catalog units are identified by their own id so realtime availability (on hand /
+     * committed / available) updates the one card it concerns. Selections without the
+     * id stay unnormalized (no write errors for legacy queries).
+     */
+    ProductFood: {
+      keyFields: product => {
+        const { pId } = product as { pId?: unknown }
+        return typeof pId === 'string' && pId !== '' ? `ProductFood:${pId}` : false
+      }
+    },
+    ExtProductFood: {
+      keyFields: extra => {
+        const { exPid } = extra as { exPid?: unknown }
+        return typeof exPid === 'string' && exPid !== '' ? `ExtProductFood:${exPid}` : false
+      }
+    },
     /** Table floor: one entry per table; its status/session are replaced by each fresh read. */
     FloorTable: {
       keyFields: ['tableId'],

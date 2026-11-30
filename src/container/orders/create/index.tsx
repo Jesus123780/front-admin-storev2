@@ -3,6 +3,7 @@
 import { useApolloClient } from '@apollo/client'
 import { useRouter } from 'next/navigation'
 import {
+  cartToTableItems,
   ConfigurationScope,
   useAmountInput,
   useFilterConfigs,
@@ -15,6 +16,7 @@ import {
   useScanFeedback,
   useStore,
   useStoreTables,
+  useTableSessionActions,
   useUpsertConfiguration
 } from 'npm-pkg-hook'
 import {
@@ -928,29 +930,59 @@ export const CreateSales = ({
   })
   // The marker is written BEFORE the mutation; it is not by itself evidence
   // of an uncertain payment. Only offer recovery once the attempt has ended.
-  // Loads a table tab handed over by the floor once the POS is visible. The cart is never
-  // replaced silently: with a non-empty cart useSales asks to clear it first.
+  // ---- Table mode: the floor hands a tab to THIS POS (charge it, or build an order for it).
+  const tableActions = useTableSessionActions({ sendNotification })
+  const tableMode = tableCharge.active
+  const clearCart = useCallback(() => {
+    // Same action the POS already uses to empty the cart (handled by the reducer, missing in its type).
+    dispatch({ type: 'REMOVE_ALL_PRODUCTS' } as never)
+    setValues({ change: '', cliId: '', comment: '', tableId: '', valueDelivery: '', tableSessionId: null, expectedTableSessionVersion: null })
+  }, [dispatch, setValues])
+
   useEffect(() => {
-    const charge = tableCharge.pending
-    if (!show || (charge === null || charge === undefined)) {return}
-    const session = {
-      sessionId: charge.sessionId,
-      tableId: charge.tableId,
-      version: charge.version,
-      clientId: charge.clientId ?? null,
-      items: charge.items
-    }
+    const request = tableCharge.pending
+    if (!show || request === null) {return}
     const cartHasProducts = (data?.PRODUCT?.length ?? 0) > 0
-    // Never drop the tab nor the current cart silently: ask before replacing a non-empty cart.
-    const replace = cartHasProducts && window.confirm(`El carrito tiene productos. ¿Reemplazarlos por la cuenta de ${charge.tableName}?`)
-    if (cartHasProducts && !replace) {
-      tableCharge.clear()
-      sendNotification({ title: 'Cobro de mesa', description: `La cuenta de ${charge.tableName} sigue abierta. Vacía el carrito y vuelve a cobrarla desde el salón.`, backgroundColor: 'warning' })
+    // Never drop the current cart silently.
+    const replace = !cartHasProducts || window.confirm(`El carrito tiene productos. ¿Reemplazarlos para ${request.kind === 'order' ? 'el pedido de' : 'cobrar'} ${request.tableName}?`)
+    if (!replace) {
+      tableCharge.exit()
+      sendNotification({ title: request.tableName, description: 'Vacía el carrito y vuelve a intentarlo desde el salón.', backgroundColor: 'warning' })
       return
     }
-    handleLoadTableSession(session, replace)
-    tableCharge.clear()
-  }, [show, tableCharge, handleLoadTableSession, data?.PRODUCT?.length, sendNotification])
+    if (request.kind === 'order') {
+      clearCart()
+      tableCharge.activate(request)
+      return
+    }
+    const loaded = handleLoadTableSession({
+      sessionId: request.sessionId, tableId: request.tableId, version: request.version, clientId: request.clientId ?? null, items: request.items
+    }, true)
+    if (loaded) {tableCharge.activate(request)} else {tableCharge.exit()}
+  }, [show, tableCharge, handleLoadTableSession, data?.PRODUCT?.length, sendNotification, clearCart])
+
+  // A charged tab ends the table mode (the sale flow already reset the cart and values).
+  useEffect(() => {
+    if (saleSuccess && tableMode?.kind === 'charge') {tableCharge.exit()}
+  }, [saleSuccess, tableMode, tableCharge])
+
+  const sendTableOrder = useCallback(async () => {
+    if (tableMode?.kind !== 'order') {return}
+    const items = cartToTableItems(data?.PRODUCT ?? [])
+    if (items.length === 0) {return}
+    const result = await tableActions.addItems({ sessionId: tableMode.sessionId, items })
+    if (result.success) {
+      clearCart()
+      tableCharge.exit()
+      setShow(false)
+    }
+  }, [tableMode, data?.PRODUCT, tableActions, clearCart, tableCharge, setShow])
+
+  const exitTableMode = useCallback(() => {
+    // Leaving a charge must not leave the tab's lines (or its session id) in a normal sale.
+    if (tableMode?.kind === 'charge') {clearCart()}
+    tableCharge.exit()
+  }, [tableMode, clearCart, tableCharge])
 
   const asideVisible = getAsideVisibility({ openAside, show, print, saleSuccess })
   useEffect(() => {
@@ -1255,6 +1287,13 @@ export const CreateSales = ({
   const renderGenerateSales = (variant: 'modal' | 'embedded') => (
     <GenerateSalesPkg
       variant={variant}
+      tableMode={tableMode === null ? null : {
+        tableName: tableMode.tableName,
+        kind: tableMode.kind,
+        sending: tableActions.pending.addItems === true,
+        onSendOrder: () => { void sendTableOrder() },
+        onExit: exitTableMode
+      }}
         // Guardar una venta pendiente.
         handleSavePendingOrder={(details) => handleSavePendingOrder(details)}
 

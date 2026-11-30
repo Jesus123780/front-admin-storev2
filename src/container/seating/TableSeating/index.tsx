@@ -1,1267 +1,381 @@
 'use client'
 
+import Link from 'next/link'
 import {
-    RandomCode,
-    useFormTools,
-    useStoreTableCreate,
-    useStoreTables
+  useStoreTableManager,
+  useStoreTables,
+  useTableFloor
 } from 'npm-pkg-hook'
 import {
-    AlertInfo,
-    Carousel,
-    Column,
-    Divider,
-    getGlobalStyle,
-    HeaderSteps,
-    Icon,
-    InputHooks,
-    RippleButton,
-    Row,
-    Text
+  AlertInfo,
+  Icon,
+  InputHooks,
+  RippleButton,
+  Text
 } from 'pkg-components'
-import React, {
-    FormEvent,
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState
+import {
+  type ComponentProps,
+  type FormEvent,
+  useContext,
+  useMemo,
+  useState
 } from 'react'
 
+import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
-import { TableSetting } from '../TableSetting'
+import {
+  batchNames,
+  type CatalogTable,
+  clampSeats,
+  groupBySection,
+  isNameTaken,
+  MAX_BATCH,
+  MAX_SEATS,
+  MIN_SEATS,
+  nextNumber,
+  SEAT_PRESETS,
+  sectionsOf,
+  suggestNextName,
+  toCatalog
+} from '../helpers/table-catalog.utils'
+import { TablePreview } from '../TablePreview'
 import styles from './style.module.css'
-import { QuantityButtonFloat } from 'pkg-components/stories/molecules/QuantityButtonFloat'
 
-const MIN_SEATS = 1
-const MAX_SEATS = 30
+type EditorMode = { kind: 'create' } | { kind: 'batch' } | { kind: 'edit'; table: CatalogTable }
+type Filter = 'all' | 'active' | 'inactive'
 
-const SEAT_PRESETS = [
-    1,
-    2,
-    4,
-    6,
-    8,
-    10,
-    12,
-    14,
-    16,
-    20,
-    24,
-    30
-]
-
-interface StoreTable {
-    seats?: number | string
-    section?: string
-    tableName?: string
-    name?: string
-}
-
-interface SeatPresetProps {
-    value: number
-    selected: boolean
-    onClick: () => void
-}
-
-interface EmptyStateProps {
-    onCreate: () => void
-}
+interface Draft { tableName: string; seats: number; section: string; count: number; prefix: string; start: number }
 
 /**
- * Limits a seat value between the allowed minimum and maximum.
- *
- * @param {number} value - Value to limit.
- * @returns {number} Normalized seat count.
+ * Text input with its error message below (InputHooks only paints its own fixed message).
+ * @param root0 - InputHooks props plus the error text.
+ * @param root0.error - Error message for this field.
+ * @returns Field.
  */
-const clampSeats = (
-    value: number
-): number => {
-    if (!Number.isFinite(value)) {
-        return MIN_SEATS
+const Field = ({ error, ...props }: Omit<ComponentProps<typeof InputHooks>, 'error'> & { error?: string }) => (
+  <div className={styles.inputField}>
+    <InputHooks {...props} error={false} />
+    {error !== undefined && <span className={styles.error} role='alert'>{error}</span>}
+  </div>
+)
+
+const seatLabel = (seats: number): string => `${seats} ${seats === 1 ? 'asiento' : 'asientos'}`
+
+/**
+ * Seats: quick presets + exact stepper (1–30).
+ * @param root0 - Props.
+ * @param root0.value - Seats.
+ * @param root0.onChange - Change handler.
+ * @param root0.error - Field error.
+ * @returns Seat picker.
+ */
+const SeatPicker = ({ value, onChange, error }: { value: number; onChange: (seats: number) => void; error?: string }) => (
+  <fieldset className={styles.field}>
+    <legend className={styles.fieldLabel}>Asientos</legend>
+    <div className={styles.presets} role='group' aria-label='Capacidad rápida'>
+      {SEAT_PRESETS.map(preset => (
+        <button
+          aria-pressed={value === preset}
+          className={`${styles.chip} ${value === preset ? styles.chipActive : ''}`}
+          key={preset}
+          onClick={() => { onChange(preset) }}
+          type='button'
+        >
+          {preset}
+        </button>
+      ))}
+    </div>
+    <div className={styles.stepper}>
+      <button aria-label='Quitar un asiento' className={styles.stepButton} disabled={value <= MIN_SEATS} onClick={() => { onChange(clampSeats(value - 1)) }} type='button'>−</button>
+      <input
+        aria-label='Cantidad exacta de asientos'
+        className={styles.stepInput}
+        inputMode='numeric'
+        max={MAX_SEATS}
+        min={MIN_SEATS}
+        onChange={event => { onChange(clampSeats(event.target.value)) }}
+        type='number'
+        value={value}
+      />
+      <button aria-label='Agregar un asiento' className={styles.stepButton} disabled={value >= MAX_SEATS} onClick={() => { onChange(clampSeats(value + 1)) }} type='button'>+</button>
+      <span className={styles.hint}>Entre {MIN_SEATS} y {MAX_SEATS}</span>
+    </div>
+    {error !== undefined && <span className={styles.error} role='alert'>{error}</span>}
+  </fieldset>
+)
+
+/**
+ * Table catalog («Crear mesas»): one screen with the tables grouped by section and an
+ * editor beside them to create one, create several at once, edit, activate or
+ * deactivate. Changes reach the floor («Salón») of every device in real time.
+ * @returns Table catalog.
+ */
+export const TableSeating = () => {
+  const { sendNotification } = useContext(Context)
+  const { can } = useAccess()
+  const canEdit = can('settings', 'update')
+  const [data, { loading }] = useStoreTables() as [{ storeTables?: Array<Record<string, unknown> | null> } | undefined, { loading: boolean }]
+  const { tables: floor } = useTableFloor() as { tables: Array<{ tableId: string; session?: unknown }> }
+  const { createTables, updateTable, pending } = useStoreTableManager({ sendNotification })
+
+  const tables = useMemo(() => toCatalog(data?.storeTables), [data])
+  const occupied = useMemo(() => new Set(floor.filter(table => table.session !== null && table.session !== undefined).map(table => table.tableId)), [floor])
+  const sections = useMemo(() => sectionsOf(tables), [tables])
+
+  const [mode, setMode] = useState<EditorMode | null>(null)
+  const [draft, setDraft] = useState<Draft>({ tableName: '', seats: 4, section: '', count: 4, prefix: 'Mesa', start: 1 })
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [filter, setFilter] = useState<Filter>('all')
+  const [search, setSearch] = useState('')
+
+  const visible = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase('es')
+
+    return tables.filter(table =>
+      (filter === 'all' || (filter === 'active') === table.active) &&
+      (term === '' || `${table.tableName} ${table.section}`.toLocaleLowerCase('es').includes(term)))
+  }, [tables, filter, search])
+  const groups = useMemo(() => groupBySection(visible), [visible])
+  const activeCount = tables.filter(table => table.active).length
+  const totalSeats = tables.filter(table => table.active).reduce((sum, table) => sum + table.seats, 0)
+
+  const open = (next: EditorMode) => {
+    setErrors({})
+    if (next.kind === 'edit') {
+      setDraft(current => ({ ...current, tableName: next.table.tableName, seats: next.table.seats, section: next.table.section }))
+    } else {
+      const section = draft.section !== '' ? draft.section : sections[0] ?? ''
+      setDraft(current => ({ ...current, tableName: suggestNextName(tables), section, prefix: 'Mesa', start: nextNumber(tables, 'Mesa') }))
     }
+    setMode(next)
+  }
+  const set = <K extends keyof Draft>(field: K, value: Draft[K]) => {
+    setDraft(current => ({ ...current, [field]: value }))
+    setErrors(current => Object.fromEntries(Object.entries(current).filter(([name]) => name !== field)))
+  }
 
-    return Math.max(
-        MIN_SEATS,
-        Math.min(
-            MAX_SEATS,
-            Math.trunc(value)
-        )
-    )
-}
+  const names = mode?.kind === 'batch' ? batchNames(draft.prefix, draft.start, draft.count) : []
+  const batchConflicts = names.filter(name => isNameTaken(tables, name))
 
-/**
- * Returns a formatted seat label.
- *
- * @param {number} seats - Seat count.
- * @returns {string} Formatted label.
- */
-const getSeatLabel = (
-    seats: number
-): string => {
-    return `${seats} ${seats === 1
-        ? 'asiento'
-        : 'asientos'
-        }`
-}
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (mode === null || pending) {return}
+    if (mode.kind === 'batch') {
+      if (names.length === 0) { setErrors({ count: 'Indica cuántas mesas crear' }); return }
+      if (batchConflicts.length > 0) { setErrors({ prefix: `Ya existen: ${batchConflicts.slice(0, 3).join(', ')}${batchConflicts.length > 3 ? '…' : ''}` }); return }
+      const result = await createTables(names.map(tableName => ({ tableName, seats: draft.seats, section: draft.section })))
+      if (result.success) {setMode(null)}
+      else {setErrors(result.fieldErrors)}
 
-/**
- * Seat preset button used inside the carousel.
- *
- * @param {SeatPresetProps} props - Component props.
- * @returns {JSX.Element} Seat preset.
- */
-const SeatPreset = ({
-    value,
-    selected,
-    onClick
-}: SeatPresetProps): JSX.Element => {
-    return (
-        <li className={styles.seatItem}>
-            <button
-                aria-pressed={selected}
-                className={`${styles.seatOption} ${selected
-                    ? styles.seatOptionActive
-                    : ''
-                    }`}
-                onClick={onClick}
-                type='button'
-            >
-                <span
-                    className={
-                        styles.seatOptionIcon
-                    }
-                >
-                    <Icon
-                        icon='IconChair'
-                        size={50}
-                    />
-                </span>
+      return
+    }
+    const name = draft.tableName.trim()
+    const exceptId = mode.kind === 'edit' ? mode.table.tableId : null
+    if (name === '') { setErrors({ tableName: 'Escribe un nombre' }); return }
+    if (isNameTaken(tables, name, exceptId)) { setErrors({ tableName: 'Ese nombre ya está en uso' }); return }
+    const result = mode.kind === 'edit'
+      ? await updateTable({ tableId: mode.table.tableId, tableName: name, seats: draft.seats, section: draft.section })
+      : await createTables([{ tableName: name, seats: draft.seats, section: draft.section }])
+    if (!result.success) { setErrors(result.fieldErrors); return }
+    if (mode.kind === 'edit') { setMode(null); return }
+    // Ready for the next one: same section and seats, next number.
+    setDraft(current => ({ ...current, tableName: `Mesa ${nextNumber([...tables, { tableId: '_', tableName: name, seats: 1, section: '', active: true }], 'Mesa')}` }))
+  }
 
-                <span
-                    className={
-                        styles.seatOptionContent
-                    }
-                >
-                    <strong>
-                        {value}
-                    </strong>
+  const toggleActive = async (table: CatalogTable) => {
+    await updateTable({ tableId: table.tableId, active: !table.active })
+  }
 
-                    <span>
-                        {value === 1
-                            ? 'asiento'
-                            : 'asientos'}
-                    </span>
-                </span>
+  const editing = mode?.kind === 'edit' ? mode.table : null
 
-                {selected && (
-                    <Column className={styles.selected}>
-                        <Icon
-                            icon='IconMiniCheck'
-                            size={15}
-                            color={getGlobalStyle('--color-icons-white')}
-                        />
-                    </Column>
-                )}
-            </button>
-        </li>
-    )
-}
-
-/**
- * Empty state displayed when no tables exist.
- *
- * @param {EmptyStateProps} props - Component props.
- * @returns {JSX.Element} Empty state.
- */
-const EmptyState = ({
-    onCreate
-}: EmptyStateProps): JSX.Element => {
-    return (
-        <div className={styles.emptyState}>
-            <div
-                className={
-                    styles.emptyStateIcon
-                }
-            >
-                <Icon
-                    icon='IconChair'
-                    size={50}
-                />
-            </div>
-
-            <Text
-                size='xl'
-                weight='bold'
-            >
-                Aún no tienes mesas
-            </Text>
-
-            <Text
-                size='sm'
-                style={{
-                    maxWidth: 430,
-                    textAlign: 'center',
-                    color:
-                        'var(--color-neutral-gray-dark)'
-                }}
-            >
-                Crea tu primera mesa,
-                define la cantidad de
-                asientos y visualiza
-                cómo quedará organizada
-                en tu comercio.
-            </Text>
-
-            <RippleButton
-                onClick={onCreate}
-            >
-                Crear primera mesa
-            </RippleButton>
+  return (
+    <div className={styles.wrapper}>
+      <header className={styles.header}>
+        <div className={styles.headerText}>
+          <Text size='xl' weight='bold'>Mesas</Text>
+          <Text size='sm' className={styles.muted}>
+            Define las mesas de tu comercio. Las verás en el Salón para abrir cuentas y cobrar.
+          </Text>
         </div>
-    )
-}
+        <dl className={styles.stats}>
+          <div><dt>Activas</dt><dd>{activeCount}</dd></div>
+          <div><dt>Asientos</dt><dd>{totalSeats}</dd></div>
+          <div><dt>Con cuenta</dt><dd>{occupied.size}</dd></div>
+        </dl>
+        <div className={styles.headerActions}>
+          <Link className={styles.linkButton} href='/tables'>
+            <Icon icon='IconChair' size={16} /> Ver en Salón
+          </Link>
+          {canEdit && (
+            <>
+              <button className={styles.secondaryButton} onClick={() => { open({ kind: 'batch' }) }} type='button'>Crear varias</button>
+              <div className={styles.primaryAction}>
+                <RippleButton onClick={() => { open({ kind: 'create' }) }} type='button'>Nueva mesa</RippleButton>
+              </div>
+            </>
+          )}
+        </div>
+      </header>
 
-/**
- * Loading skeleton for the table list.
- *
- * @returns {JSX.Element} Skeleton grid.
- */
-const TableListSkeleton =
-    (): JSX.Element => {
-        return (
-            <div
-                className={
-                    styles.tablesGrid
-                }
-            >
-                {Array.from({
-                    length: 4
-                }).map((_, index) => (
-                    <div
-                        className={
-                            styles.tableCard
-                        }
-                        key={`table-skeleton-${index}`}
-                    >
-                        <div
-                            className={
-                                styles.tableCardHeader
-                            }
-                        >
-                            <span
-                                className={
-                                    styles.skeletonLine
-                                }
-                            />
-
-                            <span
-                                className={
-                                    styles.skeletonPill
-                                }
-                            />
-                        </div>
-
-                        <div
-                            className={
-                                styles.skeletonTable
-                            }
-                        />
-
-                        <div
-                            className={
-                                styles.tableCardFooter
-                            }
-                        >
-                            <span
-                                className={
-                                    styles.skeletonLineSmall
-                                }
-                            />
-                        </div>
-                    </div>
+      <div className={`${styles.layout} ${mode !== null ? styles.layoutWithEditor : ''}`}>
+        <section className={styles.list} aria-label='Mesas creadas'>
+          {tables.length > 0 && (
+            <div className={styles.toolbar}>
+              <input
+                aria-label='Buscar mesa o sección'
+                className={styles.search}
+                onChange={event => { setSearch(event.target.value) }}
+                placeholder='Buscar mesa o sección'
+                type='search'
+                value={search}
+              />
+              <div className={styles.segmented} role='group' aria-label='Filtrar por estado'>
+                {([['all', `Todas (${tables.length})`], ['active', `Activas (${activeCount})`], ['inactive', `Inactivas (${tables.length - activeCount})`]] as const).map(([value, label]) => (
+                  <button aria-pressed={filter === value} className={filter === value ? styles.segmentActive : ''} key={value} onClick={() => { setFilter(value) }} type='button'>{label}</button>
                 ))}
+              </div>
             </div>
-        )
-    }
+          )}
 
-/**
- * Main table seating management component.
- *
- * @returns {JSX.Element} Table management UI.
- */
-export const TableSeating =
-    (): JSX.Element => {
-        const {
-            sendNotification
-        } = React.useContext(
-            Context
-        )
+          {loading && tables.length === 0 && (
+            <div className={styles.grid} aria-busy='true'>
+              {Array.from({ length: 6 }, (_, index) => <div className={`${styles.card} ${styles.skeleton}`} key={index} />)}
+            </div>
+          )}
 
-        const [
-            selectedSeats,
-            setSelectedSeats
-        ] = useState<number>(4)
+          {!loading && tables.length === 0 && (
+            <div className={styles.empty}>
+              <TablePreview seats={4} size={120} />
+              <Text size='lg' weight='bold'>Aún no tienes mesas</Text>
+              <Text size='sm' className={styles.muted}>Crea una mesa o varias a la vez («Mesa 1» a «Mesa 10») y organízalas por sección.</Text>
+              {canEdit && <div className={styles.emptyAction}><RippleButton onClick={() => { open({ kind: 'batch' }) }} type='button'>Crear mis mesas</RippleButton></div>}
+            </div>
+          )}
 
-        const [
-            handleChange,
-            handleSubmit,
-            setDataValue,
-            {
-                dataForm,
-                errorForm
-            }
-        ] =
-            useFormTools({
-                sendNotification
-            })
+          {tables.length > 0 && visible.length === 0 && (
+            <Text size='sm' className={styles.muted}>Ninguna mesa coincide con la búsqueda.</Text>
+          )}
 
-        const [
-            storeTableCreate,
-            {
-                loading
-            }
-        ] =
-            useStoreTableCreate({
-                sendNotification
-            })
+          {groups.map(group => (
+            <div className={styles.group} key={group.section}>
+              <h3 className={styles.groupTitle}>
+                {group.section}
+                <span>{group.tables.length} {group.tables.length === 1 ? 'mesa' : 'mesas'} · {seatLabel(group.seats)}</span>
+              </h3>
+              <ul className={styles.grid}>
+                {group.tables.map(table => {
+                  const hasSession = occupied.has(table.tableId)
+                  const selected = editing?.tableId === table.tableId
 
-        const [
-            data,
-            {
-                loading:
-                loadingData
-            }
-        ] =
-            useStoreTables()
-
-        const [
-            active,
-            setActive
-        ] = useState<number>(0)
-
-        const [
-            overActive,
-            setOverActive
-        ] = useState<boolean>(false)
-
-        const hasInitializedForm =
-            useRef<boolean>(false)
-
-        /**
-         * Initializes the form once with
-         * a generated table name.
-         */
-        useEffect(() => {
-            if (
-                hasInitializedForm.current
-            ) {
-                return
-            }
-
-            hasInitializedForm.current =
-                true
-
-            const generatedName =
-                RandomCode(10)
-
-            const currentTableName =
-                typeof dataForm?.tableName ===
-                    'string' &&
-                    dataForm.tableName.trim()
-                    ? dataForm.tableName
-                    : generatedName
-
-            setDataValue({
-                ...dataForm,
-                tableName:
-                    currentTableName,
-                oldTableName:
-                    currentTableName
-            })
-        }, [
-            dataForm,
-            setDataValue
-        ])
-
-        const storeTables =
-            useMemo<StoreTable[]>(
-                () => {
-                    if (
-                        !Array.isArray(
-                            data?.storeTables
-                        )
-                    ) {
-                        return []
-                    }
-
-                    return data.storeTables
-                        .filter(Boolean)
-                        .map(
-                            (
-                                table: StoreTable
-                            ) => table
-                        )
-                },
-                [data]
-            )
-
-        const tableCount =
-            storeTables.length
-
-        const steps =
-            useMemo(
-                () => [
-                    'CREA UNA MESA PARA TU COMERCIO',
-                    `MESAS CREADAS (${tableCount})`
-                ],
-                [tableCount]
-            )
-
-        const breakpoints =
-            useMemo(
-                () => ({
-                    575: {
-                        slidesPerView: 2,
-                        spaceBetween: 8
-                    },
-                    767: {
-                        slidesPerView: 3,
-                        spaceBetween: 10
-                    },
-                    991: {
-                        slidesPerView: 4,
-                        spaceBetween: 12
-                    },
-                    1199: {
-                        slidesPerView: 5,
-                        spaceBetween: 14
-                    }
-                }),
-                []
-            )
-
-        /**
-         * Changes selected seat count.
-         *
-         * @param {number} seats - Number of seats.
-         * @returns {void}
-         */
-        const handleSeatSelection =
-            useCallback(
-                (
-                    seats: number
-                ): void => {
-                    setSelectedSeats(
-                        clampSeats(seats)
-                    )
-                },
-                []
-            )
-
-        /**
-         * Decreases selected seat count.
-         *
-         * @returns {void}
-         */
-        const handleDecreaseSeats =
-            useCallback(
-                (): void => {
-                    setSelectedSeats(
-                        previous =>
-                            clampSeats(
-                                previous - 1
-                            )
-                    )
-                },
-                []
-            )
-
-        /**
-         * Increases selected seat count.
-         *
-         * @returns {void}
-         */
-        const handleIncreaseSeats =
-            useCallback(
-                (): void => {
-                    setSelectedSeats(
-                        previous =>
-                            clampSeats(
-                                previous + 1
-                            )
-                    )
-                },
-                []
-            )
-
-        /**
-         * Handles quantity changes emitted by
-         * QuantityButtonFloat.
-         *
-         * @param {unknown} event - Quantity change event.
-         * @returns {void}
-         */
-        const handleQuantityChange =
-            useCallback(
-                (
-                    event: unknown
-                ): void => {
-                    if (
-                        event == null
-                    ) {
-                        return
-                    }
-
-                    /**
-                     * QuantityButtonFloat normally
-                     * provides an input-like event.
-                     */
-                    const target =
-                        (
-                            event as {
-                                target?: {
-                                    value?: unknown
-                                }
-                            }
-                        )?.target
-
-                    const rawValue =
-                        target?.value
-
-                    const parsedValue =
-                        Number(rawValue)
-
-                    if (
-                        !Number.isFinite(
-                            parsedValue
-                        )
-                    ) {
-                        return
-                    }
-
-                    setSelectedSeats(
-                        clampSeats(
-                            parsedValue
-                        )
-                    )
-                },
-                []
-            )
-
-        /**
-         * Toggles HeaderSteps overflow state.
-         *
-         * @returns {void}
-         */
-        const handleOverActive =
-            useCallback(
-                (): void => {
-                    setOverActive(
-                        previous =>
-                            !previous
-                    )
-                },
-                []
-            )
-
-        /**
-         * Handles table creation.
-         *
-         * @param {FormEvent<HTMLFormElement>} event - Submit event.
-         * @returns {unknown} Form submission result.
-         */
-        const handleForm =
-            useCallback(
-                (
-                    event: FormEvent<HTMLFormElement>
-                ) => {
-                    const generatedName =
-                        RandomCode(10)
-
-                    const tableName =
-                        typeof dataForm?.tableName ===
-                            'string' &&
-                            dataForm.tableName.trim()
-                            ? dataForm.tableName.trim()
-                            : generatedName
-
-                    const section =
-                        typeof dataForm?.section ===
-                            'string'
-                            ? dataForm.section.trim()
-                            : ''
-
-                    return handleSubmit({
-                        event,
-                        action:
-                            async (): Promise<void> => {
-                                await storeTableCreate(
-                                    tableName,
-                                    selectedSeats,
-                                    section,
-                                    1
-                                )
-
-                                setActive(1)
-
-                                const nextTableName =
-                                    RandomCode(10)
-
-                                setDataValue({
-                                    ...dataForm,
-                                    tableName:
-                                        nextTableName,
-                                    oldTableName:
-                                        nextTableName
-                                })
-                            }
-                    })
-                },
-                [
-                    dataForm,
-                    handleSubmit,
-                    selectedSeats,
-                    setDataValue,
-                    storeTableCreate
-                ]
-            )
-
-        const currentTableName =
-            typeof dataForm?.tableName ===
-                'string' &&
-                dataForm.tableName.trim()
-                ? dataForm.tableName
-                : 'Mesa nueva'
-
-        return (
-            <div
-                className={
-                    styles.wrapper
-                }
-            >
-                <div
-                    className={
-                        styles.stickyHeader
-                    }
-                >
-                    <HeaderSteps
-                        active={active}
-                        handleOverActive={
-                            handleOverActive
-                        }
-                        overActive={
-                            overActive
-                        }
-                        setActive={
-                            setActive
-                        }
-                        steps={steps}
-                        style={{
-                            marginBottom: 0
-                        }}
-                    />
-
-                    <div
-                        className={
-                            styles.stepContext
-                        }
-                    >
-                        <Column>
-                            <Text
-                                size='md'
-                                weight='bold'
-                            >
-                                {active === 0
-                                    ? 'Configura tu mesa'
-                                    : 'Gestiona tus mesas'}
-                            </Text>
-
-                            <Text
-                                size='xs'
-                                style={{
-                                    color:
-                                        'var(--color-neutral-gray-dark)'
-                                }}
-                            >
-                                {active === 0
-                                    ? 'Define el nombre y la cantidad de asientos antes de crearla.'
-                                    : `${tableCount} ${tableCount === 1
-                                        ? 'mesa disponible'
-                                        : 'mesas disponibles'
-                                    } en tu comercio.`}
-                            </Text>
-                        </Column>
-
-                        <div
-                            className={
-                                styles.countBadge
-                            }
-                        >
-                            <strong>
-                                {tableCount}
-                            </strong>
-
-                            <span>
-                                mesas
-                            </span>
+                  return (
+                    <li className={`${styles.card} ${selected ? styles.cardSelected : ''} ${table.active ? '' : styles.cardInactive}`} key={table.tableId}>
+                      <TablePreview muted={!table.active} seats={table.seats} size={96} />
+                      <div className={styles.cardBody}>
+                        <strong className={styles.cardTitle} title={table.tableName}>{table.tableName}</strong>
+                        <span className={styles.cardMeta}>{seatLabel(table.seats)}</span>
+                        <span className={`${styles.badge} ${!table.active ? styles.badgeOff : hasSession ? styles.badgeBusy : styles.badgeOn}`}>
+                          {!table.active ? 'Inactiva' : hasSession ? 'Cuenta abierta' : 'Disponible'}
+                        </span>
+                      </div>
+                      {canEdit && (
+                        <div className={styles.cardActions}>
+                          <button className={styles.textButton} onClick={() => { open({ kind: 'edit', table }) }} type='button'>Editar</button>
+                          <button
+                            className={styles.textButton}
+                            disabled={pending || (table.active && hasSession)}
+                            onClick={() => { void toggleActive(table) }}
+                            title={table.active && hasSession ? 'Cobra o cancela la cuenta antes de desactivarla' : undefined}
+                            type='button'
+                          >
+                            {table.active ? 'Desactivar' : 'Activar'}
+                          </button>
                         </div>
-                    </div>
-                </div>
-
-                {active === 0 ? (
-                    <div
-                        className={
-                            styles.createLayout
-                        }
-                    >
-                        <section
-                            className={
-                                styles.formCard
-                            }
-                        >
-                            <div
-                                className={
-                                    styles.cardHeader
-                                }
-                            >
-                                <div
-                                    className={
-                                        styles.cardHeaderIcon
-                                    }
-                                >
-                                    <Icon
-                                        icon='IconChair'
-                                        size={80}
-                                    />
-                                </div>
-
-                                <Column>
-                                    <Text
-                                        size='xl'
-                                        weight='bold'
-                                    >
-                                        Nueva mesa
-                                    </Text>
-
-                                    <Text
-                                        size='sm'
-                                        style={{
-                                            color:
-                                                'var(--color-neutral-gray-dark)'
-                                        }}
-                                    >
-                                        Personaliza la mesa
-                                        para tu comercio.
-                                    </Text>
-                                </Column>
-                            </div>
-
-                            <Divider
-                                marginBottom={
-                                    getGlobalStyle(
-                                        '--spacing-2xl'
-                                    )
-                                }
-                            />
-
-                            <Column
-                                as='form'
-                                justifyContent='center'
-                                onSubmit={handleForm}
-                            >
-                                <Column
-                                    style={{
-                                        padding: getGlobalStyle('--spacing-xl')
-                                    }}
-                                    className={
-                                        styles.fieldGroup
-                                    }
-                                >
-                                    <Text
-                                        size='sm'
-                                        weight='semibold'
-                                    >
-                                        Información
-                                    </Text>
-
-                                    <Text
-                                        size='xs'
-                                        styles={{
-                                            color:
-                                                'var(--color-neutral-gray-dark)'
-                                        }}
-                                    >
-                                        El nombre aparecerá
-                                        asociado a esta
-                                        mesa.
-                                    </Text>
-
-                                    <InputHooks
-                                        error={
-                                            errorForm?.tableName
-                                        }
-                                        margin='none'
-                                        marginBottom={
-                                            getGlobalStyle(
-                                                '--spacing-lg'
-                                            )
-                                        }
-                                        name='tableName'
-                                        onChange={
-                                            handleChange
-                                        }
-                                        placeholder={
-                                            dataForm?.oldTableName
-                                        }
-                                        required={true}
-                                        title='Nombre de la mesa'
-                                        value={
-                                            dataForm?.tableName ||
-                                            ''
-                                        }
-                                        width='100%'
-                                    />
-                                    <InputHooks
-                                        error={
-                                            errorForm?.section
-                                        }
-                                        margin='none'
-                                        marginBottom={
-                                            getGlobalStyle(
-                                                '--spacing-2xl'
-                                            )
-                                        }
-                                        name='section'
-                                        onChange={
-                                            handleChange
-                                        }
-                                        title='Sección'
-                                        value={
-                                            dataForm?.section ||
-                                            ''
-                                        }
-                                        width='100%'
-                                    />
-                                </Column>
-                                <Column
-                                    className={
-                                        styles.formAction
-                                    }
-                                >
-                                    <Column>
-                                        <Text
-                                            size='xs'
-                                            weight='semibold'
-                                        >
-                                            Mesa que estás
-                                            configurando
-                                        </Text>
-
-                                        <Text
-                                            size='sm'
-                                            style={{
-                                                color:
-                                                    'var(--color-primary-red)',
-                                                fontWeight:
-                                                    700
-                                            }}
-                                        >
-                                            {currentTableName}
-                                        </Text>
-                                    </Column>
-
-                                    <RippleButton
-                                        loading={
-                                            loading
-                                        }
-                                        type='submit'
-                                    >
-                                        Crear mesa
-                                    </RippleButton>
-                                </Column>
-                            </Column>
-                        </section>
-
-                        <section
-                            className={
-                                styles.previewCard
-                            }
-                        >
-                            <div
-                                className={
-                                    styles.cardHeader
-                                }
-                            >
-                                <Column>
-                                    <Text
-                                        size='xl'
-                                        weight='bold'
-                                    >
-                                        Distribución de
-                                        asientos
-                                    </Text>
-
-                                    <Text
-                                        size='sm'
-                                        styles={{
-                                            color:
-                                                'var(--color-neutral-gray-dark)'
-                                        }}
-                                    >
-                                        La vista se actualiza
-                                        automáticamente.
-                                    </Text>
-                                </Column>
-
-                                <div
-                                    className={
-                                        styles.previewCount
-                                    }
-                                >
-                                    <strong>
-                                        {selectedSeats}
-                                    </strong>
-
-                                    <span>
-                                        {selectedSeats ===
-                                            1
-                                            ? 'asiento'
-                                            : 'asientos'}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div
-                                className={
-                                    styles.selectorSection
-                                }
-                            >
-                                <div
-                                    className={
-                                        styles.selectorTitle
-                                    }
-                                >
-                                    <Text
-                                        size='sm'
-                                        weight='semibold'
-                                    >
-                                        Selecciona una
-                                        capacidad
-                                    </Text>
-
-                                    <Text
-                                        size='xs'
-                                        styles={{
-                                            color:
-                                                'var(--color-neutral-gray-dark)'
-                                        }}
-                                    >
-                                        Opciones rápidas
-                                    </Text>
-                                </div>
-
-                                <ul
-                                    className={
-                                        styles.seatList
-                                    }
-                                >
-                                    <Carousel
-                                        breakpoints={
-                                            breakpoints
-                                        }
-                                        pagination={false}
-                                    >
-                                        {SEAT_PRESETS.map(
-                                            seatsOption => (
-                                                <SeatPreset
-                                                    key={`seat-option-${seatsOption}`}
-                                                    onClick={() =>
-                                                        handleSeatSelection(
-                                                            seatsOption
-                                                        )
-                                                    }
-                                                    selected={
-                                                        selectedSeats ===
-                                                        seatsOption
-                                                    }
-                                                    value={
-                                                        seatsOption
-                                                    }
-                                                />
-                                            )
-                                        )}
-                                    </Carousel>
-                                </ul>
-
-                                <div
-                                    className={
-                                        styles.customSelector
-                                    }
-                                >
-                                    <Column>
-                                        <Text
-                                            size='sm'
-                                            weight='semibold'
-                                        >
-                                            Cantidad exacta
-                                        </Text>
-
-                                        <Text
-                                            size='xs'
-                                            style={{
-                                                color:
-                                                    'var(--color-neutral-gray-dark)'
-                                            }}
-                                        >
-                                            Entre {MIN_SEATS}{' '}
-                                            y {MAX_SEATS}{' '}
-                                            puestos
-                                        </Text>
-                                    </Column>
-                                    <Column style={{
-                                        position: 'relative',
-                                        width: 'fit-content'
-                                    }}>
-                                        <QuantityButtonFloat
-                                            handleIncrement={
-                                                () => {
-                                                    handleIncreaseSeats()
-                                                }
-                                            }
-                                            handleDecrement={
-                                                () => {
-                                                    handleDecreaseSeats()
-                                                }
-                                            }
-                                            handleChangeQuantity={
-                                                handleQuantityChange
-                                            }
-                                            open={true}
-                                            editable={false}
-                                            editing={true}
-                                            quantity={
-                                                selectedSeats
-                                            }
-                                        />
-                                    </Column>
-
-                                </div>
-                            </div>
-
-                            <div
-                                className={
-                                    styles.previewStage
-                                }
-                            >
-                                <div
-                                    className={
-                                        styles.previewLabel
-                                    }
-                                >
-                                    <span>
-                                        Vista previa
-                                    </span>
-
-                                    <span>
-                                        {getSeatLabel(
-                                            selectedSeats
-                                        )}
-                                    </span>
-                                </div>
-
-                                <TableSetting
-                                    list={
-                                        SEAT_PRESETS
-                                    }
-                                    loading={false}
-                                    number={
-                                        selectedSeats
-                                    }
-                                />
-                            </div>
-
-                            <AlertInfo
-                                message='Puedes cambiar la cantidad de asientos antes de crear la mesa. Después de crearla, la mesa no puede eliminarse.'
-                                type='warning'
-                            />
-                        </section>
-                    </div>
-                ) : (
-                    <section
-                        className={
-                            styles.listSection
-                        }
-                    >
-                        <Column
-                            className={
-                                styles.listToolbar
-                            }
-                        >
-                            <Column>
-                                <Text
-                                    size='xl'
-                                    weight='bold'
-                                >
-                                    Mesas de tu comercio
-                                </Text>
-
-                                <Text
-                                    size='sm'
-                                    style={{
-                                        color:
-                                            'var(--color-neutral-gray-dark)'
-                                    }}
-                                >
-                                    Revisa visualmente la
-                                    capacidad de cada mesa.
-                                </Text>
-                            </Column>
-
-                            <RippleButton
-                                onClick={() => {
-                                    setActive(0)
-                                }}
-                            >
-                                Crear otra mesa
-                            </RippleButton>
-                        </Column>
-
-                        {loadingData ? (
-                            <TableListSkeleton />
-                        ) : tableCount === 0 ? (
-                            <EmptyState
-                                onCreate={() => {
-                                    setActive(0)
-                                }}
-                            />
-                        ) : (
-                            <div
-                                className={
-                                    styles.tablesGrid
-                                }
-                            >
-                                {storeTables.map(
-                                    (
-                                        table,
-                                        index
-                                    ) => {
-                                        const seats =
-                                            clampSeats(
-                                                Number(
-                                                    table?.seats
-                                                ) || 1
-                                            )
-
-                                        const section =
-                                            typeof table?.section ===
-                                                'string' &&
-                                                table.section.trim()
-                                                ? table.section
-                                                : ''
-
-                                        const tableName =
-                                            typeof table?.tableName ===
-                                                'string' &&
-                                                table.tableName.trim()
-                                                ? table.tableName
-                                                : typeof table?.name ===
-                                                    'string' &&
-                                                    table.name.trim()
-                                                    ? table.name
-                                                    : `Mesa ${index + 1
-                                                    }`
-
-                                        return (
-                                            <article
-                                                className={
-                                                    styles.tableCard
-                                                }
-                                                key={`store-table-${index}-${tableName}`}
-                                            >
-                                                <div
-                                                    className={
-                                                        styles.tableCardHeader
-                                                    }
-                                                >
-                                                    <div>
-                                                        <Text
-                                                            size='lg'
-                                                            weight='bold'
-                                                        >
-                                                            {tableName}
-                                                        </Text>
-
-                                                        {section && (
-                                                            <Text
-                                                                size='xs'
-                                                                style={{
-                                                                    color:
-                                                                        'var(--color-neutral-gray-dark)'
-                                                                }}
-                                                            >
-                                                                {section}
-                                                            </Text>
-                                                        )}
-                                                    </div>
-
-                                                    <div
-                                                        className={
-                                                            styles.tableCapacity
-                                                        }
-                                                    >
-                                                        {getSeatLabel(
-                                                            seats
-                                                        )}
-                                                    </div>
-                                                </div>
-
-                                                <div
-                                                    className={
-                                                        styles.tableVisual
-                                                    }
-                                                >
-                                                    <TableSetting
-                                                        index={
-                                                            index
-                                                        }
-                                                        list={
-                                                            SEAT_PRESETS
-                                                        }
-                                                        loading={
-                                                            loadingData
-                                                        }
-                                                        number={
-                                                            seats
-                                                        }
-                                                    />
-                                                </div>
-
-                                                <div
-                                                    className={
-                                                        styles.tableCardFooter
-                                                    }
-                                                >
-                                                    <span>
-                                                        Mesa #
-                                                        {index +
-                                                            1}
-                                                    </span>
-
-                                                    <span>
-                                                        Capacidad:
-                                                        {' '}
-                                                        {seats}
-                                                    </span>
-                                                </div>
-                                            </article>
-                                        )
-                                    }
-                                )}
-                            </div>
-                        )}
-                    </section>
-                )}
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
             </div>
-        )
-    }
+          ))}
+        </section>
+
+        {mode !== null && canEdit && (
+          <aside className={styles.editor} aria-label='Editor de mesa'>
+            <form className={styles.form} noValidate onSubmit={event => { void submit(event) }}>
+              <div className={styles.editorHeader}>
+                <Text size='lg' weight='bold'>
+                  {mode.kind === 'edit' ? `Editar ${mode.table.tableName}` : mode.kind === 'batch' ? 'Crear varias mesas' : 'Nueva mesa'}
+                </Text>
+                <button aria-label='Cerrar editor' className={styles.close} onClick={() => { setMode(null) }} type='button'>×</button>
+              </div>
+
+              {mode.kind !== 'edit' && (
+                <div className={styles.segmented} role='group' aria-label='Cantidad de mesas'>
+                  <button aria-pressed={mode.kind === 'create'} className={mode.kind === 'create' ? styles.segmentActive : ''} onClick={() => { open({ kind: 'create' }) }} type='button'>Una mesa</button>
+                  <button aria-pressed={mode.kind === 'batch'} className={mode.kind === 'batch' ? styles.segmentActive : ''} onClick={() => { open({ kind: 'batch' }) }} type='button'>Varias</button>
+                </div>
+              )}
+
+              <div className={styles.previewBox}>
+                <TablePreview label={mode.kind === 'batch' ? `×${names.length}` : undefined} seats={draft.seats} size={170} />
+                <span className={styles.previewCaption}>{seatLabel(draft.seats)}</span>
+              </div>
+
+              {mode.kind === 'batch'
+                ? (
+                  <>
+                    <div className={styles.row}>
+                      <Field error={errors.prefix} name='prefix' onChange={event => { set('prefix', event.target.value) }} title='Nombre base' value={draft.prefix} width='100%' />
+                      <Field error={errors.start} name='start' numeric onChange={event => { set('start', Math.max(1, Math.trunc(Number(event.target.value)) || 1)) }} title='Desde' value={String(draft.start)} width='100%' />
+                      <Field error={errors.count} name='count' numeric onChange={event => { set('count', Math.max(0, Math.min(MAX_BATCH, Math.trunc(Number(event.target.value)) || 0))) }} title='Cantidad' value={String(draft.count)} width='100%' />
+                    </div>
+                    <p className={styles.hint}>
+                      {names.length === 0 ? `Entre 1 y ${MAX_BATCH} mesas.` : `Se crearán: ${names[0]}${names.length > 1 ? ` … ${names[names.length - 1]}` : ''} (${names.length})`}
+                    </p>
+                    {batchConflicts.length > 0 && <AlertInfo message={`Ya existen ${batchConflicts.length}: ${batchConflicts.slice(0, 3).join(', ')}. Cambia el número inicial.`} type='warning' />}
+                  </>
+                  )
+                : (
+                  <Field
+                    autoFocus
+                    error={errors.tableName}
+                    name='tableName'
+                    onChange={event => { set('tableName', event.target.value) }}
+                    required
+                    title='Nombre de la mesa'
+                    value={draft.tableName}
+                    width='100%'
+                  />
+                  )}
+
+              <div className={styles.field}>
+                <Field error={errors.section} name='section' onChange={event => { set('section', event.target.value) }} title='Sección (opcional)' value={draft.section} width='100%' />
+                {sections.length > 0 && (
+                  <div className={styles.presets} aria-label='Secciones existentes'>
+                    {sections.slice(0, 6).map(section => (
+                      <button aria-pressed={draft.section === section} className={`${styles.chip} ${draft.section === section ? styles.chipActive : ''}`} key={section} onClick={() => { set('section', section) }} type='button'>{section}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <SeatPicker error={errors.seats} onChange={seats => { set('seats', seats) }} value={draft.seats} />
+
+              {editing !== null && occupied.has(editing.tableId) && (
+                <AlertInfo message='Esta mesa tiene una cuenta abierta. Puedes cambiar su nombre o asientos; la cuenta no se ve afectada.' type='info' />
+              )}
+
+              <div className={styles.formActions}>
+                <button className={styles.secondaryButton} onClick={() => { setMode(null) }} type='button'>Cancelar</button>
+                <RippleButton disabled={pending || (mode.kind === 'batch' && (names.length === 0 || batchConflicts.length > 0))} loading={pending} type='submit'>
+                  {mode.kind === 'edit' ? 'Guardar cambios' : mode.kind === 'batch' ? `Crear ${names.length} ${names.length === 1 ? 'mesa' : 'mesas'}` : 'Crear mesa'}
+                </RippleButton>
+              </div>
+              {mode.kind === 'create' && <p className={styles.hint}>Al crearla, el formulario queda listo para la siguiente.</p>}
+            </form>
+          </aside>
+        )}
+      </div>
+    </div>
+  )
+}

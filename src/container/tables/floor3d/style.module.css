@@ -1,0 +1,96 @@
+.stage {
+  position: relative;
+  width: 100%;
+  height: min(72vh, 720px);
+  min-height: 420px;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--color-neutral-gray-silver, #ececec);
+  background: #f1ede7;
+}
+
+.help {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 80%);
+  font-size: 12px;
+  color: var(--color-neutral-gray-dark, #6b6b6b);
+  pointer-events: none;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 92%);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 14%);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
+.tag strong { font-weight: 700; color: #222; }
+.tag i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.tagStatus { color: #555; }
+.tagSelected { outline: 2px solid var(--color-primary-red, #e01e37); }
+
+.zoneLabel {
+  display: inline-block;
+  width: max-content;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 70%);
+  letter-spacing: 0.04em;
+  color: rgb(60 40 20 / 70%);
+  text-transform: uppercase;
+  pointer-events: none;
+  user-select: none;
+}
+
+.toolbar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 6px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 90%);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 10%);
+}
+
+.toolHint { padding: 0 6px; font-size: 12px; color: #555; }
+
+.toolButton {
+  height: 32px;
+  min-width: 32px;
+  padding: 0 10px;
+  border: 1px solid #dcdcdf;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  color: #2c2c2c;
+  cursor: pointer;
+}
+
+.toolButton:disabled { opacity: 0.45; cursor: not-allowed; }
+.toolButton:hover:not(:disabled) { border-color: #9a9aa0; }
+.toolPrimary { border-color: #2c2c2c; background: #2c2c2c; color: #fff; }
+.toolPrimary:hover:not(:disabled) { background: #000; }
