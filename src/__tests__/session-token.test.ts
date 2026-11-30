@@ -2,7 +2,8 @@
  * @file session-token.test.ts
  * @description Tests for the frontend session/refresh coordinator:
  * - successful refresh updates the in-memory access token
- * - failed refresh returns null (session should end)
+ * - rejected refresh (401) returns null (session should end)
+ * - network / 5xx failures throw: the session is kept
  * - concurrent refreshes are coalesced into a single network call (single-flight)
  * - getAccessToken falls back to the cookie after a reload
  */
@@ -21,6 +22,7 @@ jest.mock('npm-pkg-hook', () => ({
 import {
   getAccessToken,
   refreshSession,
+  SessionRefreshUnavailableError,
   setAccessToken
 } from '../../apollo/helpers/session-token'
 
@@ -43,6 +45,7 @@ describe('session-token', () => {
     const newToken = 'new-access-token'
     globalThis.fetch = jest.fn().mockResolvedValue({
       ok: true,
+      status: 200,
       json: async () => ({ success: true, data: { token: newToken } })
     }) as unknown as typeof fetch
 
@@ -59,6 +62,7 @@ describe('session-token', () => {
   it('refreshSession returns null when the server rejects (expired/invalid/reused)', async () => {
     globalThis.fetch = jest.fn().mockResolvedValue({
       ok: false,
+      status: 401,
       json: async () => ({ success: false, code: 'EXPIRED' })
     }) as unknown as typeof fetch
 
@@ -67,12 +71,58 @@ describe('session-token', () => {
     expect(result).toBeNull()
   })
 
-  it('refreshSession returns null on network error', async () => {
+  it('a network error does NOT end the session (throws unavailable)', async () => {
     globalThis.fetch = jest.fn().mockRejectedValue(new Error('network down')) as unknown as typeof fetch
 
-    const result = await refreshSession()
+    await expect(refreshSession()).rejects.toBeInstanceOf(SessionRefreshUnavailableError)
+  })
 
-    expect(result).toBeNull()
+  it('a 5xx does NOT end the session (throws unavailable)', async () => {
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      json: async () => ({ success: false, code: 'UNAVAILABLE' })
+    }) as unknown as typeof fetch
+
+    await expect(refreshSession()).rejects.toBeInstanceOf(SessionRefreshUnavailableError)
+  })
+
+  it('extends the session cookies with the refresh lifetime (sliding session)', async () => {
+    cookieStore.merchant = 'store-1'
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: { token: 'rotated', refreshExpiresInSeconds: 3600 } })
+    }) as unknown as typeof fetch
+
+    await refreshSession()
+
+    expect(cookieStore.session).toBe('rotated')
+    expect(cookieStore.merchant).toBe('store-1')
+  })
+
+  it('reuses the token another tab rotated instead of replaying the refresh cookie', async () => {
+    const fresh = `h.${globalThis.btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 900 }))}.s`
+    const navigatorRef = globalThis.navigator as Navigator & { locks?: unknown }
+    const originalLocks = navigatorRef.locks
+    Object.defineProperty(navigatorRef, 'locks', {
+      configurable: true,
+      value: {
+        // Another tab held the lock and rotated the token meanwhile.
+        request: async (_name: string, cb: () => Promise<unknown>) => {
+          cookieStore.session = fresh
+          return cb()
+        }
+      }
+    })
+    globalThis.fetch = jest.fn() as unknown as typeof fetch
+
+    try {
+      await expect(refreshSession()).resolves.toBe(fresh)
+      expect(globalThis.fetch).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(navigatorRef, 'locks', { configurable: true, value: originalLocks })
+    }
   })
 
   it('coalesces concurrent refreshes into a single network call (single-flight)', async () => {

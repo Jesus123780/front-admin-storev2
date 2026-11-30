@@ -46,7 +46,6 @@ export const buildSessionCookies = (
       { name: 'merchant', value: storeId },
       { name: 'usuario', value: userId },
       { name: 'session', value: token },
-      { name: 'refreshToken', value: normalize(responseData?.refreshToken) },
       { name: SESSION_COOKIE_NAME, value: encryptedData }
     ]
   }

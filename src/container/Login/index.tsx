@@ -26,6 +26,7 @@ import { Context } from '../../context/Context'
 import { buildSessionCookies, type SessionResponseData } from '../../utils/session/buildSessionCookies'
 import { GoogleIdTokenError, requestGoogleIdToken } from '../../utils/session/googleIdToken'
 import { safeNextPath, withNext } from '../../utils/session/nextPath'
+import { resolveBackendUrl } from '../../utils/network/resolveBackendUrl'
 import { useSetSession } from '../../utils/session/useSetSession'
 import styles from './styles.module.css'
 
@@ -35,8 +36,6 @@ const ELECTRON_AUTH_TIMEOUT_MS = 180_000
 const GOOGLE_CLIENT_ID =
   process.env.NEXT_PUBLIC_CLIENT_ID_LOGIN_GOOGLE || ''
 
-const BACKEND_URL =
-  process.env.NEXT_PUBLIC_URL_BACK_SERVER?.replace(/\/+$/, '') || ''
 
 const TERMS_URL = process.env.NEXT_PUBLIC_TERMS_URL
 const PRIVACY_URL = process.env.NEXT_PUBLIC_PRIVACY_URL
@@ -293,6 +292,9 @@ export const Login: React.FC<LoginProps> = ({
    */
   const doLoginFlow = useCallback(
     async (credential: LoginCredential): Promise<void> => {
+      // Same host as refresh/logout, otherwise the refresh cookie is set on
+      // another host (LAN) and the session dies when the access token expires.
+      const BACKEND_URL = resolveBackendUrl(process.env.NEXT_PUBLIC_URL_BACK_SERVER)
       if (!BACKEND_URL) {
         throw new Error('Backend URL is not configured')
       }

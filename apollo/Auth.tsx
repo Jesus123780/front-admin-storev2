@@ -10,7 +10,7 @@ import {
   useSearchParams
 } from 'next/navigation'
 import {
-  getSession,
+  Cookies,
   useLogout
 } from 'npm-pkg-hook'
 import { ROUTES } from 'pkg-components'
@@ -27,6 +27,7 @@ import { ACCESS_REVOKED_FLAG } from '../src/utils/access/revokeSession'
 import { isLoggedVar } from './helpers/is-logged-var'
 import {
   getAccessToken,
+  hasUsableAccessToken,
   refreshSession,
   shouldProactivelyRefresh
 } from './helpers/session-token'
@@ -165,18 +166,21 @@ export default function Auth({ children }: AuthProps) {
           return
         }
 
-        const session = await getSession()
-
         // La sesión ya está vigente.
-        if (session?.isSession) {
+        if (hasUsableAccessToken()) {
           markSessionAsActive()
           return
         }
 
-        // No hay sesión activa. Intentamos recuperar la sesión
-        // usando el refresh token HttpOnly.
-        const hadSession = Boolean(getAccessToken())
+        // Rutas públicas sin rastro de sesión (visitante anónimo): no hay
+        // nada que recuperar, no se llama al backend.
+        const hadSession = Boolean(getAccessToken() || Cookies.get('usuario'))
+        if (!hadSession) {
+          return
+        }
 
+        // Intentamos recuperar la sesión con el refresh token HttpOnly.
+        // Un error de red/5xx lanza: se conserva la sesión (ver catch).
         const refreshed = await refreshSession()
 
         if (refreshed) {
@@ -187,14 +191,12 @@ export default function Auth({ children }: AuthProps) {
         // El refresh falló. Solo expiramos si existía una sesión
         // anterior; no debemos afectar al usuario que no ha iniciado
         // sesión y está visitando una ruta pública.
-        if (hadSession) {
-          isLoggedVar({
-            state: false,
-            expired: true,
-            message: 'La sesión ha expirado',
-            code: 403
-          })
-        }
+        isLoggedVar({
+          state: false,
+          expired: true,
+          message: 'La sesión ha expirado',
+          code: 403
+        })
       } catch (error) {
         // Conservamos el comportamiento existente para errores
         // explícitos de validación.

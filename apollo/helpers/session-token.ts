@@ -2,25 +2,28 @@
 
 import { Cookies } from 'npm-pkg-hook'
 
-import { cookieSecurity } from '../../src/utils/session/cookieSecurity'
+import { resolveBackendUrl } from '../../src/utils/network/resolveBackendUrl'
+import { extendSessionCookies, writeSessionCookie } from '../../src/utils/session/sessionCookies'
 
 /**
- * Centralized access-token + refresh coordination.
+ * Centralized access-token + refresh coordination (the ONLY refresh path).
  *
- * Design:
- * - The access token is kept in memory (module-level) as the source of truth
- *   for the current tab, and mirrored into the `session` cookie so the existing
- *   `buildAuthHeaders` (and any other reader) keeps working unchanged.
+ * - The access token is mirrored in the `session` cookie, which is the source
+ *   of truth shared by every tab; memory is only a fallback.
  * - The refresh token lives ONLY in an HttpOnly cookie set by the backend; it
- *   is never read here. We call `POST /api/auth/refresh` with credentials so
- *   the browser attaches that cookie automatically.
- * - A single-flight promise guarantees that many concurrent GraphQL failures
- *   trigger exactly one network refresh.
+ *   is never read here. `POST /api/auth/refresh` is sent with credentials.
+ * - Single-flight per tab + a Web Lock across tabs: only one refresh runs per
+ *   browser; the other tabs reuse the token it wrote.
+ * - Outcomes: a token (ok), `null` (session really ended: 401) or a thrown
+ *   SessionRefreshUnavailableError (network / 5xx: keep the session, retry).
  */
 
 const SESSION_COOKIE = 'session'
-const BACKEND_URL = (process.env.NEXT_PUBLIC_URL_BACK_SERVER ?? '').replace(/\/+$/, '')
-const REFRESH_ENDPOINT = `${BACKEND_URL}/api/auth/refresh`
+const REFRESH_LOCK = 'venty:session-refresh'
+
+/** Resolved per call: on the LAN the backend host follows the page host. */
+const refreshEndpoint = (): string =>
+  `${resolveBackendUrl(process.env.NEXT_PUBLIC_URL_BACK_SERVER)}/api/auth/refresh`
 
 /**
  * Seconds before the access token's expiry at which we proactively refresh.
@@ -38,16 +41,22 @@ let inFlightRefresh: Promise<string | null> | null = null
 interface RefreshResponse {
   success?: boolean
   code?: string
-  data?: { token?: string }
+  data?: { token?: string, refreshExpiresInSeconds?: number }
+}
+
+/** The backend could not be reached or failed (5xx): the session may still be valid. */
+export class SessionRefreshUnavailableError extends Error {
+  constructor(message = 'Session refresh unavailable') {
+    super(message)
+    this.name = 'SessionRefreshUnavailableError'
+  }
 }
 
 /**
- * Returns the current access token, preferring the in-memory value and
- * falling back to the `session` cookie (e.g. right after a page reload before
- * any refresh has run).
+ * Returns the current access token. The `session` cookie wins over memory so
+ * a token rotated by another tab is picked up right away.
  */
 export const getAccessToken = (): string | null => {
-  if (accessTokenInMemory) { return accessTokenInMemory }
   try {
     const fromCookie = Cookies.get(SESSION_COOKIE)
     if (fromCookie) {
@@ -57,23 +66,20 @@ export const getAccessToken = (): string | null => {
   } catch {
     // ignore cookie read errors
   }
-  return null
+  return accessTokenInMemory
 }
 
 /**
  * Persists a freshly obtained access token in memory and mirrors it into the
- * `session` cookie so other readers (headers, getSession) stay consistent.
+ * `session` cookie (same domain/flags as login, see sessionCookies).
  *
  * @param token - New access token.
+ * @param maxAgeSeconds - Backend refresh lifetime (sliding session).
  */
-export const setAccessToken = (token: string): void => {
+export const setAccessToken = (token: string, maxAgeSeconds?: number): void => {
   accessTokenInMemory = token
   try {
-    // Mirror into the (non-HttpOnly) session cookie for compatibility with the
-    // existing auth-header builder. Not security-sensitive: the refresh token
-    // is the protected credential and stays HttpOnly server-side.
-    // HTTPS-only only when served over https (closed POS runs on http).
-    Cookies.set(SESSION_COOKIE, token, { path: '/', ...cookieSecurity() })
+    writeSessionCookie(SESSION_COOKIE, token, maxAgeSeconds)
   } catch {
     // ignore cookie write errors; in-memory token still works for this tab
   }
@@ -113,10 +119,19 @@ const decodeExp = (token: string): number | null => {
 export const shouldProactivelyRefresh = (): boolean => {
   const token = getAccessToken()
   if (!token) { return false }
+  return isExpiring(token)
+}
+
+const isExpiring = (token: string, skewSeconds = PROACTIVE_SKEW_SECONDS): boolean => {
   const exp = decodeExp(token)
   if (exp === null) { return true }
-  const nowSeconds = Math.floor(Date.now() / 1000)
-  return exp - nowSeconds <= PROACTIVE_SKEW_SECONDS
+  return exp - Math.floor(Date.now() / 1000) <= skewSeconds
+}
+
+/** True when the current access token exists and is not about to expire. */
+export const hasUsableAccessToken = (): boolean => {
+  const token = getAccessToken()
+  return Boolean(token) && !isExpiring(token as string, 5)
 }
 
 /**
@@ -171,14 +186,60 @@ export const forceExpiredAccessToken = (): string => {
   return fakeToken
 }
 
+/** One network refresh (no locking). */
+const requestRefresh = async (): Promise<string | null> => {
+  let response: Response
+  try {
+    response = await fetch(refreshEndpoint(), {
+      method: 'POST',
+      credentials: 'include',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' }
+    })
+  } catch {
+    throw new SessionRefreshUnavailableError('Network error while refreshing the session')
+  }
+
+  // 401/403: the refresh token is missing, expired, revoked or reused.
+  if (response.status === 401 || response.status === 403) { return null }
+  if (!response.ok) {
+    throw new SessionRefreshUnavailableError(`Refresh failed with status ${response.status}`)
+  }
+
+  const body = (await response.json().catch(() => null)) as RefreshResponse | null
+  const newToken = body?.data?.token
+  if (!body?.success || !newToken) { return null }
+
+  const maxAge = body.data?.refreshExpiresInSeconds
+  setAccessToken(newToken, maxAge)
+  // Sliding session: identifiers live as long as the refresh session.
+  try { extendSessionCookies(maxAge) } catch { /* best-effort */ }
+  return newToken
+}
+
 /**
- * Attempts to refresh the session using the HttpOnly refresh cookie.
+ * Runs the refresh holding a browser-wide lock. When the lock is obtained
+ * after another tab already rotated the token, that token is reused instead
+ * of replaying the (now rotated) refresh cookie.
+ */
+const refreshAcrossTabs = async (): Promise<string | null> => {
+  const before = getAccessToken()
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks
+  if (!locks?.request) { return requestRefresh() }
+
+  return locks.request(REFRESH_LOCK, async () => {
+    const current = getAccessToken()
+    if (current && current !== before && !isExpiring(current)) { return current }
+    return requestRefresh()
+  })
+}
+
+/**
+ * Refreshes the session using the HttpOnly refresh cookie.
  *
- * Single-flight: concurrent callers share the same in-flight request. Returns
- * the new access token on success, or null on failure (expired/invalid/reused
- * refresh token), in which case the caller should end the session.
- *
- * @returns The new access token, or null if refresh failed.
+ * @returns The new access token, or null when the session really ended.
+ * @throws SessionRefreshUnavailableError on network / server errors (the
+ *   caller must NOT log the user out: retry later).
  */
 export const refreshSession = async (): Promise<string | null> => {
   if (globalThis.window === undefined) { return null }
@@ -186,29 +247,9 @@ export const refreshSession = async (): Promise<string | null> => {
   // Reuse the in-flight refresh if one is already running (single-flight).
   if (inFlightRefresh) { return inFlightRefresh }
 
-  inFlightRefresh = (async () => {
-    try {
-      const response = await fetch(REFRESH_ENDPOINT, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' }
-      })
-
-      if (!response.ok) { return null }
-
-      const body = (await response.json()) as RefreshResponse
-      const newToken = body?.data?.token
-      if (!body?.success || !newToken) { return null }
-
-      setAccessToken(newToken)
-      return newToken
-    } catch {
-      return null
-    } finally {
-      // Release the single-flight slot once settled.
-      inFlightRefresh = null
-    }
-  })()
+  inFlightRefresh = refreshAcrossTabs().finally(() => {
+    inFlightRefresh = null
+  })
 
   return inFlightRefresh
 }

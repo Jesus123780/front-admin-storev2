@@ -114,11 +114,14 @@ const isHardAuthError = (error: {
  * Marks the session as expired so the UI (Auth.tsx) performs the real logout.
  * Guarded so a burst of errors only triggers it once.
  */
-let isHandlingSessionExpiration = false
+let lastSessionExpiration = 0
 const markSessionExpired = (message?: string): void => {
   if (globalThis.window === undefined) { return }
-  if (isHandlingSessionExpiration) { return }
-  isHandlingSessionExpiration = true
+  // Anonymous visitor (public routes): there is no session to end.
+  if (!getAccessToken() && !Cookies.get('usuario')) { return }
+  // Burst guard, time-based so a later session can expire again.
+  if (Date.now() - lastSessionExpiration < 5_000) { return }
+  lastSessionExpiration = Date.now()
   isLoggedVar({
     state: false,
     expired: true,
@@ -139,35 +142,46 @@ const markSessionExpired = (message?: string): void => {
  * The refresh request itself is a plain fetch (see refreshSession), so it can
  * never re-enter this GraphQL error link, preventing refresh retry loops.
  */
-const errorLink = onError(({ graphQLErrors, operation, forward }) => {
-  if (!graphQLErrors?.length) { return }
+const errorLink = onError(({ graphQLErrors, networkError, operation, forward }) => {
+  // Auth failures raised while building the server context come back as an
+  // HTTP 401 with `{ errors }` and no `data`: Apollo exposes them ONLY as a
+  // networkError, so they must be read from its result as well.
+  const networkErrors = (networkError as { result?: { errors?: unknown } } | undefined)?.result?.errors
+  const errors = [
+    ...(graphQLErrors ?? []),
+    ...(Array.isArray(networkErrors) ? networkErrors : [])
+  ] as Array<{ message?: string, extensions?: { code?: unknown } }>
+  if (!errors.length) { return }
 
-  const hardAuthError = graphQLErrors.find((err) => isHardAuthError(err))
-  if (hardAuthError) {
-    markSessionExpired(hardAuthError.message)
-    return
-  }
+  // Never retry the same operation twice (no refresh loops).
+  if (operation.getContext().sessionRetried) { return }
 
-  const refreshable = graphQLErrors.find((err) => isRefreshableError(err))
-  if (!refreshable) { return }
+  const refreshable = errors.find((err) => isRefreshableError(err))
+  const hardAuthError = errors.find((err) => isHardAuthError(err))
+  if (!refreshable && !hardAuthError) { return }
 
-  // Attempt a single-flight refresh, then retry the original operation with
-  // the updated Authorization header.
+  // UNAUTHENTICATED may come from a token that another tab already rotated
+  // (or an old token without the current auth version): try one refresh
+  // before ending the session. A truly revoked session fails the refresh.
   return fromPromise(
-    refreshSession().catch(() => null)
-  ).flatMap((newToken) => {
-    if (!newToken) {
-      // Refresh failed -> the refresh token is invalid/expired/revoked.
-      markSessionExpired('La sesión ha expirado')
-      // Returning an empty observable lets the original error propagate.
-      return fromPromise(Promise.resolve()).flatMap(() => forward(operation))
+    refreshSession().then(
+      (token) => ({ token, unavailable: false }),
+      () => ({ token: null, unavailable: true })
+    )
+  ).flatMap(({ token, unavailable }) => {
+    if (!token) {
+      // Network / 5xx: keep the session, the original error propagates.
+      if (!unavailable) {
+        markSessionExpired(hardAuthError?.message ?? 'La sesión ha expirado')
+      }
+      return fromPromise(Promise.reject(networkError ?? new Error(errors[0]?.message ?? 'Unauthenticated')))
     }
 
-    // Update the operation's Authorization header with the new access token.
     operation.setContext((prev: { headers?: Record<string, string> }) => ({
+      sessionRetried: true,
       headers: {
         ...(prev?.headers ?? {}),
-        authorization: `Bearer ${newToken}`
+        authorization: `Bearer ${token}`
       }
     }))
 
