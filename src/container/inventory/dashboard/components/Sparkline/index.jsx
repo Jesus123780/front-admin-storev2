@@ -1,22 +1,23 @@
 'use client'
 import PropTypes from 'prop-types'
 import { useId } from 'react'
+
 import styles from './styles.module.css'
 
 export const Sparkline = ({ data = [], stroke = 'var(--color-feedback-success-dark)', fill = 'transparent', width = 96, height = 32, ariaLabel = 'Tendencia' }) => {
   const id = `spark-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const values = Array.isArray(data) ? data.map(v => typeof v === 'number' && Number.isFinite(v) ? v : null) : []
   const known = values.filter(v => v !== null)
-  if (known.length < 2 || width <= 6 || height <= 6) return null
+  if (known.length < 2 || width <= 6 || height <= 6) {return null}
   const min = Math.min(...known), max = Math.max(...known)
   const range = max - min
   const groups = []
   let group = []
   values.forEach((v, i) => {
-    if (v === null) { if (group.length) groups.push(group); group = []; return }
+    if (v === null) { if (group.length) {groups.push(group);} group = []; return }
     group.push([3 + i * (width - 6) / (values.length - 1), range ? height - 3 - (v - min) / range * (height - 6) : height / 2])
   })
-  if (group.length) groups.push(group)
+  if (group.length) {groups.push(group)}
   const line = points => points.map(([x,y],i) => `${i ? 'L' : 'M'}${x.toFixed(2)},${y.toFixed(2)}`).join(' ')
   return (
     <svg aria-label={ariaLabel} role='img' className={styles.svg} viewBox={`0 0 ${width} ${height}`} width={width} height={height} preserveAspectRatio='none'>

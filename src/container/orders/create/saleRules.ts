@@ -1,3 +1,4 @@
+import { formatNumber } from 'pkg-components'
 export interface SaleRulesInput {
   /** Cart gross before discounts. */
   gross: number
@@ -39,7 +40,7 @@ export const validateSaleRules = ({
     if (percent > maxDiscountPercent + 0.01) {
       return {
         title: 'Descuento no permitido',
-        description: `El descuento (${percent.toFixed(1)}%) supera el máximo de ${maxDiscountPercent}% definido por el propietario.`
+        description: `El descuento (${formatNumber(percent, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%) supera el máximo de ${maxDiscountPercent}% definido por el propietario.`
       }
     }
   }

@@ -9,6 +9,9 @@ export interface OrderBoardHistoryProps {
   pCodeRef: string
   /** Should be false when the lateral panel is not open. */
   active?: boolean
+  /** Controlled expansion (e.g. the "Historial" button of the detail). */
+  expanded?: boolean
+  onExpandedChange?: (expanded: boolean) => void
 }
 
 const formatHistoryDate = (value: string): string =>
@@ -17,9 +20,16 @@ const formatHistoryDate = (value: string): string =>
 /** Lazy, accessible history timeline for the existing LateralModal. */
 export function OrderBoardHistory({
   pCodeRef,
-  active = true
+  active = true,
+  expanded: expandedProp,
+  onExpandedChange
 }: OrderBoardHistoryProps) {
-  const [expanded, setExpanded] = useState(false)
+  const [expandedState, setExpandedState] = useState(false)
+  const expanded = expandedProp ?? expandedState
+  const setExpanded = (next: boolean): void => {
+    setExpandedState(next)
+    onExpandedChange?.(next)
+  }
   const [actionError, setActionError] = useState<string | null>(null)
   const contentId = useId()
   const history = useOrderBoardHistory({
@@ -46,7 +56,7 @@ export function OrderBoardHistory({
         className={styles.disclosure}
         aria-expanded={expanded}
         aria-controls={contentId}
-        onClick={() => setExpanded(current => !current)}
+        onClick={() => setExpanded(!expanded)}
       >
         <span className={styles.titleGroup}>
           <span className={styles.symbol} aria-hidden="true">↺</span>

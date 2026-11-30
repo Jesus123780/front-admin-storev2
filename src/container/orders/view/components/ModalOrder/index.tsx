@@ -1,6 +1,6 @@
 import type { OrderBoardColumnRule } from 'npm-pkg-hook'
 import { getGlobalStyle, LateralModal } from 'pkg-components'
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 
 import type { OrderDetailsState } from '@/container/orders/types'
 import OrderDetail from '@/container/orders/view/components/ViewOrder'
@@ -19,6 +19,9 @@ interface IModalOrder {
   onPrint: (code: string) => void
   onPdf: (code: string) => void
   downloading?: boolean
+  /** Status-movement history expanded (card menu "Historial de estados" or header button). */
+  historyOpen?: boolean
+  onHistoryOpenChange?: (open: boolean) => void
 }
 
 /**
@@ -27,13 +30,19 @@ interface IModalOrder {
  * model as the cards; the board history lives here, collapsed by default.
  */
 export const ModalOrder: React.FC<IModalOrder> = ({
-  state, columns, columnId, onClose, onRetry, onPrint, onPdf, downloading = false
+  state, columns, columnId, onClose, onRetry, onPrint, onPdf, downloading = false, historyOpen = false, onHistoryOpenChange
 }) => {
+  const historyRef = useRef<HTMLElement | null>(null)
   const order = state.order
   const code = order?.pCodeRef ?? state.code
   const resolvedColumnId = columnId ?? order?.boardColumnId ?? null
   const column = resolvedColumnId ? columns.find(c => c.id === resolvedColumnId) : undefined
   const finance = order ? financeOf(order) : null
+
+  // Bring the history into view when it is asked for (it lives below the detail).
+  useEffect(() => {
+    if (historyOpen && order) {historyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+  }, [historyOpen, order])
 
   return (
     <LateralModal
@@ -58,6 +67,7 @@ export const ModalOrder: React.FC<IModalOrder> = ({
           {finance?.label && <span className={styles.flag} data-tone={finance.tone}>{finance.label}</span>}
         </div>
         <div className={styles.actions}>
+          <button type="button" onClick={() => onHistoryOpenChange?.(!historyOpen)} disabled={!order} aria-pressed={historyOpen}>Historial</button>
           <button type="button" onClick={() => onPrint(code)} disabled={!order}>Imprimir</button>
           <button type="button" onClick={() => onPdf(code)} disabled={!order || downloading}>{downloading ? 'Generando…' : 'PDF'}</button>
           <button type="button" onClick={onClose} aria-label="Cerrar detalle">Cerrar</button>
@@ -81,8 +91,14 @@ export const ModalOrder: React.FC<IModalOrder> = ({
               handlePrint={() => onPrint(code)}
             />
             {order && (
-              <section className={styles.history} aria-label="Movimientos en el tablero">
-                <OrderBoardHistory key={code} pCodeRef={code} active={state.open} />
+              <section ref={historyRef} className={styles.history} aria-label="Movimientos en el tablero">
+                <OrderBoardHistory
+                  key={code}
+                  pCodeRef={code}
+                  active={state.open}
+                  expanded={historyOpen}
+                  onExpandedChange={onHistoryOpenChange}
+                />
               </section>
             )}
           </div>

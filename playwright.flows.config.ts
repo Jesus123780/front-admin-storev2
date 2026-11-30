@@ -16,6 +16,8 @@ import { defineConfig, devices } from '@playwright/test'
  */
 const backendPort = Number(process.env.E2E_BACKEND_PORT ?? 4200)
 const frontPort = Number(process.env.E2E_FRONT_PORT ?? 3200)
+// Fake of ms-whatsapp-notifications (records the messages the backend sends).
+const whatsappPort = Number(process.env.E2E_WHATSAPP_PORT ?? 4300)
 const dbDir = process.env.E2E_DB_DIR ?? path.join(os.tmpdir(), 'venty-e2e-flows-db')
 
 const backendUrl = `http://localhost:${backendPort}`
@@ -28,6 +30,7 @@ if (!process.env.E2E_FLOWS_DB_PREPARED) {
   process.env.E2E_FLOWS_DB_PREPARED = '1'
 }
 process.env.E2E_BACKEND_URL = backendUrl
+process.env.E2E_WHATSAPP_URL = `http://localhost:${whatsappPort}`
 
 export default defineConfig({
   testDir: './e2e/flows',
@@ -53,6 +56,14 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
     {
+      command: 'node e2e/flows/support/fake-whatsapp.js',
+      cwd: __dirname,
+      url: `http://localhost:${whatsappPort}/health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: { PORT: String(whatsappPort) }
+    },
+    {
       // Isolated backend: its own port and temp SQLite database.
       command: 'node -r ts-node/register -r tsconfig-paths/register ./src/server.ts',
       cwd: path.resolve(__dirname, '../front-back-server'),
@@ -69,7 +80,9 @@ export default defineConfig({
         ADMIN_APP_PORT: String(frontPort),
         NODE_ENV: 'development',
         // No SMTP in tests: security e-mails off; invitations still return their link.
-        ACCOUNT_LINK_EMAILS: 'false'
+        ACCOUNT_LINK_EMAILS: 'false',
+        // WhatsApp sessions and sends go to the local fake (e2e/flows/support/fake-whatsapp.js).
+        WHATSAPP_SERVICE_URL: `http://localhost:${whatsappPort}`
       }
     },
     {

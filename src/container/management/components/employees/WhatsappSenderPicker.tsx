@@ -21,6 +21,8 @@ interface Props {
   value: SenderScope | null
   onChange: (scope: SenderScope | null) => void
   disabled?: boolean
+  /** Aviso cuando el servicio de WhatsApp no responde (por defecto, el de invitaciones). */
+  unavailableMessage?: string
 }
 
 /**
@@ -29,7 +31,12 @@ interface Props {
  * whatsapp:read to use and whatsapp:update to link). Only ready sessions
  * can be selected; the QR is shown only to whoever can manage the session.
  */
-export const WhatsappSenderPicker = ({ value, onChange, disabled = false }: Props) => {
+export const WhatsappSenderPicker = ({
+  value,
+  onChange,
+  disabled = false,
+  unavailableMessage = 'El servicio de WhatsApp no está disponible en este momento. Envía la invitación por correo o inténtalo más tarde.'
+}: Props) => {
   const { can } = useAccess()
   const { sendNotification } = useContext(Context) as unknown as {
     sendNotification: (payload: { title: string, description: string, backgroundColor: string }) => void
@@ -48,8 +55,13 @@ export const WhatsappSenderPicker = ({ value, onChange, disabled = false }: Prop
     if (target?.ready) {
       setLinking(null)
       onChange(linking)
+      sendNotification({
+        title: 'WhatsApp conectado',
+        description: `${linking === 'USER' ? 'Tu WhatsApp' : 'El WhatsApp del comercio'} ya está listo para enviar mensajes.`,
+        backgroundColor: 'success'
+      })
     }
-  }, [linking, mine, store, onChange])
+  }, [linking, mine, store, onChange, sendNotification])
 
   // Preselect the first connected sender (personal first) to save a click.
   useEffect(() => {
@@ -73,6 +85,11 @@ export const WhatsappSenderPicker = ({ value, onChange, disabled = false }: Prop
         await actions.link(scope)
       }
       await refetch()
+      sendNotification({
+        title: 'WhatsApp',
+        description: session ? 'Reconectando… si aparece un código QR, escanéalo desde tu celular.' : 'Escanea el código QR desde tu celular para vincular el WhatsApp.',
+        backgroundColor: 'warning'
+      })
     } catch (error) {
       setLinking(null)
       sendNotification({ title: 'WhatsApp', description: errorMessage(error), backgroundColor: 'error' })
@@ -84,6 +101,11 @@ export const WhatsappSenderPicker = ({ value, onChange, disabled = false }: Prop
       await actions.disconnect(session.id)
       if (value === session.scope) {onChange(null)}
       await refetch()
+      sendNotification({
+        title: 'WhatsApp desconectado',
+        description: `${session.scope === 'USER' ? 'Tu WhatsApp' : 'El WhatsApp del comercio'} se desconectó.`,
+        backgroundColor: 'success'
+      })
     } catch (error) {
       sendNotification({ title: 'WhatsApp', description: errorMessage(error), backgroundColor: 'error' })
     }
@@ -183,7 +205,7 @@ export const WhatsappSenderPicker = ({ value, onChange, disabled = false }: Prop
     <div className={styles.sender_list} role='group' aria-label='Remitente de WhatsApp'>
       {serviceDown && (
         <AlertInfo
-          message='El servicio de WhatsApp no está disponible en este momento. Envía la invitación por correo o inténtalo más tarde.'
+          message={unavailableMessage}
           type='warning'
         />
       )}

@@ -3,6 +3,7 @@
 import { useSalesTrend } from 'npm-pkg-hook'
 import {
   getGlobalStyle,
+  getNumberCurrency,
   Icon,
   Text
 } from 'pkg-components'
@@ -363,12 +364,12 @@ const getTooltipPosition = (x) => {
  *
  * @param {object} props - Component properties.
  * @param {object} props.filter - DashboardFilterInput.
- * @param {string} [props.currency='COP'] - ISO currency code.
+ * @param {string} [props.currency] - por defecto la moneda de la tienda; - ISO currency code.
  * @returns {JSX.Element} Sales trend dashboard widget.
  */
 export const SalesTrendChart = ({
   filter,
-  currency = 'COP'
+  currency = getNumberCurrency()
 }) => {
   const [trend, { loading, error, refetch }] = useSalesTrend(filter)
   const [activeIndex, setActiveIndex] = useState(null)

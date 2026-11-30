@@ -4,6 +4,7 @@ import { Icon, Tag } from 'pkg-components'
 import React from 'react'
 
 import styles from './OrderRefundView.module.css'
+import { formatCOP, minorText } from '../helpers/order-format'
 
 /** Tipos de la proyección refundSummary que devuelve getOneSalesStore. */
 export type RefundCommercialStatus =
@@ -80,10 +81,8 @@ export interface RefundOrderSummaryView {
 /** Los campos *Minor son centésimas de COP; no usar Number() para sumar importes. */
 export function minorCOP(raw: string | null | undefined): string {
   if (typeof raw !== 'string' || !/^(0|[1-9]\d*)$/.test(raw)) {return '—'}
-  const value = BigInt(raw)
-  const pesos = (value / 100n).toLocaleString('es-CO')
-  const centavos = (value % 100n).toString().padStart(2, '0')
-  return `$ ${pesos},${centavos}`
+  // Exacto (bigint) con el formato numérico y la moneda de la tienda.
+  return formatCOP(minorText(BigInt(raw)))
 }
 
 function isPositiveMinor(raw: string | null | undefined): boolean {

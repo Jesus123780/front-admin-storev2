@@ -82,14 +82,30 @@ const request = async <T>(path: string, init: { method?: 'GET' | 'POST', body?: 
 export const fetchLinkedAccounts = async (): Promise<LinkedAccount[]> =>
   await request<LinkedAccount[]>('/links')
 
-export const linkAccountWithGoogle = async (idToken: string): Promise<LinkedAccount> =>
-  await request<LinkedAccount>('/links/google', { method: 'POST', body: { idToken } })
+/** Se emite en `window` cuando cambia la lista de cuentas vinculadas (vincular/desvincular). */
+export const LINKED_ACCOUNTS_CHANGED = 'linked-accounts:changed'
 
-export const linkAccountWithPassword = async (email: string, password: string): Promise<LinkedAccount> =>
-  await request<LinkedAccount>('/links/password', { method: 'POST', body: { email, password } })
+const notifyLinkedAccountsChanged = (): void => {
+  if (typeof window !== 'undefined') {window.dispatchEvent(new Event(LINKED_ACCOUNTS_CHANGED))}
+}
 
-export const unlinkAccount = async (userId: string): Promise<boolean> =>
-  (await request<{ removed: boolean }>('/links/unlink', { method: 'POST', body: { userId } })).removed
+export const linkAccountWithGoogle = async (idToken: string): Promise<LinkedAccount> => {
+  const linked = await request<LinkedAccount>('/links/google', { method: 'POST', body: { idToken } })
+  notifyLinkedAccountsChanged()
+  return linked
+}
+
+export const linkAccountWithPassword = async (email: string, password: string): Promise<LinkedAccount> => {
+  const linked = await request<LinkedAccount>('/links/password', { method: 'POST', body: { email, password } })
+  notifyLinkedAccountsChanged()
+  return linked
+}
+
+export const unlinkAccount = async (userId: string): Promise<boolean> => {
+  const { removed } = await request<{ removed: boolean }>('/links/unlink', { method: 'POST', body: { userId } })
+  notifyLinkedAccountsChanged()
+  return removed
+}
 
 /** Fresh proof of the target account (step-up). */
 export interface SwitchProof {

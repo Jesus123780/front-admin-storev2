@@ -39,6 +39,10 @@ interface Props {
   refreshing: boolean
   /** Absent when the role cannot configure statuses. */
   onManageStatuses?: () => void
+  /** Table filter (sales registered on a table). Hidden when the store has no tables. */
+  tables?: Array<{ tableId: string, tableName: string }>
+  tableId?: string
+  onTable?: (tableId: string) => void
 }
 
 const periods: Array<{ value: Exclude<OrdersPreset, 'custom'>; label: string }> = [
@@ -49,7 +53,7 @@ const periods: Array<{ value: Exclude<OrdersPreset, 'custom'>; label: string }> 
 ]
 
 export function OrdersToolbar ({
-  search, onSearch, layout, onLayout, sort, onSort, preset, onPreset, onOpenDateFilter,
+  search, onSearch, layout, onLayout, sort, onSort, preset, onPreset, onOpenDateFilter, tables, tableId, onTable,
   chips, selectedColumns, onToggleColumn, onClearColumns, totalCount, onRefresh, refreshing, onManageStatuses
 }: Props) {
   return (
@@ -81,6 +85,16 @@ export function OrdersToolbar ({
           <span className={styles.srOnly}>Buscar por código de orden</span>
           <input type="search" value={search} onChange={event => onSearch(event.target.value)} placeholder="Buscar código" autoComplete="off" />
         </label>
+
+        {(tables?.length ?? 0) > 0 && onTable !== undefined && (
+          <label className={styles.sort}>
+            <span className={styles.srOnly}>Filtrar por mesa</span>
+            <select value={tableId ?? ''} onChange={event => onTable(event.target.value)}>
+              <option value="">Todas las mesas</option>
+              {tables?.map(table => <option key={table.tableId} value={table.tableId}>{table.tableName}</option>)}
+            </select>
+          </label>
+        )}
 
         <label className={styles.sort}>
           <span className={styles.srOnly}>Ordenar</span>

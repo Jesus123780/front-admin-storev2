@@ -7,6 +7,7 @@ import {
   Pagination, Section, Table, TableCell, type TableTitleColumn, Text
 } from 'pkg-components'
 import { useState } from 'react'
+
 import { GET_MANAGED_UNITS_IN_STOCK } from './queries'
 import styles from './styles.module.css'
 
@@ -18,7 +19,15 @@ interface InventoryUnitRow {
   name: string
   stock: number
   price: number
+  /** Misma regla que productos y reportes (mínimo propio o umbral de stock bajo de la tienda). */
+  stockStatus?: string | null
   active: boolean
+}
+
+const STOCK_ALERT: Record<string, { label: string, className: string }> = {
+  LOW_STOCK: { label: 'Stock bajo', className: 'stockLow' },
+  OUT_OF_STOCK: { label: 'Agotado', className: 'stockOut' },
+  OVERSTOCK: { label: 'Sobre stock', className: 'stockOver' }
 }
 interface PaginationMeta {
   totalRecords?: number
@@ -54,7 +63,7 @@ export const InventoryUnits = () => {
 
   const changePage = (next: number) => setPage(Math.min(Math.max(1, next), totalPages))
   const edit = (row: InventoryUnitRow) => {
-    if (row.id && row.kind === 'PRODUCT') router.push(`/products/edit?pId=${encodeURIComponent(row.id)}`)
+    if (row.id && row.kind === 'PRODUCT') {router.push(`/products/edit?pId=${encodeURIComponent(row.id)}`)}
   }
 
   return (
@@ -65,7 +74,6 @@ export const InventoryUnits = () => {
           <Text size='md' weight={600}>Volver</Text>
         </Button>
         <Column gap='xs'>
-          <Text as='h1' size='2xl' weight={700}>Unidades en inventario</Text>
           <Text as='p' color={getGlobalStyle('--color-text-gray-light')} size='md'>
             Productos y complementos que se manejan por inventario y tienen existencias disponibles.
           </Text>
@@ -120,7 +128,16 @@ export const InventoryUnits = () => {
                   <TableCell col={2} row={globalIndex}>
                     <div className={styles.ellipsis} title={row.name}><Text>{row.name}</Text></div>
                   </TableCell>
-                  <TableCell col={3} row={globalIndex}><Text weight={700}>{row.stock}</Text></TableCell>
+                  <TableCell col={3} row={globalIndex}>
+                    <span className={styles.stockCell}>
+                      <Text weight={700}>{row.stock}</Text>
+                      {row.stockStatus && STOCK_ALERT[row.stockStatus] && (
+                        <span className={`${styles.stockAlert} ${styles[STOCK_ALERT[row.stockStatus].className]}`}>
+                          {STOCK_ALERT[row.stockStatus].label}
+                        </span>
+                      )}
+                    </span>
+                  </TableCell>
                   <TableCell col={4} row={globalIndex}><Text>{numberFormat(row.price)}</Text></TableCell>
                   <TableCell col={5} row={globalIndex}>
                     <span className={`${styles.status} ${row.active ? styles.statusActive : styles.statusInactive}`}>

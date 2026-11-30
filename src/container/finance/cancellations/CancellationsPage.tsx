@@ -446,15 +446,10 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
   return <main className={styles.page}>
     <header className={styles.header}>
       <div>
-        <Text as='span' className={styles.eyebrow}>FINANZAS / CONTROL DE VENTAS</Text>
-        <Text as='h1' customSize='clamp(1.5rem, 3vw, 2.15rem)' weight={700} className={styles.pageTitle}>
-          Cancelaciones de ventas
-        </Text>
         <Text as='p' className={styles.lead}>
           Gestiona cancelaciones completas, devoluciones pendientes y su conciliación sin alterar el historial original de la venta.
         </Text>
       </div>
-      <span className={styles.headerIcon} aria-hidden='true'>↶</span>
     </header>
 
     <nav className={styles.tabs} aria-label='Secciones de cancelaciones'>

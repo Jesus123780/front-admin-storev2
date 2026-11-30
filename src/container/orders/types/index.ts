@@ -49,6 +49,8 @@ export interface OrderFinancials {
 
 export interface OrderRecord {
   pCodeRef: string
+  /** Table of the sale as it was when it was registered (null: takeaway/delivery/counter). */
+  table?: { tableId: string, tableName?: string | null, section?: string | null } | null
   createdAt?: string | null
   updatedAt?: string | null
   status?: string | number | null

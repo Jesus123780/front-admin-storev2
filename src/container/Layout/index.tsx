@@ -29,7 +29,6 @@ import {
   useMyAccess,
   usePosition,
   usePushNotifications,
-  useScrollHook,
   useStore,
   useSubscriptionValidation,
   useTotalSales,
@@ -65,7 +64,10 @@ import React, {
 
 import packageJson from '../../../package.json'
 import { AccessProvider } from '../../context/AccessContext'
+import { BreadcrumbProvider } from '../../context/BreadcrumbContext'
 import { Context } from '../../context/Context'
+import { PosEmbedProvider } from '../../context/PosEmbedContext'
+import { TableChargeProvider } from '../../context/TableChargeContext'
 import {
  isWithinQuietHours, useStoreSettings, useUserPreferences 
 } from '../../hooks/useAppSettings'
@@ -81,9 +83,11 @@ import { AccessGuard, START_PAGE_FLAG } from './AccessGuard'
 import { AccessSync } from './AccessSync'
 import { Footer } from './Footer/index'
 import { heights, widths } from './helpers'
+import { PageBreadcrumbs } from './PageBreadcrumbs'
 import { StoreMembershipCheck } from './StoreMembershipCheck'
 import { StoreSwitcher } from './StoreSwitcher'
 import styles from './styles.module.css'
+import { useNumberLocaleSync } from './useNumberLocaleSync'
 import { UserPreferencesSync } from './UserPreferencesSync'
 import { useStoreSwitch } from './useStoreSwitch'
 
@@ -360,6 +364,9 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   const [financialActivity, { loading: financialActivityLoading }] =
     useFinancialActivity(20, Boolean(idStore) && canSeeFinance)
   useFinancialRealtime(idStore, Boolean(idStore) && canSeeFinance)
+  // Charging a table tab opens the layout's single POS (it loads the tab itself).
+  const openPosForTable = useCallback(() => { setSalesOpen(true) }, [setSalesOpen])
+
   const handleOpenSale = useCallback((saleReference: string) => {
     router.push(`/orders/${encodeURIComponent(saleReference)}`)
   }, [router])
@@ -368,7 +375,6 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // Layout
   // --------------------------------------------------
 
-  const style = useScrollHook()
 
   const [isCollapsedMenu, setIsCollapsedMenu] =
     useState(false)
@@ -462,6 +468,8 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // hours, on-screen toasts). Read through refs so the order subscription
   // callbacks stay stable.
   const { settings: storeSettings } = useStoreSettings({ skip: !idStore })
+  // Formato numérico global (numberFormat de pkg-components) según la configuración de la tienda.
+  const numberLocale = useNumberLocaleSync(idStore)
   const { settings: userPreferences } = useUserPreferences()
   const alertSettingsRef = useRef({ storeSettings, userPreferences })
   alertSettingsRef.current = { storeSettings, userPreferences }
@@ -1048,7 +1056,6 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           settingsHref='/configuration'
           setIsOpenOrder={handleSetIsOpenOrder}
           setSalesOpen={setSalesOpen}
-          style={style}
           theme={theme}
           toggleTheme={handleToggleTheme}
           storeSlot={<StoreSwitcher idStore={idStore} variant='header' controller={storeSwitch} />}
@@ -1099,13 +1106,21 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           }}
           className={styles.main_app_content}
         >
+          <PosEmbedProvider>
+          <TableChargeProvider openPos={openPosForTable}>
           <AccessSync idStore={idStore} />
           <UserPreferencesSync />
-          <StoreMembershipCheck idStore={idStore}>
-            <AccessGuard modules={modulesOrder}>
-              {children}
-            </AccessGuard>
-          </StoreMembershipCheck>
+          <BreadcrumbProvider>
+            <PageBreadcrumbs modules={modulesOrder} />
+            <StoreMembershipCheck idStore={idStore}>
+              <AccessGuard modules={modulesOrder}>
+                {/* key: al cambiar el formato numérico se vuelve a pintar la página con el nuevo formato. */}
+                <React.Fragment key={numberLocale}>
+                  {children}
+                </React.Fragment>
+              </AccessGuard>
+            </StoreMembershipCheck>
+          </BreadcrumbProvider>
 
           {canCreateSale && (
             <CreateSales
@@ -1113,6 +1128,8 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
               show={salesOpen}
             />
           )}
+          </TableChargeProvider>
+          </PosEmbedProvider>
         </div>
 
         <Footer />

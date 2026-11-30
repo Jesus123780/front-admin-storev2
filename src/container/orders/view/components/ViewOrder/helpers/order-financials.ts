@@ -1,3 +1,4 @@
+import { getNumberCurrency } from 'pkg-components'
 import type {
  OrderTotalRow, SaleCalculatedExtra, SaleCalculatedLine, SaleFinancials, SummaryEffect, TotalUnit 
 } from '../../types/order'
@@ -19,7 +20,7 @@ function makeRow(row: OrderTotalRow, key: string, effect: SummaryEffect, currenc
   return { key, label, text, unit, effect }
 }
 export function getSummary(f?: SaleFinancials | null, legacy?: (OrderTotalRow | null)[] | null) {
-  const currency = f?.currency || 'COP'
+  const currency = getNumberCurrency()
   if (f) {
     const trusted = isVerified(f)
     const summary = (f.summary ?? []).filter((row): row is NonNullable<typeof row> => Boolean(row))

@@ -72,6 +72,12 @@ const nextConfig = {
 
   transpilePackages: ['npm-pkg-hook', 'pkg-components'],
 
+  // Importa solo los módulos usados del barrel de pkg-components: evita que el CSS
+  // de TODOS sus componentes se emita duplicado en cada chunk (layout.css, page.css).
+  experimental: {
+    optimizePackageImports: ['pkg-components']
+  },
+
   // The floating dev badge covered the mobile footer ("Inicio"). Build/runtime
   // errors still open the error overlay; only the idle badge is hidden.
   devIndicators: false,

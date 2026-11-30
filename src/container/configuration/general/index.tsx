@@ -54,7 +54,6 @@ export default function GeneralSettings () {
         onChange={() => undefined}
         sections={[]}
         searchable={false}
-        title='Configuración general'
         values={{}}
       />
     )
@@ -71,7 +70,6 @@ export default function GeneralSettings () {
       resetting={resetting}
       sections={STORE_SETTINGS_SECTIONS}
       status={status}
-      title='Configuración general'
       values={values}
     >
       <ChangeHistory entries={history} loading={historyLoading} />

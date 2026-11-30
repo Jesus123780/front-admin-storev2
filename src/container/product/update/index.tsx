@@ -45,6 +45,7 @@ import React, {
   useState
 } from 'react'
 
+import { useBreadcrumbLabel } from '../../../context/BreadcrumbContext'
 import { Context } from '../../../context/Context'
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems'
 import { Form } from './Form'
@@ -154,6 +155,9 @@ export const Update = ({ id = '' } = { id: null }) => {
       dataOptional
     }
   ] = useGetOneProductsFood()
+
+  // Product name as the last breadcrumb / page title.
+  useBreadcrumbLabel(dataProduct?.pName)
 
   const {
     handleAdd: handleAddExtra,

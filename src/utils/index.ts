@@ -7,7 +7,7 @@ import {
 } from '@apollo/client'
 import { Modifier } from '@apollo/client/cache'
 import jwt, { decode } from 'jsonwebtoken'
-import { ROUTES } from 'pkg-components'
+import { numberFormat as pkgNumberFormat, ROUTES } from 'pkg-components'
 
 // https://codesandbox.io/s/calculadora-de-salario-qi0ft?file=/src/index.js:293-298
 export const REFRESH_TOKEN_COOKIE_OPTIONS = {
@@ -93,7 +93,11 @@ export const isEmail = (email: string | null | undefined) => {
 
 export const passwordConfirm = (value: string | null | undefined, valueConfirm: string | null | undefined) => { return !(value === valueConfirm) }
 
-export const numberFormat = (value: string | number | null | undefined) => { return value ? (parseInt(value as string) ? new Intl.NumberFormat('de-DE').format(parseFloat(`${value}`.replace(/\./g, ''))) : value) : (value) }
+/** Entero con separador de miles según el formato numérico global (pkg-components). */
+export const numberFormat = (value: string | number | null | undefined) => {
+  if (!value) {return value}
+  return pkgNumberFormat(value, { style: 'decimal', maximumFractionDigits: 0 })
+}
 
 export const validationImg = (file: File) => { return (/\.(jpg|png|gif|jpeg)$/i).test(file.name) }
 

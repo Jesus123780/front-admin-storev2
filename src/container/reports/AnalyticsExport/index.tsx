@@ -237,11 +237,7 @@ export const ReportDownloadsPanel: FC = () => {
   return (
     <Column className={styles.panel}>
       <header className={styles.header}>
-        <div className={styles.headerIcon} aria-hidden='true'>
-          <Icon icon='IconExcel' size={25} />
-        </div>
         <div className={styles.headerText}>
-          <Text as='h2' size='2xl' weight='semibold'>Exportar reportes</Text>
           <Text as='p' size='sm' className={styles.muted}>
             Genera reportes de tu operación, inventario, ventas y facturación.
             Elige la información, el periodo y el formato que necesitas.

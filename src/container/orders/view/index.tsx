@@ -10,7 +10,8 @@ import {
   useOrdersFromStore,
   useOrderStatusTypes,
   useOrderWorkflowActions,
-  usePrintSaleTicket
+  usePrintSaleTicket,
+  useStoreTables
 } from 'npm-pkg-hook'
 import { EOrderQueryParams } from 'pkg-components/stories/organisms/ModalDetailOrder/type'
 import {
@@ -125,10 +126,23 @@ export function OrdersView ({ query }: OrdersViewProps) {
   }, [search])
 
   // Apollo re-queries when the range or the debounced search change.
+  // Sales of one table (snapshot on each sale); '' = every sale.
+  const [tableFilter, setTableFilter] = useState('')
+  // useStoreTables returns the query data ({ storeTables: [...] }), not the list.
+  const [storeTablesData] = useStoreTables() as [{ storeTables?: Array<{ tableId: string, tableName: string } | null> | null } | undefined]
+  const tableOptions = useMemo(() => {
+    const list = storeTablesData?.storeTables
+    if (!Array.isArray(list)) {return []}
+
+    return list
+      .filter((table): table is { tableId: string, tableName: string } => table !== null && table !== undefined && Boolean(table.tableId))
+      .map(table => ({ tableId: String(table.tableId), tableName: String(table.tableName) }))
+  }, [storeTablesData])
   const [, { orders: queriedOrders, refetch, loading, error: ordersError, networkStatus }] = useOrdersFromStore({
     fromDate: range.fromDate.toISOString(),
     toDate: range.toDate.toISOString(),
-    search: debouncedSearch
+    search: debouncedSearch,
+    tableId: tableFilter === '' ? null : tableFilter
   })
   const serverOrders = queriedOrders as OrderRecord[]
   const board = useOrderBoardColumns()
@@ -287,8 +301,15 @@ export function OrdersView ({ query }: OrdersViewProps) {
     }
   }, [handleQuery, fetchSale])
 
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const openHistory = useCallback((code: string) => {
+    setHistoryOpen(true)
+    void openSale(code)
+  }, [openSale])
+
   const closeSale = useCallback(() => {
     ++detailSequence.current
+    setHistoryOpen(false)
     setDetail(previous => ({ ...previous, open: false }))
     handleQuery('sale', '')
   }, [handleQuery])
@@ -372,7 +393,6 @@ export function OrdersView ({ query }: OrdersViewProps) {
     <main className={styles.page}>
       <div className={styles.container}>
         <header className={styles.header}>
-          <h1 className={styles.title}>Pedidos</h1>
           <p className={styles.meta}>
             <span>{formatOrderDate(range.fromDate.toISOString())} — {formatOrderDate(range.toDate.toISOString())}</span>
             <span aria-live="polite" className={styles.sync} data-state={refreshing ? 'loading' : staleError ? 'stale' : 'idle'}>
@@ -386,6 +406,9 @@ export function OrdersView ({ query }: OrdersViewProps) {
         <OrdersToolbar
           search={search}
           onSearch={setSearch}
+          tables={tableOptions}
+          tableId={tableFilter}
+          onTable={setTableFilter}
           layout={layout}
           onLayout={setLayout}
           sort={sort}
@@ -423,6 +446,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
                         onMove={(code, from, to) => { void handleBoardMove(code, from, to) }}
                         onReorderColumn={(id, index) => { void handleReorderColumn(id, index) }}
                         onOpen={code => { void openSale(code) }}
+                        onHistory={openHistory}
                         onCopy={code => { void copyCode(code) }}
                         onPrint={code => { void printOrder(code) }}
                         onPdf={code => { void downloadPdf(code) }}
@@ -435,6 +459,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
                         columns={columns}
                         columnOf={columnOf}
                         onOpen={code => { void openSale(code) }}
+                        onHistory={openHistory}
                         onCopy={code => { void copyCode(code) }}
                         onPrint={code => { void printOrder(code) }}
                         onPdf={code => { void downloadPdf(code) }}
@@ -463,6 +488,8 @@ export function OrdersView ({ query }: OrdersViewProps) {
         columns={columns}
         columnId={detailColumnId}
         onClose={closeSale}
+        historyOpen={historyOpen}
+        onHistoryOpenChange={setHistoryOpen}
         onRetry={() => { void openSale(detail.code, false) }}
         onPrint={code => { void printOrder(code) }}
         onPdf={code => { void downloadPdf(code) }}

@@ -28,6 +28,8 @@ export const GET_MANAGED_UNITS_IN_STOCK = gql`
         name
         stock
         price
+        minStock
+        stockStatus
         active
         __typename
       }

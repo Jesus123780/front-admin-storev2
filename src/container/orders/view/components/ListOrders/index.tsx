@@ -25,6 +25,7 @@ interface Props {
   /** Same resolver as the board (boardColumnId first, legacy fallbacks after). */
   columnOf: (order: OrderRecord) => string | null
   onOpen: (code: string) => void
+  onHistory?: (code: string) => void
   onCopy: (code: string) => void
   onPrint: (code: string) => void
   onPdf: (code: string) => void
@@ -59,7 +60,7 @@ const TITLES: TableTitleColumn[] = [
  * layout in local storage). The status and the financial label use the same model
  * as the board, so a fully refunded order never looks financially current here.
  */
-export function ListOrders ({ orders, columns, columnOf, onOpen, onCopy, onPrint, onPdf, downloadingCode }: Props) {
+export function ListOrders ({ orders, columns, columnOf, onOpen, onHistory, onCopy, onPrint, onPdf, downloadingCode }: Props) {
   const [page, setPage] = useState(1)
   const byId = useMemo(() => new Map(columns.map(c => [c.id, c])), [columns])
 
@@ -121,6 +122,7 @@ export function ListOrders ({ orders, columns, columnOf, onOpen, onCopy, onPrint
                 <button type="button" onClick={() => onCopy(row.code)} aria-label={`Copiar código ${row.code}`} title="Copiar código"><Icon icon="IconCopy" size={16} color="currentColor" /></button>
                 <button type="button" onClick={() => onPrint(row.code)} aria-label={`Imprimir ${row.code}`} title="Imprimir"><Icon icon="IconPrint" size={16} color="currentColor" /></button>
                 <button type="button" onClick={() => onPdf(row.code)} disabled={downloadingCode === row.code} aria-label={`Descargar PDF de ${row.code}`} title="Descargar PDF"><Icon icon="IconPdf" size={16} color="currentColor" /></button>
+                {onHistory && <button type="button" onClick={() => onHistory(row.code)} aria-label={`Historial de estados de ${row.code}`} title="Historial de estados"><Icon icon="IconHistory" size={16} color="currentColor" /></button>}
                 <button type="button" onClick={() => onOpen(row.code)} aria-label={`Abrir ${row.code}`} title="Abrir detalle"><Icon icon="IconArrowRight" size={16} color="currentColor" /></button>
               </span>
             </TableCell>

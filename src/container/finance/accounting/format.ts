@@ -1,14 +1,13 @@
+import { formatExactMoney } from 'pkg-components'
+
 /**
- * Formats the exact decimal strings sent by the backend ("-12345.60") as COP
- * ("−$12.345,60"). It works on the text, never through floating point.
+ * Formats the exact decimal strings sent by the backend ("-12345.60") with the
+ * store number format and currency ("−$ 12.345,60" / "−$12,345.60").
+ * It works on the text, never through floating point.
  */
 export function formatMoney (value: string | null | undefined): string {
-  if (value == null || value === '') return '—'
-  const negative = value.startsWith('-')
-  const [units = '0', cents = '00'] = value.replace('-', '').split('.')
-  const grouped = units.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-  const decimals = cents === '00' ? '' : `,${cents.padEnd(2, '0')}`
-  return `${negative ? '−' : ''}$${grouped}${decimals}`
+  if (value == null || value === '') {return '—'}
+  return formatExactMoney(value, { hideZeroCents: true })
 }
 
 /** True when an exact decimal string is zero. */

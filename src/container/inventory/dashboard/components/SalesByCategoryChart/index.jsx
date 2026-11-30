@@ -4,6 +4,7 @@ import { useSalesByCategory } from 'npm-pkg-hook'
 import {
   CounterAnimation,
   getGlobalStyle,
+  getNumberCurrency,
   Icon,
   Text
 } from 'pkg-components'
@@ -300,7 +301,7 @@ const buildDonutArcs = (slices, total, { radius, gapSize }) => {
 const formatShare = (revenue, total) => {
   const percentage = total > 0 ? (revenue / total) * 100 : 0
 
-  return `${percentage.toLocaleString('es-CO', {
+  return `${formatNumber(percentage, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   })}%`
@@ -314,7 +315,7 @@ const formatShare = (revenue, total) => {
  *
  * @param {object} props - Component properties.
  * @param {object} props.filter - DashboardFilterInput for the active period.
- * @param {string} [props.currency='COP'] - ISO currency code.
+ * @param {string} [props.currency] - por defecto la moneda de la tienda; - ISO currency code.
  * @param {number} [props.maxVisibleItems=4] - Initial number of legend rows.
  * @param {number} [props.maxChartSegments=10] - Maximum number of rendered arcs.
  * @param {number} [props.segmentGap=2.5] - Gap between arcs in SVG pixels.
@@ -322,7 +323,7 @@ const formatShare = (revenue, total) => {
  */
 export const SalesByCategoryChart = ({
   filter,
-  currency = 'COP',
+  currency = getNumberCurrency(),
   maxVisibleItems = DEFAULT_MAX_VISIBLE_ITEMS,
   maxChartSegments = DEFAULT_MAX_CHART_SEGMENTS,
   segmentGap = DEFAULT_SEGMENT_GAP

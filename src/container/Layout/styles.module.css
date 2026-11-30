@@ -16,16 +16,6 @@
 }
 
 
-.main_app_content::after {
-  background: linear-gradient(to top, var(--color-base-white) 0%, transparent 100%);
-  bottom: 0;
-  content: '';
-  height: 150px;
-  pointer-events: none;
-  position: absolute;
-  width: calc(100% - 210px);
-}
-
 .collapsed_main {
   /* Colapsado: solo la barra de accesos. */
   grid-template-columns: 56px 1fr;

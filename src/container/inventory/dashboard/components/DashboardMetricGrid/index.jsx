@@ -1,6 +1,7 @@
 'use client'
 import { useDashboardSummary } from 'npm-pkg-hook'
 import PropTypes from 'prop-types'
+
 import { getComparisonLabel, getCurrencySymbol } from '../../utils/format'
 import { DashboardMetricCard } from '../DashboardMetricCard'
 import { WidgetError } from '../WidgetError'
@@ -9,7 +10,7 @@ import styles from './styles.module.css'
 export const DashboardMetricGrid = ({ filter, currency, periodLabel }) => {
   const [summary, { loading, error, refetch }] = useDashboardSummary(filter)
   const comparison = getComparisonLabel(filter?.preset)
-  if (error && !summary) return <div className={styles.grid}><div className={styles.errorSpan}><WidgetError onRetry={refetch}/></div></div>
+  if (error && !summary) {return <div className={styles.grid}><div className={styles.errorSpan}><WidgetError onRetry={refetch}/></div></div>}
   const common = { loading: loading && !summary }
   return (
     <div className={styles.grid}>

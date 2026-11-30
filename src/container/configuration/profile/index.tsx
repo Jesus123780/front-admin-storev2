@@ -42,7 +42,6 @@ export default function ProfileSettings () {
       resetting={resetting}
       sections={USER_PREFERENCES_SECTIONS}
       status={status}
-      title='Mi perfil'
       values={values}
     />
   )

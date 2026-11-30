@@ -1,5 +1,5 @@
 'use client'
-import { Icon, Image } from 'pkg-components'
+import { Icon, Image, getNumberCurrency } from 'pkg-components'
 import { memo } from 'react'
 
 import type { SaleCalculatedLine } from '../../types/order'
@@ -11,7 +11,7 @@ import {
 } from './order-item.utils'
 import { OrderItemDetails } from './order-item-details'
 import styles from './order-item-row.module.css'
-const OrderItemRow = memo(function OrderItemRow({ item,line,currency='COP' }:{item:OrderItemCart;line?:SaleCalculatedLine;currency?:string}) {
+const OrderItemRow = memo(function OrderItemRow({ item,line,currency=getNumberCurrency() }:{item:OrderItemCart;line?:SaleCalculatedLine;currency?:string}) {
  const product=item.products, { quantity,unit,original,free,subtotal }=getItemAmounts(item)
  // A verified aggregate is not authorization to attach a line to the wrong item.
  const match=line && line.id===item.shoppingCartId && line.quantity===quantity && line.free===free ? line : undefined

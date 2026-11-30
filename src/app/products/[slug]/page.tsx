@@ -7,6 +7,7 @@ import { ROUTES } from 'pkg-components'
 import { Product } from '@/container/product'
 import { DisabledProductsContainer } from '@/container/product/disabled'
 import ListProducts from '@/container/product/list'
+import ProductsPos from '@/container/product/pos'
 import { Update } from '@/container/product/update'
 
 import NotFound from '../../not-found'
@@ -19,7 +20,8 @@ const ProductsPage = () => {
   const all = searchParams.get('all') === 'true'
 
   const components = {
-    products: all ? <ListProducts /> : <Product />,
+    // Catálogo con punto de venta (carrito compartido con "Crear venta").
+    products: all ? <ProductsPos /> : <Product />,
     create: <Product />,
     disabled: <DisabledProductsContainer />,
     edit: pId

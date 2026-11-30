@@ -20,6 +20,8 @@ interface Props {
   /** Keyboard-operable drag handle from KanbanDnd (absent when the card cannot be dragged). */
   dragHandle?: ReactNode
   onOpen: (code: string) => void
+  /** Opens the detail with the status-movement history expanded. */
+  onHistory?: (code: string) => void
   onCopy: (code: string) => void
   onPrint: (code: string) => void
   onPdf: (code: string) => void
@@ -52,7 +54,7 @@ export function elapsedLabel (createdAt: string | null | undefined, now: Date): 
  * The operational status is NOT repeated here: the column already says it.
  */
 export function OrderCard ({
-  order, dragHandle, onOpen, onCopy, onPrint, onPdf, busyPdf = false, moveTargets = [], paymentName, onMoveTo, pending = false, now = new Date()
+  order, dragHandle, onOpen, onHistory, onCopy, onPrint, onPdf, busyPdf = false, moveTargets = [], paymentName, onMoveTo, pending = false, now = new Date()
 }: Props) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -60,6 +62,7 @@ export function OrderCard ({
   const client = clientName(order)
   const items = order.itemsCount ?? null
   const context = [
+    order.table?.tableName ?? null,
     items !== null ? `${items} ${items === 1 ? 'producto' : 'productos'}` : null,
     paymentName ?? null,
     client
@@ -83,6 +86,7 @@ export function OrderCard ({
   }
   const options = [
     { optionName: 'Abrir detalle', icon: 'IconArrowRight', action: () => onOpen(code) },
+    ...(onHistory ? [{ optionName: 'Historial de estados', icon: 'IconHistory', action: () => onHistory(code) }] : []),
     { optionName: 'Copiar código', icon: 'IconCopy', action: () => onCopy(code) },
     { optionName: 'Imprimir', icon: 'IconPrint', action: () => onPrint(code) },
     { optionName: busyPdf ? 'Generando PDF…' : 'Descargar PDF', icon: 'IconPdf', action: () => onPdf(code), disabled: busyPdf },

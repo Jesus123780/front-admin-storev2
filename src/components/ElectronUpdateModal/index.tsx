@@ -2,7 +2,10 @@
 'use client'
 
 import { useElectronUpdater } from 'npm-pkg-hook'
-import { useEffect, useRef, useState } from 'react'
+import { formatNumber } from 'pkg-components'
+import {
+ useEffect, useRef, useState 
+} from 'react'
 
 import { BRAND_NAME } from '@/utils/brand'
 
@@ -19,7 +22,7 @@ const PREVIEW_KEY = 'updater.preview'
 const getPreviewStatus = (
   value: string | null
 ): VisibleStatus | null => {
-  if (value === '1') return 'downloaded'
+  if (value === '1') {return 'downloaded'}
 
   if (
     value === 'available' ||
@@ -74,7 +77,7 @@ const formatMb = (bytes: number): string => {
     return '0.0 MB'
   }
 
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  return `${formatNumber(bytes / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`
 }
 
 export const ElectronUpdateModal = () => {
@@ -149,7 +152,7 @@ export const ElectronUpdateModal = () => {
   useEffect(() => {
     const dialog = dialogRef.current
 
-    if (!dialog) return
+    if (!dialog) {return}
 
     if (open && !dialog.open) {
       dialog.showModal()

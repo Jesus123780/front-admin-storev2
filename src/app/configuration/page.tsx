@@ -47,7 +47,7 @@ const Configuration = () => {
               title: 'Perfil del negocio',
               description: 'Datos, logo e información pública de tu tienda.',
               icon: 'IconStore',
-              href: '/merchant'
+              href: '/configuration/business'
             }]
           : []),
         ...(can('schedules')
@@ -78,7 +78,6 @@ const Configuration = () => {
     <SettingsHub
       description='Administra tus preferencias y los datos de tu tienda.'
       groups={groups}
-      title='Configuración'
     />
   )
 }

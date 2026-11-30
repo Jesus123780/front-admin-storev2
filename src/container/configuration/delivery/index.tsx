@@ -129,7 +129,7 @@ function DeliveryMethodsManager({ storeId }: {
     const [editor, setEditor] = useState<Editor | null>(null), [draft, setDraft] = useState<DeliveryMethodDraft>(() => initialDeliveryDraft());
     const [notice, setNotice] = useState<Notice>(null), [confirmation, setConfirmation] = useState<ManagedDeliveryMethod | null>(null);
     const [saving, setSaving] = useState(false);
-    const actionLock = useRef(false), editorRef = useRef<HTMLElement | null>(null), titleRef = useRef<HTMLHeadingElement | null>(null);
+    const actionLock = useRef(false), editorRef = useRef<HTMLElement | null>(null), titleRef = useRef<HTMLParagraphElement | null>(null);
     const locked = saving || writes.busy;
     const rows = useMemo(() => {
         const query = term(search);
@@ -225,7 +225,7 @@ function DeliveryMethodsManager({ storeId }: {
     };
     return <main className={styles.page}>
    <header className={styles.heading}>
-     <div><p className={styles.eyebrow}>CONFIGURACIÓN / ENTREGAS</p><h1 ref={titleRef} tabIndex={-1}>Métodos de entrega</h1><p>Controla cómo se cobran y distribuyen los domicilios de tu comercio.</p></div>
+     <div><p ref={titleRef} tabIndex={-1}>Controla cómo se cobran y distribuyen los domicilios de tu comercio.</p></div>
      <div className={styles.actions}><button type='button' data-busy={catalog.loading} onClick={catalog.refresh} disabled={locked || catalog.loading} className={styles.secondary}><Glyph name='refresh'/>Actualizar</button><button type='button' onClick={startCreate} disabled={locked || !catalog.ready} className={styles.primary}><Glyph name='plus'/>Nuevo método</button></div>
    </header>
    {notice && <div className={`${styles.notice} ${notice.kind === 'error' ? styles.error : notice.kind === 'success' ? styles.success : ''}`} role={notice.kind === 'error' ? 'alert' : 'status'}><span>{notice.text}</span><button type='button' aria-label='Cerrar mensaje' onClick={() => setNotice(null)}>×</button></div>}

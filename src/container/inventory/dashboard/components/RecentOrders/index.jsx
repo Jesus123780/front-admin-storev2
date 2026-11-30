@@ -2,6 +2,7 @@
 
 import { useRecentOrders } from 'npm-pkg-hook'
 import {
+  formatNumber,
   getGlobalStyle,
   Icon,
   Pagination,
@@ -61,13 +62,13 @@ const getOrderAmounts = (row) => {
  * @returns {{ type: string, percentage: string, className: string } | null}
  */
 const getDiscountMeta = (row, subtotal, discount) => {
-  if (discount <= 0) return null
+  if (discount <= 0) {return null}
 
   const discountType = String(row?.discountType ?? '').toUpperCase()
 
   if (discountType === 'PERCENT') {
     const percentage = subtotal > 0
-      ? new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 }).format((discount / subtotal) * 100)
+      ? formatNumber((discount / subtotal) * 100, { maximumFractionDigits: 2 })
       : null
 
     return {

@@ -10,6 +10,7 @@ import type { IStoreInterface } from 'pkg-components'
 import { BannerStore } from 'pkg-components'
 import React, {
   memo,
+  useCallback,
   useContext,
   useEffect,
   useState
@@ -51,6 +52,7 @@ export const Banner = ({
     handleUpdateBanner,
     handleDeleteLogo,
     hasLogo,
+    isUpdatingBanner,
     onTargetClick,
     onTargetClickLogo,
     src
@@ -70,16 +72,25 @@ export const Banner = ({
    * El endpoint /api/images/[filename] se encarga de
    * devolver la imagen o el placeholder correspondiente.
    */
+  /**
+   * Muestra el banner del servidor solo cuando ya está descargado, para que
+   * el cambio desde la vista previa local no deje el banner en blanco.
+   */
+  const showBanner = useCallback((bannerUrl: string) => {
+    const img = new window.Image()
+    img.onload = img.onerror = () => {
+      setPreviewImg(prev => prev.src === bannerUrl ? prev : { alt: '', src: bannerUrl })
+    }
+    img.src = bannerUrl
+  }, [setPreviewImg])
+
   useEffect(() => {
     const bannerUrl = getImageUrl(store?.banner)
 
     if (!bannerUrl) {return}
 
-    setPreviewImg({
-      alt: '',
-      src: bannerUrl
-    })
-  }, [store?.banner, setPreviewImg])
+    showBanner(bannerUrl)
+  }, [store?.banner, showBanner])
 
   // --------------------------------------------------
   // INITIALIZE LOGO FROM STORE
@@ -113,10 +124,7 @@ export const Banner = ({
       const logoUrl = getImageUrl(logoFilename)
 
       if (bannerUrl) {
-        setPreviewImg({
-          alt: '',
-          src: bannerUrl
-        })
+        showBanner(bannerUrl)
       }
 
       if (logoUrl) {
@@ -168,6 +176,7 @@ export const Banner = ({
     isEdit: true,
     isEmtySchedules,
     isLoading,
+    isUpdatingBanner,
     isMobile,
     isTablet,
     onTargetClick,

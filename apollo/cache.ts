@@ -1,6 +1,6 @@
 'use client'
 
-import { InMemoryCache } from '@apollo/client'
+import { InMemoryCache, type Reference } from '@apollo/client'
 import { concatPagination } from '@apollo/client/utilities'
 
 import { isLoggedVar } from './helpers/is-logged-var'
@@ -46,8 +46,36 @@ export const cache = new InMemoryCache({
         return typeof id === 'string' || typeof id === 'number' ? `StoreOrders:${String(id)}` : false
       }
     },
+    /** Table floor: one entry per table; its status/session are replaced by each fresh read. */
+    FloorTable: {
+      keyFields: ['tableId'],
+      fields: {
+        session: { merge: false },
+        // Derived from the session in cache, so optimistic session changes show on the floor at once.
+        status: {
+          read (existing: string | undefined, { readField }) {
+            if (Number(readField('tableState') ?? 1) === 0) {return 'INACTIVE'}
+            const session = readField<Reference | null>('session')
+            if (session === null || session === undefined) {return existing === undefined ? undefined : 'AVAILABLE'}
+            const status = readField<string>('status', session)
+            if (status === 'PAYMENT_PENDING') {return 'PAYMENT_PENDING'}
+
+            return status === 'OPEN' ? 'OCCUPIED' : 'AVAILABLE'
+          }
+        }
+      }
+    },
+    /** Open tabs: realtime events refetch one session and the floor entry follows by reference. */
+    TableSession: { keyFields: ['sessionId'], fields: { items: { merge: false } } },
+    TableSessionItem: { keyFields: ['itemId'] },
+    /**
+     * Snapshot of the table on each sale (name/section at sale time): never normalized,
+     * two sales of the same table may legitimately show different names.
+     */
+    SaleTable: { keyFields: false },
     Query: {
       fields: {
+        tableFloor: { merge: false },
         isLogged: {
           read: () => {return isLoggedVar()}
         },

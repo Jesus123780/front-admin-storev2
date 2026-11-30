@@ -218,8 +218,6 @@ function CashManagementContent({ storeId }: {
     return <main className={styles.page}>
         <header className={styles.heading}>
             <div>
-                <Text as='span' className={styles.eyebrow}>FINANZAS</Text>
-                <Text as='h1' font='semibold'>Gestión de cajas</Text>
                 <Text as='p' color='gray'>
                     Control de efectivo, arqueos y turnos de operación.
                 </Text>

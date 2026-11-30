@@ -41,11 +41,14 @@ import React, {
   useRef,
   useState
 } from 'react'
+import { createPortal } from 'react-dom'
 
 import { MENU_OPTIONS } from '@/context/helpers'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { usePosEmbed } from '../../../context/PosEmbedContext'
+import { useTableCharge } from '../../../context/TableChargeContext'
 import { useStoreSettings } from '../../../hooks/useAppSettings'
 import { ModalScanner } from '../../ModalScanner'
 import { CashPOSPanel } from './CashPOSPanel'
@@ -157,11 +160,19 @@ const normalizeSalesDividerPositions = (
 }
 
 export const CreateSales = ({
-  show = false,
+  show: modalShow = false,
   setShow = (bool) => {
     return bool
   }
 }) => {
+  // Punto de venta embebido (catálogo de productos): usa este mismo useSales.
+  const { slot: embedSlot, setCart: setPosCart, quietScan } = usePosEmbed()
+  // A table tab sent from the floor: loaded once the POS is visible (see effect below).
+  const tableCharge = useTableCharge()
+  const [lastScannedPid, setLastScannedPid] = useState<string | null>(null)
+  const embedded = Boolean(embedSlot) && !modalShow
+  // "show" = punto de venta activo (modal abierto o embebido en la página).
+  const show = modalShow || embedded
   // STATES
   const {
     sendNotification,
@@ -177,6 +188,13 @@ export const CreateSales = ({
   const [saleSuccess, setSaleSuccess] = useState(false)
   const [openAside, setOpenAside] = useState(false)
   const [confirmedCode, setConfirmedCode] = useState<string | null>(null)
+  // Resumen para la pantalla de venta registrada (el carrito se limpia después).
+  const [successInfo, setSuccessInfo] = useState<{ total: number | null, clientName: string | null, clientPhone: string | null }>({
+    total: null, clientName: null, clientPhone: null
+  })
+  const saleSnapshotRef = useRef<{ total: number | null, clientName: string | null, clientPhone: string | null }>({
+    total: null, clientName: null, clientPhone: null
+  })
   const [previewDate, setPreviewDate] = useState<number | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isOpeningCash, setIsOpeningCash] = useState(false)
@@ -331,6 +349,7 @@ export const CreateSales = ({
 
     // Acciones.
     handleResumePendingOrder,
+    handleLoadTableSession,
     removePendingOrder,
     updatePendingOrder,
     updatePendingStatus,
@@ -368,6 +387,7 @@ export const CreateSales = ({
 
       // The backend confirmed the sale; downloads will read its immutable financial record.
       setConfirmedCode(saleCode)
+      setSuccessInfo({ ...saleSnapshotRef.current })
       setSaleSuccess(true)
       notifyNewSaleRef.current(saleCode)
     }
@@ -386,6 +406,13 @@ export const CreateSales = ({
       clientName: '', ccClient: '', ClientAddress: '', clientNumber: ''
     }
   }, [dataClientes, values?.cliId])
+
+  // Lo último conocido de la venta en curso (total y cliente) para la pantalla de éxito.
+  saleSnapshotRef.current = {
+    total: Number(totalProductPrice) || null,
+    clientName: [client?.clientName, client?.clientLastName].filter(Boolean).join(' ').trim() || null,
+    clientPhone: client?.clientNumber ? String(client.clientNumber) : null
+  }
 
   // Limpia el temporizador del resaltado al desmontar para evitar fugas.
   useEffect(() => {
@@ -441,8 +468,19 @@ export const CreateSales = ({
       playSuccess()
       vibrate(40)
       // Abre el modal de ventas (sincroniza ?saleOpen=true en la URL) y resalta
-      // el producto recién agregado al carrito.
-      setSalesOpen(true)
+      // el producto recién agregado al carrito. Embebido ya está visible y en el
+      // catálogo de productos (quietScan) solo se avisa: no abre el modal.
+      const scannedPid = outcome.product?.pId ?? outcome.product?.id ?? null
+      setLastScannedPid(scannedPid ? String(scannedPid) : null)
+      if (quietScan && !embedded) {
+        sendNotification({
+          title: 'Carrito',
+          description: `${outcome.product?.pName ?? 'Producto'} agregado al carrito.`,
+          backgroundColor: 'success'
+        })
+      } else if (!embedded) {
+        setSalesOpen(true)
+      }
       triggerHighlight(outcome.product?.pId ?? outcome.product?.id)
     } else if (outcome.status === 'NOT_FOUND') {
       playError()
@@ -890,6 +928,30 @@ export const CreateSales = ({
   })
   // The marker is written BEFORE the mutation; it is not by itself evidence
   // of an uncertain payment. Only offer recovery once the attempt has ended.
+  // Loads a table tab handed over by the floor once the POS is visible. The cart is never
+  // replaced silently: with a non-empty cart useSales asks to clear it first.
+  useEffect(() => {
+    const charge = tableCharge.pending
+    if (!show || (charge === null || charge === undefined)) {return}
+    const session = {
+      sessionId: charge.sessionId,
+      tableId: charge.tableId,
+      version: charge.version,
+      clientId: charge.clientId ?? null,
+      items: charge.items
+    }
+    const cartHasProducts = (data?.PRODUCT?.length ?? 0) > 0
+    // Never drop the tab nor the current cart silently: ask before replacing a non-empty cart.
+    const replace = cartHasProducts && window.confirm(`El carrito tiene productos. ¿Reemplazarlos por la cuenta de ${charge.tableName}?`)
+    if (cartHasProducts && !replace) {
+      tableCharge.clear()
+      sendNotification({ title: 'Cobro de mesa', description: `La cuenta de ${charge.tableName} sigue abierta. Vacía el carrito y vuelve a cobrarla desde el salón.`, backgroundColor: 'warning' })
+      return
+    }
+    handleLoadTableSession(session, replace)
+    tableCharge.clear()
+  }, [show, tableCharge, handleLoadTableSession, data?.PRODUCT?.length, sendNotification])
+
   const asideVisible = getAsideVisibility({ openAside, show, print, saleSuccess })
   useEffect(() => {
     if (!show || saleSuccess) {
@@ -1172,55 +1234,27 @@ export const CreateSales = ({
     handleClick(MENU_OPTIONS.CREATE_PRODUCTS)
 
   }
-  return (
-    <>
-      <SuccessSaleModal
-        code={confirmedCode ?? ''}
-        dispatch={dispatch}
-        handleCloseModal={handleCloseModal}
-        handleDownLoad={handleDownLoad}
-        handlePrint={handlePrint}
-        openCurrentSale={saleSuccess}
-        router={router}
-        setOpenCurrentSale={setSaleSuccess}
-      />
+  // Puente con el catálogo de productos: el MISMO carrito (useSales), sin duplicar estado.
+  const addProductRef = useRef(handleAddProduct)
+  addProductRef.current = handleAddProduct
+  const cartCount = Array.isArray(data?.PRODUCT)
+    ? data.PRODUCT.reduce((sum, item) => sum + (Number(item?.ProQuantity) || 0), 0)
+    : 0
+  const cartTotal = Number(totalProductPrice) || 0
+  useEffect(() => {
+    setPosCart({
+      count: cartCount,
+      total: cartTotal,
+      lastScannedPid,
+      addProduct: (product) => { addProductRef.current?.(product) }
+    })
+  }, [cartCount, cartTotal, lastScannedPid, setPosCart])
+  useEffect(() => () => setPosCart(null), [setPosCart])
 
-      <ModalSales {...restPropsSalesModal} />
-
-      <FloatingScanButtons
-        onOpenBarcodeModal={() => {
-          setScannerMode('barcode')
-          setShowScanner(true)
-        }}
-        onOpenQRModal={() => {
-          setScannerMode('qr')
-          setShowScanner(true)
-        }}
-      />
-
-      <ModalScanner
-        show={showScanner}
-        mode={scannerMode}
-        onHide={() => setShowScanner(false)}
-        soundEnabled={soundEnabled}
-        onToggleSound={toggleSound}
-        onScan={(code) => {
-          Promise.resolve(handleScannedCode(code)).catch(() => { })
-        }}
-      />
-      <ProductNotFoundDialog
-        show={Boolean(notFoundBarcode)}
-        barcode={notFoundBarcode ?? ''}
-        onConfirmCreate={handleCreateProductFromBarcode}
-        onCancel={() => setNotFoundBarcode(null)}
-      />
-      <CreateProductDrawer
-        show={Boolean(createDrawerBarcode)}
-        barcode={createDrawerBarcode ?? ''}
-        onClose={() => setCreateDrawerBarcode(null)}
-        onProductCreated={handleProductCreatedFromScan}
-      />
-      <GenerateSalesPkg
+  // Mismo estado de venta para el modal y para el catálogo embebido.
+  const renderGenerateSales = (variant: 'modal' | 'embedded') => (
+    <GenerateSalesPkg
+      variant={variant}
         // Guardar una venta pendiente.
         handleSavePendingOrder={(details) => handleSavePendingOrder(details)}
 
@@ -1303,7 +1337,7 @@ export const CreateSales = ({
           if (show === false && !handleCloseModal()) { return }
           setShow(show)
         }}
-        show={show}
+        show={variant === 'modal' ? modalShow : true}
         storeTables={storeTables}
         discountableSubtotal={discountableSubtotal}
         totalProductPrice={formatReceiptMoney(totalProductPrice)}
@@ -1318,6 +1352,62 @@ export const CreateSales = ({
         handleRedirectCreateProduct={handleRedirectCreateProduct}
         {...filterProps}
       />
+  )
+
+  return (
+    <>
+      <SuccessSaleModal
+        code={confirmedCode ?? ''}
+        dispatch={dispatch}
+        handleCloseModal={handleCloseModal}
+        handleDownLoad={handleDownLoad}
+        handlePrint={handlePrint}
+        openCurrentSale={saleSuccess}
+        router={router}
+        setOpenCurrentSale={setSaleSuccess}
+        total={successInfo.total}
+        clientName={successInfo.clientName}
+        clientPhone={successInfo.clientPhone}
+      />
+
+      <ModalSales {...restPropsSalesModal} />
+
+      <FloatingScanButtons
+        onOpenBarcodeModal={() => {
+          setScannerMode('barcode')
+          setShowScanner(true)
+        }}
+        onOpenQRModal={() => {
+          setScannerMode('qr')
+          setShowScanner(true)
+        }}
+      />
+
+      <ModalScanner
+        show={showScanner}
+        mode={scannerMode}
+        onHide={() => setShowScanner(false)}
+        soundEnabled={soundEnabled}
+        onToggleSound={toggleSound}
+        onScan={(code) => {
+          Promise.resolve(handleScannedCode(code)).catch(() => { })
+        }}
+      />
+      <ProductNotFoundDialog
+        show={Boolean(notFoundBarcode)}
+        barcode={notFoundBarcode ?? ''}
+        onConfirmCreate={handleCreateProductFromBarcode}
+        onCancel={() => setNotFoundBarcode(null)}
+      />
+      <CreateProductDrawer
+        show={Boolean(createDrawerBarcode)}
+        barcode={createDrawerBarcode ?? ''}
+        onClose={() => setCreateDrawerBarcode(null)}
+        onProductCreated={handleProductCreatedFromScan}
+      />
+      {embedded && embedSlot
+        ? createPortal(renderGenerateSales('embedded'), embedSlot)
+        : renderGenerateSales('modal')}
       <SubItems {...modalItems} />
       <AwesomeModal
         btnConfirm={false}

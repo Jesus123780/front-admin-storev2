@@ -36,3 +36,7 @@
 @media(max-width:550px){.meta{width:100%;flex:0 0 auto}.date>time{white-space:normal;overflow-wrap:anywhere}}
 
 .operational { color: var(--color-text-gray-light); font-size: 0.75rem; text-align: right; }
+
+/* Enviar la factura por WhatsApp */
+
+

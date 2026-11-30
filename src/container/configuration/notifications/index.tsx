@@ -44,7 +44,6 @@ export default function NotificationsSettings () {
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <h1>Notificaciones</h1>
         <p>Permite que este dispositivo reciba avisos del navegador.</p>
       </header>
 

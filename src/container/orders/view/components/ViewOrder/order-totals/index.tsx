@@ -1,5 +1,5 @@
 'use client'
-import { Icon,RippleButton } from 'pkg-components'
+import { Icon,RippleButton, getNumberCurrency } from 'pkg-components'
 import React,{
 useEffect,useId,useRef,useState
 } from 'react'
@@ -19,7 +19,7 @@ const OrderTotals:React.FC<Props>=({ totals=[],financials,note='',onSaveNote })=
  useEffect(()=>()=>{generation.current++},[])
  const { rows,final,finalLabel,mode }=getSummary(financials,totals),dirty=draft!==savedNote
  async function saveNote(event:React.FormEvent<HTMLFormElement>){event.preventDefault();if(!onSaveNote||!dirty||lock.current){return;}lock.current=true;setSaving(true);setFeedback(null);const submitted=draft,version=generation.current;try{await onSaveNote(submitted);if(version===generation.current){setSavedNote(submitted);setFeedback('saved')}}catch{if(version===generation.current){setFeedback('error')}}finally{lock.current=false;setSaving(false)}}
- const currency=financials?.currency||'COP'
+ const currency=getNumberCurrency()
  return <section className={styles.container} aria-labelledby={headingId}>
   <header className={styles.header}><div><p className={styles.eyebrow}>Liquidación de la orden</p><h2 id={headingId} className={styles.title}>Resumen de pago</h2></div><span className={styles.headingIcon} aria-hidden='true'><Icon icon='IconWallet' size={22}/></span></header>
   {rows.length>0&&<dl className={styles.totals}>{rows.map((row,i)=><div key={`${row.key}-${i}`} className={styles.totalRow} data-effect={row.effect} data-unit={row.unit}><dt className={styles.totalLabel}>{row.label}</dt><dd className={styles.totalValue}>{row.text}</dd></div>)}</dl>}

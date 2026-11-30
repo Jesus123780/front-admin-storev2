@@ -1,13 +1,13 @@
 'use client'
 
 import {
- numberFormat, 
- useChartData, 
- useMobile 
+  useChartData,
+  useMobile
 } from 'npm-pkg-hook'
 import {
   BarChat,
   HorizontalBarChart,
+  numberFormat,
   Skeleton
 } from 'pkg-components'
 import { ChangeEvent,memo } from 'react'

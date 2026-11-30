@@ -1,3 +1,4 @@
+import { numberFormat } from 'pkg-components'
 import type {
  Amount, ReceiptClient, ReceiptDiscount, ReceiptExtra, ReceiptFinancials, ReceiptOption, ReceiptPayment,ReceiptProduct, ReceiptStore, SourceRecord 
 } from './types'
@@ -33,7 +34,7 @@ const positiveQuantity = (value: unknown): Amount => {
 }
 
 export const isFree = (value: unknown): boolean => value === true || value === 1 || value === '1'
-const money = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0, maximumFractionDigits: 2 })
+const money = { format: (value: number): string => String(numberFormat(value, { style: 'currency', minimumFractionDigits: 0, maximumFractionDigits: 2 })) }
 export const formatMoney = (value: Amount): string => value === null ? '—' : money.format(value)
 export const formatQuantity = (value: Amount): string => value === null ? '—' : String(value)
 

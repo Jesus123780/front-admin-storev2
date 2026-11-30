@@ -779,7 +779,9 @@ export const ListRoles = ({
             data-table-drag-ignore
           >
             {canEdit && (<Button
+              aria-label={`Editar ${role.name}`}
               disabled={actionDisabled}
+              title='Editar'
               type='button'
               styles={{
                 backgroundColor: 'transparent',
@@ -789,8 +791,6 @@ export const ListRoles = ({
                 handleEditRole(role)
               }}
             >
-              Editar
-
               <Icon
                 color={getGlobalStyle(
                   actionDisabled

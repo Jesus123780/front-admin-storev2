@@ -2,39 +2,34 @@
  * Formatting helpers for the commercial dashboard. These centralize locale and
  * currency handling so widgets never implement ad-hoc number/date formatting.
  *
- * Monetary and count values are formatted through the shared `numberFormat`
- * helper from npm-pkg-hook so the whole app stays consistent and exact. That
- * helper renders es-CO decimals (e.g. 140618.43 -> "140.618,43") without the
- * decimal-corruption bug that previously inflated values by 100.
- *
- * Defaults target Colombia (es-CO / COP). Currency is configurable because the
- * business may operate in another currency; the data model is single-currency.
+ * Numbers and money go through pkg-components (`numberFormat`, `formatNumber`),
+ * which follow the store "Formato numérico" and "Moneda" settings
+ * (setNumberLocale / setNumberCurrency). Never npm-pkg-hook's numberFormat.
  */
 
+import { getDateFormatter, toDate } from 'npm-pkg-hook'
 import {
-  getDateFormatter, numberFormat, toDate
-} from 'npm-pkg-hook'
+  formatNumber as formatLocaleNumber,
+  getCurrencySymbol as getStoreCurrencySymbol,
+  getNumberCurrency,
+  getNumberLocale,
+  numberFormat
+} from 'pkg-components'
 
-export const DEFAULT_LOCALE = 'es-CO'
-export const DEFAULT_CURRENCY = 'COP'
+/** Locale/currency activos de la tienda (getters: cambian con la configuración). */
+export const getDefaultLocale = () => getNumberLocale()
+export const getDefaultCurrency = () => getNumberCurrency()
+/** @deprecated usar getDefaultCurrency(); se conserva por compatibilidad. */
+export const DEFAULT_CURRENCY = undefined
 export const DEFAULT_TIMEZONE = 'America/Bogota'
 
-/** Currency symbols for the business currencies we support. */
-const CURRENCY_SYMBOL = {
-  COP: '$',
-  USD: 'US$',
-  EUR: '€'
-}
-
 /**
- * Returns the display symbol for a currency code (defaults to '$').
+ * Returns the display symbol for a currency code (defaults to the store currency).
  *
  * @param {string} [currency] - ISO 4217 currency code.
  * @returns {string} The currency symbol.
  */
-export const getCurrencySymbol = (currency = DEFAULT_CURRENCY) => {
-  return CURRENCY_SYMBOL[currency] ?? '$'
-}
+export const getCurrencySymbol = (currency) => getStoreCurrencySymbol(currency ?? getNumberCurrency())
 
 /**
  * Coerces any input into a finite number (0 when invalid), so formatting never
@@ -49,8 +44,7 @@ const toSafeNumber = (value) => {
 }
 
 /**
- * Formats a monetary value using the shared `numberFormat` helper and prefixes
- * the business currency symbol. Exact to two decimals (e.g. "$ 140.618,43").
+ * Formats a monetary value with the store number format and currency.
  *
  * @param {number} value - Numeric amount.
  * @param {object} [options] - Overrides.
@@ -58,54 +52,43 @@ const toSafeNumber = (value) => {
  * @returns {string} Formatted currency string (empty-safe).
  */
 export const formatCurrency = (value, options = {}) => {
-  const { currency = DEFAULT_CURRENCY } = options
-  const symbol = CURRENCY_SYMBOL[currency] ?? '$'
-  const formatted = numberFormat(toSafeNumber(value))
-  return `${symbol} ${formatted}`
+  const { currency } = options
+  return String(numberFormat(toSafeNumber(value), {
+    style: 'currency',
+    currency: currency ?? getNumberCurrency(),
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }))
 }
 
 /**
- * Formats a plain number through the shared `numberFormat` helper.
+ * Formats a plain number with two decimals and the store separators.
  *
  * @param {number} value - Numeric value.
- * @returns {string} Grouped number string (es-CO, two decimals).
+ * @returns {string} Grouped number string.
  */
 export const formatNumber = (value) => {
-  return `${numberFormat(toSafeNumber(value))}`
+  return formatLocaleNumber(toSafeNumber(value), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 /**
  * Formats an integer count (no decimals) — for pedidos, productos, clientes.
- * Uses the shared helper's grouping but trims the ",00" decimal tail since
- * counts are whole numbers.
  *
  * @param {number} value - Integer-like value.
- * @returns {string} Grouped integer string (es-CO).
+ * @returns {string} Grouped integer string.
  */
 export const formatCount = (value) => {
-  const safe = Math.round(toSafeNumber(value))
-  try {
-    return new Intl.NumberFormat(DEFAULT_LOCALE, { maximumFractionDigits: 0 }).format(safe)
-  } catch {
-    return `${safe}`
-  }
+  return formatLocaleNumber(Math.round(toSafeNumber(value)), { maximumFractionDigits: 0 })
 }
 
 /**
  * Abbreviates large numbers (1.2K, 3.4M) while keeping small ones intact.
  *
  * @param {number} value - Numeric value.
- * @param {string} [locale] - BCP-47 locale.
  * @returns {string} Compact number string.
  */
-export const formatCompact = (value, locale = DEFAULT_LOCALE) => {
-  const numeric = Number(value)
-  const safe = Number.isFinite(numeric) ? numeric : 0
-  try {
-    return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(safe)
-  } catch {
-    return `${safe}`
-  }
+export const formatCompact = (value) => {
+  return formatLocaleNumber(toSafeNumber(value), { notation: 'compact', maximumFractionDigits: 1 })
 }
 
 /**
@@ -149,7 +132,7 @@ export const formatPercentage = (value, options = {}) => {
   }
   const numeric = Number(value)
   const sign = numeric > 0 ? '+' : ''
-  return `${sign}${numeric.toFixed(precision)}%`
+  return `${sign}${formatLocaleNumber(numeric, { minimumFractionDigits: precision, maximumFractionDigits: precision })}%`
 }
 
 /**

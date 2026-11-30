@@ -7,6 +7,7 @@ import {
   AmountInput,
   Column,
   Divider,
+  getCurrencySymbol,
   getGlobalStyle,
   ImageProductEdit,
   InputHooks,
@@ -143,12 +144,10 @@ export const FormMemo: React.FC<FormProps> = ({
 
       <AmountInput
         allowDecimals
-        decimalSeparator=','
         decimalsLimit={2}
         decimalScale={2}
         defaultValue={dataForm?.ProPrice}
         disabled={false}
-        groupSeparator='.'
         label='Precio del producto*'
         name='ProPrice'
         onValueChange={(value, name) => {
@@ -159,13 +158,11 @@ export const FormMemo: React.FC<FormProps> = ({
             }
           } as React.ChangeEvent<HTMLInputElement>)
         }}
-        placeholder='$ 0.00'
-        prefix='$'
+        prefix={getCurrencySymbol()}
       />
 
       <AmountInput
         allowDecimals
-        decimalSeparator=','
         decimalsLimit={2}
         defaultValue={dataForm?.ProDescuento}
         disabled={false}
@@ -179,14 +176,12 @@ export const FormMemo: React.FC<FormProps> = ({
             }
           } as React.ChangeEvent<HTMLInputElement>)
         }}
-        placeholder='$ 0.00'
-        prefix='$'
+        prefix={getCurrencySymbol()}
         value={dataForm?.ProDescuento}
       />
 
       <AmountInput
         allowDecimals
-        decimalSeparator=','
         decimalsLimit={2}
         defaultValue={dataForm?.ValueDelivery}
         disabled={false}
@@ -200,8 +195,7 @@ export const FormMemo: React.FC<FormProps> = ({
             }
           } as React.ChangeEvent<HTMLInputElement>)
         }}
-        placeholder='$ 0.00'
-        prefix='$'
+        prefix={getCurrencySymbol()}
         value={dataForm?.ValueDelivery}
       />
 

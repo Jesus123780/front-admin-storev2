@@ -41,6 +41,8 @@ export type Store = {
 }
 
 export type Order = {
+  /** Table snapshot of the sale (name/section when it was registered). */
+  table?: { tableId: string, tableName?: string | null, section?: string | null } | null
   change: unknown
   channel: unknown
 

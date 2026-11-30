@@ -13,6 +13,7 @@ export const SalesDay = () => {
             <Text size='lg' weight='normal'>
                 Ventas del dia: {!loading && <CounterAnimation
                     number={data?.total ?? 0}
+                    formatStyle="currency"
                     size="24px"
                     minimumFractionDigits={0}
                     maximumFractionDigits={0}

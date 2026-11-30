@@ -1,3 +1,4 @@
+import { setNumberLocale } from 'pkg-components'
 import {
   formatCompact,
   formatCount,
@@ -16,7 +17,8 @@ describe('dashboard format utils', () => {
   describe('formatCurrency', () => {
     it('prefixes the currency symbol and never throws', () => {
       expect(formatCurrency(24582, { currency: 'COP' }).startsWith('$')).toBe(true)
-      expect(formatCurrency(100, { currency: 'USD' }).startsWith('US$')).toBe(true)
+      expect(formatCurrency(100, { currency: 'USD' }).startsWith('$')).toBe(true)
+      expect(formatCurrency(100, { currency: 'EUR' }).startsWith('€')).toBe(true)
     })
     it('is safe with non-numeric input', () => {
       expect(formatCurrency(undefined as unknown as number)).toEqual(expect.any(String))
@@ -36,7 +38,10 @@ describe('dashboard format utils', () => {
 
   describe('formatCompact', () => {
     it('abbreviates large numbers', () => {
-      expect(formatCompact(1200, 'en-US')).toMatch(/1\.2K/i)
+      setNumberLocale('en-US')
+      expect(formatCompact(1200)).toMatch(/1\.2K/i)
+      setNumberLocale('es-CO')
+      expect(formatCompact(1200)).toMatch(/1,2\s?K/i)
     })
   })
 
@@ -57,10 +62,11 @@ describe('dashboard format utils', () => {
 
   describe('formatPercentage', () => {
     it('adds a + sign for positive values', () => {
-      expect(formatPercentage(12.5)).toBe('+12.5%')
+      // Separador decimal del formato numérico de la tienda (es-CO por defecto).
+      expect(formatPercentage(12.5)).toBe('+12,5%')
     })
     it('keeps the - sign for negatives', () => {
-      expect(formatPercentage(-3)).toBe('-3.0%')
+      expect(formatPercentage(-3)).toBe('-3,0%')
     })
     it('reports "Sin datos" for null/undefined/non-finite', () => {
       expect(formatPercentage(null)).toBe('Sin datos')

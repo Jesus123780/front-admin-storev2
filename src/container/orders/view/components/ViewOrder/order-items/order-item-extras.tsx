@@ -1,4 +1,5 @@
 'use client'
+import { getNumberCurrency } from 'pkg-components'
 import { memo } from 'react'
 
 import type { SaleCalculatedLine } from '../../types/order'
@@ -9,7 +10,7 @@ import { formatCOP } from '../helpers/order-format'
 import type { SoldExtra } from './order-item.types'
 import { extraSubtotal, label } from './order-item.utils'
 import styles from './order-item-details.module.css'
-export const OrderItemExtras=memo(function OrderItemExtras({ extras,line,currency='COP' }:{extras:SoldExtra[];line?:SaleCalculatedLine;currency?:string}) {
+export const OrderItemExtras=memo(function OrderItemExtras({ extras,line,currency=getNumberCurrency() }:{extras:SoldExtra[];line?:SaleCalculatedLine;currency?:string}) {
  const selected=extras.filter(e=>validQuantity(e.quantity)!==0),byId=getLineExtras(line)
  const counts=new Map<string,number>(); for(const e of selected){if(e.exPid){counts.set(e.exPid,(counts.get(e.exPid)??0)+1)}}
  if(!selected.length){return null}

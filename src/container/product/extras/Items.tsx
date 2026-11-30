@@ -1,6 +1,7 @@
 import {
   AmountInput,
   EColor,
+  getCurrencySymbol,
   getGlobalStyle,
   Icon,
   numberFormat,
@@ -115,11 +116,11 @@ const Items = <T extends ExtraItem = ExtraItem>({
 
       currentPositions.set(key, currentTop)
 
-      if (previousTop === undefined) return
+      if (previousTop === undefined) {return}
 
       const difference = previousTop - currentTop
 
-      if (Math.abs(difference) < 1) return
+      if (Math.abs(difference) < 1) {return}
 
       // Desactiva temporalmente la transición para establecer
       // la posición inicial de la animación.
@@ -259,16 +260,14 @@ const Items = <T extends ExtraItem = ExtraItem>({
                   <span className={styles.editorLabel}>Precio</span>
                   <AmountInput
                     allowDecimals={true}
-                    decimalSeparator=','
                     decimalsLimit={2}
-                    groupSeparator='.'
                     name={`extraPrice-${index}`}
                     defaultValue={editLine?.extraPrice ?? ''}
                     onValueChange={(value?: string | number) =>
                       handleLineChange?.(index, 'extraPrice', value ?? '')
                     }
                     placeholder='Precio'
-                    prefix='$'
+                    prefix={getCurrencySymbol()}
                   />
                 </div>
 

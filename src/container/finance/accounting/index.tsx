@@ -44,8 +44,6 @@ function AccountingContent ({ storeId }: { storeId: string }) {
     <main className={cash.page}>
       <header className={cash.heading}>
         <div>
-          <Text as='span' className={cash.eyebrow}>FINANZAS</Text>
-          <Text as='h1' font='semibold'>Contabilidad</Text>
           <Text as='p' color='gray'>
             Cada venta, devolución y movimiento de caja genera su asiento automáticamente. Aquí se consultan; no se editan.
           </Text>

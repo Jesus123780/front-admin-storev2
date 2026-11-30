@@ -1,16 +1,13 @@
 import {
-  AlertInfo,
   AmountInput,
-  BarCodes,
   Checkbox,
   Column,
   Divider,
+  getCurrencySymbol,
   getGlobalStyle,
   InputHooks,
   NewSelect,
-  QuantityButton,
-  Text,
-  ToggleSwitch
+  Text
 } from 'pkg-components'
 import PropTypes from 'prop-types'
 import React from 'react'
@@ -37,15 +34,10 @@ export const FormProduct = ({
     carProId: '',
     ProBarCode: ''
   },
-  stock = 1,
-  checkStock = false,
   handleChange = (e: React.ChangeEvent<HTMLInputElement>) => { return e },
   setName = (name: string) => { return name },
   handleCheckFreeShipping = () => { return },
-  handleShowCategories = () => { return },
-  handleDecreaseStock = () => { return },
-  handleCheckStock = () => { return },
-  handleIncreaseStock = () => { return }
+  handleShowCategories = () => { return }
 }) => {
   const disableFree = check?.desc
 
@@ -67,10 +59,8 @@ export const FormProduct = ({
       <AmountInput
         tabIndex={1}
         allowDecimals={true}
-        decimalSeparator=','
         decimalsLimit={2}
         disabled={false}
-        groupSeparator='.'
         label='Precio del producto*'
         name='ProPrice'
         onValueChange={(value, name) => {
@@ -81,17 +71,15 @@ export const FormProduct = ({
             }
           })
         }}
-        prefix='$'
+        prefix={getCurrencySymbol()}
         defaultValue={values?.ProPrice}
         value={values?.ProPrice}
       />
       <AmountInput
         tabIndex={2}
         allowDecimals={true}
-        decimalSeparator=','
         decimalsLimit={2}
         disabled={false}
-        groupSeparator='.'
         label='Precio anterior'
         name='ProDescuento'
         onValueChange={(value) => {
@@ -102,8 +90,7 @@ export const FormProduct = ({
             }
           })
         }}
-        placeholder='$0,00'
-        prefix='$'
+        prefix={getCurrencySymbol()}
         value={values?.ProDescuento}
       />
       <Text as='p' size='sm'>
@@ -121,10 +108,8 @@ export const FormProduct = ({
         <AmountInput
           tabIndex={3}
           allowDecimals={true}
-          decimalSeparator=','
           decimalsLimit={2}
           disabled={disableFree}
-          groupSeparator='.'
           label='Precio del domicilio'
           name='ValueDelivery'
           onValueChange={(value) => {
@@ -135,8 +120,7 @@ export const FormProduct = ({
               }
             })
           }}
-          placeholder='$0,00'
-          prefix='$'
+          prefix={getCurrencySymbol()}
           value={values?.ValueDelivery}
         />
       }
@@ -144,41 +128,7 @@ export const FormProduct = ({
         Valor que se cobrará al cliente por el servicio de domicilio.
       </Text>
       <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-      <>
-        <ToggleSwitch
-          checked={checkStock}
-          id='stock'
-          name='stock'
-          disabled={false}
-          label='Controlar disponibilidad por stock'
-          onChange={() => {
-            return handleCheckStock()
-          }}
-          style={{ marginBottom: getGlobalStyle('--spacing-2xl') }}
-          successColor='green'
-        />
 
-        {checkStock && (
-          <>
-            <AlertInfo
-              message='Define la cantidad disponible del producto para controlar sus existencias.'
-              type='warning'
-              size='sm'
-            />
-
-            <QuantityButton
-              handleDecrement={() => {
-                return handleDecreaseStock()
-              }}
-              handleIncrement={() => {
-                return handleIncreaseStock()
-              }}
-              quantity={stock}
-            />
-          </>
-        )}
-      </>
-      <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
       <NewSelect
         tabIndex={4}
         action={true}
@@ -228,12 +178,7 @@ FormProduct.propTypes = {
     names: PropTypes.any
   }),
   handleChange: PropTypes.any,
-  handleDecreaseStock: PropTypes.func,
-  handleIncreaseStock: PropTypes.func,
-  handleCheckStock: PropTypes.func,
   handleShowCategories: PropTypes.func,
-  stock: PropTypes.number,
-  checkStock: PropTypes.bool,
   handleCheckFreeShipping: PropTypes.any,
   names: PropTypes.any,
   setName: PropTypes.func,

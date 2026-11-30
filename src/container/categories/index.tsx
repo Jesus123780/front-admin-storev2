@@ -7,17 +7,7 @@ import {
   useCreateCategoryProduct,
   usePaginatedCategories
 } from 'npm-pkg-hook'
-import {
-  AwesomeModal,
-  getGlobalStyle,
-  Icon,
-  Pagination,
-  RippleButton,
-  Table,
-  TableCell,
-  Tag,
-  Text
-} from 'pkg-components'
+import { AwesomeModal, getGlobalStyle, Icon, Pagination, RippleButton, Table, TableCell, Tag, Text, formatNumber } from 'pkg-components'
 import React, {
   useCallback,
   useContext,
@@ -140,7 +130,7 @@ const EDIT_CATEGORY_PRODUCT = gql`
   }
 `
 
-const NUMBER_FORMATTER = new Intl.NumberFormat('es-CO')
+const NUMBER_FORMATTER = { format: (value: number): string => formatNumber(value) }
 
 const COLLATOR = new Intl.Collator('es', {
   numeric: true,
@@ -1424,54 +1414,21 @@ export const Categories: React.FC<CategoriesProps> = ({
   return (
     <section
       className={styles.categories}
-      aria-labelledby={`${uid}-title`}
+      aria-label='Categorías'
     >
       {/* Page header */}
 
       <header className={styles.pageHeader}>
         <div className={styles.headerIdentity}>
-          <div
-            className={styles.headerIcon}
-            aria-hidden='true'
+          <Text
+            as='p'
+            size='md'
+            lineHeight='relaxed'
+            color='var(--color-text-gray-light)'
           >
-            <Icon
-              icon='IconCategorie'
-              size={28}
-              color='var(--color-primary-red-dark)'
-              style={{ cursor: 'inherit' }}
-            />
-          </div>
-
-          <div className={styles.headerCopy}>
-            <Text
-              size='sm'
-              font='medium'
-              color='var(--color-text-gray-light)'
-            >
-              Catálogo de productos
-            </Text>
-
-            <Text
-              id={`${uid}-title`}
-              as='h2'
-              size='3xl'
-              font='bold'
-              weight={700}
-              lineHeight='snug'
-            >
-              Categorías
-            </Text>
-
-            <Text
-              as='p'
-              size='md'
-              lineHeight='relaxed'
-              color='var(--color-text-gray-light)'
-            >
-              Organiza y administra las categorías
-              de tu establecimiento.
-            </Text>
-          </div>
+            Organiza y administra las categorías
+            de tu establecimiento.
+          </Text>
         </div>
 
         {canCreateCategory && (

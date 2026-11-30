@@ -10,7 +10,7 @@ import {
 } from '../../utils/access/storeQueries'
 import {
   AccountLinkRequestError,
-  fetchLinkedAccounts, type LinkedAccount, type SwitchProof, switchToLinkedAccount
+  fetchLinkedAccounts, LINKED_ACCOUNTS_CHANGED, type LinkedAccount, type SwitchProof, switchToLinkedAccount
 } from '../../utils/session/accountLinks'
 import { buildSessionCookies } from '../../utils/session/buildSessionCookies'
 import {
@@ -69,10 +69,18 @@ export const useStoreSwitch = (idStore: string) => {
     if (!idStore) {return}
     let active = true
     // Temporary (QR) sessions get 403 here: simply no linked accounts.
-    fetchLinkedAccounts()
-      .then(accounts => { if (active) {setLinked(accounts)} })
-      .catch(() => { if (active) {setLinked([])} })
-    return () => { active = false }
+    const load = () => {
+      fetchLinkedAccounts()
+        .then(accounts => { if (active) {setLinked(accounts)} })
+        .catch(() => { if (active) {setLinked([])} })
+    }
+    load()
+    // Vincular/desvincular (p. ej. en /account/links) refresca el selector al instante.
+    window.addEventListener(LINKED_ACCOUNTS_CHANGED, load)
+    return () => {
+      active = false
+      window.removeEventListener(LINKED_ACCOUNTS_CHANGED, load)
+    }
   }, [idStore])
 
   useEffect(() => {

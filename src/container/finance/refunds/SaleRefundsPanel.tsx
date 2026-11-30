@@ -11,12 +11,13 @@ import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard'
 import styles from './SaleRefundsPanel.module.css'
+import { formatCOP, minorText } from '../../orders/view/components/ViewOrder/helpers/order-format'
 
 const formatMinor = (minor: string) => {
   const n = BigInt(minor)
   const abs = n < 0n ? -n : n
-  const digits = new Intl.NumberFormat('es-CO').format(abs / 100n)
-  return `${n < 0n ? '-' : ''}$${digits},${String(abs % 100n).padStart(2, '0')}`
+  // Exacto (bigint) con el formato numérico y la moneda de la tienda.
+  return `${n < 0n ? '-' : ''}${formatCOP(minorText(abs))}`
 }
 
 /** Pass the currently authenticated operator's OPEN cash-session ID. No client-supplied storeId. */
@@ -52,6 +53,15 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
     busy,
     dirty: Boolean(reason.trim() || externalReference.trim() || selectedLines.length || pendingAttempt.current)
   })
+  // Enlace profundo desde la orden: /finance/refunds?sale=T-123 precarga y busca la venta.
+  useEffect(() => {
+    const linked = (new URLSearchParams(window.location.search).get('sale') ?? '').trim()
+    if (linked && linked.length <= 100) {
+      setSaleReference(linked)
+      setSearched(linked)
+    }
+  }, [])
+
   useEffect(() => { setCashArmed(false) }, [searched, scope, quantities, dispositions, reason, cashSessionId, defaultDisposition])
   async function submit() {
     if (!searched || !preview) {return}
@@ -110,7 +120,6 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
   }
   return <section className={styles.page} aria-label='Gestión de devoluciones'>
     <header className={styles.header}>
-      <Text as='h1' weight={700} customSize='clamp(1.25rem,3vw,1.8rem)'>Devoluciones de ventas</Text>
       <Text as='p' color='gray-light'>Busca la venta, selecciona las unidades y confirma cómo se devolverá el dinero.</Text>
     </header>
     <form className={styles.search} onSubmit={e=>{e.preventDefault();if(saleReference.trim()!==searched&&!confirmLeave()){return}setSearched(saleReference.trim());setQuantities({})}}>

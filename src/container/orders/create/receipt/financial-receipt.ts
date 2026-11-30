@@ -1,3 +1,4 @@
+import { numberFormat } from 'pkg-components'
 import { computeCartTotals, minor, moneyNumber, productMinor, type DeliveryFinancialTerms, type GlobalDiscount, type ReadonlyCartItem, type LineDetail, type SaleSettlement } from 'exact-cart-totals'
 
 // Pure adapter, shared verbatim with the thermal printer. No React, DB or UI dependencies.
@@ -20,7 +21,7 @@ const free=(v:unknown)=>v===true||v===1||v==='1'||v==='true'
 const MODES:Record<string,string>={NONE:'Sin domicilio / retiro',MERCHANT:'Domicilio propio',MERCHANT_EXTERNAL:'Servicio propio tercerizado',THIRD_PARTY_COLLECTED:'Domicilio recaudado para tercero',THIRD_PARTY_DIRECT:'Pago directo al domiciliario',MERCHANT_SUBSIDIZED:'Domicilio gratuito',MERCHANT_SUBSIDIZED_EXTERNAL:'Domicilio externo subsidiado'}
 export const modeLabel=(mode:unknown)=>MODES[str(mode)]??'Modalidad no verificable'
 export function paymentKind(name:unknown):ReceiptPayment['kind']{const s=str(name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();return /^(efectivo|cash|pago en efectivo|dinero en efectivo)$/.test(s)?'cash':/^(visa|master ?card|tarjeta(?: de (?:debito|credito))?|debito|credito|transferencia|nequi|daviplata|pse|american express|amex)$/.test(s)?'non-cash':'unknown'}
-export const formatReceiptMoney=(v:unknown)=>{try{return '$ '+new Intl.NumberFormat('es-CO',{minimumFractionDigits:2,maximumFractionDigits:2}).format(money(v))}catch{return '—'}}
+export const formatReceiptMoney=(v:unknown)=>{try{return String(numberFormat(money(v),{style:'currency',minimumFractionDigits:2,maximumFractionDigits:2}))}catch{return '—'}}
 function selectedExtras(raw:unknown){return arr(raw).map(rec).filter(e=>{if(e.quantity==null||e.quantity===''||Number(e.quantity)===0)return false;if(!Number.isSafeInteger(Number(e.quantity))||Number(e.quantity)<1)throw new Error('Cantidad de complemento inválida');return true})}
 function options(raw:unknown,persisted:boolean):ReceiptOption[]{return arr(raw).map(rec).flatMap((g,i)=>{const selected=arr(g.ExtProductFoodsSubOptionalAll).map(rec).filter(s=>persisted||s.check===true);return selected.length?[{key:`option-${i}`,name:str(g.OptionalProName)||'Opciones',options:selected.map((s,j)=>({key:`sub-${j}`,name:str(s.OptionalSubProName)||'Opción'}))}]:[]})}
 function itemFrom(raw:unknown,line:LineDetail,index:number,persisted:boolean):ReceiptProduct{

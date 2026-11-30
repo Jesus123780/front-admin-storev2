@@ -129,3 +129,35 @@
     padding: var(--spacing-lg);
   }
 }
+
+/* Alerta de stock (umbral de stock bajo de la tienda o mínimo del producto). */
+.stockCell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: auto;
+}
+
+.stockAlert {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.stockLow {
+  background: rgba(240, 169, 46, 0.16);
+  color: var(--color-feedback-warning-dark, #cc870f);
+}
+
+.stockOut {
+  background: var(--color-primary-red-bg);
+  color: var(--color-text-error, #ee0000);
+}
+
+.stockOver {
+  background: rgba(0, 98, 255, 0.1);
+  color: var(--color-secondary-blue, #0062ff);
+}

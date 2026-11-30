@@ -1,4 +1,5 @@
 import { getDateFormatter } from 'npm-pkg-hook'
+import { formatExactMoney, getNumberCurrency } from 'pkg-components'
 /** Formatting only. Never quantize a settled value or parse localized monetary text. */
 export function decimalParts(value: unknown): { whole: string; fraction: string } | null {
   if (typeof value !== 'string' && typeof value !== 'number') {return null}
@@ -18,11 +19,14 @@ export function minorText(value: bigint): string {
   const raw = value.toString().padStart(3, '0')
   return `${raw.slice(0, -2)}.${raw.slice(-2)}`
 }
-export function formatCOP(value: unknown, currency = 'COP'): string {
+/**
+ * Monto exacto (sin pasar por float) con el formato numérico y la moneda globales.
+ * es-CO: "$ 1.234,56" · en-US: "$1,234.56".
+ */
+export function formatCOP(value: unknown, currency: string = getNumberCurrency()): string {
   const cents = moneyMinor(value)
   if (cents === null) {return '—'}
-  const d = decimalParts(minorText(cents))!
-  return `${currency === 'COP' ? '$' : currency} ${d.whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${d.fraction}`
+  return formatExactMoney(cents, { currency })
 }
 export function formatPercent(value: unknown): string {
   const d = decimalParts(value)

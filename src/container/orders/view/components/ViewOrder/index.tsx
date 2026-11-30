@@ -10,6 +10,7 @@ import OrderHeader from './order-header'
 import OrderItems from './order-items'
 import styles from './order-page.module.css'
 import OrderPayments from './order-payments'
+import { FINANCIAL_HISTORY_ANCHOR, OrderQuickActions } from './order-quick-actions'
 import OrderTotals, { type PropsTotals } from './order-totals'
 import { FinancialHistory } from './refund-view/FinancialHistory'
 import { RefundInventoryDetails } from './refund-view/OrderRefundView'
@@ -81,7 +82,16 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
               statusOrder={order?.statusOrder}
               settlement={order?.settlement}
               createdAt={order?.createdAt}
+              table={order?.table}
               modalView={modalView}
+            />
+
+            <OrderQuickActions
+              pCodeRef={orderCode}
+              settlement={order?.settlement}
+              clientName={[order?.client?.clientName, order?.client?.clientLastName].filter(Boolean).join(' ') || null}
+              clientPhone={order?.client?.clientNumber ? String(order.client.clientNumber) : null}
+              handlePrint={handlePrint}
             />
 
             <RefundStatus
@@ -99,7 +109,9 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
                 <RefundInventoryDetails
                   summary={refundSummary}
                 />
-                <FinancialHistory saleReference={orderCode} />
+                <div id={FINANCIAL_HISTORY_ANCHOR} className={styles.anchor}>
+                  <FinancialHistory saleReference={orderCode} />
+                </div>
                 <CodeDisplay pCodeRef={orderCode} />
               </div>
 

@@ -1,4 +1,7 @@
-const numberFormatter = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 })
+import { formatNumber } from 'pkg-components'
+
+/** Formato numérico de la tienda (pkg-components). */
+const numberFormatter = { format: value => formatNumber(value, { maximumFractionDigits: 2 }) }
 const monthFormatter = new Intl.DateTimeFormat('es-CO', { month: 'long', timeZone: 'UTC' })
 
 /** Calendar-only dates: avoid the browser's local timezone shifting a Monday. */

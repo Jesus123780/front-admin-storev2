@@ -1,0 +1,64 @@
+/* Enviar factura por WhatsApp. Solo tokens. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 12px 14px;
+  border-radius: var(--border-radius-sm);
+  background: var(--color-neutral-gray-white);
+}
+
+.summary_label {
+  color: var(--color-text-gray-light);
+  font-size: 0.75rem;
+}
+
+.summary_code {
+  color: var(--color-primary-red);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary_client {
+  width: 100%;
+  color: var(--color-text-black);
+  font-size: 0.8125rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  color: var(--color-text-black);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.result_ok,
+.result_error {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--border-radius-sm);
+}
+
+.result_ok {
+  background: rgba(36, 186, 0, 0.1);
+  color: var(--color-feedback-success-dark, #1a7f00);
+}
+
+.result_error {
+  background: var(--color-primary-red-bg);
+  color: var(--color-text-error);
+}

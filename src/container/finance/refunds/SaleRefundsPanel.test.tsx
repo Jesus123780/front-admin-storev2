@@ -30,7 +30,11 @@ jest.mock('npm-pkg-hook', () => ({
   }),
   useSaleRefundAccounting: () => ({ data: null, refetch: jest.fn(async () => undefined) })
 }))
-jest.mock('pkg-components', () => ({ Text: ({ children }: { children: React.ReactNode }) => <span>{children}</span> }))
+jest.mock('pkg-components', () => ({
+  // Formato numérico real (sin componentes): mismos separadores y moneda que la app.
+  ...jest.requireActual('pkg-components/utils/numberLocale'),
+  Text: ({ children }: { children: React.ReactNode }) => <span>{children}</span>
+}))
 
 const renderPanel = () => render(
   <Context.Provider value={{ sendNotification: jest.fn() } as never}>

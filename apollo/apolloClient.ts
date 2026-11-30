@@ -240,6 +240,12 @@ const BACKEND_SUBSCRIPTIONS = new Set([
   'accessChanged'
 ])
 
+/**
+ * Streams re-authorized by the backend on every event: they run on the cash link,
+ * which refreshes the token before connecting and restarts the stream on rotation.
+ */
+const CREDENTIAL_BOUND_SUBSCRIPTIONS = new Set(['cashManagementChanged', 'tableActivity'])
+
 function isBackendSubscription(query: Parameters<typeof getMainDefinition>[0]): boolean {
   const def = getMainDefinition(query)
   return def.kind === 'OperationDefinition' &&
@@ -325,7 +331,7 @@ function createApolloClient() {
       const def = getMainDefinition(operation.query)
       return def.kind === 'OperationDefinition' && def.operation === 'subscription' &&
         (operation.getContext().clientName === 'CASH_REALTIME' ||
-          def.selectionSet.selections.some(selection => selection.kind === 'Field' && selection.name.value === 'cashManagementChanged'))
+          def.selectionSet.selections.some(selection => selection.kind === 'Field' && CREDENTIAL_BOUND_SUBSCRIPTIONS.has(selection.name.value)))
     },
     cashWsLink,
     split(

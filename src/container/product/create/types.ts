@@ -56,6 +56,7 @@ export interface FoodComponentMemoProps {
     handleDecreaseStock?: () => void
     handleCheckStock?: () => void
     handleIncreaseStock?: () => void
+    handleChangeStock?: (stock: number) => void
     checkStock?: boolean
     stock?: number
     active: number

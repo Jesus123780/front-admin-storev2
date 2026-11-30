@@ -23,6 +23,8 @@ type Props = {
   createdAt?: string | null
   statusOrder?: OrderStatus | null
   settlement?: Pick<SaleSettlement, 'state' | 'refundPending'> | null
+  /** Table snapshot of the sale (name/section when it was registered). */
+  table?: { tableName?: string | null, section?: string | null } | null
 }
 
 const OrderHeader: React.FC<Props> = ({
@@ -30,6 +32,7 @@ const OrderHeader: React.FC<Props> = ({
   status,
   createdAt,
   statusOrder,
+  table,
   settlement
 }) => {
   const safeCode = pCodeRef.trim()
@@ -71,6 +74,11 @@ const OrderHeader: React.FC<Props> = ({
       <div className={styles.meta}>
         <span className={styles.badge} style={badgeStyle} title={financial?.description}>{label}</span>
         {financial && <span className={styles.operational}>Estado operativo: {operational}</span>}
+        {(table?.tableName ?? '') !== '' && (
+          <span className={styles.operational}>
+            {table?.tableName}{(table?.section ?? '') !== '' ? ` · ${table?.section ?? ''}` : ''}
+          </span>
+        )}
         {createdAt && (
           <div className={styles.date}>
             <span aria-hidden="true"><Icon icon="IconSimpleCalendar" size={17} /></span>

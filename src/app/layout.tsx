@@ -1,6 +1,8 @@
 
 'use client'
 
+// Estilos globales del design system: se cargan una sola vez aquí.
+import 'pkg-components/globals'
 import './user-preferences.css'
 
 import { usePathname } from 'next/navigation'

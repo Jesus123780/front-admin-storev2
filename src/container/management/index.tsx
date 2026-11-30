@@ -283,8 +283,6 @@ export const ContainerManagement = () => {
     <div className={styles.page}>
       <header className={styles.page_header}>
         <div className={styles.page_title}>
-          <h1>Gestión de equipo</h1>
-
           <p className={styles.muted}>
             Define roles con permisos por módulo y asígnalos a los
             empleados de tu comercio.
@@ -294,6 +292,7 @@ export const ContainerManagement = () => {
         <div className={styles.stepper}>
           {tabs.length > 1 && (
             <Stepper
+              ariaLabel='Secciones de gestión de equipo'
               active={activeStep}
               steps={tabs.map(tab => tab.label)}
               onClick={setActiveStep}

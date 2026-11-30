@@ -5,13 +5,14 @@ import {
     useUpsertGoal
 } from 'npm-pkg-hook'
 import {
-    AmountInput,
-    AwesomeModal,
-    Button,
-    Column,
-    getGlobalStyle,
-    KmhGoalChart,
-    numberFormat
+  AmountInput,
+  AwesomeModal,
+  Button,
+  Column,
+  getCurrencySymbol,
+  getGlobalStyle,
+  KmhGoalChart,
+  numberFormat
 } from 'pkg-components'
 import React, { useContext, useState } from 'react'
 
@@ -60,10 +61,8 @@ export const Goal = () => {
                 <form onSubmit={handleForm}>
                     <AmountInput
                         allowDecimals={true}
-                        decimalSeparator=','
                         decimalsLimit={2}
                         disabled={false}
-                        groupSeparator='.'
                         label='Monto de meta diaria *'
                         name='dailyGoal'
                         placeholder={numberFormat(dataForm?.dailyGoal) ?? 0}
@@ -75,7 +74,7 @@ export const Goal = () => {
                                 }
                             })
                         }}
-                        prefix='$'
+                        prefix={getCurrencySymbol()}
                         value={dataForm?.dailyGoal}
                     />
                     <Button
@@ -99,6 +98,7 @@ export const Goal = () => {
                 current={loading ? 0 : data?.total}
                 goal={loading ? 0 : Number(dailyGoal ?? 0)}
                 chartType="semicircle"
+                moneyFormat
                 variant="card"
                 tone="success"
                 responsive

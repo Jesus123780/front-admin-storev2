@@ -1,10 +1,12 @@
 'use client'
 
 import { Icon } from 'pkg-components'
-import { numberFormat } from 'npm-pkg-hook'
 import PropTypes from 'prop-types'
 import { useId } from 'react'
-import { formatCount, formatPercentage } from '../../utils/format'
+
+import {
+  formatCount, formatNumber, formatPercentage, getCurrencySymbol
+} from '../../utils/format'
 import { Sparkline } from '../Sparkline'
 import styles from './styles.module.css'
 
@@ -18,7 +20,7 @@ const TREND_META = {
 const isNumeric = value => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value))
 
 export const DashboardMetricCard = ({
-  label, value, iconName, isCurrency = false, currencySymbol = '$',
+  label, value, iconName, isCurrency = false, currencySymbol = getCurrencySymbol(),
   metric = null, sparkline = [], comparisonLabel = '', subtitle = '',
   featured = false, loading = false, iconTone = 'green', breakdown = [], hint = ''
 }) => {
@@ -40,7 +42,7 @@ export const DashboardMetricCard = ({
   const meta = TREND_META[trend]
   const hasSeries = Array.isArray(sparkline) && sparkline.filter(isNumeric).length >= 2
   const known = isNumeric(value)
-  const formatted = known ? (isCurrency ? String(numberFormat(Number(value))) : formatCount(Number(value))) : '—'
+  const formatted = known ? (isCurrency ? formatNumber(Number(value)) : formatCount(Number(value))) : '—'
   const changeText = hasChange ? formatPercentage(change) : 'Sin datos'
   const showComparison = Boolean(comparisonLabel || hasChange)
 
@@ -78,7 +80,7 @@ export const DashboardMetricCard = ({
           {breakdown.map(item => {
             const known = isNumeric(item.value)
             const money = item.currency ?? isCurrency
-            const amount = !known ? '—' : money ? String(numberFormat(Math.abs(Number(item.value)))) : formatCount(Math.abs(Number(item.value)))
+            const amount = !known ? '—' : money ? formatNumber(Math.abs(Number(item.value))) : formatCount(Math.abs(Number(item.value)))
             const sign = known && item.negative && Number(item.value) !== 0 ? '−' : ''
 
             return (

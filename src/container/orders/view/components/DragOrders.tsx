@@ -29,6 +29,7 @@ export interface DragOrdersProps {
   /** Every board column, also the ones hidden by a filter: "Mover a…" may target them. */
   allColumns: readonly OrderBoardColumnRule[]
   onOpen: (code: string) => void
+  onHistory?: (code: string) => void
   onCopy: (code: string) => void
   onPrint: (code: string) => void
   onPdf: (code: string) => void
@@ -96,6 +97,7 @@ export function DragOrders ({
   model,
   allColumns,
   onOpen,
+  onHistory,
   onCopy,
   onPrint,
   onPdf,
@@ -233,6 +235,7 @@ export function DragOrders ({
               order={item.order}
               dragHandle={isDraggable(item) ? context.dragHandle : <span className={styles.handleSpacer} aria-hidden="true" />}
               onOpen={onOpen}
+              onHistory={onHistory}
               onCopy={onCopy}
               onPrint={onPrint}
               onPdf={onPdf}

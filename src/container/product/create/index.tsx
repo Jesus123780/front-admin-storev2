@@ -105,6 +105,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     handleDecreaseStock = () => { },
     handleDelete,
     handleIncreaseStock = () => { },
+    handleChangeStock,
     handleRegister,
     onClickClear,
     setActive,
@@ -270,16 +271,11 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         handleRegister,
         setName,
         names,
-        handleCheckStock,
-        checkStock,
         check,
         handleChange,
         values,
         dataCategoriesProducts,
         handleCheckFreeShipping,
-        handleDecreaseStock,
-        handleIncreaseStock,
-        stock,
         image,
         errors,
         handleShowCategories: () => setShowCategoryModal((previous) => !previous),
@@ -659,9 +655,10 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                     <FormProduct {...propsForm} />
                 </div>
 
-                <div className={styles.product_image}>
+                <div className={styles.product_stock}>
                     <StockSettings
                         handleCheckStock={handleCheckStock}
+                        onStockChange={handleChangeStock}
                         stock={stock ?? 0}
                         manageStock={checkStock}
                         minStock={values.minStock ?? 0}
@@ -684,27 +681,56 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                         }}
                     />
 
-                    <ImageProductEdit {...propsImageEdit} />
-                    <InputHooks
-                        tabIndex={6}
-                        info="Acepta EAN-13, EAN-8, UPC, CODE128 o CODE39. El formato se detecta automáticamente."
-                        name="ProBarCode"
-                        onChange={handleChange}
-                        required={false}
-                        title="Código de barras"
-                        type="text"
-                        value={values?.ProBarCode ?? ''}
-                    />
-                    <Divider marginTop={getGlobalStyle('--spacing-3xl')} />
-
-                    <Text as="p" size="sm">
-                        Déjalo vacío para que el sistema genere un código de barras válido
-                        automáticamente.
-                    </Text>
-                    {Boolean(values?.ProBarCode) && (
-                        <BarCodes value={`${values?.ProBarCode ?? ''}`} />
-                    )}
                 </div>
+
+                <div className={styles.product_extras}>
+                    <section className={styles.extras_card}>
+                        <ImageProductEdit {...propsImageEdit} compact />
+                    </section>
+
+                    <section className={styles.extras_card} aria-label="Códigos del producto">
+                        <Row className={styles.tags_header}>
+                            <Text
+                                size="md"
+                                styles={{
+                                    color: getGlobalStyle('--color-text-black'),
+                                    fontWeight: getGlobalStyle('--font-weight-semibold'),
+                                }}
+                            >
+                                Códigos
+                            </Text>
+                            <span className={styles.optional_badge}>Opcional</span>
+                        </Row>
+                        <Text
+                            size="sm"
+                            styles={{ color: getGlobalStyle('--color-text-gray-dark-light') }}
+                        >
+                            Si los dejas vacíos, el sistema los genera automáticamente.
+                        </Text>
+                        <InputHooks
+                            tabIndex={6}
+                            info="EAN-13, EAN-8, UPC, CODE128 o CODE39. El formato se detecta automáticamente."
+                            name="ProBarCode"
+                            onChange={handleChange}
+                            required={false}
+                            title="Código de barras"
+                            type="text"
+                            value={values?.ProBarCode ?? ''}
+                        />
+                        {Boolean(values?.ProBarCode) && (
+                            <BarCodes value={`${values?.ProBarCode ?? ''}`} />
+                        )}
+                        <InputHooks
+                            tabIndex={7}
+                            info="Código interno. Vacío = categoría + consecutivo, p. ej. HAM-000123."
+                            name="pCode"
+                            onChange={handleChange}
+                            required={false}
+                            title="SKU"
+                            type="text"
+                            value={values?.pCode ?? ''}
+                        />
+                    </section>
 
                 <div className={styles.product_tags}>
                     <Row className={styles.tags_header}>
@@ -723,9 +749,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                         >
                             Tags
                         </Text>
-                        <Button primary={false} size="small">
-                            Opcional
-                        </Button>
+                        <span className={styles.optional_badge}>Opcional</span>
                     </Row>
 
                     <Text
@@ -862,6 +886,8 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                             </Tag>
                         </div>
                     )}
+                </div>
+
                 </div>
 
                 <div className={styles.product_preview}>

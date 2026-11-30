@@ -1,6 +1,6 @@
 'use client'
 
-import { Icon, Tag } from 'pkg-components'
+import { Icon, Tag, formatNumber } from 'pkg-components'
 import React from 'react'
 
 import { minorCOP, RefundOrderSummaryView } from '../OrderRefundView'
@@ -180,7 +180,7 @@ export const RefundStatus = React.memo(function RefundStatus({
         <div className={styles.progressSection}>
           <div className={styles.progressHeading}>
             <span>Importe de mercancía reembolsado</span>
-            <strong>{new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 }).format(progress)}%</strong>
+            <strong>{formatNumber(progress, { maximumFractionDigits: 1 })}%</strong>
           </div>
           <div
             className={styles.progressTrack}

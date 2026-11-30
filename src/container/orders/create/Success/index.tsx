@@ -1,21 +1,21 @@
 import { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime'
 import { SalesActionTypes, useManageQueryParams } from 'npm-pkg-hook'
 import {
-  AlertInfo,
   AwesomeModal,
-  Divider,
   getGlobalStyle,
   Icon,
+  numberFormat,
   ROUTES,
   Text
 } from 'pkg-components'
-import React from 'react'
+import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
+import React, { useState } from 'react'
 
 import { BRAND_NAME } from '@/utils/brand'
 
+import { SendReceiptWhatsappModal } from '../../receipt-whatsapp'
 import { useModalLayer } from '../modalLayers'
 import styles from './styles.module.css'
-import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 
 interface ISuccessSaleModal {
   code: string
@@ -26,6 +26,20 @@ interface ISuccessSaleModal {
   handlePrint: () => void
   handleDownLoad: () => void
   handleCloseModal: () => void
+  /** Total cobrado (opcional, para el resumen). */
+  total?: number | string | null
+  /** Cliente de la venta (opcional): nombre y teléfono para precargar WhatsApp. */
+  clientName?: string | null
+  clientPhone?: string | null
+}
+
+interface SuccessAction {
+  id: string
+  title: string
+  description: string
+  icon: string
+  highlight?: boolean
+  onClick: () => void
 }
 
 export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
@@ -36,43 +50,71 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
   dispatch = (args) => { return args },
   handlePrint = () => { return },
   handleDownLoad = () => { return },
-  handleCloseModal = () => { return }
+  handleCloseModal = () => { return },
+  total = null,
+  clientName = null,
+  clientPhone = null
 }) => {
   const { handleCleanQuery } = useManageQueryParams()
   const zIndex = useModalLayer(Boolean(openCurrentSale))
+  const [showWhatsapp, setShowWhatsapp] = useState(false)
+  const [copied, setCopied] = useState(false)
 
-  const arrayOptions = [
+  const closeAndReset = () => {
+    dispatch({ type: SalesActionTypes.REMOVE_ALL_PRODUCTS })
+    handleCleanQuery('sale')
+    setShowWhatsapp(false)
+    return setOpenCurrentSale(false)
+  }
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  const actions: SuccessAction[] = [
     {
-      id: 1,
-      title: 'Tu pedido se ha generado',
-      subtitle: code,
-      action: 'Mirar pedido',
+      id: 'whatsapp',
+      title: 'Enviar por WhatsApp',
+      description: 'Comparte la factura con tu cliente al instante.',
+      icon: 'IconWhatsApp',
+      highlight: true,
+      onClick: () => setShowWhatsapp(true)
+    },
+    {
+      id: 'print',
+      title: 'Imprimir factura',
+      description: 'Envía el ticket a la impresora configurada.',
+      icon: 'IconTicket',
+      onClick: () => { handlePrint() }
+    },
+    {
+      id: 'pdf',
+      title: 'Descargar PDF',
+      description: 'Guarda o comparte la factura como archivo.',
+      icon: 'IconDownload',
+      onClick: () => { handleDownLoad() }
+    },
+    {
+      id: 'order',
+      title: 'Ver pedido',
+      description: 'Consulta el detalle y el estado del pedido.',
       icon: 'IconSales',
-      tooltip: 'Puedes mirar el resumen del pedido y el estado.',
       onClick: () => {
         handleCloseModal()
-        return router.push(`${ROUTES.orders}/${code}`)
+        router.push(`${ROUTES.orders}/${code}`)
       }
-    },
-    {
-      id: 2,
-      title: 'Descarga tu pedido en formato PDF',
-      subtitle: null,
-      action: 'Descargar',
-      icon: 'IconDownload',
-      tooltip: 'Descarga tu pedido en formato PDF.',
-      onClick: () => { return handleDownLoad() }
-    },
-    {
-      id: 3,
-      title: 'Desea imprimir la factura de venta?',
-      subtitle: null,
-      action: 'Imprimir',
-      icon: 'IconTicket',
-      tooltip: 'Desea imprimir la factura de venta?',
-      onClick: () => { return handlePrint() }
     }
   ]
+
+  const totalLabel = total !== null && total !== undefined && total !== ''
+    ? String(numberFormat(Number(total), { style: 'currency', minimumFractionDigits: 0, maximumFractionDigits: 0 }))
+    : null
 
   return (
     <AwesomeModal
@@ -81,13 +123,10 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
       footer={false}
       header={true}
       height='100%'
-      onCancel={() => {
-        dispatch({ type: SalesActionTypes.REMOVE_ALL_PRODUCTS })
-        handleCleanQuery('sale')
-        return setOpenCurrentSale(false)
-      }}
+      onCancel={closeAndReset}
       onHide={() => {
         dispatch({ type: SalesActionTypes.REMOVE_ALL_PRODUCTS })
+        setShowWhatsapp(false)
         return setOpenCurrentSale(false)
       }}
       show={openCurrentSale}
@@ -95,67 +134,96 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
       useScroll={true}
       zIndex={zIndex}
     >
-      {/* {loading && <Loading />} */}
-      <div>
-        <div className={styles['container__success-invoice']} >
-          <Text as='h2' size='xl' >
-            Resumen de pedido ref: #
-            <Text color='primary' size='xxl' >
-              {code}
-            </Text>
-          </Text>
-
-          {arrayOptions.map((option) => {
-            return (
-              <React.Fragment key={option.id}>
-                <div
-                  className={styles['wrapper__success-invoice']}
-                >
-                  <div>
-                    <Icon
-                      height={30}
-                      icon='IconArrowRight'
-                      width={30}
-                    />
-                  </div>
-                  <div>
-                    <div className={styles['card__success-invoice']} onClick={option.onClick}>
-                      <div className={styles['card__success-invoice-icon']} >
-                        <Icon
-                          color={getGlobalStyle('--color-icons-primary')}
-                          icon={option.icon}
-                          size={30}
-                        />
-                      </div>
-                      <div className={styles['card__success-invoice-content']} >
-                        <div>
-                          <Icon
-                            color={getGlobalStyle('--color-icons-primary')}
-                            icon='IconLogo'
-                            size={30}
-                          />
-                        </div>
-                        <Text size='sm' >{option.title} {option.subtitle}</Text>
-                      </div>
-                      <div className={styles['card__success-invoice-action']} >
-                        <Icon
-                          color={getGlobalStyle('--color-icons-primary')}
-                          icon='IconArrowRight'
-                          size={30}
-                        />
-                      </div>
-                    </div>
-                  </div>
+      <section aria-labelledby='sale-success-title' className={styles.page}>
+        <header className={styles.hero}>
+          <span aria-hidden='true' className={styles.check}>
+            <svg fill='none' height='34' viewBox='0 0 24 24' width='34'>
+              <path d='M5 12.5l4.5 4.5L19 7.5' stroke='currentColor' strokeLinecap='round' strokeLinejoin='round' strokeWidth='2.6' />
+            </svg>
+          </span>
+          <Text as='h2' customSize='1.5rem' id='sale-success-title' weight={700}>¡Venta registrada!</Text>
+          <div className={styles.code_row}>
+            <span className={styles.code_label}>Referencia</span>
+            <strong className={styles.code}>#{code}</strong>
+            <button
+              aria-label={copied ? 'Referencia copiada' : 'Copiar referencia'}
+              className={styles.copy}
+              title={copied ? 'Copiada' : 'Copiar'}
+              type='button'
+              onClick={() => { void copyCode() }}
+            >
+              <Icon color={getGlobalStyle(copied ? '--color-icons-success' : '--color-icons-gray')} icon='IconCopy' size={16} />
+            </button>
+          </div>
+          {(totalLabel || clientName) && (
+            <dl className={styles.meta}>
+              {totalLabel && (
+                <div>
+                  <dt>Total</dt>
+                  <dd>{totalLabel}</dd>
                 </div>
-                <Divider marginBottom='0.9375rem' />
-              </React.Fragment>
-            )
-          })}
-        </div>
-        <Divider marginBottom='0.9375rem' />
-        <AlertInfo message={`Mira y gestiona tus pedidos realizados en tienda ${BRAND_NAME}`} type='warning' />
-      </div>
+              )}
+              {clientName && (
+                <div>
+                  <dt>Cliente</dt>
+                  <dd>{clientName}</dd>
+                </div>
+              )}
+            </dl>
+          )}
+        </header>
 
+        <div aria-label='¿Qué quieres hacer ahora?' className={styles.actions} role='group'>
+          {actions.map(action => (
+            <button
+              className={`${styles.action} ${action.highlight ? styles.action_highlight : ''}`}
+              key={action.id}
+              type='button'
+              onClick={action.onClick}
+            >
+              <span aria-hidden='true' className={styles.action_icon}>
+                <Icon
+                  color={action.highlight ? '#ffffff' : getGlobalStyle('--color-icons-primary')}
+                  icon={action.icon}
+                  size={24}
+                />
+              </span>
+              <span className={styles.action_text}>
+                <span className={styles.action_title}>{action.title}</span>
+                <span className={styles.action_description}>{action.description}</span>
+              </span>
+              <span aria-hidden='true' className={styles.action_chevron}>›</span>
+            </button>
+          ))}
+        </div>
+
+        <footer className={styles.footer}>
+          <button className={styles.primary} type='button' onClick={closeAndReset}>
+            Nueva venta
+          </button>
+          <button
+            className={styles.secondary}
+            type='button'
+            onClick={() => {
+              handleCloseModal()
+              router.push(ROUTES.orders)
+            }}
+          >
+            Ver todos los pedidos
+          </button>
+          <Text as='p' align='center' color='gray-dark' customSize='0.75rem'>
+            Gestiona tus pedidos realizados en la tienda {BRAND_NAME}.
+          </Text>
+        </footer>
+      </section>
+
+      <SendReceiptWhatsappModal
+        clientName={clientName}
+        defaultPhone={clientPhone}
+        saleCode={code}
+        show={showWhatsapp}
+        onClose={() => setShowWhatsapp(false)}
+      />
     </AwesomeModal>
   )
 }
