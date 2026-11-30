@@ -56,6 +56,9 @@ export interface OrderRecord {
   totalProductsPrice?: number | null
   netTotal?: number | null
   valueDelivery?: number | null
+  /** Payment method id (name resolved from the financial catalog). */
+  payId?: string | null
+  discountAmount?: number | null
   /** Operational position (status id) chosen on the board; null = the financial status itself. */
   boardStatusId?: string | null
   idStore?: string | null

@@ -2,6 +2,7 @@
 
 import { useApolloClient } from '@apollo/client'
 import {
+  useFinancialPaymentMethods,
   useGetSale,
   useManageQueryParams,
   useMoveOrderOnBoard,
@@ -131,6 +132,10 @@ export function OrdersView ({ query }: OrdersViewProps) {
   })
   const serverOrders = queriedOrders as OrderRecord[]
   const board = useOrderBoardColumns()
+  // One catalog query (no polling) to name each order's payment method on cards and rows.
+  const paymentMethods = useFinancialPaymentMethods(true, false)
+  const paymentNames = useMemo(() => new Map((paymentMethods.data?.getFinancialPaymentMethods ?? []).map(method => [String(method.payId), method.name])),
+    [paymentMethods.data])
 
   /** Only the latest column reorder clears the optimistic order. */
   const reorderSequence = useRef(0)
@@ -413,6 +418,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
                         allColumns={columns}
                         canMove={canMoveOrders}
                         canReorder={canReorderColumns && activeColumnFilter.length === 0}
+                        paymentNames={paymentNames}
                         pendingCodes={pendingCodes}
                         onMove={(code, from, to) => { void handleBoardMove(code, from, to) }}
                         onReorderColumn={(id, index) => { void handleReorderColumn(id, index) }}

@@ -6,7 +6,9 @@ import {
   useOrderWorkflow,
   useOrderWorkflowActions
 } from 'npm-pkg-hook'
-import { Button, SortableList } from 'pkg-components'
+import {
+  Button, getGlobalStyle, Icon, SortableList
+} from 'pkg-components'
 import React, {
   useContext, useEffect, useId, useMemo, useState
 } from 'react'
@@ -204,7 +206,17 @@ function StatusesPanel ({ internal, financial, workflowEnabled }: { internal: Or
                           <button type="button" className={styles.iconButton} disabled={index === ordered.length - 1 || actions.loading} onClick={() => move(index, 1)} aria-label={`Bajar ${status.name}`}>↓</button>
                         </>
                       )}
-                      {canEdit && <button type="button" className={styles.linkButton} onClick={() => setEditing(status.idStatus)}>Editar</button>}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          className={styles.iconButton}
+                          onClick={() => setEditing(status.idStatus)}
+                          aria-label={`Editar ${status.name}`}
+                          title="Editar"
+                        >
+                          <Icon color={getGlobalStyle('--color-icons-primary')} icon="IconEdit" size={18} />
+                        </button>
+                      )}
                     </div>
                   </>
                   )}

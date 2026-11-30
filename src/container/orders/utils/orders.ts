@@ -1,4 +1,5 @@
 import { getDateFormatter } from 'npm-pkg-hook'
+import { numberFormat } from 'pkg-components/utils'
 
 import type {
   DateRangeValue,
@@ -42,12 +43,9 @@ export const FALLBACK_ORDER_STATUSES: OrderStatusType[] = [
   }
 ]
 
-const moneyFormatter = new Intl.NumberFormat('es-CO', {
-  style: 'currency', currency: 'COP', maximumFractionDigits: 0
-})
-
+/** Money with the shared formatter of pkg-components (`numberFormat`: COP currency, es-CO). */
 export function formatCOP(value: number | null | undefined): string {
-  return typeof value === 'number' && Number.isFinite(value) ? moneyFormatter.format(value) : '—'
+  return typeof value === 'number' && Number.isFinite(value) ? String(numberFormat(value)) : '—'
 }
 
 /** Backend sends `2026-11-18 06:56:23.341 -0500`; normalize for Safari. */

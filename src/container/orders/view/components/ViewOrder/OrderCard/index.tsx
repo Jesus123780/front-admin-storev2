@@ -26,6 +26,8 @@ interface Props {
   busyPdf?: boolean
   /** Destinations allowed by the workflow and the financial policy ("Mover a…"). */
   moveTargets?: OrderCardMoveTarget[]
+  /** Payment method name (resolved from the financial catalog by payId). */
+  paymentName?: string | null
   onMoveTo?: (code: string, targetColumnId: string) => void
   /** A move of THIS order is waiting for the server. */
   pending?: boolean
@@ -50,7 +52,7 @@ export function elapsedLabel (createdAt: string | null | undefined, now: Date): 
  * The operational status is NOT repeated here: the column already says it.
  */
 export function OrderCard ({
-  order, dragHandle, onOpen, onCopy, onPrint, onPdf, busyPdf = false, moveTargets = [], onMoveTo, pending = false, now = new Date()
+  order, dragHandle, onOpen, onCopy, onPrint, onPdf, busyPdf = false, moveTargets = [], paymentName, onMoveTo, pending = false, now = new Date()
 }: Props) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -59,8 +61,16 @@ export function OrderCard ({
   const items = order.itemsCount ?? null
   const context = [
     items !== null ? `${items} ${items === 1 ? 'producto' : 'productos'}` : null,
+    paymentName ?? null,
     client
   ].filter(Boolean).join(' · ')
+  // Sale details worth a glance, only when they exist.
+  const positive = (value: number | null | undefined): value is number => typeof value === 'number' && value > 0
+  const details = [
+    positive(order.valueDelivery) ? { key: 'delivery', label: 'Domicilio', value: order.valueDelivery } : null,
+    positive(order.discountAmount) ? { key: 'discount', label: 'Descuento', value: -order.discountAmount } : null,
+    positive(order.tip) ? { key: 'tip', label: 'Propina', value: order.tip } : null
+  ].filter((detail): detail is { key: string, label: string, value: number } => detail !== null)
   const code = order.pCodeRef
 
   const openMenu = () => {
@@ -116,6 +126,16 @@ export function OrderCard ({
       </p>
 
       {context && <p className={styles.context}>{context}</p>}
+      {details.length > 0 && (
+        <dl className={styles.details}>
+          {details.map(detail => (
+            <div key={detail.key} className={styles.detail}>
+              <dt>{detail.label}</dt>
+              <dd>{formatCOP(detail.value)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
 
       {finance.refundedAmount !== null && (
         <p className={styles.breakdown}>

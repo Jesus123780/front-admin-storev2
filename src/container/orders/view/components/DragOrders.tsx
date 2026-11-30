@@ -2,11 +2,14 @@
 
 import type { OrderBoardColumnRule } from 'npm-pkg-hook'
 import {
+  HorizontalScrollWrapper,
+  Icon,
   type KanbanColumn,
   type KanbanColumnMove,
   KanbanDnd,
   type KanbanMove
 } from 'pkg-components'
+import { SwipeableCard } from 'pkg-components/stories/molecules/SwipeableCard'
 import {
  useCallback, useEffect, useMemo, useState
 } from 'react'
@@ -39,9 +42,13 @@ export interface DragOrdersProps {
   canMove?: boolean
   /** RBAC (updateOrderStatusPriorities). */
   canReorder?: boolean
+  /** payId → payment method name. */
+  paymentNames?: ReadonlyMap<string, string>
 }
 
 const PAGE_SIZE = 24
+/** Scroll container of the board, driven by the HorizontalScrollWrapper minimap. */
+const BOARD_SCROLL_ID = 'orders-board-scroll'
 
 /** Derived columns carry a semantic tone; colors are global theme tokens. */
 const TONE_COLORS: Record<string, { color: string; backgroundColor: string }> = {
@@ -97,7 +104,8 @@ export function DragOrders ({
   downloadingCode,
   pendingCodes,
   canMove = true,
-  canReorder = false
+  canReorder = false,
+  paymentNames
 }: DragOrdersProps) {
   const [limits, setLimits] = useState<Record<string, number>>({})
   const byId = useMemo(() => new Map(allColumns.map(c => [c.id, c])), [allColumns])
@@ -172,6 +180,7 @@ export function DragOrders ({
       <KanbanDnd<BoardItem>
         columns={columns}
         ariaLabel="Tablero de órdenes por estado"
+        scrollContainerId={BOARD_SCROLL_ID}
         handlePlacement="item"
         // Do NOT pass disabled while a move is pending: RBD's drop animation would
         // lose its droppable. Pending moves are guarded per order instead.
@@ -188,7 +197,38 @@ export function DragOrders ({
             ? moveTargetsFrom(item.columnId, allColumns, item.order).map(t => ({ id: t.id, title: t.title, financial: t.category === 'FINANCIAL' }))
             : []
 
+          const code = item.order.pCodeRef
+          const busy = downloadingCode === item.id
           return (
+            <SwipeableCard
+              // Quick actions only: nothing destructive, no full-swipe action, no rotation, shake or tinted gradient.
+              swipeDirections="left"
+              swipeWidth={176}
+              className={styles.swipe}
+              wrapperStyle={{ width: '100%' }}
+              allowFullSwipe={false}
+              deleteDirections="none"
+              motion="smooth"
+              closeOnActionClick
+              closeOnOutsideClick
+              ariaLabel={`Acciones rápidas de la orden ${code}`}
+              rightActions={
+                <div className={styles.quickActions} data-swipe-action-panel>
+                  <button type="button" onClick={() => onOpen(code)} aria-label={`Abrir orden ${code}`}>
+                    <Icon icon="IconArrowRight" size={16} color="currentColor" /><span>Abrir</span>
+                  </button>
+                  <button type="button" onClick={() => onPrint(code)} aria-label={`Imprimir orden ${code}`}>
+                    <Icon icon="IconPrint" size={16} color="currentColor" /><span>Imprimir</span>
+                  </button>
+                  <button type="button" onClick={() => onPdf(code)} disabled={busy} aria-label={`Descargar PDF de ${code}`}>
+                    <Icon icon="IconPdf" size={16} color="currentColor" /><span>{busy ? '…' : 'PDF'}</span>
+                  </button>
+                  <button type="button" onClick={() => onCopy(code)} aria-label={`Copiar código ${code}`}>
+                    <Icon icon="IconCopy" size={16} color="currentColor" /><span>Copiar</span>
+                  </button>
+                </div>
+              }
+            >
             <OrderCard
               order={item.order}
               dragHandle={isDraggable(item) ? context.dragHandle : <span className={styles.handleSpacer} aria-hidden="true" />}
@@ -198,13 +238,18 @@ export function DragOrders ({
               onPdf={onPdf}
               busyPdf={downloadingCode === item.id}
               moveTargets={targets}
+              paymentName={item.order.payId ? paymentNames?.get(String(item.order.payId)) ?? null : null}
               onMoveTo={(code, to) => onMove(code, item.columnId, to)}
               pending={pendingCodes?.has(item.id) === true}
               now={now}
             />
+            </SwipeableCard>
           )
         }}
       />
+      {/* Jira-style minimap to move horizontally across many columns (mouse / touch);
+          keyboard users scroll the focusable board region itself. */}
+      <HorizontalScrollWrapper targetId={BOARD_SCROLL_ID} columns={columns.length} className="orders-board-minimap" />
     </div>
   )
 }

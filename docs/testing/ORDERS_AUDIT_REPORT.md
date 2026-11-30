@@ -35,7 +35,7 @@ Legend: **C** = confirmed by reading code or running it, **H** = hypothesis pend
 
 | # | Finding | Status |
 |---|---|---|
-| P2-1 | `presetRange` hardcodes `America/Bogota`; the store timezone is not used. | Open (needs the store timezone contract) |
+| P2-1 | `presetRange` hardcoded `America/Bogota`. | Fixed: store timezone from `getDateFormatter().settings.timezone`, DST-safe (U) |
 | P2-2 | `getAllSalesStore` accepts `min`/`max` but the use case ignores them: the whole date range is loaded. | Open — documented risk for 30-day ranges |
 | P2-3 | `useOrdersFromStore` uses `network-only` + `notifyOnNetworkStatusChange`: every refetch flips loading. | Mitigated: view keeps cached data visible, only `initialLoading` shows skeletons |
 | P2-4 | Column descriptions truncated in headers. | Fixed: description in an accessible tooltip (`title` + `aria-describedby`) |
@@ -57,7 +57,7 @@ Legend: **C** = confirmed by reading code or running it, **H** = hypothesis pend
 | A1 (P1) | Non-refunded orders showed the pre-discount gross (`totalProductsPrice`), refunded ones the settlement net: two figures for one order; amount sort used gross. | Fixed: settled sales use `settlement.netMinor`; others `netTotal`; sort uses the same value (U) |
 | A2 (P2) | CONCLUIDA offered as target for orders not concluded financially (backend: FORBIDDEN_TRANSITION). | Fixed: `canMoveBetween(source, target, order)` uses `statusOrder.state` (U) |
 | A3 (P2) | `pendingRefundMinor` not requested by the list query; fixture hid it. | Fixed: field added to `GET_ALL_ORDER_FROM_STORE` |
-| A4 (P2, hypothesis) | A list refetch in flight can overwrite a confirmed internal move until the next refetch. | Open — documented risk (server stays authoritative; next refresh reconciles) |
+| A4 (P2, hypothesis) | A list refetch in flight can overwrite a confirmed internal move until the next refetch. | Fixed: `useBoardMoves` keeps a confirmed move until a fetch that started after the confirmation completes (U) |
 | A5 (P3) | Pending guard read React state from the closure. | Fixed: synchronous ref guard |
 | A6 (P3) | keyFields dropped the previous `StoreOrders:<id>` identity for legacy selections. | Fixed: fallback to `id` (U `apollo-cache-orders.test.ts`) |
 | A7 (P3) | "⋯" could not close its own menu. | Fixed |
@@ -67,7 +67,7 @@ Legend: **C** = confirmed by reading code or running it, **H** = hypothesis pend
 | A11 (P3) | `itemsCount` gql description said null for no lines. | Fixed (description) |
 | A12 (P3) | Concurrent column reorders cleared the optimistic order early. | Fixed (sequence guard); dropping an internal column among financial ones is clamped silently — documented |
 | A13 (P3) | KanbanDnd: description moved to an info icon; `''` color no longer falls back. | Accepted (only consumer is the orders board) |
-| A15 | Missing tests for optimistic rollback, RBAC UI, KanbanDnd `canDrop`, DropdownMenu keyboard. | Open — verified manually in browser only |
+| A15 | Missing tests for optimistic rollback, RBAC UI, KanbanDnd `canDrop`, DropdownMenu keyboard. | Mostly fixed: rollback/race/guard (U), RBAC + store switch (E), DropdownMenu keyboard (U). KanbanDnd `canDrop` still manual only (RBD in jsdom) |
 
 ## Additional fix found by E2E
 

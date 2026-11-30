@@ -53,28 +53,30 @@ No database migration in this stage.
 - [x] No invasive DnD visuals (no rotation/pink; neutral drop states) — B
 - [x] Accessible DnD alternative ("Mover a…", keyboard menu) — B
 - [x] Apollo updates the entity on internal moves (1 request, no list refetch) — B (network log)
-- [ ] Optimistic errors roll back — code path only; not forced in browser nor tested
+- [x] Optimistic errors roll back — U (`hooks/useBoardMoves.test.ts`: rollback, financial not optimistic, same-tick guard, refetch race)
 - [x] Financial operations wait for the server — B (RECHAZADA → dialog, card stayed)
 - [x] Pending refunds not counted as confirmed — U
 - [x] Full refunds show correct net — U, B
-- [ ] Multi-tenant cache isolation verified in browser with store switch — — (key includes idStore; not exercised)
-- [x] Permissions gate each action (move, reorder, create, edit, workflow) — code; backend RBAC unchanged
+- [x] Multi-tenant isolation — U (cache identity) + E (employee switches A ↔ B; store A order never shown in B)
+- [x] Permissions gate each action — E (CAJA without orders:update: read-only board, no handles, no Mover a, no config)
 - [x] Pagination (column "Mostrar más", table 25/page) — code; — not exercised with >25 rows
-- [x] Date presets — unchanged code; — not re-tested
+- [x] Date presets in the STORE timezone (DST-safe) — U (`orders.dates.test.ts`)
 - [x] Deep link `?sale=` — B, E
 - [x] Table preferences (resize/drag/sort persisted by `columnStorageKey`) — shared Table; — not exercised
 - [x] Sale verified creation → board by E2E — E (real sale via public GraphQL)
 - [x] DB integrity of moves/priorities checked on DB copy — B (sqlite queries)
-- [x] Responsive 1024/390 (no page overflow) — E; 1920 B. 1440/1280/768 not measured
+- [x] Responsive 1440/1280/1024/768/390 without page overflow — E; 1920 B
 - [x] Lint/typecheck of touched files; unit + backend suites — see test plan
 - [x] Docs updated
 - [x] Independent auditor agent — 2 rounds; round-2 findings fixed except A4 (hypothesis) and A15 (missing automated tests)
 
 ## Pending / risks
 
+- Postgres: no local Postgres/Docker on this machine; concurrency locks only proven on SQLite.
+- Refetch race (audit A4): fixed in `useBoardMoves` (confirmed moves survive older in-flight fetches).
+
 - `getAllSalesStore` ignores `min`/`max`: 30-day ranges load every order (P2-2). Needs server pagination plus
   server counts per column before enabling it, otherwise counters would be wrong.
-- `presetRange` uses America/Bogota, not the store timezone (P2-1).
 - Sticky column headers not implemented: RBD supports a single scroll parent (the board); an inner column scroll
   would break auto-scroll.
 - pkg-components lint/type debt around RBD types (pre-existing `TS2709`) remains.

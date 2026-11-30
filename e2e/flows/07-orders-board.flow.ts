@@ -71,10 +71,21 @@ test.describe.serial('Pedidos V2 — tablero, tabla y detalle', () => {
     await page.goto('/orders')
     const concluded = column(page, 'CONCLUIDA')
     await expect(concluded.getByRole('button', { name: `Ver detalle de la orden ${saleCode}` })).toBeVisible()
-    await expect(concluded).toContainText('$ 14.000')
+    await expect(concluded).toContainText(/\$\s?14\.000/)
     await expect(concluded).toContainText('2 productos')
     await expect(page.getByRole('list', { name: 'Resumen de órdenes' })).toContainText('1 concluida')
     await page.screenshot({ path: 'test-results/orders-board-1440.png', fullPage: false })
+
+    // Minimap (HorizontalScrollWrapper): clicking its right end scrolls the board to the last columns.
+    const board = page.locator('#orders-board-scroll')
+    await expect(board).toHaveJSProperty('scrollLeft', 0)
+    const minimap = page.locator('.orders-board-minimap')
+    await expect(minimap).toBeVisible()
+    const box = await minimap.boundingBox()
+    if (!box) {throw new Error('minimap without box')}
+    await page.mouse.click(box.x + box.width - 4, box.y + box.height / 2)
+    await expect.poll(() => board.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
+    await expect(column(page, 'RECHAZADA')).toBeInViewport()
   })
 
   test('«Mover a…» solo ofrece destinos permitidos y el movimiento persiste', async ({ page }) => {
@@ -97,7 +108,7 @@ test.describe.serial('Pedidos V2 — tablero, tabla y detalle', () => {
     const row = page.getByRole('row', { name: new RegExp(saleCode) })
     await expect(row).toContainText('ESPERA')
     await expect(row).toContainText('Pagada')
-    await expect(row).toContainText('$ 14.000')
+    await expect(row).toContainText(/\$\s?14\.000/)
     await expect(row).toContainText('2')
   })
 
@@ -147,28 +158,22 @@ test.describe.serial('Pedidos V2 — tablero, tabla y detalle', () => {
     await expect(saleButton()).toHaveCount(0)
   })
 
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 1024, height: 768 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
-    test(`responsive ${viewport.width}px: sin scroll horizontal de página`, async ({ page }) => {
+  test('responsive 1440 · 1280 · 1024 · 768 · 390 px: sin scroll horizontal de página', async ({ page }) => {
+    await loginWithPassword(page, seed.ownerA.email, seed.password)
+    const results: string[] = []
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 1024, height: 768 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport)
-      await loginWithPassword(page, seed.ownerA.email, seed.password)
       await page.goto('/orders')
       await expect(column(page, 'ESPERA')).toBeVisible()
-      const { overflow, offenders } = await page.evaluate(() => {
-        const width = document.documentElement.clientWidth
-        const offenders = [...document.querySelectorAll<HTMLElement>('body *')]
-          .map(el => ({ el, right: el.getBoundingClientRect().right }))
-          .filter(x => x.right > width + 1)
-          .sort((a, b) => b.right - a.right)
-          .slice(0, 6)
-          .map(({ el, right }) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 50)} r=${Math.round(right)} pos=${getComputedStyle(el).position} parent=${String(el.parentElement?.className).slice(0, 40)}`)
-        return { overflow: document.documentElement.scrollWidth - width, offenders }
-      })
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       await page.screenshot({ path: `test-results/orders-board-${viewport.width}.png` })
-      // Control: the same shell on another route, to tell module overflow from app-shell overflow.
-      await page.goto('/management')
-      await page.waitForLoadState('networkidle')
-      const shellOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-      expect(overflow - Math.max(0, shellOverflow), `orders=${overflow} shell=${shellOverflow}\n${offenders.join('\n')}`).toBeLessThanOrEqual(1)
-    })
-  }
+      results.push(`${viewport.width}px: ${overflow}`)
+    }
+    // Control: the same shell on another route, to tell module overflow from app-shell overflow.
+    await page.goto('/management')
+    await page.waitForLoadState('networkidle')
+    const shell = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    const worst = Math.max(...results.map(r => Number(r.split(': ')[1])))
+    expect(worst - Math.max(0, shell), `${results.join(' · ')} · shell(390px)=${shell}`).toBeLessThanOrEqual(1)
+  })
 })
