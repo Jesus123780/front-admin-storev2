@@ -32,11 +32,12 @@
     "**/*.ts",
     "**/*.tsx",
     ".next-e2e/types/**/*.ts",
+    ".next-orders-dev/types/**/*.ts",
     ".next/types/**/*.ts",
     "decs.d.ts",
     "electron.d.ts",
     "next-env.d.ts",
-    ".next-orders-dev/types/**/*.ts"
+    ".next-verify/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

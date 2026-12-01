@@ -45,6 +45,8 @@ export type Order = {
   table?: { tableId: string, tableName?: string | null, section?: string | null } | null
   change: unknown
   channel: unknown
+  /** Redondeo de efectivo del cobro (getOneSalesStore.cashRounding); montos en unidades menores. */
+  cashRounding?: SaleCashRounding | null
 
   pCodeRef: string | null
   totalProductsPrice: number | null
@@ -65,4 +67,13 @@ export type ResponseSalesStore = {
   errors: unknown
   data: Order
   __typename?: string
+}
+
+/** Redondeo de efectivo: la venta no cambia; se cobra menos efectivo y la diferencia va a la cuenta 5395. */
+export interface SaleCashRounding {
+  applied: boolean
+  saleTotalMinor: string
+  collectedMinor: string
+  roundingMinor: string
+  message?: string | null
 }

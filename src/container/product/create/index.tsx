@@ -20,29 +20,27 @@ import {
     Checkbox,
     Column,
     DaySelector,
-    Divider,
     getGlobalStyle,
     HeaderSteps,
     Icon,
-    ImageProductEdit,
     InputTags,
-    Loading,
     MemoCardProductSimple,
     OptionalExtraProducts,
-    Row,
-    Tag,
     Text,
 } from 'pkg-components';
 import InputHooks from 'pkg-components/stories/molecules/Inputs/InputHooks/InputHooks';
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst';
 import React, {
- memo, useContext, useEffect, useState
+ memo, useContext, useEffect, useRef, useState
 } from 'react';
+
+import { CatalogGallery, type CatalogGalleryHandle } from '@/components/CatalogGallery';
 
 import { Context } from '../../../context/Context';
 import { Categories } from '../../categories';
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems';
 import { FormProduct } from './Form';
+import { StepActionButton } from './StepActionButton';
 import StockSettings from './StockSettings';
 import styles from './styles.module.css';
 import { FoodComponentMemoProps } from './types';
@@ -89,18 +87,12 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     active,
     check,
     checkStock,
-    data,
     dataCategoriesProducts,
-    dataFree,
     errors,
     image,
     loading,
     names,
     pId,
-    propsImageEdit,
-    search,
-    showMore,
-    state: grid,
     STEPS,
     stock,
     tagsProps,
@@ -111,25 +103,19 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         ProPrice: 0,
         ValueDelivery: '',
     },
-    fetchMore,
     handleChange,
-    handleChangeFilter,
-    handleCheck,
     handleCheckFreeShipping,
     handleCheckStock,
     handleClick,
     handleDecreaseStock = () => { },
-    handleDelete,
     handleIncreaseStock = () => { },
     handleChangeStock,
     handleRegister,
-    onClickClear,
     setActive,
     setCheck: setCheckAvailableDays,
     setErrors,
     setName,
     setShowComponentModal,
-    setShowMore,
     ...props
 }) => {
     const router = useRouter();
@@ -162,6 +148,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
 
     const [dayConfigs, setDayConfigs] = useState<Record<number, DayConfig>>({});
     const [stockConfigValid, setStockConfigValid] = useState(true);
+    const [submitting, setSubmitting] = useState(false);
 
     const {
         dataTags,
@@ -190,7 +177,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         registerAvailableProduct,
         selectedDays,
         handleCleanSelectedDays,
-        loading: loaAvailable,
+        Loading: loaAvailable,
         days,
     } = useSaveAvailableProduct();
 
@@ -206,7 +193,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         data: dataLines,
         handleChangeItems,
         handleAdd,
-        isCompleteRequired,
+        listSetupError,
         removeOneItem,
         editOneItem,
         editOneExtra,
@@ -224,14 +211,12 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         sendNotification,
     });
 
-    const { preview, inputRef, onFileChange, validTypes } = propsImageEdit ?? {};
+    // Galería: pendiente mientras el producto no existe; editable al momento después.
+    const galleryRef = useRef<CatalogGalleryHandle>(null);
+    const [coverPreview, setCoverPreview] = useState<string | null>(null);
 
     const handleOpenModalDessert = () => {
         setOpenModalDessert((previous) => !previous);
-    };
-
-    const handleOpenCloseAlert = () => {
-        setOpenAlertClose((previous) => !previous);
     };
 
     /**
@@ -299,24 +284,6 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         ...props,
     };
 
-    const propsListProducts = {
-        onClickClear,
-        data,
-        dataFree,
-        filter: true,
-        organice: true,
-        handleChangeFilter,
-        grid,
-        search,
-        showMore,
-        fetchMore,
-        loading,
-        setShowMore,
-        pState: 1,
-        handleDelete,
-        ...props,
-    };
-
     const [handleGetOneProduct, { dataExtra }] = useGetOneProductsFood({
         fetchOnlyProduct: false,
     });
@@ -371,39 +338,14 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         handleCleanQuery('product');
     };
 
-    /**
-     * Loads the product associated with the current workflow.
-     */
-    const handlerCreateDessert = async () => {
-        if (!pId || !food) {
-            setShowComponentModal(false);
-            handleClick(false);
-
-            return sendNotification({
-                description: 'Lo sentimos, no encontramos tu producto.',
-                title: 'Error',
-                backgroundColor: 'error',
-            });
-        }
-
-        setActive((previous) => previous + 1);
-        setOpenModalDessert(true);
-
-        return handleGetOneProduct({
-            pId: pId ?? food,
-        });
-    };
-
     /** Creates the input expected by the availability mutation. */
     const createFormInput = () => {
-        const productId = pId || food;
-
-        return selectedDays.map((day: number) => ({
+        return selectedDays.map((day: number | string) => ({
             idStore,
-            pId: productId,
-            dayAvailable: day,
-            startDate: dayConfigs[day]?.startTime,
-            endDate: dayConfigs[day]?.endTime,
+            pId: pId || food,
+            dayAvailable: Number(day),
+            startDate: dayConfigs[Number(day)]?.startTime,
+            endDate: dayConfigs[Number(day)]?.endTime,
         }));
     };
 
@@ -413,9 +355,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     ): Promise<void> => {
         // El producto debe existir antes de registrar su disponibilidad.
         // Sin un pId válido la mutación falla con un error de llave foránea.
-        const productId = pId || food;
-
-        if (input.length > 0 && !productId) {
+        if (input.length > 0 && !(pId || food)) {
             sendNotification({
                 description:
                     'No encontramos el producto. Guarda primero los datos del producto antes de configurar su disponibilidad.',
@@ -504,158 +444,187 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         });
     };
 
-    /** Processes the current workflow step. */
-    const handlerSteps = async (): Promise<void> => {
-        if (active === STEPS.PRODUCT) {
-            const response = await handleRegister();
-            const result = response?.data?.updateProductFoods;
+    /* ---------------------------------------------------------------
+     * Validación por paso: una sola fuente de verdad para el botón,
+     * el resumen del footer y los mensajes inline.
+     * ------------------------------------------------------------- */
+    const productId = pId || food;
+    const freeShipping = Boolean(check?.desc);
 
-            if (result?.success) {
-                sendNotification({
-                    backgroundColor: 'success',
-                    title: 'Éxito',
-                    description: result.message,
-                });
-
-                const productId = result?.data?.pId;
-
-                if (productId) {
-                    handleQuery('food', productId);
-                }
-
-                setActive(STEPS.DESSERTS);
-                return;
-            }
-
-            result?.errors?.forEach((error) => {
-                sendNotification({
-                    backgroundColor: 'error',
-                    title: 'Error',
-                    description:
-                        error.messag ?? 'No fue posible guardar los datos del producto.',
-                });
-            });
-
-            return;
-        }
-
-        if (active === STEPS.DESSERTS) {
-            if (!isCompleteRequired) {
-                sendNotification({
-                    backgroundColor: 'warning',
-                    title: 'Alerta',
-                    description: 'Completa los campos requeridos.',
-                });
-
-                return;
-            }
-
-            if (food) {
-                setActive(STEPS.COMPLEMENTS);
-            }
-
-            return;
-        }
-
-        if (active === STEPS.COMPLEMENTS) {
-            setActive(STEPS.AVAILABILITY);
-            return;
-        }
-
-        if (active === STEPS.AVAILABILITY) {
-            if (!check.availability && !check.noAvailability) {
-                sendNotification({
-                    backgroundColor: 'warning',
-                    title: 'Alerta',
-                    description:
-                        'Selecciona cómo estará disponible el producto para continuar.',
-                });
-
-                return;
-            }
-
-            if (check.noAvailability && selectedDays.length === 0) {
-                sendNotification({
-                    backgroundColor: 'warning',
-                    title: 'Alerta',
-                    description:
-                        'Selecciona al menos un día para configurar la disponibilidad.',
-                });
-
-                return;
-            }
-
-            // Siempre disponible = sin registros de horarios específicos.
-            // Horarios específicos = enviar únicamente los días configurados.
-            const input = check.noAvailability ? createFormInput() : [];
-
-            await handleRegisterAvailableProduct(input);
-        }
-    };
-
-    const handleContinue = async (): Promise<void> => {
-        await handlerSteps();
-    };
-
-    const valuesObj = filterKeyObject(
-        {
-            ...values,
+    const stepValidation: Record<number, StepValidation> = {
+        [STEPS.PRODUCT]: validateDetails({
             names,
-        },
-        ['ProWeight', 'carProId', 'ProHeight'],
-        false,
-    );
-
-    const { error } = productSchema.validate(valuesObj);
-
-    const disabled = {
-        0: error,
-        1: !isCompleteRequired,
-        2: false,
-        3:
-            !check?.availability &&
-            (!check?.noAvailability || selectedDays.length === 0),
+            values,
+            freeShipping,
+            stockConfigValid: !checkStock || stockConfigValid,
+        }),
+        [STEPS.DESSERTS]: validateExtras(listSetupError),
+        [STEPS.COMPLEMENTS]: { isValid: true, errors: {}, firstError: null },
+        [STEPS.AVAILABILITY]: validateAvailability({
+            alwaysAvailable: Boolean(check?.availability),
+            specificSchedule: Boolean(check?.noAvailability),
+            selectedDays,
+            dayConfigs,
+            dayNames: DAY_NAMES,
+        }),
     };
 
-    interface StepButtonConfig {
-        label: string;
-        iconName: string;
-    }
+    const currentValidation = stepValidation[active] ?? stepValidation[STEPS.COMPLEMENTS];
 
-    const buttonConfig: Record<number, StepButtonConfig> = {
-        [STEPS.PRODUCT]: {
-            label: 'Crear producto',
-            iconName: 'IconBox',
-        },
-        [STEPS.DESSERTS]: {
-            label: 'Continuar',
-            iconName: 'IconArrowRight',
-        },
-        [STEPS.COMPLEMENTS]: {
-            label: 'Continuar',
-            iconName: 'IconArrowRight',
-        },
-        [STEPS.AVAILABILITY]: {
-            label: 'Selecciona disponibilidad',
-            iconName: 'IconCalendar',
-        },
+    /**
+     * Errores inline solo para campos que el usuario ya tocó (tienen valor):
+     * evita pintar el formulario en rojo al abrirlo. Los campos vacíos
+     * obligatorios se informan en el resumen junto al botón.
+     */
+    const detailsErrors = stepValidation[STEPS.PRODUCT].errors as Partial<Record<DetailsField, string>>;
+    const hasValue = (field: DetailsField): boolean => {
+        if (field === 'names') {return `${names ?? ''}`.trim() !== '';}
+        if (field === 'ProDescription') {return `${values?.ProDescription ?? ''}`.length > 0;}
+        if (field === 'stock') {return false;}
+        const amount = toAmount(values?.[field]);
+        return amount !== null && amount !== 0;
+    };
+    const visibleDetailsErrors = Object.fromEntries(
+        Object.entries(detailsErrors).filter(([field]) => hasValue(field as DetailsField)),
+    ) as Partial<Record<DetailsField, string>>;
+
+    const notifyWarning = (description: string) => {
+        sendNotification({
+            backgroundColor: 'warning',
+            title: 'Revisa este paso',
+            description,
+        });
     };
 
-    const asSaveAvailableProduct =
-        active === STEPS.AVAILABILITY &&
-        (Boolean(check?.availability) ||
-            (Boolean(check?.noAvailability) && selectedDays.length > 0));
+    const submitDetails = async (): Promise<void> => {
+        const response = await handleRegister();
+        const result = response?.data?.updateProductFoods;
 
-    const currentButtonConfig: StepButtonConfig =
-        active === STEPS.AVAILABILITY && asSaveAvailableProduct
-            ? {
-                label: 'Guardar',
-                iconName: 'IconSuccess',
-            }
-            : (buttonConfig[active] ?? {
-                label: 'Continuar',
-                iconName: 'IconArrowRight',
+        if (!result?.success) {
+            const messages = (result?.errors ?? [])
+                .map((item: { message?: string }) => item?.message)
+                .filter(Boolean);
+
+            sendNotification({
+                backgroundColor: 'error',
+                title: 'Error',
+                description:
+                    messages.join(' ') ||
+                    result?.message ||
+                    'No fue posible guardar los datos del producto.',
             });
+            return;
+        }
+
+        sendNotification({
+            backgroundColor: 'success',
+            title: 'Éxito',
+            description: result.message,
+        });
+
+        const createdId = result?.data?.pId;
+        if (createdId) {
+            // Sube las imágenes elegidas (orden y portada) ahora que el producto existe.
+            const imageError = await galleryRef.current?.commit(createdId) ?? null;
+            if (imageError) {
+                sendNotification({
+                    backgroundColor: 'warning',
+                    title: 'Producto creado sin algunas imágenes',
+                    description: `${imageError} Puedes agregarlas al editar el producto.`,
+                });
+            }
+            handleQuery('food', createdId);
+        }
+
+        setActive(STEPS.DESSERTS);
+    };
+
+    /** Avanza el paso actual solo si su validación pasa. */
+    const runStep = async (): Promise<void> => {
+        if (!currentValidation.isValid) {
+            notifyWarning(currentValidation.firstError ?? 'Completa los campos requeridos.');
+            return;
+        }
+
+        switch (active) {
+            case STEPS.PRODUCT:
+                await submitDetails();
+                return;
+
+            case STEPS.DESSERTS:
+                if (!productId) {
+                    notifyWarning('No encontramos el producto. Vuelve a abrir el formulario.');
+                    return;
+                }
+                setActive(STEPS.COMPLEMENTS);
+                return;
+
+            case STEPS.COMPLEMENTS:
+                setActive(STEPS.AVAILABILITY);
+                return;
+
+            case STEPS.AVAILABILITY:
+                // Siempre disponible = sin registros de horarios específicos.
+                await handleRegisterAvailableProduct(
+                    check.noAvailability ? createFormInput() : [],
+                );
+                return;
+
+            default:
+        }
+    };
+
+    /** Ejecuta el paso bloqueando el botón hasta que termine (sin doble envío). */
+    const handleContinue = async (): Promise<void> => {
+        if (submitting) {return;}
+        setSubmitting(true);
+        try {
+            await runStep();
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const stepButton: Record<number, { label: string; busyLabel: string }> = {
+        [STEPS.PRODUCT]: { label: 'Crear y continuar', busyLabel: 'Creando producto…' },
+        [STEPS.DESSERTS]: { label: 'Continuar', busyLabel: 'Cargando…' },
+        [STEPS.COMPLEMENTS]: { label: 'Continuar', busyLabel: 'Cargando…' },
+        [STEPS.AVAILABILITY]: { label: 'Guardar y finalizar', busyLabel: 'Guardando…' },
+    };
+
+    const currentButton = stepButton[active] ?? stepButton[STEPS.DESSERTS];
+    const isBusy = submitting || Boolean(loading) || Boolean(loaAvailable);
+
+    /* ---------------------------------------------------------------
+     * Salida del flujo: confirma solo cuando hay algo que perder.
+     * ------------------------------------------------------------- */
+    const isProductCreated = active !== STEPS.PRODUCT;
+    const hasDraft =
+        `${names ?? ''}`.trim() !== '' ||
+        (toAmount(values?.ProPrice) ?? 0) > 0 ||
+        `${values?.ProDescription ?? ''}`.trim() !== '';
+
+    const handleRequestExit = () => {
+        if (isProductCreated || hasDraft) {
+            setOpenAlertClose(true);
+            return;
+        }
+        cancelAll();
+    };
+
+    const exitCopy = isProductCreated
+        ? {
+            title: '¿Terminar más tarde?',
+            body: `«${names || 'Tu producto'}» ya está creado. Los adicionales, complementos y disponibilidad que no hayas guardado podrás configurarlos después editando el producto.`,
+            confirm: 'Salir',
+            cancel: 'Seguir configurando',
+        }
+        : {
+            title: '¿Descartar este producto?',
+            body: 'Aún no se ha creado. Si sales ahora perderás los datos que ingresaste.',
+            confirm: 'Descartar',
+            cancel: 'Seguir editando',
+        };
 
     useEffect(() => {
         if (active === STEPS.COMPLEMENTS) {
@@ -669,122 +638,89 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         0: (
             <div className={styles.product_details}>
                 <div className={styles.product_form}>
-                    <FormProduct {...propsForm} />
+                    <FormProduct {...propsForm} fieldErrors={visibleDetailsErrors} />
                 </div>
 
                 <div className={styles.product_stock}>
                     <StockSettings
                         handleCheckStock={handleCheckStock}
                         onStockChange={handleChangeStock}
+                        onValidityChange={setStockConfigValid}
                         stock={stock ?? 0}
                         manageStock={checkStock}
                         minStock={values.minStock ?? 0}
                         maxStock={values.maxStock ?? null}
                         onChange={(config) => {
-                            handleChange({
-                                target: {
-                                    name: 'minStock',
-                                    value: config.minStock,
-                                },
-                            });
-                            handleChange({
-                                target: {
-                                    name: 'maxStock',
-                                    value: config.maxStock,
-                                },
-                            });
-                            // Actualiza el estado del formulario
-                            // config: { manageStock, minStock, maxStock }
+                            handleChange({ target: { name: 'minStock', value: config.minStock } });
+                            handleChange({ target: { name: 'maxStock', value: config.maxStock } });
                         }}
                     />
-
                 </div>
 
                 <div className={styles.product_extras}>
                     <section className={styles.extras_card}>
-                        <ImageProductEdit {...propsImageEdit} compact />
+                        <CatalogGallery
+                            ref={galleryRef}
+                            key={productId ? `product-${productId}` : 'new-product'}
+                            entityType="PRODUCT"
+                            entityId={productId ? String(productId) : null}
+                            itemName={names}
+                            title="Imágenes del producto"
+                            aspect={10 / 9}
+                            onCoverChange={setCoverPreview}
+                        />
                     </section>
 
                     <section className={styles.extras_card} aria-label="Códigos del producto">
-                        <Row className={styles.tags_header}>
-                            <Text
-                                size="md"
-                                styles={{
-                                    color: getGlobalStyle('--color-text-black'),
-                                    fontWeight: getGlobalStyle('--font-weight-semibold'),
-                                }}
-                            >
-                                Códigos
-                            </Text>
+                        <header className={styles.card_header}>
+                            <Text size="md" weight="semibold">Códigos</Text>
                             <span className={styles.optional_badge}>Opcional</span>
-                        </Row>
-                        <Text
-                            size="sm"
-                            styles={{ color: getGlobalStyle('--color-text-gray-dark-light') }}
-                        >
-                            Si los dejas vacíos, el sistema los genera automáticamente.
+                        </header>
+                        <Text size="sm" color="gray-dark">
+                            Si los dejas vacíos se generan automáticamente.
                         </Text>
-                        <InputHooks
-                            tabIndex={6}
-                            info="EAN-13, EAN-8, UPC, CODE128 o CODE39. El formato se detecta automáticamente."
-                            name="ProBarCode"
-                            onChange={handleChange}
-                            required={false}
-                            title="Código de barras"
-                            type="text"
-                            value={values?.ProBarCode ?? ''}
-                        />
+                        <div className={styles.codes_grid}>
+                            <InputHooks
+                                tabIndex={6}
+                                name="ProBarCode"
+                                onChange={handleChange}
+                                required={false}
+                                title="Código de barras"
+                                type="text"
+                                value={values?.ProBarCode ?? ''}
+                            />
+                            <InputHooks
+                                tabIndex={7}
+                                name="pCode"
+                                onChange={handleChange}
+                                required={false}
+                                title="SKU"
+                                type="text"
+                                value={values?.pCode ?? ''}
+                            />
+                        </div>
+                        <Text size="sm" color="gray-dark">
+                            Barras: EAN-13, EAN-8, UPC, CODE128 o CODE39 · SKU: p. ej. HAM-000123
+                        </Text>
                         {Boolean(values?.ProBarCode) && (
-                            <BarCodes value={`${values?.ProBarCode ?? ''}`} />
+                            <div className={styles.barcode_preview}>
+                                <BarCodes value={`${values?.ProBarCode ?? ''}`} />
+                            </div>
                         )}
-                        <InputHooks
-                            tabIndex={7}
-                            info="Código interno. Vacío = categoría + consecutivo, p. ej. HAM-000123."
-                            name="pCode"
-                            onChange={handleChange}
-                            required={false}
-                            title="SKU"
-                            type="text"
-                            value={values?.pCode ?? ''}
-                        />
                     </section>
 
-                <div className={styles.product_tags}>
-                    <Row className={styles.tags_header}>
-                        <Icon
-                            icon="IconTag"
-                            size={24}
-                            color={getGlobalStyle('--color-icons-black')}
-                        />
-
-                        <Text
-                            size="2xl"
-                            styles={{
-                                color: getGlobalStyle('--color-text-black'),
-                                fontWeight: getGlobalStyle('--font-weight-bold'),
-                            }}
-                        >
-                            Tags
-                        </Text>
-                        <span className={styles.optional_badge}>Opcional</span>
-                    </Row>
-
-                    <Text
-                        size="sm"
-                        styles={{ color: getGlobalStyle('--color-text-gray-dark-light') }}
-                    >
-                        Los tags ayudan a tus clientes a encontrar este producto más rápido.
-                    </Text>
-
-                    <div className={styles.tags_section}>
-                        <Text
-                            size="md"
-                            styles={{
-                                color: getGlobalStyle('--color-text-black'),
-                                fontWeight: getGlobalStyle('--font-weight-semibold'),
-                            }}
-                        >
-                            1. Escribe un tag y presiona Enter o +
+                    <section className={styles.extras_card} aria-label="Tags del producto">
+                        <header className={styles.card_header}>
+                            <Icon
+                                icon="IconTag"
+                                size={18}
+                                color={getGlobalStyle('--color-icons-black')}
+                            />
+                            <Text size="md" weight="semibold">Tag</Text>
+                            <span className={styles.optional_badge}>Opcional</span>
+                        </header>
+                        <Text size="sm" color="gray-dark">
+                            Crea uno con Enter o toca uno guardado para asignarlo.
                         </Text>
 
                         <InputTags
@@ -798,137 +734,75 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                             sendNotification={sendNotification}
                         />
 
-                        <Text
-                            size="sm"
-                            styles={{ color: getGlobalStyle('--color-text-gray-dark-light') }}
-                        >
-                            {
-                                'Al presionar Enter o + se guardan automáticamente. Ejemplos: oferta, nuevo, vegano.'
-                            }
-                        </Text>
-                    </div>
-
-                    {Array.isArray(dataTags) && dataTags.length > 0 && (
-                        <div className={styles.tags_section}>
-                            <Text
-                                size="md"
-                                styles={{
-                                    color: getGlobalStyle('--color-text-black'),
-                                    fontWeight: getGlobalStyle('--font-weight-semibold'),
-                                }}
-                            >
-                                2. Reutiliza un tag guardado
-                            </Text>
-
-                            <Text
-                                size="sm"
-                                styles={{
-                                    color: getGlobalStyle('--color-text-gray-dark-light'),
-                                }}
-                            >
-                                Toca un tag para seleccionarlo. Usa la X para eliminarlo
-                                definitivamente.
-                            </Text>
-
-                            <Row className={styles.tags_list}>
+                        {Array.isArray(dataTags) && dataTags.length > 0 && (
+                            <ul className={styles.tags_list} aria-label="Tags guardados">
                                 {dataTags.map((tag) => {
                                     const isSelected = tags?.id === tag.id;
 
                                     return (
-                                        <div
+                                        <li
                                             key={tag.id}
-                                            className={`${styles.contain_tag_list} ${isSelected ? styles.tag_selected : ''}`}
+                                            className={`${styles.tag_chip} ${isSelected ? styles.tag_chip_selected : ''}`}
                                         >
-                                            <Button
+                                            <button
+                                                type="button"
+                                                className={styles.tag_chip_label}
+                                                aria-pressed={isSelected}
+                                                title={isSelected ? 'Quitar del producto' : 'Asignar al producto'}
                                                 onClick={() => handleAddTag(tag.id, tag.tag)}
-                                                border="none"
-                                                borderRadius="0"
-                                                padding="0"
-                                                title={
-                                                    isSelected ? 'Quitar selección' : 'Seleccionar tag'
-                                                }
                                             >
-                                                <Tag label={tag.tag}>
+                                                {isSelected && (
                                                     <Icon
-                                                        icon={isSelected ? 'IconSuccess' : 'IconTag'}
-                                                        size={16}
+                                                        icon="IconSuccess"
+                                                        size={12}
                                                         color={getGlobalStyle('--color-icons-white')}
                                                     />
-                                                </Tag>
-                                            </Button>
-
-                                            <Button
+                                                )}
+                                                {tag.tag}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className={styles.tag_chip_remove}
+                                                aria-label={`Eliminar el tag ${tag.tag}`}
+                                                title="Eliminar tag guardado"
                                                 onClick={() => handleRemoveTag(tag)}
-                                                border="none"
-                                                styles={{
-                                                    backgroundColor: getGlobalStyle(
-                                                        '--color-primary-pink-light',
-                                                    ),
-                                                    opacity: getGlobalStyle('--opacity-75'),
-                                                }}
-                                                borderRadius={getGlobalStyle('--border-radius-2xs')}
-                                                padding="0"
-                                                title="Eliminar tag"
                                             >
                                                 <Icon
-                                                    color={getGlobalStyle('--color-icons-primary')}
                                                     icon="IconCancel"
-                                                    size={16}
+                                                    size={12}
+                                                    color={getGlobalStyle('--color-icons-gray')}
                                                 />
-                                            </Button>
-                                        </div>
+                                            </button>
+                                        </li>
                                     );
                                 })}
-                            </Row>
-                        </div>
-                    )}
-
-                    {Boolean(tags?.tag) && (
-                        <div className={styles.tag_selected_box}>
-                            <Text
-                                size="sm"
-                                styles={{
-                                    color: getGlobalStyle('--color-text-gray-dark-light'),
-                                }}
-                            >
-                                Tag seleccionado
-                            </Text>
-
-                            <Tag label={tags.tag} backgroundColor="green">
-                                <Icon
-                                    icon="IconSuccess"
-                                    size={16}
-                                    color={getGlobalStyle('--color-icons-white')}
-                                />
-                            </Tag>
-                        </div>
-                    )}
+                            </ul>
+                        )}
+                    </section>
                 </div>
 
-                </div>
+                <aside className={styles.product_side}>
+                    <div className={styles.product_preview}>
+                        <MemoCardProductSimple
+                            del={false}
+                            edit={false}
+                            onTargetClick={() => galleryRef.current?.openPicker()}
+                            sum={checkStock}
+                            handleDecrement={handleDecreaseStock}
+                            handleIncrement={handleIncreaseStock}
+                            ProQuantity={stock}
+                            pId=""
+                            tag={tags}
+                            ProImage={coverPreview ?? '/images/dish-image-placeholder.png'}
+                            pName={names}
+                            ProPrice={values.ProPrice}
+                            ProDescuento={values?.ProDescuento}
+                            ProDescription={values.ProDescription}
+                            ValueDelivery={values.ValueDelivery}
+                        />
+                    </div>
 
-                <div className={styles.product_preview}>
-                    <MemoCardProductSimple
-                        del={false}
-                        edit={false}
-                        onTargetClick={() => inputRef?.current?.click()}
-                        onFileInputChange={onFileChange}
-                        fileInputRef={inputRef}
-                        accept={validTypes}
-                        sum={checkStock}
-                        handleDecrement={handleDecreaseStock}
-                        handleIncrement={handleIncreaseStock}
-                        ProQuantity={stock}
-                        pId=""
-                        tag={tags}
-                        ProImage={preview ?? '/images/dish-image-placeholder.png'}
-                        pName={names}
-                        ProPrice={values.ProPrice}
-                        ProDescuento={values?.ProDescuento}
-                        ProDescription={values.ProDescription}
-                        ValueDelivery={values.ValueDelivery}
-                    />
-                </div>
+                </aside>
             </div>
         ),
 
@@ -1077,8 +951,6 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
 
     return (
         <>
-            {loaAvailable && <Loading />}
-
             <div className={styles.food_component}>
                 <AwesomeModal
                     customHeight="70vh"
@@ -1099,24 +971,40 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                 <AwesomeModal
                     btnCancel
                     btnConfirm
-                    customHeight="200px"
+                    cancel={exitCopy.cancel}
+                    confirm={exitCopy.confirm}
+                    customHeight="auto"
                     footer={true}
                     header={false}
-                    onCancel={() => { }}
-                    onConfirm={cancelAll}
-                    onHide={handleOpenCloseAlert}
-                    padding="20px"
+                    onCancel={() => setOpenAlertClose(false)}
+                    onConfirm={() => {
+                        setOpenAlertClose(false);
+                        cancelAll();
+                    }}
+                    onHide={() => setOpenAlertClose(false)}
+                    padding="24px"
                     question={false}
                     show={openAlertClose}
                     size={MODAL_SIZES.small}
                     zIndex={getGlobalStyle('--z-index-high')}
                 >
-                    <Text size="3xl" weight="extrabold">
-                        Es posible que el producto no contenga todos los elementos
-                        necesarios.
-                    </Text>
-
-                    <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
+                    <div className={styles.exit_dialog} role="alertdialog" aria-labelledby="product-exit-title">
+                        <span className={styles.exit_dialog_icon} aria-hidden="true">
+                            <Icon
+                                icon={isProductCreated ? 'IconSuccess' : 'IconInfo'}
+                                size={22}
+                                color={getGlobalStyle(
+                                    isProductCreated ? '--color-icons-success' : '--color-icons-warning',
+                                )}
+                            />
+                        </span>
+                        <Text as="h2" id="product-exit-title" size="xl" weight="bold">
+                            {exitCopy.title}
+                        </Text>
+                        <Text as="p" size="sm" color="gray-dark">
+                            {exitCopy.body}
+                        </Text>
+                    </div>
                 </AwesomeModal>
 
                 <div className={styles.header_steps_sticky}>
@@ -1128,39 +1016,41 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                 </main>
 
                 <footer className={styles.container_steps_actions}>
-                    {active !== STEPS.DESSERTS && active !== STEPS.PRODUCT && (
-                        <Button
-                            onClick={() => {
-                                setActive((previous) => Math.max(STEPS.PRODUCT, previous - 1));
-                            }}
-                        >
-                            Volver
-                        </Button>
-                    )}
+                    <div className={styles.actions_secondary}>
+                        {pathname !== '/products' && (
+                            <Button onClick={handleRequestExit}>
+                                {isProductCreated ? 'Terminar luego' : 'Cancelar'}
+                            </Button>
+                        )}
 
-                    {pathname !== '/products' ? (
-                        <Button
-                            onClick={
-                                active === STEPS.DESSERTS ? handleOpenCloseAlert : cancelAll
-                            }
-                        >
-                            {active === STEPS.DESSERTS ? 'Cerrar' : 'Cancelar'}
-                        </Button>
-                    ) : (
-                        <div className={styles.actions_spacer} />
-                    )}
+                        {(active === STEPS.COMPLEMENTS || active === STEPS.AVAILABILITY) && (
+                            <Button onClick={() => setActive((previous) => previous - 1)}>
+                                Volver
+                            </Button>
+                        )}
+                    </div>
 
-                    <Button
-                        disabled={Boolean(disabled[active])}
-                        loading={loading}
-                        onClick={handleContinue}
-                        primary
-                        size="medium"
-                        iconName={currentButtonConfig.iconName}
-                        iconPosition="right"
-                    >
-                        {currentButtonConfig.label}
-                    </Button>
+                    <div className={styles.actions_primary}>
+                        {!isBusy && !currentValidation.isValid && currentValidation.firstError && (
+                            <p className={styles.step_hint} role="status" aria-live="polite">
+                                <Icon
+                                    icon="IconInfo"
+                                    size={14}
+                                    color={getGlobalStyle('--color-icons-warning')}
+                                />
+                                {currentValidation.firstError}
+                            </p>
+                        )}
+
+                        <StepActionButton
+                            label={currentButton.label}
+                            busyLabel={currentButton.busyLabel}
+                            busy={isBusy}
+                            disabled={!currentValidation.isValid}
+                            final={active === STEPS.AVAILABILITY}
+                            onClick={handleContinue}
+                        />
+                    </div>
                 </footer>
             </div>
         </>

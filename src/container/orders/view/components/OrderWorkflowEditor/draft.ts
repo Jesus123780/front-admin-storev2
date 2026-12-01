@@ -66,3 +66,23 @@ export function sameDraft (a: WorkflowDraft, b: WorkflowDraft): boolean {
   return a.enabled === b.enabled && same(a.transitions, b.transitions) && same(a.locked, b.locked)
 }
 
+
+/** "Usar el orden del tablero": each status goes to the next one; the last one is where the work ends. */
+export function linearDraft (draft: WorkflowDraft, orderedIds: readonly string[]): WorkflowDraft {
+  const transitions = new Set<string>()
+  for (let i = 0; i < orderedIds.length - 1; i++) { transitions.add(key(orderedIds[i], orderedIds[i + 1])) }
+  const last = orderedIds[orderedIds.length - 1]
+
+  return { ...draft, enabled: true, transitions, locked: new Set(last ? [last] : []) }
+}
+
+/** Statuses whose orders get stuck: no exit and not final. Any step can be entered by moving the sale from CONCLUIDA. */
+export function flowProblems (draft: WorkflowDraft, orderedIds: readonly string[]) {
+  const stuck = new Set<string>()
+  if (!draft.enabled) { return { stuck } }
+  for (const id of orderedIds) {
+    if (!draft.locked.has(id) && !orderedIds.some(to => hasTransition(draft, id, to))) { stuck.add(id) }
+  }
+
+  return { stuck }
+}

@@ -255,3 +255,38 @@ export function fromDateInput (value: string, end: boolean, timeZone: string = s
 
   return new Date(zonedDayStart(next.year, next.month, next.day, timeZone).getTime() - 1)
 }
+
+const PICKER_PRESETS: Readonly<Record<string, Exclude<OrdersPreset, 'custom'>>> = {
+  today: 'today',
+  yesterday: 'yesterday',
+  last7: '7days',
+  last30: '30days'
+}
+
+/**
+ * Range of a date-picker selection (browser-local calendar dates) in the STORE timezone.
+ * Known presets reuse `presetRange` so "Hoy" stays the store's day.
+ */
+export function pickerToRange (
+  preset: string,
+  startDate: Date,
+  endDate: Date,
+  now = new Date(),
+  timeZone: string = storeTimeZone()
+): DateRangeValue {
+  const known = PICKER_PRESETS[preset]
+  if (known !== undefined) { return presetRange(known, now, timeZone) }
+  const day = (d: Date) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+
+  return { fromDate: fromDateInput(day(startDate), false, timeZone), toDate: fromDateInput(day(endDate), true, timeZone) }
+}
+
+/** Store-timezone range as browser-local calendar dates (date-picker value). */
+export function rangeToPickerDates (range: DateRangeValue, timeZone: string = storeTimeZone()): { startDate: Date, endDate: Date } {
+  const toLocal = (date: Date) => {
+    const [year, month, day] = localDateInput(date, timeZone).split('-').map(Number)
+    return new Date(year, month - 1, day)
+  }
+
+  return { startDate: toLocal(range.fromDate), endDate: toLocal(range.toDate) }
+}

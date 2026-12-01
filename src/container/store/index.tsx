@@ -25,12 +25,11 @@ import {
   useUpdateManageStock
 } from 'npm-pkg-hook'
 import {
-  AlertInfo,
   AwesomeModal,
   getGlobalStyle,
-  RippleButton,
-  Row,
-  SearchBar
+  Icon,
+  SearchBar,
+  Text
 } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import { ProductFood } from 'pkg-components/stories/pages/GenerateSales/types'
@@ -51,10 +50,10 @@ import { ProductView } from '../product/view/product'
 import { TableSeating } from '../seating'
 import { Banner } from './banner'
 import { DeleteStore } from './deleteStore'
-import { TransferOwnership } from './transferOwnership'
 import { ButtonsAction } from './options/index'
 import { StickyBoundaryCategories } from './StickyBoundaryCategories'
 import styles from './styles.module.css'
+import { TransferOwnership } from './transferOwnership'
 
 type ModalKey = 1 | 2 | 3 | 4 | 5
 
@@ -920,7 +919,7 @@ export const Store: React.FC = () => {
    */
 const handleUpdateImageProduct = useCallback(
   async (): Promise<void> => {
-    if (pId == null) return
+    if (pId == null) {return}
 
     try {
       const response = await updateImageProducts({
@@ -1099,6 +1098,8 @@ const handleUpdateImageProduct = useCallback(
     // "Ver productos" muestre toda la información disponible.
     pCode: product?.pCode,
     stock: productStock,
+    reservedStock: product?.reservedStock,
+    availableStock: product?.availableStock,
     manageStock: product?.manageStock,
     ProQuantity: product?.ProQuantity,
     ProUniDisponibles: product?.ProUniDisponibles,
@@ -1387,65 +1388,6 @@ const handleUpdateImageProduct = useCallback(
           'normal'
       }}
     >
-      <AwesomeModal
-        customHeight='30%'
-        footer={false}
-        header={true}
-        onHide={() => {
-          setAlertModal(
-            false
-          )
-        }}
-        padding={getGlobalStyle(
-          '--spacing-lg'
-        )}
-        show={
-          alertModal &&
-          currentModalKey === 1
-        }
-        size='40%'
-        title='¿Eliminar este producto?'
-        zIndex={getGlobalStyle(
-          '--z-index-99999'
-        )}
-      >
-        <AlertInfo
-          message='Si eliminas el producto no aparecerá en tus productos y en tu inventario.'
-          type='warning'
-        />
-
-        <Row>
-          <RippleButton
-            margin={getGlobalStyle(
-              '--spacing-md'
-            )}
-            onClick={() => {
-              setAlertModal(
-                false
-              )
-            }}
-          >
-            Cancelar
-          </RippleButton>
-
-          <RippleButton
-            loading={
-              loadingDeleteProduct
-            }
-            margin={getGlobalStyle(
-              '--spacing-md'
-            )}
-            onClick={() => {
-              handleDelete({
-                pId,
-                pState: 1
-              })
-            }}
-          >
-            Eliminar
-          </RippleButton>
-        </Row>
-      </AwesomeModal>
 
       <div
         className={
@@ -1568,6 +1510,42 @@ const handleUpdateImageProduct = useCallback(
           currentModalKey
           ]
           : null}
+      </AwesomeModal>
+
+      {/* Confirmación de eliminación: va DESPUÉS del modal del producto y en su
+          misma capa para quedar encima (antes quedaba oculta detrás). */}
+      <AwesomeModal
+        btnCancel
+        btnConfirm
+        cancel='Cancelar'
+        confirm={loadingDeleteProduct ? 'Eliminando…' : 'Eliminar'}
+        customHeight='auto'
+        disabled={loadingDeleteProduct}
+        footer
+        header={false}
+        hideOnConfirm={false}
+        onCancel={() => { setAlertModal(false) }}
+        onConfirm={() => {
+          void handleDelete({ pId, pState: 1 })
+        }}
+        onHide={() => { setAlertModal(false) }}
+        padding='24px'
+        question={false}
+        show={alertModal && currentModalKey === 1}
+        size={MODAL_SIZES.small}
+        zIndex={getGlobalStyle('--z-index-modal')}
+      >
+        <div className={styles.confirm_dialog} role='alertdialog' aria-labelledby='delete-product-view-title'>
+          <span className={styles.confirm_icon} aria-hidden='true'>
+            <Icon icon='IconDelete' size={22} color={getGlobalStyle('--color-icons-primary')} />
+          </span>
+          <Text as='h2' id='delete-product-view-title' size='xl' weight='bold'>
+            {`¿Eliminar «${product?.pName ?? 'este producto'}»?`}
+          </Text>
+          <Text as='p' size='sm' color='gray-dark'>
+            Dejará de aparecer en tus productos, en tu tienda y en el inventario.
+          </Text>
+        </div>
       </AwesomeModal>
     </div>
   )

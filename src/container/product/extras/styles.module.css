@@ -284,6 +284,14 @@
    COMPLEMENTS HEADER (Complementos)
 ========================================================= */
 
+.complementsSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  /* Separa la lista de complementos de los grupos de opcionales. */
+  margin-bottom: var(--spacing-2xl);
+}
+
 .complementsHeader {
   width: 100%;
 

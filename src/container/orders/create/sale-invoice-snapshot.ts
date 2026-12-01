@@ -17,5 +17,5 @@ export interface InvoiceSnapshot {
 export const createInvoiceSnapshot = (sale:unknown,reference:string,expectedStoreId:string):InvoiceSnapshot => {
   const s=rec(sale),customer=rec(s.client)
   if(!expectedStoreId||str(s.idStore)!==expectedStoreId){throw new Error('El comercio de la venta no coincide con la sesión')}
-  return { reference,store:normalizeStore(s.store),client:selectClient([customer],{ cliId:customer.cliId }),date:receiptDate(str(s.createdAt)),view:buildPersistedReceipt(s,reference) }
+  return { reference,store:normalizeStore(s.store),client:selectClient([customer],{ cliId:customer.cliId }),date:receiptDate(str(s.createdAt)),view:buildPersistedReceipt(s,reference,Array.isArray(s.cashPaymentEvidence)?s.cashPaymentEvidence:[]) }
 }

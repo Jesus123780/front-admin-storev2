@@ -81,12 +81,44 @@ export function ColumnBadge ({ rule }: { rule: Pick<OrderBoardColumnRule, 'categ
     <>
       <span className={styles.chipInternal} title="Estado operativo: no genera movimientos contables.">Interno</span>
       {rule.locked && (
-        <span className={styles.chipLocked} title="Estado final del flujo: no pasa a otros estados internos; sí puede concluirse o cancelarse.">
+        <span className={styles.chipLocked} title="Aquí termina el camino: no pasa a otra columna; solo se cobra o se cancela.">
           <LockGlyph /> Final
         </span>
       )}
     </>
   )
+}
+
+/**
+ * Plain-language help for the column "i": what the column is, whether it moves money,
+ * and where its orders can go next. One idea per line (the popover keeps line breaks).
+ */
+export function columnHelp (rule: OrderBoardColumnRule, titleOf: (id: string) => string): string {
+  const lines: string[] = []
+  if (rule.description?.trim()) { lines.push(rule.description.trim()) }
+  const name = rule.title.trim().toUpperCase()
+
+  if (rule.kind === 'DERIVED') {
+    lines.push('Se llena sola con las ventas devueltas por completo. No se arrastran órdenes aquí.')
+  } else if (rule.category === 'FINANCIAL') {
+    if (name === 'CONCLUIDA') { lines.push('Ventas cobradas. Llegan aquí al registrar el pago.') }
+    else if (name === 'RECHAZADA') { lines.push('Ventas canceladas. Si estaba cobrada, al soltarla aquí se abre la devolución del dinero.') }
+    lines.push('Afecta dinero y contabilidad.')
+  } else {
+    lines.push('Solo organiza el trabajo: no mueve dinero.')
+    if (rule.locked) {
+      lines.push('Es el último paso: ya no pasa a otra columna interna.')
+    } else if (rule.allowedTargets === null) {
+      lines.push('Sus órdenes pueden ir a cualquier columna interna.')
+    } else if (rule.allowedTargets.length === 0) {
+      lines.push('Sus órdenes no pueden pasar a otra columna interna (revisa el flujo en ⚙).')
+    } else {
+      lines.push(`Después puede ir a: ${rule.allowedTargets.map(titleOf).join(', ')}.`)
+    }
+  }
+  if (!rule.itemsDraggable && rule.kind !== 'DERIVED') { lines.push('Sus órdenes no se arrastran.') }
+
+  return lines.join('\n')
 }
 
 /**
@@ -129,7 +161,7 @@ export function DragOrders ({
       return {
         id: rule.id,
         title: rule.title,
-        description: rule.description ?? undefined,
+        description: columnHelp(rule, id => byId.get(id)?.title ?? id),
         color: rule.color ?? tone?.color,
         backgroundColor: rule.backgroundColor ?? tone?.backgroundColor,
         totalCount: group.length,
@@ -165,7 +197,7 @@ export function DragOrders ({
     }
 
     return result
-  }, [model, limits])
+  }, [model, limits, byId])
 
   const handleMove = useCallback(({ itemId, sourceColumnId, targetColumnId }: KanbanMove) => {
     if (sourceColumnId === targetColumnId || pendingCodes?.has(itemId)) { return }

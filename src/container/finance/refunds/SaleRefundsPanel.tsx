@@ -2,16 +2,24 @@
 import {
  type RefundDisposition, type RefundLineInput,useSaleRefundAccounting, useSaleRefunds 
 } from 'npm-pkg-hook'
-import { Text } from 'pkg-components'
+import {
+ StatusTag, type StatusTone, Text 
+} from 'pkg-components'
 import {
  useContext, useEffect, useMemo, useRef, useState 
 } from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { formatCOP, minorText } from '../../orders/view/components/ViewOrder/helpers/order-format'
 import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard'
 import styles from './SaleRefundsPanel.module.css'
-import { formatCOP, minorText } from '../../orders/view/components/ViewOrder/helpers/order-format'
+
+const REFUND_STATUS: Record<string, { label: string, tone: StatusTone }> = {
+  PENDING_EXTERNAL: { label: 'Pendiente de proveedor', tone: 'pending' },
+  COMPLETED: { label: 'Confirmada', tone: 'success' },
+  CANCELLED: { label: 'Cancelada', tone: 'expired' }
+}
 
 const formatMinor = (minor: string) => {
   const n = BigInt(minor)
@@ -35,7 +43,10 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
   const [cancelId, setCancelId] = useState('')
   const [cashArmed, setCashArmed] = useState(false)
   const pendingAttempt = useRef<{ signature: string; key: string } | null>(null)
-  const { preview, refunds, busy, loading, error, request, confirmExternal, cancel } = useSaleRefunds(searched)
+  const { preview, refunds, busy, loading, error, request, confirmExternal, cancel, quoteCash } = useSaleRefunds(searched)
+  // Efectivo exacto a entregar, calculado por el servidor con la misma lógica que el registro.
+  const [cashQuote, setCashQuote] = useState<{ amountMinor: string, cashMinor: string } | null>(null)
+  const [quoting, setQuoting] = useState(false)
   const accounting = useSaleRefundAccounting(searched)
   const cash = preview?.paymentKind === 'CASH'
   const selectedLines = useMemo<RefundLineInput[]>(() => (preview?.lines ?? []).flatMap(line => {
@@ -43,7 +54,7 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
     return quantity > 0 ? [{ shoppingCartId: line.shoppingCartId, quantity,
       disposition: dispositions[line.shoppingCartId] ?? 'RESTOCK' }] : []
   }), [preview, quantities, dispositions])
-  const disabled = busy || loading
+  const disabled = busy || loading || quoting
   const { canOperation } = useAccess()
   const canRequest = canOperation('requestSaleRefund')
   const canConfirm = canOperation('confirmExternalSaleRefund')
@@ -62,7 +73,23 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
     }
   }, [])
 
-  useEffect(() => { setCashArmed(false) }, [searched, scope, quantities, dispositions, reason, cashSessionId, defaultDisposition])
+  useEffect(() => { setCashArmed(false); setCashQuote(null) }, [searched, scope, quantities, dispositions, reason, cashSessionId, defaultDisposition])
+  /** Antes de armar la entrega: cotiza el efectivo exacto; sin cotización no se puede confirmar. */
+  async function reviewCash() {
+    if (!searched || !cashSessionId) { void submit(); return }
+    setQuoting(true)
+    try {
+      const quote = await quoteCash({ saleReference: searched, scope, items: scope === 'SELECTED' ? selectedLines : null, defaultDisposition, cashSessionId })
+      if (!quote.representable) {
+        sendNotification({ title: 'Importe no entregable', description: 'Este efectivo no se puede entregar con las denominaciones del turno.', backgroundColor: 'error' })
+        return
+      }
+      setCashQuote({ amountMinor: quote.amountMinor, cashMinor: quote.cashMinor })
+      setCashArmed(true)
+    } catch (cause) {
+      sendNotification({ title: 'No se pudo calcular el efectivo', description: cause instanceof Error ? cause.message : 'Intenta de nuevo.', backgroundColor: 'error' })
+    } finally { setQuoting(false) }
+  }
   async function submit() {
     if (!searched || !preview) {return}
     if (cash && !cashSessionId) {
@@ -70,7 +97,8 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
       return
     }
     const data = { saleReference: searched, scope, items:scope==='SELECTED'?selectedLines:null,
-      defaultDisposition, cashSessionId:cash?cashSessionId:null, reason: reason.trim() }
+      defaultDisposition, cashSessionId:cash?cashSessionId:null, reason: reason.trim(),
+      expectedCashMinor: cash ? cashQuote?.cashMinor ?? null : null }
     const signature = JSON.stringify(data)
     if (pendingAttempt.current && pendingAttempt.current.signature !== signature) {
       sendNotification({ title:'Verifica el intento anterior',description:'Antes de cambiar la devolución, confirma en el historial que la solicitud anterior no fue registrada.',backgroundColor:'error' })
@@ -165,9 +193,9 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
           {!accounting.data.getSaleRefundAccounting.kardexVerified&&<p role='alert' className={styles.error}>Hay movimientos de stock pendientes de conciliación.</p>}
           {accounting.data.getSaleRefundAccounting.stockIssues.length>0&&<p role='alert' className={styles.error}>Revisa movimientos de inventario: {accounting.data.getSaleRefundAccounting.stockIssues.join(', ')}</p>}
         </section>}
-        {cashArmed&&cash&&<p role='alert' className={styles.error}>Confirma físicamente que entregaste al cliente el importe correcto. El siguiente clic registrará el reembolso y la salida de caja.</p>}
+        {cashArmed&&cash&&cashQuote&&<p role='alert' className={styles.error}>Entrega exactamente <strong>{formatMinor(cashQuote.cashMinor)}</strong> en efectivo{cashQuote.cashMinor!==cashQuote.amountMinor?<> (devolución de {formatMinor(cashQuote.amountMinor)}; el efectivo se ajusta a las denominaciones de la caja y al redondeo del cobro original, y al completar la venta suma lo que el cliente pagó)</>:null}. El siguiente clic registrará el reembolso y la salida de caja.</p>}
         <p className={styles.help}>{cash?'Se entregará efectivo desde la caja activa y se registrará REFUND_CASH.':'La solicitud quedará pendiente hasta que un supervisor confirme el abono del proveedor externo.'}</p>
-        {canRequest ? <button type='button' disabled={disabled||reason.trim().length===0||(!preview.lines.some(l=>l.remainingQuantity>0))||(scope==='SELECTED'&&selectedLines.length===0)} onClick={()=>{ if(cash&&!cashArmed){setCashArmed(true);return} void submit() }}>
+        {canRequest ? <button type='button' disabled={disabled||reason.trim().length===0||(!preview.lines.some(l=>l.remainingQuantity>0))||(scope==='SELECTED'&&selectedLines.length===0)} onClick={()=>{ if(cash&&!cashArmed){void reviewCash();return} void submit() }}>
           {busy?'Procesando…':cash?(cashArmed?'Confirmar entrega de efectivo':'Revisar devolución de efectivo'):'Solicitar devolución externa'}
         </button> : <p className={styles.help}>Tu rol puede consultar devoluciones, pero no solicitarlas.</p>}
       </div>
@@ -176,7 +204,8 @@ export function SaleRefundsPanel({ cashSessionId }: { cashSessionId?: string | n
         {refunds.length===0&&<p>Aún no se han registrado devoluciones para esta venta.</p>}
         {refunds.map(refund=><div className={styles.history} key={refund.id}>
           <strong>{formatMinor(refund.amountMinor)}</strong>
-          <small>{refund.status==='PENDING_EXTERNAL'?'Pendiente de proveedor':refund.status==='COMPLETED'?'Confirmada':'Cancelada'} · {refund.reason}</small>
+          <StatusTag label={REFUND_STATUS[refund.status]?.label ?? 'Cancelada'} size='sm' tone={REFUND_STATUS[refund.status]?.tone ?? 'expired'} />
+          <small>{refund.reason}</small>
           {refund.status==='PENDING_EXTERNAL'&&<div className={styles.row}>
             {canConfirm&&<button className={styles.secondary} disabled={disabled} type='button' onClick={()=>{setConfirmId(refund.id);setCancelId('')}}>Confirmar abono</button>}
             {canCancel&&<button className={styles.secondary} disabled={disabled} type='button' onClick={()=>{setCancelId(refund.id);setConfirmId('')}}>Cancelar</button>}

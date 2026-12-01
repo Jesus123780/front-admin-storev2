@@ -16,7 +16,8 @@ import {
   useStore,
   type WithdrawPendingSaleCancellationInput
 } from 'npm-pkg-hook'
-import { getDateFormatter } from 'npm-pkg-hook'
+import { getDateFormatter, QUOTE_SALE_REFUND_CASH, type RefundCashQuote } from 'npm-pkg-hook'
+import { useApolloClient } from '@apollo/client'
 import { Button, Text } from 'pkg-components'
 import {
   type FormEvent,
@@ -264,11 +265,26 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
   const saleReady = Boolean(cancellation && cancellation.saleReference === reference &&
     !sale.loading && !sale.error && canAudit)
   const isCash = cancellation?.paymentKind === 'CASH'
+  // Efectivo exacto a entregar con la caja elegida, calculado por el servidor como en la devolución real.
+  const apollo = useApolloClient()
+  const [cashQuote, setCashQuote] = useState<RefundCashQuote | null>(null)
+  const quoteSessionId = isCash && cancellation?.canRequest ? cashSession?.id ?? null : null
+  useEffect(() => {
+    setCashQuote(null)
+    if (!quoteSessionId || !reference) return
+    let alive = true
+    apollo.query<{ quoteSaleRefundCash: RefundCashQuote }>({
+      query: QUOTE_SALE_REFUND_CASH, fetchPolicy: 'no-cache',
+      variables: { input: { saleReference: reference, scope: 'FULL_REMAINING', defaultDisposition, cashSessionId: quoteSessionId } }
+    }).then(result => { if (alive) setCashQuote(result.data?.quoteSaleRefundCash ?? null) })
+      .catch(() => { if (alive) setCashQuote(null) })
+    return () => { alive = false }
+  }, [apollo, quoteSessionId, reference, defaultDisposition, cancellation?.confirmedRefundMinor])
   const isUnpaid = cancellation?.cancellationStatus === 'NOT_CONCLUDED' && cancellation.historicalState !== 4
   const pendingRefund = cancellation?.latestCancellationRefund?.status === 'PENDING_EXTERNAL'
     ? cancellation.latestCancellationRefund : null
   const canRequestFull = Boolean(saleReady && cancellation?.canRequest && canExecuteFull && selectedLines.length &&
-    (!isCash || cashSession) && acknowledged && reason.trim().length > 0 &&
+    (!isCash || (cashSession && cashQuote?.representable)) && acknowledged && reason.trim().length > 0 &&
     !sale.busy && !submitting && storageReady && !storageError && !attempt)
   // C-01: a paid cancellation stuck before its refund was linked. Any approver may resolve it.
   const isStuck = Boolean(cancellation?.operationId &&
@@ -376,7 +392,8 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
       disposition: defaultDisposition,
       // Every outstanding line is covered, exactly once, as required by the backend.
       lineDispositions,
-      cashSessionId: isCash ? cashSession!.id : null
+      cashSessionId: isCash ? cashSession!.id : null,
+      expectedCashMinor: isCash ? cashQuote?.cashMinor ?? null : null
     }
     void runAttempt(createAttempt({ action: 'requestFull', reference, input }))
   }
@@ -534,7 +551,9 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
           </div>
           <div className={styles.moneyGrid}>
             <MoneyItem label='Mercancía original' amount={cancellation.originalMerchandiseMinor} />
-            <MoneyItem label='Cobro original' amount={cancellation.originalCollectedMinor} />
+            <MoneyItem label='Cobro original' amount={cancellation.originalCollectedMinor}
+              help={cancellation.originalCollectedMinor !== null && cancellation.originalMerchandiseMinor !== null && cancellation.originalCollectedMinor !== cancellation.originalMerchandiseMinor
+                ? 'Efectivo cobrado con redondeo: es lo que se devuelve' : undefined} />
             <MoneyItem label='Devoluciones confirmadas' amount={cancellation.confirmedRefundMinor} />
             <MoneyItem label='Devoluciones pendientes' amount={cancellation.pendingRefundMinor} />
             <MoneyItem label='Mercancía neta' amount={cancellation.verified ? cancellation.effectiveMerchandiseMinor : null}
@@ -653,6 +672,11 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
                   {sessionLoading ? 'Consultando sesión…' : cashSession
                     ? `Caja abierta · ${cashSession.businessDate} · turno ${cashSession.id.slice(0, 8)}`
                     : 'Esta caja no tiene una sesión OPEN válida para el operador autenticado.'}
+                </Text>}
+                {cashSession && <Text as='p' className={styles.micro} role='status'>
+                  {cashQuote
+                    ? `Efectivo a entregar: ${showMoney(cashQuote.cashMinor)}${cashQuote.cashMinor !== cashQuote.amountMinor ? ` (mercancía ${showMoney(cashQuote.amountMinor)}; ajustado al redondeo del cobro y a las denominaciones de la caja)` : ''}`
+                    : 'Calculando el efectivo a entregar…'}
                 </Text>}
                 <div className={styles.buttonRow}>
                   <Button type='button' disabled={!validRegister || sessionLoading} onClick={() => {

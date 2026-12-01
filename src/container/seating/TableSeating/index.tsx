@@ -11,6 +11,7 @@ import {
   Icon,
   InputHooks,
   RippleButton,
+  StatusTag,
   Text
 } from 'pkg-components'
 import {
@@ -23,6 +24,7 @@ import {
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { isTableBusy } from '../../orders/create/tableBusy'
 import {
   batchNames,
   type CatalogTable,
@@ -114,12 +116,14 @@ export const TableSeating = () => {
   const { sendNotification } = useContext(Context)
   const { can } = useAccess()
   const canEdit = can('settings', 'update')
-  const [data, { loading }] = useStoreTables() as [{ storeTables?: Array<Record<string, unknown> | null> } | undefined, { loading: boolean }]
-  const { tables: floor } = useTableFloor() as { tables: Array<{ tableId: string; session?: unknown }> }
+  const [data, { loading, error, refetch }] = useStoreTables() as [{ storeTables?: Array<Record<string, unknown> | null> } | undefined, { loading: boolean; error?: unknown; refetch: () => Promise<unknown> }]
+  // A failed load must not look like «no tables».
+  const loadFailed = !loading && error !== undefined && error !== null && (data?.storeTables ?? null) === null
+  const { tables: floor } = useTableFloor()
   const { createTables, updateTable, pending } = useStoreTableManager({ sendNotification })
 
   const tables = useMemo(() => toCatalog(data?.storeTables), [data])
-  const occupied = useMemo(() => new Set(floor.filter(table => table.session !== null && table.session !== undefined).map(table => table.tableId)), [floor])
+  const occupied = useMemo(() => new Set(floor.filter(isTableBusy).map(table => table.tableId)), [floor])
   const sections = useMemo(() => sectionsOf(tables), [tables])
 
   const [mode, setMode] = useState<EditorMode | null>(null)
@@ -204,14 +208,14 @@ export const TableSeating = () => {
         </dl>
         <div className={styles.headerActions}>
           <Link className={styles.linkButton} href='/tables'>
-            <Icon icon='IconChair' size={16} /> Ver en Salón
+            <Icon icon='IconChair' size={14} /> Ver en Salón
           </Link>
           {canEdit && (
             <>
               <button className={styles.secondaryButton} onClick={() => { open({ kind: 'batch' }) }} type='button'>Crear varias</button>
-              <div className={styles.primaryAction}>
-                <RippleButton onClick={() => { open({ kind: 'create' }) }} type='button'>Nueva mesa</RippleButton>
-              </div>
+              <button className={styles.primaryButton} onClick={() => { open({ kind: 'create' }) }} type='button'>
+                <Icon color='#ffffff' icon='IconPlus' size={14} /> Nueva mesa
+              </button>
             </>
           )}
         </div>
@@ -230,9 +234,14 @@ export const TableSeating = () => {
                 value={search}
               />
               <div className={styles.segmented} role='group' aria-label='Filtrar por estado'>
-                {([['all', `Todas (${tables.length})`], ['active', `Activas (${activeCount})`], ['inactive', `Inactivas (${tables.length - activeCount})`]] as const).map(([value, label]) => (
-                  <button aria-pressed={filter === value} className={filter === value ? styles.segmentActive : ''} key={value} onClick={() => { setFilter(value) }} type='button'>{label}</button>
-                ))}
+                {([['all', 'Todas', tables.length, null], ['active', 'Activas', activeCount, 'success'], ['inactive', 'Inactivas', tables.length - activeCount, 'expired']] as const).map(([value, label, count, tone]) => {
+                  const content = <>{label}<span className={styles.filterCount}>{count}</span></>
+                  return (
+                    <button aria-pressed={filter === value} className={filter === value ? styles.segmentActive : ''} key={value} onClick={() => { setFilter(value) }} type='button'>
+                      {tone === null ? <span className={styles.filterAll}>{content}</span> : <StatusTag label={content} tone={tone} />}
+                    </button>
+                  )
+                })}
               </div>
             </div>
           )}
@@ -243,7 +252,15 @@ export const TableSeating = () => {
             </div>
           )}
 
-          {!loading && tables.length === 0 && (
+          {loadFailed && (
+            <div className={styles.empty} role='alert'>
+              <Text size='lg' weight='bold'>No fue posible cargar las mesas</Text>
+              <Text size='sm' className={styles.muted}>Revisa la conexión e inténtalo de nuevo.</Text>
+              <button className={styles.secondaryButton} onClick={() => { void refetch() }} type='button'>Reintentar</button>
+            </div>
+          )}
+
+          {!loading && !loadFailed && tables.length === 0 && (
             <div className={styles.empty}>
               <TablePreview seats={4} size={120} />
               <Text size='lg' weight='bold'>Aún no tienes mesas</Text>
@@ -261,6 +278,16 @@ export const TableSeating = () => {
               <h3 className={styles.groupTitle}>
                 {group.section}
                 <span>{group.tables.length} {group.tables.length === 1 ? 'mesa' : 'mesas'} · {seatLabel(group.seats)}</span>
+                {(() => {
+                  const withTab = group.tables.filter(table => table.active && occupied.has(table.tableId)).length
+                  const inactive = group.tables.filter(table => !table.active).length
+                  return (
+                    <>
+                      {withTab > 0 && <StatusTag label={`${withTab} con cuenta`} size='sm' tone='progress' />}
+                      {inactive > 0 && <StatusTag label={`${inactive} ${inactive === 1 ? 'inactiva' : 'inactivas'}`} size='sm' tone='expired' />}
+                    </>
+                  )
+                })()}
               </h3>
               <ul className={styles.grid}>
                 {group.tables.map(table => {
@@ -273,9 +300,11 @@ export const TableSeating = () => {
                       <div className={styles.cardBody}>
                         <strong className={styles.cardTitle} title={table.tableName}>{table.tableName}</strong>
                         <span className={styles.cardMeta}>{seatLabel(table.seats)}</span>
-                        <span className={`${styles.badge} ${!table.active ? styles.badgeOff : hasSession ? styles.badgeBusy : styles.badgeOn}`}>
-                          {!table.active ? 'Inactiva' : hasSession ? 'Cuenta abierta' : 'Disponible'}
-                        </span>
+                        <StatusTag
+                          label={!table.active ? 'Inactiva' : hasSession ? 'Cuenta abierta' : 'Disponible'}
+                          size='sm'
+                          tone={!table.active ? 'expired' : hasSession ? 'progress' : 'success'}
+                        />
                       </div>
                       {canEdit && (
                         <div className={styles.cardActions}>

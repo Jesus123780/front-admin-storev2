@@ -1,6 +1,6 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
   useAmountInput,
   useCategoriesProduct,
@@ -10,9 +10,7 @@ import {
   useEditProduct,
   useFormTools,
   useGetOneProductsFood,
-  useImageUploaderProduct,
   useRestockProduct,
-  useSetImageProducts,
   useUpdateManageStock,
   useUpdateProductCategory
 } from 'npm-pkg-hook'
@@ -57,8 +55,8 @@ export const Update = ({ id = '' } = { id: null }) => {
   const [updateManageStock] = useUpdateManageStock()
   const [restockProduct] = useRestockProduct()
   const [restockLoading, setRestockLoading] = useState(false)
-  const [updateImageProducts] = useSetImageProducts()
-  const [updateImageLoading, setUpdateImageLoading] = useState(false)
+  // Portada de la galería (se actualiza al subir/ordenar/quitar imágenes).
+  const [galleryCover, setGalleryCover] = useState<string | null | undefined>(undefined)
   const { setAlertBox, sendNotification } = useContext(Context)
 
   const [handleChange, handleSubmit, setDataValue, { dataForm, errorForm }] = useFormTools({
@@ -88,7 +86,7 @@ export const Update = ({ id = '' } = { id: null }) => {
    * success so the UI stays in sync and the floor moves up.
    */
   const handleRestockProduct = async () => {
-    if (!id || targetStock <= currentStock) return
+    if (!id || targetStock <= currentStock) {return}
     setRestockLoading(true)
     try {
       const response = await restockProduct({ pId: id, stock: targetStock })
@@ -198,6 +196,21 @@ export const Update = ({ id = '' } = { id: null }) => {
     )
     setModal(!modal)
   }
+  // Llegada desde el detalle del inventario (`?open=extras|optionals`): abre esa sección una vez cargado.
+  const openSection = useSearchParams().get('open')
+  const autoOpenedRef = useRef(false)
+  useEffect(() => {
+    if (autoOpenedRef.current || loading || !dataProduct) {return}
+    if (openSection === 'extras') {
+      autoOpenedRef.current = true
+      handleOpenModal()
+    } else if (openSection === 'optionals') {
+      autoOpenedRef.current = true
+      setShowDessert(true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo debe dispararse al terminar la carga
+  }, [loading, dataProduct, openSection])
+
   const propsExtra = {
     handleAdd: handleAddExtra,
     handleRemove,
@@ -317,10 +330,10 @@ export const Update = ({ id = '' } = { id: null }) => {
 
   /** Updates the category only when the selected value is different. */
   const handleSaveCategory = async (): Promise<void> => {
-    if (id === null || id === undefined || id === '') return
+    if (id === null || id === undefined || id === '') {return}
 
     // Do not execute the category mutation when nothing changed.
-    if (selectedCategory === carProId) return
+    if (selectedCategory === carProId) {return}
 
     if (!selectedCategory) {
       sendNotification({
@@ -456,12 +469,7 @@ export const Update = ({ id = '' } = { id: null }) => {
             response?.data?.editProductFoods?.success
           )
 
-          if (!productUpdated) return
-
-          // Keep the existing image upload behavior.
-          if (image) {
-            void handleUpdateImageProduct()
-          }
+          if (!productUpdated) {return}
 
           // Save the category from this same main form button.
           // handleSaveCategory skips the mutation when the category did not change.
@@ -516,56 +524,11 @@ export const Update = ({ id = '' } = { id: null }) => {
 
   }, [id, router, dataProduct])
 
-  const propsUploadProductImage = useImageUploaderProduct({
-    sendNotification
-  })
-  const { image, preview } = propsUploadProductImage
-
-  // Already-saved image for this product (filename stored in DB). Served by the
-  // Next.js route `/api/images/[filename]`, which reads from the same folder the
-  // backend writes to (PATH_EXTERNAL_OS).
-  const savedProImage: string = dataProduct?.ProImage ?? ''
-  const savedImageSrc = savedProImage && !savedProImage.startsWith('/images/')
-    ? `/api/images/${savedProImage}`
+  // Images are managed by the gallery (CatalogGallery); the preview shows its cover.
+  const savedProImage: string = galleryCover === undefined ? (dataProduct?.ProImage ?? '') : (galleryCover ?? '')
+  const previewSrc = savedProImage && !savedProImage.startsWith('/images/')
+    ? `/api/images/${encodeURIComponent(savedProImage)}`
     : '/images/placeholder-image.webp'
-
-  // What the preview card shows: the freshly selected/cropped image (base64)
-  // if the user just picked one, otherwise the image already saved on disk.
-  const previewSrc = preview || savedImageSrc
-
-  /**
-   * Upload the currently selected product image via the GraphQL `setImageProducts`
-   * mutation (multipart upload). Uses the File produced by the image uploader hook.
-   */
-  const handleUpdateImageProduct = async () => {
-    if (!image) {
-      sendNotification({
-        title: 'Selecciona una imagen',
-        description: 'Primero elige o arrastra una imagen para el producto.',
-        backgroundColor: 'warning'
-      })
-      return
-    }
-
-    setUpdateImageLoading(true)
-    try {
-      const response = await updateImageProducts({ pId: id, image })
-      const { success, message } = response?.data?.setImageProducts ?? {}
-      sendNotification({
-        title: success ? 'Imagen actualizada' : 'No se pudo actualizar',
-        description: message ?? (success ? 'La imagen del producto se actualizó.' : 'Error al actualizar la imagen.'),
-        backgroundColor: success ? 'success' : 'error'
-      })
-    } catch (err) {
-      sendNotification({
-        title: 'Error',
-        description: err instanceof Error ? err.message : 'Error al actualizar la imagen del producto.',
-        backgroundColor: 'error'
-      })
-    } finally {
-      setUpdateImageLoading(false)
-    }
-  }
 
 
   return (
@@ -618,7 +581,9 @@ export const Update = ({ id = '' } = { id: null }) => {
             handleForm={handleForm}
             categories={categories}
             loading={loading}
-            propsImageEdit={propsUploadProductImage}
+            onImagesChange={images => {
+              setGalleryCover(images.find(image => image.isCover)?.fileName ?? null)
+            }}
             onFileInputChange={onFileInputChange}
             src={src}
             sendNotification={sendNotification}
@@ -646,16 +611,6 @@ export const Update = ({ id = '' } = { id: null }) => {
                 ProImage={previewSrc}
 
               />
-              <Button
-                primary={true}
-                loading={updateImageLoading}
-                styles={{ marginTop: getGlobalStyle('--spacing-lg') }}
-                onClick={() => {
-                  return handleUpdateImageProduct()
-                }}
-              >
-                Guardar imagen
-              </Button>
               <Divider marginBottom={getGlobalStyle('--spacing-lg')} />
               <Column style={{ gap: getGlobalStyle('--spacing-m'), marginBottom: getGlobalStyle('--spacing-2xl') }}>
                 <Text
@@ -795,7 +750,7 @@ export const Update = ({ id = '' } = { id: null }) => {
                   return onHideDessert()
                 }}
                 show={showDessert}
-                size='100vw'
+                size={MODAL_SIZES.large}
                 zIndex='999999999'
               >
                 <OptionalExtraProducts {...dissertProps} />

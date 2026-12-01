@@ -1,11 +1,17 @@
 'use client'
 
-import { Icon } from 'pkg-components'
+import {
+  Button,
+  InputQuery,
+  LayoutSwitcher,
+  NewSelect,
+  ReportDateRangePicker,
+  type ReportDateRangeValue
+} from 'pkg-components'
 import type { CSSProperties } from 'react'
 
 import type {
   OrdersLayout,
-  OrdersPreset,
   OrdersSort
 } from '@/container/orders/types'
 
@@ -26,9 +32,9 @@ interface Props {
   onLayout: (value: OrdersLayout) => void
   sort: OrdersSort
   onSort: (value: OrdersSort) => void
-  preset: OrdersPreset
-  onPreset: (value: Exclude<OrdersPreset, 'custom'>) => void
-  onOpenDateFilter: () => void
+  /** Period shown by the date picker (local calendar dates). */
+  period: ReportDateRangeValue
+  onPeriod: (value: ReportDateRangeValue) => void
   /** One chip per board column (same ids and counts as the board). */
   chips: ColumnChip[]
   selectedColumns: string[]
@@ -45,75 +51,93 @@ interface Props {
   onTable?: (tableId: string) => void
 }
 
-const periods: Array<{ value: Exclude<OrdersPreset, 'custom'>; label: string }> = [
-  { value: 'today', label: 'Hoy' },
-  { value: 'yesterday', label: 'Ayer' },
-  { value: '7days', label: '7 días' },
-  { value: '30days', label: '30 días' }
+const sortOptions: Array<{ value: OrdersSort; name: string }> = [
+  { value: 'newest', name: 'Más recientes' },
+  { value: 'oldest', name: 'Más antiguas' },
+  { value: 'amount-desc', name: 'Mayor valor' },
+  { value: 'amount-asc', name: 'Menor valor' }
 ]
 
+type SelectEvent = { target?: { value?: unknown } }
+
 export function OrdersToolbar ({
-  search, onSearch, layout, onLayout, sort, onSort, preset, onPreset, onOpenDateFilter, tables, tableId, onTable,
+  search, onSearch, layout, onLayout, sort, onSort, period, onPeriod, tables, tableId, onTable,
   chips, selectedColumns, onToggleColumn, onClearColumns, totalCount, onRefresh, refreshing, onManageStatuses
 }: Props) {
+  const tableOptions = [{ tableId: '', tableName: 'Todas las mesas' }, ...(tables ?? [])]
+
   return (
     <div className={styles.root}>
       <div className={styles.bar}>
-        <div className={styles.segmented} role="group" aria-label="Vista">
-          <button type="button" aria-pressed={layout === 'columns'} onClick={() => onLayout('columns')}>
-            <Icon icon="IconGrid" size={15} color="currentColor" /> Tablero
-          </button>
-          <button type="button" aria-pressed={layout === 'list'} onClick={() => onLayout('list')}>
-            <Icon icon="IconListBullet" size={15} color="currentColor" /> Lista
-          </button>
+        <div className={styles.layout}>
+          <LayoutSwitcher ariaLabel="Vista" layout={layout} setLayout={onLayout} size="sm" />
         </div>
 
-        <div className={styles.segmented} role="group" aria-label="Período">
-          {periods.map(period => (
-            <button key={period.value} type="button" aria-pressed={preset === period.value} onClick={() => onPreset(period.value)}>
-              {period.label}
-            </button>
-          ))}
-          <button type="button" aria-pressed={preset === 'custom'} onClick={onOpenDateFilter} aria-label="Rango personalizado">
-            <Icon icon="IconCalendar" size={15} color="currentColor" />
-            <span className={styles.hideNarrow}>Rango</span>
-          </button>
+        <div className={styles.period}>
+          <ReportDateRangePicker label="" maxDate={new Date()} onChange={onPeriod} value={period} />
         </div>
 
-        <label className={styles.search}>
-          <Icon icon="IconSearch" size={15} color="currentColor" />
-          <span className={styles.srOnly}>Buscar por código de orden</span>
-          <input type="search" value={search} onChange={event => onSearch(event.target.value)} placeholder="Buscar código" autoComplete="off" />
-        </label>
+        <InputQuery
+          className={styles.search}
+          dataForm={{ search }}
+          handleChange={event => onSearch(event.target.value)}
+          placeholder="Buscar código"
+        />
 
+        <div className={styles.filters}>
         {(tables?.length ?? 0) > 0 && onTable !== undefined && (
-          <label className={styles.sort}>
-            <span className={styles.srOnly}>Filtrar por mesa</span>
-            <select value={tableId ?? ''} onChange={event => onTable(event.target.value)}>
-              <option value="">Todas las mesas</option>
-              {tables?.map(table => <option key={table.tableId} value={table.tableId}>{table.tableName}</option>)}
-            </select>
-          </label>
+          <div className={styles.select}>
+            <NewSelect
+              id="orders-table-filter"
+              name="tableId"
+              optionName="tableName"
+              options={tableOptions}
+              title="Mesa"
+              value={tableId ?? ''}
+              getOptionValue={option => String((option as { tableId: string }).tableId)}
+              onChange={(event: SelectEvent) => onTable(String(event?.target?.value ?? ''))}
+            />
+          </div>
         )}
 
-        <label className={styles.sort}>
-          <span className={styles.srOnly}>Ordenar</span>
-          <select value={sort} onChange={event => onSort(event.target.value as OrdersSort)}>
-            <option value="newest">Más recientes</option>
-            <option value="oldest">Más antiguas</option>
-            <option value="amount-desc">Mayor valor</option>
-            <option value="amount-asc">Menor valor</option>
-          </select>
-        </label>
+        <div className={styles.select}>
+          <NewSelect
+            id="orders-sort"
+            name="sort"
+            optionName="name"
+            options={sortOptions}
+            title="Ordenar"
+            value={sort}
+            getOptionValue={option => (option as { value: string }).value}
+            onChange={(event: SelectEvent) => {
+              const value = String(event?.target?.value ?? '')
+              if (sortOptions.some(option => option.value === value)) { onSort(value as OrdersSort) }
+            }}
+          />
+        </div>
 
-        <button type="button" className={styles.icon} onClick={onRefresh} disabled={refreshing} aria-label="Actualizar órdenes" title="Actualizar">
-          <span className={refreshing ? styles.spin : undefined}><Icon icon="IconReload" size={16} color="currentColor" /></span>
-        </button>
+        </div>
+
+        <div className={styles.actions}>
+          <Button
+          aria-label="Actualizar órdenes"
+          disabled={refreshing}
+          iconName="IconReload"
+          loading={refreshing}
+          onClick={onRefresh}
+          title="Actualizar"
+          type="button"
+        />
         {onManageStatuses && (
-          <button type="button" className={styles.icon} onClick={onManageStatuses} aria-label="Configurar estados y flujo" title="Estados y flujo">
-            <Icon icon="IconConfig" size={16} color="currentColor" />
-          </button>
+          <Button
+            aria-label="Configurar estados y flujo"
+            iconName="IconConfig"
+            onClick={onManageStatuses}
+            title="Estados y flujo"
+            type="button"
+          />
         )}
+        </div>
       </div>
 
       <div className={styles.chips} role="group" aria-label="Filtrar por columna">

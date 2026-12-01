@@ -19,6 +19,7 @@ import {
  Icon,
  Image,
  PhoneInput,
+ StatusTag,
  Text
 } from 'pkg-components'
 import {
@@ -490,7 +491,7 @@ export default function WhatsAppDashboard() {
 
                 <div><div className={styles.cardEyebrow}>CUENTA</div><h2>Conexión de WhatsApp</h2><p>Escanea el código QR para vincular tu cuenta.</p></div>
 
-                <span className={`${styles.connectionBadge} ${isReady ? styles.connectionBadgeActive : styles.connectionBadgeInactive}`}><span className={styles.statusDot} />{isReady ? 'Lista' : isAuthenticated ? 'Preparando' : 'Pendiente'}</span>
+                <StatusTag label={isReady ? 'Lista' : isAuthenticated ? 'Preparando' : 'Pendiente'} size='sm' tone={isReady ? 'success' : isAuthenticated ? 'progress' : 'pending'} />
 
               </div>
 

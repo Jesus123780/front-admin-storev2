@@ -7,12 +7,16 @@ import {
   useUpdateCartCookie
 } from 'npm-pkg-hook'
 import {
+  AwesomeModal,
   CardProducts,
   EmptyData,
+  getGlobalStyle,
+  Icon,
   Loading,
   Skeleton,
   Text
 } from 'pkg-components'
+import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import type { ProductFood } from 'pkg-components/stories/pages/GenerateSales/types'
 import React, { useCallback, useState } from 'react'
 
@@ -83,6 +87,8 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
     loading: false,
     id: null
   })
+  /** Producto que espera confirmación antes de eliminarse. */
+  const [pendingDelete, setPendingDelete] = useState<ProductFood | null>(null)
 
   const handleClickDelete = useCallback(
     async (food: ProductFood): Promise<void> => {
@@ -118,6 +124,12 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
     [handleDelete, handleRemoveProductToCookieCart, sendNotification]
   )
 
+  const confirmDelete = (): void => {
+    const food = pendingDelete
+    setPendingDelete(null)
+    if (food) { void handleClickDelete(food) }
+  }
+
   if (loadingCatProd) {
     return (
       <div className={styles.loading}>
@@ -140,6 +152,36 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
   return (
     <>
       {loading && <Loading />}
+
+      <AwesomeModal
+        btnCancel
+        btnConfirm
+        cancel='Cancelar'
+        confirm='Eliminar'
+        customHeight='auto'
+        footer
+        header={false}
+        onCancel={() => { setPendingDelete(null) }}
+        onConfirm={confirmDelete}
+        onHide={() => { setPendingDelete(null) }}
+        padding='24px'
+        question={false}
+        show={pendingDelete !== null}
+        size={MODAL_SIZES.small}
+        zIndex={getGlobalStyle('--z-index-high')}
+      >
+        <div className={styles.confirm_dialog} role='alertdialog' aria-labelledby='delete-product-title'>
+          <span className={styles.confirm_icon} aria-hidden='true'>
+            <Icon icon='IconDelete' size={22} color={getGlobalStyle('--color-icons-primary')} />
+          </span>
+          <Text as='h2' id='delete-product-title' size='xl' weight='bold'>
+            {`¿Eliminar «${pendingDelete?.pName ?? 'este producto'}»?`}
+          </Text>
+          <Text as='p' size='sm' color='gray-dark'>
+            Dejará de mostrarse en tu tienda y se quitará de los carritos abiertos.
+          </Text>
+        </div>
+      </AwesomeModal>
 
       <div className={styles.content__categories}>
         {data.map((category, index) => {
@@ -180,9 +222,7 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
                       >
                         <CardProducts
                           food={food}
-                          handleDelete={() => {
-                            void handleClickDelete(food)
-                          }}
+                          handleDelete={() => { setPendingDelete(food) }}
                           image={
                             <Image
                               alt={food?.pName ?? 'Producto'}

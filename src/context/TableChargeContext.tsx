@@ -24,14 +24,29 @@ export interface PendingTableCharge {
 }
 
 /**
+ * The POS builds an order (products, extras, optionals, notes) that is sent to a table tab
+ * instead of being charged.
+ * - sessionId null: the table is free; its tab is opened on the first send (never an empty tab
+ *   for a table the cashier picked and then left).
+ * - stay: chosen from the POS ("Enviar a mesa"): after each send the POS stays on the table for
+ *   the next round. From the floor the POS closes after sending.
+ */
+export interface TableOrderMode {
+  kind: 'order'
+  sessionId: string | null
+  tableId: string
+  tableName: string
+  stay?: boolean
+}
+
+/**
  * What the layout's single POS is doing for a table:
  * - charge: the tab is loaded in the cart and charged with the normal sale flow;
- * - order: the POS builds an order (products, extras, optionals, notes) that is
- *   sent to the tab instead of being charged.
+ * - order: see TableOrderMode.
  */
 export type TablePosMode =
   | ({ kind: 'charge' } & PendingTableCharge)
-  | { kind: 'order', sessionId: string, tableId: string, tableName: string }
+  | TableOrderMode
 
 interface TablePosValue {
   /** Requested by the floor, not yet applied by the POS. */

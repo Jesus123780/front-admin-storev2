@@ -21,6 +21,8 @@ interface IModalOrder {
   downloading?: boolean
   /** Status-movement history expanded (card menu "Historial de estados" or header button). */
   historyOpen?: boolean
+  /** Changes on every explicit request to see the history: the panel scrolls to it once per change. */
+  historyRequest?: number
   onHistoryOpenChange?: (open: boolean) => void
 }
 
@@ -30,7 +32,7 @@ interface IModalOrder {
  * model as the cards; the board history lives here, collapsed by default.
  */
 export const ModalOrder: React.FC<IModalOrder> = ({
-  state, columns, columnId, onClose, onRetry, onPrint, onPdf, downloading = false, historyOpen = false, onHistoryOpenChange
+  state, columns, columnId, onClose, onRetry, onPrint, onPdf, downloading = false, historyOpen = false, historyRequest = 0, onHistoryOpenChange
 }) => {
   const historyRef = useRef<HTMLElement | null>(null)
   const order = state.order
@@ -39,10 +41,21 @@ export const ModalOrder: React.FC<IModalOrder> = ({
   const column = resolvedColumnId ? columns.find(c => c.id === resolvedColumnId) : undefined
   const finance = order ? financeOf(order) : null
 
-  // Bring the history into view when it is asked for (it lives below the detail).
+  // Bring the history into view once per request (it lives below the detail), waiting for the
+  // order if it is still loading; refetches of the same order must not scroll while the user reads.
+  const lastRequest = useRef(0)
+  const pendingScroll = useRef(false)
   useEffect(() => {
-    if (historyOpen && order) {historyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-  }, [historyOpen, order])
+    if (historyRequest !== lastRequest.current) {
+      lastRequest.current = historyRequest
+      pendingScroll.current = true
+    }
+    if (!historyOpen) { pendingScroll.current = false }
+    if (pendingScroll.current && order) {
+      pendingScroll.current = false
+      historyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [historyOpen, historyRequest, order])
 
   return (
     <LateralModal

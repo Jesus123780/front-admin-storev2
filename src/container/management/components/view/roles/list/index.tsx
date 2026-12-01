@@ -9,8 +9,8 @@ import {
   getGlobalStyle,
   Icon,
   Section,
-  Table,
-  Tag
+  StatusTag,
+  Table
 } from 'pkg-components'
 import type {
   CSSProperties,
@@ -729,13 +729,10 @@ export const ListRoles = ({
 
       case 'state':
         return (
-          <Tag
-            backgroundColor={activeRole ? 'success-light' : 'gray-light'}
-            color={activeRole ? 'white' : 'gray'}
+          <StatusTag
             label={activeRole ? 'Activo' : 'Inactivo'}
-            rounded='full'
             size='sm'
-            weight='semibold'
+            tone={activeRole ? 'success' : 'review'}
           />
         )
 

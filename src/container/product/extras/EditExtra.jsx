@@ -4,7 +4,7 @@ import {
   OptionalExtraProducts,
   ChoicesHeader
 } from 'pkg-components'
-import { transformDataToDessert } from 'npm-pkg-hook'
+import { describeSelectionRule, ruleFromGroup, transformDataToDessert } from 'npm-pkg-hook'
 
 export const EditExtra = ({
   openModalCatExtra,
@@ -38,8 +38,8 @@ export const EditExtra = ({
         <div>
           <ChoicesHeader
             title={infoExtra.OptionalProName}
-            descrition={`Escoge hasta ${infoExtra.numbersOptionalOnly} opciones.`}
-            label={infoExtra.required === 1 ? 'OBLIGATORIO' : ''}
+            description={describeSelectionRule(ruleFromGroup(infoExtra))}
+            label={ruleFromGroup(infoExtra).required ? 'Obligatorio' : ''}
             deleting={true}
             handleDelete={() => { return handleDeleteCatOptional(infoExtra) }}
           />

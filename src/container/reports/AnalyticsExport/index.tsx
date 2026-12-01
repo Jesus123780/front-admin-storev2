@@ -10,11 +10,11 @@ import {
   Text
 } from 'pkg-components'
 import {
+  type FC,
   useCallback,
   useContext,
   useMemo,
-  useState,
-  type FC
+  useState
 } from 'react'
 
 import { Context } from '@/context/Context'
@@ -197,7 +197,7 @@ export const ReportDownloadsPanel: FC = () => {
       ))
       .map((report) => report.id)
 
-    if (eligibleIds.length === 0) return
+    if (eligibleIds.length === 0) {return}
 
     setSelected((previous) => {
       const next = new Set(previous)
@@ -213,7 +213,7 @@ export const ReportDownloadsPanel: FC = () => {
   }, [exportFormat])
 
   const handleGenerate = useCallback(async (): Promise<void> => {
-    if (!canGenerate) return
+    if (!canGenerate) {return}
 
     await submit({
       reportIds: Array.from(effectiveSelected),

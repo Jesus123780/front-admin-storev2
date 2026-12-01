@@ -123,7 +123,7 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
                   note={note}
                   onSaveNote={onSaveNote}
                 />
-                <OrderPayments paymentMethod={order?.paymentMethod} financials={order?.financials} change={order?.change} />
+                <OrderPayments paymentMethod={order?.paymentMethod} financials={order?.financials} change={order?.change} cashRounding={order?.cashRounding} />
                 <OrderActions
                   handlePrint={handlePrint}
                   disabled={loading || !orderCode}

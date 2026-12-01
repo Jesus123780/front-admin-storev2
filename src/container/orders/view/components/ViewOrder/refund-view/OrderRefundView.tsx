@@ -3,8 +3,8 @@
 import { Icon, Tag } from 'pkg-components'
 import React from 'react'
 
-import styles from './OrderRefundView.module.css'
 import { formatCOP, minorText } from '../helpers/order-format'
+import styles from './OrderRefundView.module.css'
 
 /** Tipos de la proyección refundSummary que devuelve getOneSalesStore. */
 export type RefundCommercialStatus =

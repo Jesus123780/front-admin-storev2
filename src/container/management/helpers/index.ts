@@ -18,7 +18,8 @@ export const ACTIONS = [
   'delete',
   'approve',
   'cancel',
-  'export'
+  'export',
+  'read_all'
 ] as const
 
 export const ACTION_LABELS: Record<
@@ -31,7 +32,8 @@ export const ACTION_LABELS: Record<
   delete: 'Eliminar',
   approve: 'Aprobar',
   cancel: 'Anular',
-  export: 'Exportar'
+  export: 'Exportar',
+  read_all: 'Ver lo de otros empleados'
 }
 
 export const DEFAULT_FILTERS = {

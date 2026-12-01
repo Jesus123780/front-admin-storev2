@@ -1,13 +1,16 @@
 
 'use client'
 
-import { gql, useMutation } from '@apollo/client'
+import {
+ gql, useApolloClient, useMutation 
+} from '@apollo/client'
 import {
   getDateFormatter,
-  useCreateCategoryProduct,
   usePaginatedCategories
 } from 'npm-pkg-hook'
-import { AwesomeModal, getGlobalStyle, Icon, Pagination, RippleButton, Table, TableCell, Tag, Text, formatNumber } from 'pkg-components'
+import {
+ AwesomeModal, formatNumber,getGlobalStyle, Icon, Pagination, RippleButton, StatusTag, type StatusTone, Table, TableCell, Text 
+} from 'pkg-components'
 import React, {
   useCallback,
   useContext,
@@ -18,8 +21,10 @@ import React, {
   useState
 } from 'react'
 
+import { CatalogGallery, type CatalogGalleryHandle } from '../../components/CatalogGallery'
 import { useAccess } from '../../context/AccessContext'
 import { Context } from '../../context/Context'
+import { categoryImageSrc } from './category-image'
 import styles from './styles.module.css'
 
 // ============================================
@@ -34,6 +39,7 @@ export interface Category {
   id?: string | null
   pName?: string | null
   ProDescription?: string | null
+  ProImage?: string | null
   pState?: number | null
   createdAt?: CategoryDate
   updatedAt?: CategoryDate
@@ -43,6 +49,8 @@ interface CategoriesProps {
   isDragDisabled?: boolean
   onDeleteCategory?: (category: Category) => Promise<void>
   columnStorageKey?: string
+  /** Status tab selected on mount (e.g. 'archived' for /categories/disabled). */
+  defaultStatus?: StatusFilter
 }
 
 interface CategoryForm {
@@ -51,7 +59,7 @@ interface CategoryForm {
   catDescription: string
 }
 
-type StatusFilter =
+export type StatusFilter =
   | 'all'
   | 'active'
   | 'inactive'
@@ -93,7 +101,8 @@ const EMPTY_CATEGORIES: Category[] = []
 
 const CATEGORY_REFETCH_QUERIES = [
   'CatProductsPaginated',
-  'catProductsAll'
+  'catProductsAll',
+  'getCatProductsWithProduct'
 ]
 
 const STATUS_FILTERS: Record<
@@ -129,6 +138,52 @@ const EDIT_CATEGORY_PRODUCT = gql`
     }
   }
 `
+
+const CREATE_CATEGORY_PRODUCT = gql`
+  mutation CreateCategoryProductWithId($input: InputCatProducts) {
+    updatedProducts(input: $input) {
+      success
+      message
+      data {
+        carProId
+      }
+    }
+  }
+`
+
+const ARCHIVE_CATEGORY_PRODUCT = gql`
+  mutation ArchiveCategoryProduct($carProId: ID!) {
+    archiveCategoryProduct(carProId: $carProId) {
+      success
+      message
+    }
+  }
+`
+
+const RESTORE_CATEGORY_PRODUCT = gql`
+  mutation RestoreCategoryProduct($carProId: ID!) {
+    restoreCategoryProduct(carProId: $carProId) {
+      success
+      message
+    }
+  }
+`
+
+interface CategoryMutationResult {
+  success: boolean
+  message: string
+}
+
+/** pState of a deleted (archived) category. */
+const ARCHIVED_STATE = -1
+
+interface CreateCategoryProductData {
+  updatedProducts: {
+    success: boolean
+    message: string
+    data: { carProId: string } | null
+  } | null
+}
 
 const NUMBER_FORMATTER = { format: (value: number): string => formatNumber(value) }
 
@@ -180,6 +235,22 @@ const formatDate = (value?: CategoryDate): string => {
   return timestamp === null
     ? '—'
     : getDateFormatter().formatDate(timestamp)
+}
+
+/** Full, readable value for the date cell tooltip (store date pattern + 24h time). */
+const formatDateTitle = (value?: CategoryDate): string | undefined => {
+  const timestamp = getTimestamp(value)
+  if (timestamp === null) {return undefined}
+
+  const formatter = getDateFormatter()
+  const time = formatter.formatDateIntl(timestamp, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  })
+
+  return `${formatter.formatDate(timestamp)} ${time}`
 }
 
 const formatTableDate = (
@@ -384,6 +455,8 @@ const CATEGORY_COLUMNS: TableColumns = [
     minWidth: 180,
     maxWidth: 380,
     dataType: 'datetime',
+    // Date + HH:MM by default; the column menu (⋮) can still change it.
+    displayFormat: 'dateTimeMinutes',
     sortable: true,
     draggable: true,
     resizable: true,
@@ -397,6 +470,8 @@ const CATEGORY_COLUMNS: TableColumns = [
     minWidth: 185,
     maxWidth: 380,
     dataType: 'datetime',
+    // Date + HH:MM by default; the column menu (⋮) can still change it.
+    displayFormat: 'dateTimeMinutes',
     sortable: true,
     draggable: true,
     resizable: true,
@@ -472,90 +547,70 @@ const ActionButton = ({
 // Category status
 // ============================================
 
+const CATEGORY_STATUS: Record<number, { tone: StatusTone, label: string }> = {
+  1: { tone: 'success', label: 'Activa' },
+  0: { tone: 'review', label: 'Inactiva' },
+  [ARCHIVED_STATE]: { tone: 'expired', label: 'Archivada' }
+}
+
 const CategoryStatus = ({
   state
 }: {
   state?: number | null
 }) => {
-  switch (state) {
-    case 1:
-      return (
-        <Tag
-          color='white'
-          backgroundColor='success'
-          variant='solid'
-          rounded='sm'
-          size='sm'
-          weight='medium'
-          className={styles.activeTag}
-        >
-          <span className={styles.statusContent}>
-            <span
-              className={styles.statusDot}
-              aria-hidden='true'
-            />
-            Activa
-          </span>
-        </Tag>
-      )
+  const status = CATEGORY_STATUS[Number(state)] ?? { tone: 'expired' as const, label: 'Sin estado' }
 
-    case 0:
-      return (
-        <Tag
-          color='gray'
-          backgroundColor='gray-light'
-          variant='solid'
-          rounded='sm'
-          size='sm'
-          weight='medium'
-        >
-          <span className={styles.statusContent}>
-            <span
-              className={styles.statusDot}
-              aria-hidden='true'
-            />
-            Inactiva
-          </span>
-        </Tag>
-      )
-
-    case -1:
-      return (
-        <Tag
-          color='black'
-          backgroundColor='warning-light'
-          variant='solid'
-          rounded='sm'
-          size='sm'
-          weight='medium'
-        >
-          <span className={styles.statusContent}>
-            <span
-              className={styles.statusDot}
-              aria-hidden='true'
-            />
-            Archivada
-          </span>
-        </Tag>
-      )
-
-    default:
-      return (
-        <Tag
-          label='Sin estado'
-          color='gray'
-          backgroundColor='gray-light'
-          variant='solid'
-          rounded='sm'
-          size='sm'
-        />
-      )
-  }
+  return (
+    <StatusTag
+      tone={status.tone}
+      label={status.label}
+      size='sm'
+    />
+  )
 }
 
 // ============================================
 // Category identity
 // ============================================
+
+const CategoryAvatar = ({
+  image
+}: {
+  image?: string | null
+}) => {
+  const src = categoryImageSrc(image)
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const showImage = Boolean(src) && failedSrc !== src
+
+  return (
+    <div
+      className={styles.categoryAvatar}
+      data-has-image={showImage || undefined}
+      aria-hidden='true'
+    >
+      {showImage && src
+        ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={src}
+            alt=''
+            loading='lazy'
+            decoding='async'
+            className={styles.categoryAvatarImage}
+            onError={() => { setFailedSrc(src) }}
+          />
+        )
+        : (
+          <Icon
+            icon='IconCategorie'
+            size={21}
+            color='var(--color-icons-gray)'
+            style={{ cursor: 'inherit' }}
+          />
+        )}
+    </div>
+  )
+}
 
 const CategoryIdentity = ({
   category
@@ -564,17 +619,7 @@ const CategoryIdentity = ({
 }) => {
   return (
     <div className={styles.categoryIdentity}>
-      <div
-        className={styles.categoryAvatar}
-        aria-hidden='true'
-      >
-        <Icon
-          icon='IconCategorie'
-          size={21}
-          color='var(--color-icons-gray)'
-          style={{ cursor: 'inherit' }}
-        />
-      </div>
+      <CategoryAvatar image={category.ProImage} />
 
       <div className={styles.categoryCopy}>
         <Text
@@ -767,7 +812,8 @@ const FeedbackState = ({
 export const Categories: React.FC<CategoriesProps> = ({
   isDragDisabled = true,
   onDeleteCategory,
-  columnStorageKey = 'categories:table-layout:v1'
+  columnStorageKey = 'categories:table-layout:v2',
+  defaultStatus = 'all'
 }) => {
   const uid = useId()
 
@@ -775,7 +821,8 @@ export const Categories: React.FC<CategoriesProps> = ({
   const { canOperation } = useAccess()
   const canCreateCategory = canOperation('updatedProducts')
   const canEditCategory = canOperation('editOneCategoryProduct')
-  const canDeleteCategory = canOperation('deleteCatOfProducts')
+  const canDeleteCategory = canOperation('archiveCategoryProduct')
+  const canRestoreCategory = canOperation('restoreCategoryProduct')
 
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -786,7 +833,7 @@ export const Categories: React.FC<CategoriesProps> = ({
   const [search, setSearch] = useState('')
 
   const [status, setStatus] =
-    useState<StatusFilter>('all')
+    useState<StatusFilter>(defaultStatus)
 
   const [modal, setModal] =
     useState<ModalState>(null)
@@ -820,17 +867,34 @@ export const Categories: React.FC<CategoriesProps> = ({
     pageSize: 20
   })
 
-  const {
+  const apolloClient = useApolloClient()
+
+  const [
     createCategory,
-    loading: creatingCategory
-  } = useCreateCategoryProduct({
-    refetchQueryNames: CATEGORY_REFETCH_QUERIES
-  })
+    { loading: creatingCategory }
+  ] = useMutation<CreateCategoryProductData>(CREATE_CATEGORY_PRODUCT)
 
   const [
     editCategory,
     { loading: editingCategory }
   ] = useMutation(EDIT_CATEGORY_PRODUCT)
+
+  const [archiveCategoryMutation] = useMutation<{ archiveCategoryProduct: CategoryMutationResult | null }>(ARCHIVE_CATEGORY_PRODUCT)
+  const [restoreCategoryMutation] = useMutation<{ restoreCategoryProduct: CategoryMutationResult | null }>(RESTORE_CATEGORY_PRODUCT)
+
+  /** Default delete: soft delete (archive). Products keep their category. */
+  const archiveCategory = useCallback(async (category: Category) => {
+    const { data } = await archiveCategoryMutation({ variables: { carProId: category.carProId } })
+    const result = data?.archiveCategoryProduct
+    if (!result?.success) {
+      throw new Error(result?.message || 'No fue posible eliminar la categoría.')
+    }
+  }, [archiveCategoryMutation])
+
+  const deleteCategory = onDeleteCategory ?? archiveCategory
+
+  // Gallery of the form: on creation it keeps the images until the category exists.
+  const galleryRef = useRef<CatalogGalleryHandle>(null)
 
   // ==========================================
   // Derived state
@@ -850,7 +914,7 @@ export const Categories: React.FC<CategoriesProps> = ({
 
   const hasFilters =
     Boolean(searchDraft.trim()) ||
-    status !== 'all'
+    status !== defaultStatus
 
   const totalPages = Number.isSafeInteger(
     pagination?.totalPages
@@ -976,7 +1040,7 @@ export const Categories: React.FC<CategoriesProps> = ({
   const clearFilters = () => {
     setSearchDraft('')
     setSearch('')
-    setStatus('all')
+    setStatus(defaultStatus)
     goToPage(1)
     searchRef.current?.focus()
   }
@@ -1077,7 +1141,7 @@ export const Categories: React.FC<CategoriesProps> = ({
     if (
       mutationLockRef.current ||
       isSaving ||
-      !onDeleteCategory
+      !canDeleteCategory
     ) {return}
 
     setFormError('')
@@ -1086,11 +1150,47 @@ export const Categories: React.FC<CategoriesProps> = ({
       type: 'delete',
       category
     })
-  }, [isSaving, onDeleteCategory])
+  }, [isSaving, canDeleteCategory])
 
   // ==========================================
   // Save
   // ==========================================
+
+  /** Refreshes every category list in the app (this table, POS tabs, selects). */
+  const refreshCategoryQueries = async () => {
+    try {
+      await apolloClient.refetchQueries({ include: CATEGORY_REFETCH_QUERIES })
+    } catch {
+      notify(
+        'Cambios guardados',
+        'La operación fue completada, pero el listado no pudo actualizarse.',
+        'warning'
+      )
+    }
+  }
+
+  /** Restores an archived category as active. */
+  const restoreCategory = useCallback(async (category: Category) => {
+    if (mutationLockRef.current || isSaving) {return}
+
+    mutationLockRef.current = true
+    setMutationBusy(true)
+
+    try {
+      const { data } = await restoreCategoryMutation({ variables: { carProId: category.carProId } })
+      const result = data?.restoreCategoryProduct
+      if (!result?.success) {
+        throw new Error(result?.message || 'No fue posible restaurar la categoría.')
+      }
+      notify('Categoría restaurada', `«${category.pName || 'Sin nombre'}» vuelve a estar activa.`, 'success')
+      await apolloClient.refetchQueries({ include: CATEGORY_REFETCH_QUERIES })
+    } catch (error) {
+      notify('No se pudo restaurar la categoría', getErrorMessage(error), 'error')
+    } finally {
+      mutationLockRef.current = false
+      setMutationBusy(false)
+    }
+  }, [apolloClient, isSaving, notify, restoreCategoryMutation])
 
   const saveCategory = async (
     event: React.FormEvent<HTMLFormElement>
@@ -1121,6 +1221,8 @@ export const Categories: React.FC<CategoriesProps> = ({
     setFormError('')
 
     try {
+      let carProId: string
+
       if (modal.type === 'edit') {
         const { data } = await editCategory({
           variables: {
@@ -1138,27 +1240,52 @@ export const Categories: React.FC<CategoriesProps> = ({
             'El servidor no confirmó la actualización.'
           )
         }
+
+        carProId = modal.category.carProId
       } else {
-        await createCategory({
-          pName,
-          ProDescription
+        const { data } = await createCategory({
+          variables: { input: { pName, ProDescription } }
         })
+
+        const result = data?.updatedProducts
+
+        if (!result?.success || !result.data?.carProId) {
+          throw new Error(
+            result?.message ||
+            'No fue posible crear la categoría.'
+          )
+        }
+
+        carProId = result.data.carProId
       }
+
+      // The category is saved at this point: an image failure must not undo it.
+      // Creation: upload the images chosen in the gallery (edit applies them immediately).
+      const imageError = !isEdit
+        ? await galleryRef.current?.commit(carProId) ?? null
+        : null
 
       resetModal()
 
-      notify(
-        isEdit
-          ? 'Categoría actualizada'
-          : 'Categoría creada',
-        `La categoría «${pName}» se guardó correctamente.`,
-        'success'
-      )
-
-      // Creation already refetches through the hook.
-      if (isEdit) {
-        await refreshAfterMutation()
+      if (imageError) {
+        notify(
+          isEdit
+            ? 'Categoría actualizada sin imagen'
+            : 'Categoría creada sin imagen',
+          `«${pName}» se guardó, pero la imagen no: ${imageError} Puedes volver a subirla desde «Editar».`,
+          'warning'
+        )
+      } else {
+        notify(
+          isEdit
+            ? 'Categoría actualizada'
+            : 'Categoría creada',
+          `La categoría «${pName}» se guardó correctamente.`,
+          'success'
+        )
       }
+
+      await refreshCategoryQueries()
     } catch (error) {
       const message = getErrorMessage(error)
 
@@ -1182,7 +1309,6 @@ export const Categories: React.FC<CategoriesProps> = ({
   const confirmDelete = async () => {
     if (
       modal?.type !== 'delete' ||
-      !onDeleteCategory ||
       mutationLockRef.current ||
       isSaving
     ) {return}
@@ -1194,13 +1320,13 @@ export const Categories: React.FC<CategoriesProps> = ({
     setFormError('')
 
     try {
-      await onDeleteCategory(category)
+      await deleteCategory(category)
 
       resetModal()
 
       notify(
         'Categoría eliminada',
-        `La categoría «${category.pName || 'Sin nombre'}» fue eliminada.`,
+        `«${category.pName || 'Sin nombre'}» se movió a «Archivadas». Puedes restaurarla desde allí.`,
         'success'
       )
 
@@ -1319,7 +1445,7 @@ export const Categories: React.FC<CategoriesProps> = ({
                     noWrap
                     color='var(--color-text-gray-light)'
                     className={styles.numericValue}
-                    title={String(originalCategory.createdAt ?? '')}
+                    title={formatDateTitle(originalCategory.createdAt)}
                   >
                     {formatTableDate(
                       category.createdAt,
@@ -1336,7 +1462,7 @@ export const Categories: React.FC<CategoriesProps> = ({
                     noWrap
                     color='var(--color-text-gray-light)'
                     className={styles.numericValue}
-                    title={String(originalCategory.updatedAt ?? '')}
+                    title={formatDateTitle(originalCategory.updatedAt)}
                   >
                     {formatTableDate(
                       category.updatedAt,
@@ -1360,7 +1486,18 @@ export const Categories: React.FC<CategoriesProps> = ({
                       />
                     )}
 
-                    {onDeleteCategory && canDeleteCategory && (
+                    {category.pState === ARCHIVED_STATE
+                      ? canRestoreCategory && (
+                        <ActionButton
+                          icon='IconReload'
+                          label={`Restaurar ${category.pName || 'categoría'}`}
+                          disabled={isSaving}
+                          onClick={() => {
+                            void restoreCategory(originalCategory)
+                          }}
+                        />
+                      )
+                      : canDeleteCategory && (
                       <ActionButton
                         icon='IconDelete'
                         label={`Eliminar ${category.pName || 'categoría'}`}
@@ -1370,7 +1507,7 @@ export const Categories: React.FC<CategoriesProps> = ({
                           openDelete(originalCategory)
                         }}
                       />
-                    )}
+                      )}
                   </div>
                 )
                 break
@@ -1402,9 +1539,12 @@ export const Categories: React.FC<CategoriesProps> = ({
   }, [
     categoryById,
     isSaving,
-    onDeleteCategory,
+    canEditCategory,
+    canDeleteCategory,
+    canRestoreCategory,
     openEdit,
-    openDelete
+    openDelete,
+    restoreCategory
   ])
 
   // ==========================================
@@ -1855,6 +1995,18 @@ export const Categories: React.FC<CategoriesProps> = ({
             </div>
           )}
 
+          {/* Creación: las imágenes se suben al crear. Edición: se aplican al momento. */}
+          <CatalogGallery
+            ref={galleryRef}
+            key={modal?.type === 'edit' ? modal.category.carProId : 'new-category'}
+            entityType='CATEGORY'
+            entityId={modal?.type === 'edit' ? modal.category.carProId : null}
+            itemName={form.catName}
+            title='Imágenes de la categoría'
+            disabled={isSaving}
+            onChange={() => { void apolloClient.refetchQueries({ include: CATEGORY_REFETCH_QUERIES }).catch(() => undefined) }}
+          />
+
           <div className={styles.formField}>
             <div className={styles.fieldHeading}>
               <label htmlFor={`${uid}-name`}>
@@ -2064,8 +2216,9 @@ export const Categories: React.FC<CategoriesProps> = ({
                 lineHeight='relaxed'
                 color='var(--color-text-black)'
               >
-                Esta operación puede afectar a los productos
-                asociados. Verifica que deseas continuar.
+                Dejará de aparecer en el catálogo y en el punto de venta.
+                Sus productos no se modifican y podrás restaurarla
+                desde «Archivadas».
               </Text>
             </div>
 

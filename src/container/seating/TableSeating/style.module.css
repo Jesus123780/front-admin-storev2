@@ -21,15 +21,15 @@
   border-radius: 16px;
 }
 .headerText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.stats { display: flex; gap: var(--spacing-lg, 16px); margin: 0; }
-.stats div { display: flex; flex-direction: column; align-items: center; min-width: 64px; }
-.stats dt { font-size: 12px; color: var(--color-neutral-gray-dark, #6b6b6b); }
-.stats dd { margin: 0; font-size: 20px; font-weight: 700; color: var(--color-text-black, #2c2c2c); }
+.stats { display: grid; grid-template-columns: repeat(3, 76px); align-items: center; margin: 0; padding-right: var(--spacing-lg, 16px); border-right: 1px solid var(--color-neutral-gray-silver, #ececec); }
+.stats div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.stats dt { font-size: 12px; line-height: 16px; white-space: nowrap; color: var(--color-neutral-gray-dark, #6b6b6b); }
+.stats dd { margin: 0; font-size: 20px; line-height: 24px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--color-text-black, #2c2c2c); }
 .headerActions { display: flex; align-items: center; gap: var(--spacing-sm, 8px); flex-wrap: wrap; justify-content: flex-end; }
-.primaryAction { width: 150px; }
 
 .linkButton,
-.secondaryButton {
+.secondaryButton,
+.primaryButton {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -64,22 +64,49 @@
   font-size: 14px;
 }
 
-.segmented { display: inline-flex; width: fit-content; padding: 3px; gap: 2px; border-radius: 10px; background: #f0f0f2; }
+.segmented { display: inline-flex; flex-wrap: wrap; width: fit-content; gap: 8px; }
 .segmented button {
+  display: inline-flex;
+  padding: 0;
   border: 0;
-  background: transparent;
-  padding: 6px 12px;
   border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-neutral-gray-dark, #6b6b6b);
+  background: transparent;
   cursor: pointer;
   white-space: nowrap;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
 }
-.segmented .segmentActive { background: var(--color-base-white, #fff); color: var(--color-text-black, #2c2c2c); box-shadow: 0 1px 2px rgb(0 0 0 / 8%); }
+.segmented button:hover { transform: translateY(-1px); }
+.segmented button:focus-visible { outline: 2px solid var(--color-text-primary, #ea1d2c); outline-offset: 2px; }
+/* Selected filter: ring + tag color (never color alone). */
+.segmented .segmentActive { box-shadow: 0 0 0 2px var(--color-base-white, #fff), 0 0 0 4px var(--color-text-primary, #ea1d2c); }
+/* "Todas" has no status: StatusTag shape, neutral surface. */
+.filterAll {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 5px 10px;
+  border: 1px solid var(--color-neutral-gray, #dcdcdc);
+  border-radius: 6px;
+  background: var(--color-base-white, #fff);
+  color: var(--color-text-black, #2c2c2c);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+}
+.filterCount {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
 
 .group { display: flex; flex-direction: column; gap: var(--spacing-sm, 8px); }
-.groupTitle { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 15px; font-weight: 700; }
+.groupTitle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 700; }
 .groupTitle span { font-size: 12px; font-weight: 500; color: var(--color-neutral-gray-dark, #6b6b6b); }
 
 .grid {
@@ -110,11 +137,6 @@
 .cardTitle { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cardMeta { font-size: 12px; color: var(--color-neutral-gray-dark, #6b6b6b); }
 .cardActions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 4px; border-top: 1px solid var(--color-neutral-gray-silver, #f0f0f0); padding-top: 6px; margin-top: 6px; }
-
-.badge { align-self: flex-start; width: fit-content; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
-.badgeOn { background: #e8f6ee; color: #1b7a43; }
-.badgeBusy { background: #fff3e0; color: #9a5b00; }
-.badgeOff { background: #eeeeef; color: #666; }
 
 .textButton {
   border: 0;
@@ -207,3 +229,15 @@
   .wrapper { padding: 12px; }
   .grid { grid-template-columns: 1fr; }
 }
+
+/* Same size and shape as the other header buttons; only the color marks the main action. */
+.primaryButton {
+  justify-content: center;
+  border-color: var(--color-primary-red, #e01e37);
+  background: var(--color-primary-red, #e01e37);
+  color: var(--color-base-white, #fff);
+}
+.primaryButton:hover { filter: brightness(0.94); }
+.linkButton:focus-visible,
+.secondaryButton:focus-visible,
+.primaryButton:focus-visible { outline: 2px solid var(--color-primary-red, #e01e37); outline-offset: 2px; }

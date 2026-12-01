@@ -10,6 +10,7 @@ import { Context } from '../../context/Context'
 import { resetAccessSnapshot, setAccessSnapshot } from '../../utils/access/accessStore'
 import { revokeSession } from '../../utils/access/revokeSession'
 import { MY_STORES, type MyStoreItem } from '../../utils/access/storeQueries'
+import { evictScopedData, SCOPED_QUERIES } from './scopedCache'
 
 /**
  * Keeps the module-level access snapshot (used by the Apollo access link) in
@@ -52,7 +53,10 @@ export const AccessSync = ({ idStore }: { idStore: string }) => {
         return
       }
 
-      void client.refetchQueries({ include: ['myAccess', 'permissionCatalog', 'GetModules'] })
+      // A role change may flip the visibility scope (read_all): drop scope-filtered data so another
+      // employee's tab/order is never served from cache, then refetch what is on screen.
+      evictScopedData(client.cache)
+      void client.refetchQueries({ include: ['myAccess', 'permissionCatalog', 'GetModules', ...SCOPED_QUERIES] })
       sendNotification({ title: 'Permisos actualizados', description: event.message, backgroundColor: 'warning' })
     }
   })

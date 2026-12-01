@@ -10,7 +10,7 @@ import {
   useMemo
 } from 'react'
 
-export type PermissionAction = 'read' | 'create' | 'update' | 'delete' | 'approve' | 'cancel' | 'export'
+export type PermissionAction = 'read' | 'create' | 'update' | 'delete' | 'approve' | 'cancel' | 'export' | 'read_all'
 
 interface AccessValue {
   loading: boolean

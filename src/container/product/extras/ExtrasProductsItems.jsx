@@ -5,11 +5,13 @@ import {
   getGlobalStyle, 
   Icon
 } from 'pkg-components'
-import React from 'react'
+import React, { useState } from 'react'
 
+import { ExtraEditDialog } from './ExtraEditDialog'
 import Items from './Items'
 import { Optional } from './Optional'
 import styles from './styles.module.css'
+import { useExtraImages } from './useExtraImages'
 
 /**
  * Component to render extra products and their options.
@@ -75,10 +77,17 @@ export const ExtrasProductsItems = ({
 
   // eslint-disable-next-line
   const [_, handleRemoveSubProductOptional] = useDeleteSubProductOptional()
+  // Imagen de cada complemento (subir, recortar, cambiar y quitar).
+  // Complemento abierto en el diálogo de edición (imagen, nombre, precio, stock).
+  const [editingExtra, setEditingExtra] = useState(null)
+  const extraImages = useExtraImages({
+    pId: propsExtra?.pId ?? props?.pId,
+    lines: propsExtra?.LineItems?.Lines ?? []
+  })
   return (
     <Column>
       {dataExtra?.length > 0 &&
-    <div>
+    <div className={styles.complementsSection}>
       <div className={styles.complementsHeader}>
         <div className={styles.complementsTitleWrapper}>
           <p className={styles.complementsTitle}>
@@ -102,6 +111,8 @@ export const ExtrasProductsItems = ({
         handleIncrementExtra={handleIncrementExtra}
         handleRemoveExtra={handleRemoveExtra}
         {...propsExtra}
+        renderImage={(extra) => extraImages.renderSavedImage(extra, !editing)}
+        onEditExtra={editing ? (extra) => setEditingExtra(extra) : undefined}
       />
     </div>
       }
@@ -113,9 +124,24 @@ export const ExtrasProductsItems = ({
         loading={false}
         {...propsExtra}
       />
-      {editing &&
-      <CreateExtra {...propsExtra} />
-      }
+      {editing && (
+        <>
+          <CreateExtra
+            {...propsExtra}
+            renderImage={extraImages.renderImage}
+            onSubmitUpdate={extraImages.wrapSubmit(propsExtra?.onSubmitUpdate)}
+            handleRemove={extraImages.wrapRemove(propsExtra?.handleRemove)}
+            handleCleanLines={extraImages.wrapClean(propsExtra?.handleCleanLines ?? propsExtra?.CleanLines)}
+          />
+        </>
+      )}
+      {extraImages.cropper}
+      <ExtraEditDialog
+        extra={editingExtra}
+        pId={propsExtra?.pId ?? props?.pId}
+        onClose={() => setEditingExtra(null)}
+        onSaved={extraImages.refreshImages}
+      />
     </Column >
   )
 }

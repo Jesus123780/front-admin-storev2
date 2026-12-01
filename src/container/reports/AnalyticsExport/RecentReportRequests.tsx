@@ -1,6 +1,6 @@
 'use client'
 
-import { StatusBadge, Text } from 'pkg-components'
+import { StatusTag, Text } from 'pkg-components'
 import type { FC } from 'react'
 
 import {
@@ -107,16 +107,7 @@ export const RecentReportRequests: FC<RecentReportRequestsProps> = ({
                   <Text size='sm' weight='semibold'>
                     {reportCount === 1 ? '1 reporte' : `${reportCount} reportes`} · {job.format}
                   </Text>
-                  <StatusBadge
-                    id={job.id}
-                    size='sm'
-                    statusOrder={{
-                      idStatus: job.id,
-                      name: visual.name,
-                      color: visual.color,
-                      backgroundColor: visual.backgroundColor
-                    }}
-                  />
+                  <StatusTag label={visual.name} size='sm' tone={visual.tone} />
                 </div>
 
                 <Text size='xs' className={styles.muted}>

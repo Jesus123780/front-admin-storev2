@@ -7,7 +7,7 @@ import {
   useOrderWorkflowActions
 } from 'npm-pkg-hook'
 import {
-  Button, getGlobalStyle, Icon, SortableList
+  AlertInfo, Button, CheckboxCube, getGlobalStyle, Icon, SortableList, Tag, Text, ToggleSwitch
 } from 'pkg-components'
 import React, {
   useContext, useEffect, useId, useMemo, useState
@@ -17,7 +17,7 @@ import { Context } from '@/context/Context'
 
 import { useAccess } from '../../../../../context/AccessContext'
 import {
-  hasTransition, sameDraft, toDraft, toggleLocked, toggleTransition, toInput, type WorkflowDraft
+  flowProblems, hasTransition, linearDraft, sameDraft, toDraft, toggleLocked, toggleTransition, toInput, type WorkflowDraft
 } from './draft'
 import styles from './styles.module.css'
 
@@ -25,7 +25,7 @@ type Tab = 'statuses' | 'workflow'
 
 /**
  * Store statuses and their internal workflow (Jira-style).
- *  - INTERNAL statuses (system ESPERA…LISTOS and the store's own) are operational:
+ *  - INTERNAL statuses (the seeded ESPERA…LISTOS and the ones it creates) belong to the store:
  *    the store creates them, orders them and decides which can follow which.
  *  - FINANCIAL statuses (CONCLUIDA, RECHAZADA, and the derived DEVUELTAS) move money
  *    and accounting: read-only here, governed by sales, refunds and cancellations.
@@ -37,6 +37,13 @@ export function OrderWorkflowEditor () {
 
   const internal = useMemo(() => workflow?.statuses.filter(s => s.category === 'INTERNAL') ?? [], [workflow])
   const financial = useMemo(() => workflow?.statuses.filter(s => s.category === 'FINANCIAL') ?? [], [workflow])
+  /** Statuses the stored workflow refers to (transition in/out or final), even while it is off. */
+  const inFlow = useMemo(() => {
+    const ids = new Set<string>()
+    for (const t of workflow?.transitions ?? []) { ids.add(t.fromStatusId); ids.add(t.toStatusId) }
+    for (const s of workflow?.statuses ?? []) { if (s.locked) { ids.add(s.idStatus) } }
+    return ids
+  }, [workflow])
 
   if (error && !workflow) {
     return (
@@ -74,7 +81,7 @@ export function OrderWorkflowEditor () {
       </div>
       <div id={`${baseId}-panel-${tab}`} role="tabpanel" aria-labelledby={`${baseId}-tab-${tab}`}>
         {tab === 'statuses'
-          ? <StatusesPanel internal={internal} financial={financial} workflowEnabled={workflow.enabled} />
+          ? <StatusesPanel internal={internal} financial={financial} workflowEnabled={workflow.enabled} inFlow={inFlow} />
           : <WorkflowPanel key={workflow.version} internal={internal} workflow={workflow} onReload={() => { void refetch() }} />}
       </div>
     </div>
@@ -93,13 +100,29 @@ const Swatch = ({ status }: { status: Pick<OrderWorkflowStatus, 'backgroundColor
   <span className={styles.swatch} aria-hidden="true" style={{ background: status.backgroundColor ?? status.color ?? 'var(--color-neutral-gray)' }} />
 )
 
-function StatusesPanel ({ internal, financial, workflowEnabled }: { internal: OrderWorkflowStatus[]; financial: OrderWorkflowStatus[]; workflowEnabled: boolean }) {
+function StatusesPanel ({ internal, financial, workflowEnabled, inFlow }: { internal: OrderWorkflowStatus[]; financial: OrderWorkflowStatus[]; workflowEnabled: boolean; inFlow: ReadonlySet<string> }) {
   const notify = useNotify()
   const actions = useOrderWorkflowActions()
   const { canOperation } = useAccess()
   const canCreate = canOperation('createOrderStatusType')
   const canEdit = canOperation('updateOrderStatusType')
   const canReorder = canOperation('updateOrderStatusPriorities')
+  const canDelete = canOperation('deleteOrderStatusType')
+  /** Status waiting for the inline "¿Eliminar?" confirmation. */
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  // Only store-created, operational statuses outside the workflow; the server also refuses any with orders.
+  const isDeletable = (status: OrderWorkflowStatus) =>
+    status.custom && status.category === 'INTERNAL' && !inFlow.has(status.idStatus)
+  const remove = async (status: OrderWorkflowStatus) => {
+    try {
+      await actions.deleteStatus(status.idStatus)
+      notify('Estado eliminado', `${status.name} ya no aparece en el tablero.`, 'success')
+    } catch (error) {
+      notify('No se eliminó el estado', messageOf(error), 'error')
+    } finally {
+      setConfirmDelete(null)
+    }
+  }
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -189,7 +212,19 @@ function StatusesPanel ({ internal, financial, workflowEnabled }: { internal: Or
             <div className={styles.row}>
               {editing === status.idStatus
                 ? <StatusEditRow status={status} onDone={() => setEditing(null)} />
-                : (
+                : confirmDelete === status.idStatus
+                  ? (
+                    <div className={styles.confirmRow} role="group" aria-label={`Confirmar eliminación de ${status.name}`}>
+                      <span>¿Eliminar <strong>{status.name}</strong>? Su columna desaparece del tablero.</span>
+                      <div className={styles.rowActions}>
+                        <button type="button" className={styles.linkButton} onClick={() => setConfirmDelete(null)} disabled={actions.loading}>Cancelar</button>
+                        <button type="button" className={styles.dangerButton} onClick={() => { void remove(status) }} disabled={actions.loading}>
+                          {actions.loading ? 'Eliminando…' : 'Eliminar'}
+                        </button>
+                      </div>
+                    </div>
+                    )
+                  : (
                   <>
                     {canReorder ? handle : <span className={styles.handleSpacer} aria-hidden="true" />}
                     <Swatch status={status} />
@@ -215,6 +250,18 @@ function StatusesPanel ({ internal, financial, workflowEnabled }: { internal: Or
                           title="Editar"
                         >
                           <Icon color={getGlobalStyle('--color-icons-primary')} icon="IconEdit" size={18} />
+                        </button>
+                      )}
+                      {canDelete && isDeletable(status) && (
+                        <button
+                          type="button"
+                          className={styles.iconButton}
+                          onClick={() => setConfirmDelete(status.idStatus)}
+                          disabled={actions.loading}
+                          aria-label={`Eliminar ${status.name}`}
+                          title="Eliminar (no está en el flujo ni afecta la contabilidad)"
+                        >
+                          <Icon color={getGlobalStyle('--color-icons-primary')} icon="IconDelete" size={18} />
                         </button>
                       )}
                     </div>
@@ -295,19 +342,15 @@ function WorkflowPanel ({ internal, workflow, onReload }: {
 }) {
   const notify = useNotify()
   const actions = useOrderWorkflowActions()
+  const stepId = useId()
   const initial = useMemo(() => toDraft(workflow), [workflow])
   const [draft, setDraft] = useState<WorkflowDraft>(initial)
   useEffect(() => { setDraft(initial) }, [initial])
   const ids = internal.map(s => s.idStatus)
   const dirty = !sameDraft(draft, initial)
-  // With the workflow on, a non-final status without exits traps its orders (only financial flows remain).
-  const deadEnds = draft.enabled
-    ? internal.filter(s => !draft.locked.has(s.idStatus) && !ids.some(to => hasTransition(draft, s.idStatus, to)))
-    : []
-  // A status nobody can enter from another internal one (only reachable from CONCLUIDA).
-  const unreachable = draft.enabled
-    ? internal.slice(1).filter(s => !ids.some(from => hasTransition(draft, from, s.idStatus)))
-    : []
+  // Only stuck steps are a problem: every step can be reached by moving the sale from CONCLUIDA.
+  const { stuck } = flowProblems(draft, ids)
+  const problems = stuck.size
 
   const save = async () => {
     try {
@@ -325,71 +368,89 @@ function WorkflowPanel ({ internal, workflow, onReload }: {
 
   return (
     <div className={styles.panel}>
-      <label className={styles.switchRow}>
-        <input
-          type="checkbox"
-          checked={draft.enabled}
-          onChange={e => setDraft({ ...draft, enabled: e.target.checked })}
-        />
-        <span>
-          <strong>Aplicar flujo interno en el tablero</strong>
-          <span className={styles.muted}>
-            Apagado, las órdenes pasan entre estados internos sin restricción. Encendido, solo siguen las transiciones marcadas.
-          </span>
-        </span>
-      </label>
+      <ToggleSwitch
+        checked={draft.enabled}
+        label={draft.enabled ? 'Paso a paso: tú decides el camino de las órdenes' : 'Libre: cualquier orden se mueve a cualquier columna'}
+        onChange={enabled => setDraft({ ...draft, enabled })}
+        size="small"
+      />
 
-      {deadEnds.length > 0 && (
-        <p className={styles.warning} role="status">
-          Sin salida: {deadEnds.map(s => s.name).join(', ')}. Las órdenes en {deadEnds.length === 1 ? 'ese estado' : 'esos estados'} solo
-          podrán concluirse o cancelarse. Marca a dónde pueden pasar o decláralos «Estado final».
-        </p>
+      {draft.enabled && (
+        <>
+          <div className={styles.stepHeader}>
+            <Text as="h3" size="md" weight={700}>Dibuja el camino</Text>
+            <div className={styles.quickActions}>
+              <Button type="button" padding="6px 12px" fontSize="0.75rem" border="gray" iconName="IconArrowRight" iconSize={14} onClick={() => setDraft(linearDraft(draft, ids))}>
+                Usar el orden del tablero
+              </Button>
+              <Button type="button" padding="6px 12px" fontSize="0.75rem" border="none" onClick={() => setDraft({ ...draft, transitions: new Set(), locked: new Set() })}>
+                Empezar de cero
+              </Button>
+            </div>
+          </div>
+          <Text as="p" size="sm" color="gray-dark">
+            Toca las columnas a las que puede ir la orden y marca «Aquí termina» en la última.
+            Cobrar o cancelar la venta siempre se puede, no hace falta marcarlo.
+          </Text>
+          <Text as="p" size="sm" color="gray-dark">Las ventas llegan al tablero en CONCLUIDA; desde ahí puedes moverlas a cualquier paso.</Text>
+          {problems > 0
+            ? <AlertInfo type="warning" size="sm" role="status" message={problems === 1 ? 'Hay 1 paso por revisar (abajo, con aviso).' : `Hay ${problems} pasos por revisar (abajo, con aviso).`} />
+            : <AlertInfo type="info" size="sm" role="status" message="El camino está completo: ninguna orden se queda atascada." />}
+
+          <ol className={styles.steps}>
+            {internal.map((from, index) => {
+              const finish = draft.locked.has(from.idStatus)
+              const isStuck = stuck.has(from.idStatus)
+              return (
+                <li key={from.idStatus} className={styles.step} data-problem={isStuck}>
+                  <div className={styles.stepHead}>
+                    <Tag size="xs" variant="solid" color="white" backgroundColor="black" rounded="full" label={String(index + 1)} />
+                    <Swatch status={from} />
+                    <Text as="strong" size="sm" weight={700}>{from.name}</Text>
+                    <span className={styles.finishToggle}>
+                      <CheckboxCube
+                        id={`${stepId}-finish-${from.idStatus}`}
+                        size="sm"
+                        checked={finish}
+                        label="Aquí termina"
+                        onChange={() => setDraft(toggleLocked(draft, from.idStatus))}
+                      />
+                    </span>
+                  </div>
+                  {finish
+                    ? <Text as="p" size="xs" color="gray-dark">Desde {from.name} ya no pasa a otra columna; solo se cobra o se cancela.</Text>
+                    : (
+                      <div className={styles.chips} role="group" aria-label={`Después de ${from.name} puede ir a`}>
+                        <Text size="xs" color="gray-dark">Después puede ir a →</Text>
+                        {internal.filter(to => to.idStatus !== from.idStatus).map(to => {
+                          const on = hasTransition(draft, from.idStatus, to.idStatus)
+                          return (
+                            <Button
+                              key={to.idStatus}
+                              type="button"
+                              padding="4px 12px"
+                              fontSize="0.75rem"
+                              borderRadius="999px"
+                              primary={on}
+                              border={on ? undefined : 'gray'}
+                              iconName={on ? 'IconMiniCheck' : undefined}
+                              iconSize={12}
+                              aria-pressed={on}
+                              onClick={() => setDraft(toggleTransition(draft, from.idStatus, to.idStatus))}
+                            >
+                              {to.name}
+                            </Button>
+                          )
+                        })}
+                      </div>
+                      )}
+                  {isStuck && <AlertInfo type="error" size="sm" message="Las órdenes se quedan atascadas aquí: elige a dónde pueden ir o marca «Aquí termina»." />}
+                </li>
+              )
+            })}
+          </ol>
+        </>
       )}
-      {unreachable.length > 0 && (
-        <p className={styles.warning} role="status">
-          Sin entrada: {unreachable.map(s => s.name).join(', ')}. Ningún estado interno lleva a {unreachable.length === 1 ? 'él' : 'ellos'};
-          solo se llega desde CONCLUIDA. Márcalo como destino en el estado anterior.
-        </p>
-      )}
-
-      <p className={styles.note}>
-        CONCLUIDA y RECHAZADA no forman parte del flujo: siempre se alcanzan con el cobro o la cancelación de la venta.
-      </p>
-
-      <ul className={styles.flowList} aria-disabled={!draft.enabled}>
-        {internal.map(from => {
-          const locked = draft.locked.has(from.idStatus)
-          return (
-            <li key={from.idStatus} className={styles.flowCard} data-locked={locked}>
-              <div className={styles.flowHead}>
-                <Swatch status={from} />
-                <strong>{from.name}</strong>
-                <label className={styles.lockToggle}>
-                  <input type="checkbox" checked={locked} disabled={!draft.enabled} onChange={() => setDraft(toggleLocked(draft, from.idStatus))} />
-                  Estado final
-                </label>
-              </div>
-              {locked
-                ? <p className={styles.muted}>Final: las órdenes en {from.name} no pueden pasar a otro estado interno.</p>
-                : (
-                  <fieldset className={styles.targets} disabled={!draft.enabled}>
-                    <legend className={styles.muted}>Puede pasar a:</legend>
-                    {internal.filter(to => to.idStatus !== from.idStatus).map(to => (
-                      <label key={to.idStatus} className={styles.target}>
-                        <input
-                          type="checkbox"
-                          checked={hasTransition(draft, from.idStatus, to.idStatus)}
-                          onChange={() => setDraft(toggleTransition(draft, from.idStatus, to.idStatus))}
-                        />
-                        {to.name}
-                      </label>
-                    ))}
-                  </fieldset>
-                )}
-            </li>
-          )
-        })}
-      </ul>
 
       <div className={styles.footer}>
         <span className={styles.muted} aria-live="polite">{dirty ? 'Cambios sin guardar' : `Versión ${draft.version}`}</span>

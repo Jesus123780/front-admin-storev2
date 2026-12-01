@@ -95,6 +95,8 @@ export default defineConfig({
       stderr: 'pipe',
       env: {
         NEXT_DIST_DIR: '.next-e2e',
+        // Same folder as the backend so /api/images serves the uploaded files.
+        PATH_EXTERNAL_OS: path.relative(os.homedir(), dbDir),
         NEXT_PUBLIC_URL_BACK_SERVER: backendUrl,
         NEXT_PUBLIC_CASH_WS_URL: backendUrl,
         NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET: backendUrl,

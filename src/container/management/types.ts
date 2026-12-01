@@ -15,6 +15,7 @@ export type PermissionAction =
   | 'approve'
   | 'cancel'
   | 'export'
+  | 'read_all'
 
 export type RolePermissions = Record<
   string,

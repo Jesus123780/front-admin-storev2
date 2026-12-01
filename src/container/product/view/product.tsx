@@ -1,19 +1,17 @@
 'use client'
 
 import Image from 'next/image'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  generateStoreURL,
   timeSuggestions,
   useAvailableProductDays,
   useCategoriesProduct,
   useImageUploaderProduct,
+  useProductInventory,
   useUpdateAvailableProductDays,
   useUpdateProductCategory
 } from 'npm-pkg-hook'
 import {
-  AlertInfo,
   AvailableDaysView,
   AwesomeModal,
   BarCodes,
@@ -23,6 +21,7 @@ import {
   DaySelector,
   Divider,
   getGlobalStyle,
+  HeaderSteps,
   ImageProductEdit,
   LoaderSubItem,
   NewSelect,
@@ -30,13 +29,20 @@ import {
   OptionalExtraProducts,
   PercentBadge,
   QuantityButton,
-  RippleButton,
   Row,
+  StatusTag,
+  type StatusTone,
+  StockLevel,
   Tag,
   Text,
   ToggleSwitch
 } from 'pkg-components'
-import React, { useEffect, useState } from 'react'
+import React, {
+ useEffect, useMemo, useState 
+} from 'react'
+
+import { CatalogImageViewer } from '@/components/CatalogGallery/Viewer'
+import { CommitmentsLocatorButton } from '@/components/CommitmentsLocatorButton'
 
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems'
 import styles from './styles.module.css'
@@ -46,20 +52,10 @@ interface IProductViewProps {
   dataOptional?: Array<any>
   days?: Array<any>
   selectedDays?: Array<any>
-  /**
-   * Raw availability records of the product (days + time ranges) coming from
-   * `getAllAvailableProduct` / `product_availables`. Used to render the
-   * read-only weekly availability in the "Ver productos" modal.
-   */
+  /** Raw availability records (days + time ranges) of the product. */
   availability?: Array<any>
-  /** Called after the availability schedule is updated (e.g. to refetch). */
   onAvailabilityUpdated?: () => void
-  /** Optional notifier for success/error feedback. */
-  sendNotification?: (notification?: {
-    title?: string
-    description?: string
-    backgroundColor?: string
-  }) => void
+  sendNotification?: (notification?: { title?: string, description?: string, backgroundColor?: string }) => void
   modal?: boolean
   loading?: boolean
   nameStore?: string
@@ -68,14 +64,8 @@ interface IProductViewProps {
   ProDescuento?: string
   ProPrice?: string
   ProImage?: string
-  store?: {
-    city: {
-      cName: string
-    }
-  }
-  tag?: {
-    nameTag: string | null
-  }
+  store?: { city: { cName: string } }
+  tag?: { nameTag: string | null }
   storeName?: string
   showDessert?: boolean
   propsUploadProductImage?: ReturnType<typeof useImageUploaderProduct>
@@ -84,16 +74,15 @@ interface IProductViewProps {
   setShowDessert?: (boolean: boolean) => void
   handleDaySelection?: (day: string) => void
   setAlertModal?: (boolean: boolean) => void
-  pId?: number | null
-  /** Current category id (`carProId`) of the product. */
+  pId?: number | string | null
   carProId?: string | null
-  /** Called after the product's category is updated (e.g. to refetch). */
   onCategoryUpdated?: () => void
   ProBarCode?: string | null
   checkStock?: boolean
-  /** Current persisted stock of the product (floor for restock). */
   currentStock?: number
-  /** Additional product details shown in the "Ver productos" modal. */
+  /** Units committed to open table tabs and what is still sellable. */
+  reservedStock?: number | null
+  availableStock?: number | null
   pCode?: string | null
   stock?: number | string | null
   manageStock?: boolean | null
@@ -115,16 +104,51 @@ interface IProductViewProps {
   sTateLogistic?: number | null
   createdAt?: string | null
   updatedAt?: string | null
-  /**
-   * Registers an inventory ENTRY (RESTOCK) raising stock to the target. Only
-   * increases are applied; the backend never lowers stock from here.
-   */
   handleRestockProduct?: (targetStock: number) => Promise<boolean> | boolean
   handleUpdateImageProduct?: () => void
   handleCheckStock?: () => void
   dissertProps?: Parameters<typeof OptionalExtraProducts>[0]
   propsExtra?: Record<string, unknown>
 }
+
+const STEPS = ['Resumen', 'Inventario', 'Disponibilidad', 'Imagen', 'Adicionales']
+/** Below this many sellable units the product is low on stock. */
+const LOW_STOCK = 5
+
+const present = (value: unknown): boolean => value !== null && value !== undefined && String(value).trim() !== '' && String(value) !== '0'
+
+const formatDate = (value?: string | number | null): string | null => {
+  if (value === null || value === undefined || value === '') {return null}
+  const date = new Date(Number.isFinite(Number(value)) ? Number(value) : String(value))
+  if (Number.isNaN(date.getTime())) {return String(value)}
+
+  return date.toLocaleString('es-CO', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+/**
+ * Label + value pair (same typography everywhere in the view).
+ * @param root0 - Props.
+ * @param root0.label - Label.
+ * @param root0.children - Value.
+ * @returns Field.
+ */
+const Field = ({ label, children }: { label: string, children: React.ReactNode }) => (
+  <Column style={{ gap: 2, minWidth: 0 }}>
+    <Text color='gray-dark' size='xs'>{label}</Text>
+    <Text size='md' weight='semibold'>{children}</Text>
+  </Column>
+)
+
+/**
+ * Section title of a panel column.
+ * @param root0 - Props.
+ * @param root0.children - Title.
+ * @returns Title.
+ */
+const SectionTitle = ({ children }: { children: React.ReactNode }) => (
+  <Text size='md' weight='bold'>{children}</Text>
+)
+
 export const ProductView: React.FC<IProductViewProps> = ({
   dataExtra = [],
   dataOptional = [],
@@ -133,50 +157,29 @@ export const ProductView: React.FC<IProductViewProps> = ({
   sendNotification = () => { },
   modal = false,
   loading = false,
-  nameStore = '',
   pName = '',
   ProDescription = '',
   ProDescuento = '',
   ProPrice = '',
   ProImage = '',
-  store = {
-    city: {
-      cName: ''
-    },
-    department: {
-      dName: ''
-    },
-    idStore: ''
-  },
-  tag = {
-    nameTag: ''
-  },
-  storeName = '',
+  store = { city: { cName: '' } },
+  tag = { nameTag: '' },
   showDessert,
   propsUploadProductImage,
-  setModal = () => {
-    return
-  },
-  onHideDessert = () => {
-    return
-  },
-  setShowDessert = (boolean) => {
-    return boolean
-  },
-  setAlertModal = (boolean) => {
-    return boolean
-  },
+  setModal = () => { },
+  onHideDessert = () => { },
+  setShowDessert = (value) => value,
+  setAlertModal = (value) => value,
   pId = null,
   carProId = null,
   onCategoryUpdated = () => { },
   ProBarCode = null,
   checkStock = false,
   currentStock = 0,
+  reservedStock = null,
+  availableStock = null,
   pCode = null,
-  stock = null,
-  manageStock = null,
   ProQuantity = null,
-  ProUniDisponibles = null,
   ProWeight = null,
   ProWidth = null,
   ProHeight = null,
@@ -187,36 +190,21 @@ export const ProductView: React.FC<IProductViewProps> = ({
   ProStar = null,
   ProDelivery = null,
   ProOutstanding = null,
-  ProProtegido = null,
-  ProAssurance = null,
   pState = null,
-  sTateLogistic = null,
   createdAt = null,
   updatedAt = null,
-  handleRestockProduct = () => {
-    return false
-  },
-  handleUpdateImageProduct = () => {
-    return
-  },
-  handleCheckStock = () => {
-    return
-  },
+  handleRestockProduct = () => false,
+  handleUpdateImageProduct = () => { },
+  handleCheckStock = () => { },
   dissertProps = {},
-  propsExtra = {},
-  ...props
+  propsExtra = {}
 }) => {
   const router = useRouter()
-  // Derive the read-only weekly availability (days, time ranges and whether
-  // the product is available today) from the raw records. Works offline since
-  // the modal already loads `availability` with the product query.
-  const {
-    days: availableDays,
-    availableToday,
-    hasSchedule
-  } = useAvailableProductDays({ records: availability })
+  const productId = pId !== null && pId !== undefined ? String(pId) : null
+  const [step, setStep] = useState(0)
 
-  // Edit mode for the weekly availability schedule.
+  /* ------------------------------ availability ------------------------------ */
+  const { days: availableDays, availableToday } = useAvailableProductDays({ records: availability })
   const [isEditingAvailability, setIsEditingAvailability] = useState(false)
   const {
     selectedDays: editSelectedDays,
@@ -227,545 +215,294 @@ export const ProductView: React.FC<IProductViewProps> = ({
     handleChange: handleEditTimeChange,
     reset: resetAvailabilityEdit,
     save: saveAvailability
-  } = useUpdateAvailableProductDays({
-    pId: pId !== null && pId !== undefined ? String(pId) : null,
-    idStore: (store as { idStore?: string })?.idStore ?? null,
-    records: availability
-  })
+  } = useUpdateAvailableProductDays({ pId: productId, idStore: (store as { idStore?: string })?.idStore ?? null, records: availability })
 
-  /** Opens the inline editor, seeding it from the current schedule. */
-  const handleOpenAvailabilityEdit = () => {
-    resetAvailabilityEdit()
-    setIsEditingAvailability(true)
-  }
-
-  /** Discards changes and closes the editor. */
-  const handleCancelAvailabilityEdit = () => {
-    resetAvailabilityEdit()
-    setIsEditingAvailability(false)
-  }
-
-  /** Persists the schedule and reports the outcome to the parent. */
   const handleSaveAvailability = async () => {
     const result = await saveAvailability()
-
     if (result?.success) {
-      sendNotification({
-        title: 'Éxito',
-        description:
-          result.message || 'Días disponibles actualizados correctamente.',
-        backgroundColor: 'success'
-      })
+      sendNotification({ title: 'Éxito', description: result.message || 'Días disponibles actualizados correctamente.', backgroundColor: 'success' })
       setIsEditingAvailability(false)
       onAvailabilityUpdated()
       return
     }
-
-    const detailedError = result?.errors
-      ?.map((error: { message?: string }) => error?.message)
-      .filter(Boolean)
-      .join(' ')
-
-    sendNotification({
-      title: 'Error',
-      description:
-        detailedError ||
-        result?.message ||
-        'No fue posible actualizar los días disponibles.',
-      backgroundColor: 'error'
-    })
+    const detailedError = result?.errors?.map((error: { message?: string }) => error?.message).filter(Boolean).join(' ')
+    sendNotification({ title: 'Error', description: detailedError || result?.message || 'No fue posible actualizar los días disponibles.', backgroundColor: 'error' })
   }
-  // ---------------------------------------------------------------------------
-  // Category editing. Lets the operator change the product's category inline in
-  // the "Ver productos" modal / product detail view. The category list is the
-  // same source used by the product create form (`useCategoriesProduct`), and
-  // the update goes through the dedicated `useUpdateProductCategory` hook.
-  // ---------------------------------------------------------------------------
+
+  /* -------------------------------- category -------------------------------- */
   const [categories] = useCategoriesProduct()
-  const { updateProductCategory, loading: savingCategory } =
-    useUpdateProductCategory({
-      sendNotification,
-      onSuccess: () => {
-        onCategoryUpdated()
-      }
-    })
-  // Locally selected category, seeded from the product's current `carProId`.
-  const [selectedCategory, setSelectedCategory] = useState<string>(
-    carProId ? String(carProId) : ''
-  )
+  const { updateProductCategory, loading: savingCategory } = useUpdateProductCategory({ sendNotification, onSuccess: () => { onCategoryUpdated() } })
+  const [selectedCategory, setSelectedCategory] = useState<string>(carProId ? String(carProId) : '')
+  useEffect(() => { setSelectedCategory(carProId ? String(carProId) : '') }, [carProId])
+  const categoryName = useMemo(() => (categories as Array<{ carProId?: string, pName?: string }> | undefined)
+    ?.find(category => String(category?.carProId) === String(carProId))?.pName ?? null, [categories, carProId])
+  const categoryChanged = selectedCategory !== '' && selectedCategory !== (carProId ? String(carProId) : '')
 
-  // Keep the local selection in sync when the product (and thus its category)
-  // changes, e.g. after opening a different product or a refetch.
-  useEffect(() => {
-    setSelectedCategory(carProId ? String(carProId) : '')
-  }, [carProId])
-
-  /** Persists the selected category for the current product. */
-  const handleSaveCategory = async (): Promise<void> => {
-    if (pId === null || pId === undefined) {
-      return
-    }
-    if (!selectedCategory) {
-      sendNotification({
-        title: 'Selecciona una categoría',
-        description: 'Debes elegir una categoría antes de guardar.',
-        backgroundColor: 'warning'
-      })
-      return
-    }
-    await updateProductCategory({
-      pId: String(pId),
-      carProId: selectedCategory
-    })
-  }
-
-  // Local floor for the stock. It mirrors the persisted `currentStock`, but it
-  // also moves up locally after a successful restock so the operator can never
-  // go back below the newly reached stock even if the parent data hasn't
-  // refreshed yet. Lowering stock is NOT allowed from this flow.
+  /* -------------------------------- inventory ------------------------------- */
   const [stockFloor, setStockFloor] = useState<number>(Number(currentStock) || 0)
-  // Local target the operator wants to reach. Starts at (and never goes below)
-  // the stock floor — only increases are allowed (restock/entry).
   const [targetStock, setTargetStock] = useState<number>(Number(currentStock) || 0)
   const [restocking, setRestocking] = useState<boolean>(false)
-
   useEffect(() => {
     const floor = Number(currentStock) || 0
     setStockFloor(floor)
-    // Keep the target at or above the floor at all times.
     setTargetStock((prev) => Math.max(Number(prev) || 0, floor))
   }, [currentStock])
+  const entry = Math.max(targetStock - stockFloor, 0)
 
-  // Whether lowering is blocked: the target is already at (or below) the floor.
-  const canLower = targetStock > stockFloor
+  const { movements, commitments, loading: loadingInventory, refetch: refetchInventory } = useProductInventory({ pId: productId, skip: !checkStock })
+  const reserved = Number(reservedStock) || commitments.reduce((sum, item) => sum + item.outstanding, 0)
+  const available = availableStock === null || availableStock === undefined ? Math.max(0, stockFloor - reserved) : Number(availableStock)
 
   const onRestock = async () => {
-    // Guard: never submit a non-increasing target. Lowering is not allowed.
-    if (targetStock <= stockFloor) return
+    if (targetStock <= stockFloor) {return}
     setRestocking(true)
     try {
-      const success = await handleRestockProduct(targetStock)
-      if (success) {
-        // Raise the local floor so the operator cannot go back below the
-        // stock just reached, regardless of parent refetch timing.
+      if (await handleRestockProduct(targetStock)) {
         setStockFloor(targetStock)
+        void refetchInventory()
       }
     } finally {
       setRestocking(false)
     }
   }
-  const {
-    city,
-    department,
-    idStore
-  } = store
-  const urlStore = generateStoreURL({
-    city,
-    department,
-    storeName,
-    idStore
-  })
 
+  /* --------------------------------- header --------------------------------- */
+  const price = Number(ProPrice) || 0
+  const before = Number(ProDescuento) || 0
+  // Estados (publicación y stock) con el indicador estándar; atributos como etiquetas.
+  const stockTag: { label: string, tone: StatusTone } = !checkStock
+    ? { label: 'Sin control de stock', tone: 'expired' }
+    : available <= 0 ? { label: 'Agotado', tone: 'failed' } : available <= LOW_STOCK ? { label: 'Stock bajo', tone: 'pending' } : { label: 'Con stock', tone: 'success' }
+  const statusItems: Array<{ label: string, tone: StatusTone } | null> = [
+    pState === null || pState === undefined ? null : Number(pState) === 1 ? { label: 'Activo', tone: 'success' } : { label: 'Inactivo', tone: 'review' },
+    stockTag
+  ]
+  const statuses = statusItems.filter((item): item is { label: string, tone: StatusTone } => item !== null)
+  const tags = [
+    Number(ProDelivery) === 1 ? 'Con envío' : null,
+    Number(ProOutstanding) === 1 ? 'Destacado' : null
+  ].filter((item): item is string => item !== null)
+
+  const dimensions = [ProWidth, ProHeight, ProLength].every(present) ? `${ProWidth} × ${ProHeight} × ${ProLength} cm` : null
+  const details = [
+    { label: 'Código', value: pCode },
+    { label: 'Categoría', value: categoryName },
+    { label: 'IVA', value: vat === null || vat === undefined || vat === '' ? null : `${vat}%` },
+    { label: 'Valor de envío', value: present(ValueDelivery) ? numberFormat(ValueDelivery) : null },
+    { label: 'Calificación', value: present(ProStar) ? `${ProStar} ★` : null },
+    { label: 'Cantidad por unidad', value: present(ProQuantity) ? String(ProQuantity) : null },
+    { label: 'Peso', value: present(ProWeight) ? `${ProWeight} kg` : null },
+    { label: 'Dimensiones', value: dimensions },
+    { label: 'Voltaje', value: present(ProVoltaje) ? ProVoltaje : null },
+    { label: 'Creado', value: formatDate(createdAt) },
+    { label: 'Actualizado', value: formatDate(updatedAt) }
+  ].filter(({ value }) => value !== null && value !== undefined && String(value).trim() !== '')
+
+  const imageSrc = !ProImage || ProImage.startsWith('/images/placeholder-image.webp') ? '/images/placeholder-image.webp' : `/api/images/${ProImage}`
 
   return (
-    <div {...props} style={{ height: '100%' }}>
-      <Row>
-        <Button
-          onClick={() => setModal()}
-          primary
-          size='small'
-          iconName='IconPlus'
-          iconPosition='left'
-        >
-          Añadir Adicionales
-        </Button>
-
-        <Button
-          onClick={() => setShowDessert(!showDessert)}
-          primary
-          size='small'
-          iconName='IconBox'
-          iconPosition='left'
-        >
-          Añadir Sobremesa
-        </Button>
-
-        <Button
-          onClick={() => {
-            if (pId) {
-              return router.push(`/products/edit?pId=${pId}`)
-            }
-
-            return null
-          }}
-          size='small'
-          iconName='IconEdit'
-          iconPosition='left'
-        >
-          Editar
-        </Button>
-
-        <Button
-          onClick={() => setAlertModal(true)}
-          size='small'
-          iconName='IconDelete'
-          iconPosition='left'
-        >
-          Eliminar
-        </Button>
-        <Column style={{
-          width: 'min-content'
-        }}>
-          <CopyToClipboard text={String(pId)}
-            onCopySuccess={() => {
-              sendNotification({
-                backgroundColor: 'success',
-                description: `El código ${String(pId)} ha sido copiado al portapapeles.`,
-                title: 'Éxito'
-              })
-            }}
-          />
+    <div className={styles.view}>
+      {/* Header: identity, price and actions in one row */}
+      <Row alignItems='center' className={styles.header}>
+        <Image alt={pName || 'Producto'} className={styles.thumb} height={64} src={imageSrc} width={64} />
+        <Column style={{ gap: 4, minWidth: 0, flex: 1 }}>
+          <Text size='xl' weight='bold'>{pName}</Text>
+          <Row alignItems='center' style={{ gap: 6, flexWrap: 'wrap' }}>
+            {statuses.map(item => <StatusTag key={item.label} label={item.label} size='sm' tone={item.tone} />)}
+            {tags.map(label => <Tag backgroundColor='primary' color='primary' key={label} label={label} rounded='full' size='xs' variant='soft' weight='semibold' />)}
+            {productId && <CopyToClipboard label='Copiar ID' onCopySuccess={() => { sendNotification({ backgroundColor: 'success', description: 'ID del producto copiado.', title: 'Copiado' }) }} showText={false} text={productId} />}
+          </Row>
         </Column>
-
+        <Column alignItems='flex-end' style={{ gap: 2, width: 'auto' }}>
+          <Text size='2xl' weight='bold'>{numberFormat(price)}</Text>
+          {before > 0 && before !== price && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+              <s style={{ color: getGlobalStyle('--color-neutral-gray-dark'), fontSize: '0.8125rem' }}>{numberFormat(before)}</s>
+              <PercentBadge baseValue={ProDescuento} compareValue={ProPrice} precision={0} size='small' className={styles.discount_badge} />
+            </div>
+          )}
+        </Column>
+        <Row alignItems='center' style={{ gap: 8, width: 'auto' }}>
+          <Button disabled={!productId} iconName='IconEdit' iconPosition='left' onClick={() => { if (productId) {router.push(`/products/edit?pId=${productId}`)} }} padding='6px 14px' fontSize='13px'>Editar</Button>
+          <Button iconName='IconPlus' iconPosition='left' onClick={() => { setModal() }} primary padding='6px 14px' fontSize='13px'>Adicionales</Button>
+          <Button iconName='IconBox' iconPosition='left' onClick={() => { setShowDessert(!showDessert) }} primary padding='6px 14px' fontSize='13px'>Sobremesa</Button>
+          <Button iconName='IconDelete' iconPosition='left' onClick={() => { setAlertModal(true) }} padding='6px 14px' fontSize='13px'>Eliminar</Button>
+        </Row>
       </Row>
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(450px, 1fr))',
-        gap: '1rem',
-        alignItems: 'start',
-        padding: '1rem',
-      }}
-      >
-        <div>
-          <Image
-            alt={ProDescription || 'img'}
-            blurDataURL='data:...'
-            className='store_image'
-            height={440}
-            objectFit='contain'
-            placeholder='blur'
-            src={ProImage?.startsWith('/images/placeholder-image.webp') ? '/images/placeholder-image.webp' : `/api/images/${ProImage}`}
-            width={440}
-          />
-          <ImageProductEdit {...propsUploadProductImage} />
-          <Button onClick={handleUpdateImageProduct} primary={true}>
-            Guardar imagen
-          </Button>
-        </div>
-        <div>
 
-          <Column>
-            <Text size='5xl'>
-              {pName}
-            </Text>
-          </Column>
-          <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-          <Column>
-            <Text color='gray-dark' size='md'>
-              {ProDescription}
-            </Text>
+      <HeaderSteps active={step} setActive={setStep} steps={STEPS} style={{ marginBottom: 0 }} />
 
-            <Row style={{
-              flexWrap: 'wrap',
-              justifyContent: 'space-between'
-            }}>
-              <Text
-                className={styles.text_prices}
-                color='default'
-                size='xxl'
-                as='h2'
-                style={{
-                  width: 'min-content'
-                }}
-              >
-                {numberFormat(ProPrice)}
-              </Text>
-
-              <Text className={[styles.text_prices, styles.text_prices__discount]} size='md'>
-                {numberFormat(ProDescuento)}
-              </Text>
-            </Row>
-
-            {Boolean(ProDescuento) &&
-              <PercentBadge
-                baseValue={ProDescuento}
-                compareValue={ProPrice}
-                precision={0}
+      {/* Only the active panel scrolls (if needed); the modal itself does not. */}
+      <div className={styles.panel}>
+        {step === 0 && (
+          <div className={styles.columns3}>
+            <div className={styles.stack} style={{ gap: 12 }}>
+              <CatalogImageViewer entityType='PRODUCT' entityId={productId} alt={pName || 'Producto'} fallbackSrc={imageSrc} />
+              {ProDescription && <Text color='gray-dark' size='sm'>{ProDescription}</Text>}
+              {tag?.nameTag ? <Tag label={tag.nameTag} /> : null}
+            </div>
+            <div className={styles.stack} style={{ gap: 12 }}>
+              <SectionTitle>Detalles</SectionTitle>
+              <div className={styles.fields}>
+                {details.map(item => <Field key={item.label} label={item.label}>{item.value}</Field>)}
+              </div>
+            </div>
+            <div className={styles.stack} style={{ gap: 12 }}>
+              <SectionTitle>Categoría</SectionTitle>
+              {/* The select's floating label needs room below the title. */}
+              <div style={{ height: 8 }} />
+              <NewSelect
+                getOptionValue={(option) => (option as { carProId?: string })?.carProId ?? ''}
+                id='carProId'
+                name='carProId'
+                onChange={(event) => { setSelectedCategory(event?.target?.value !== null && event?.target?.value !== undefined ? String(event.target.value) : '') }}
+                optionName='pName'
+                options={categories || []}
+                title='Categoría del producto'
+                value={selectedCategory}
               />
-            }
-          </Column>
-
-          <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-
-          {/* DETALLES DEL PRODUCTO */}
-          {(() => {
-            const formatState = (value?: number | null): string | null => {
-              if (value === null || value === undefined) { return null }
-              return Number(value) === 1 ? 'Sí' : 'No'
-            }
-
-            const details: Array<{ label: string, value: React.ReactNode }> = [
-              { label: 'Código', value: pCode },
-              {
-                label: 'Valor de envío',
-                value: ValueDelivery ? numberFormat(ValueDelivery) : null
-              },
-              {
-                label: 'IVA',
-                value: vat === null || vat === undefined ? null : `${vat}%`
-              },
-              { label: 'Calificación', value: ProStar },
-              { label: 'Envío disponible', value: formatState(ProDelivery) },
-              { label: 'Estado del producto', value: formatState(pState) },
-            ]
-
-            const visibleDetails = details.filter(({ value }) => {
-              return value !== null &&
-                value !== undefined &&
-                value !== '' &&
-                String(value).trim() !== ''
-            })
-
-            if (visibleDetails.length === 0) { return null }
-
-            return (
-              <Column style={{ gap: getGlobalStyle('--spacing-s') }}>
-                <Text color='black' size='xl' as='h3'>
-                  Detalles del producto
-                </Text>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
-                    gap: getGlobalStyle('--spacing-m')
-                  }}
-                >
-
-                  {visibleDetails.map(({ label, value }) => {
-                    return (
-                      <Column key={label} style={{ gap: '2px' }}>
-                        <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-                        <Text color='gray-light' size='sm'>
-                          {label}
-                        </Text>
-                        <Text color='gray-dark' size='md'>
-                          {String(value)}
-                        </Text>
-                      </Column>
-                    )
-                  })}
-                </div>
-              </Column>
-            )
-          })()}
-
-          <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-
-          {/* CATEGORÍA DEL PRODUCTO (editable) */}
-          <Column style={{ gap: getGlobalStyle('--spacing-s') }}>
-            <Text color='black' size='xl' as='h3' weight={700}>
-              Categoría
-            </Text>
-            <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-            <NewSelect
-              id='carProId'
-              name='carProId'
-              optionName='pName'
-              options={categories || []}
-              title='Categoría del producto'
-              value={selectedCategory}
-              getOptionValue={(option) => {
-                return (option as { carProId?: string })?.carProId ?? ''
-              }}
-              onChange={(event) => {
-                setSelectedCategory(
-                  event?.target?.value != null
-                    ? String(event.target.value)
-                    : ''
-                )
-              }}
-            />
-            <Row justifyContent='flex-end'>
               <Button
-                primary
-                size='small'
+                disabled={savingCategory || !categoryChanged}
                 loading={savingCategory}
-                disabled={
-                  savingCategory ||
-                  !selectedCategory ||
-                  selectedCategory === (carProId ? String(carProId) : '')
-                }
-                onClick={() => {
-                  void handleSaveCategory()
-                }}
+                onClick={() => { if (productId && selectedCategory) {void updateProductCategory({ pId: productId, carProId: selectedCategory })} }}
+                primary
+                padding='6px 14px' fontSize='13px'
+                width='100%'
               >
                 Guardar categoría
               </Button>
-            </Row>
-          </Column>
-
-          <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-          <div>
-            {store && !!nameStore && (
-              <Link
-                href={urlStore}
-                passHref
-                replace
-                shallow
-              >
-                {/* <Text size='lg'>{storeName  !== null ? storeName : ''}</Text> */}
-              </Link>
-            )}
-            <div className='dish-restaurant__divisor'></div>
-            <Column>
-              <label className='dish-observation-form__label'>
-                ¿Algún comentario?
-              </label>
-              <label className='dish-observation-form__label'>
-                N/A
-              </label>
-
-            </Column>
-            <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-          </div>
-          <Column>
-            {ProBarCode !== null && <BarCodes value={ProBarCode} />}
-          </Column>
-          <Column>
-            <ToggleSwitch
-              checked={checkStock}
-              id='stock'
-              label='Gestionado por stock'
-              onChange={() => {
-                return handleCheckStock()
-              }}
-              style={{ marginBottom: getGlobalStyle('--spacing-2xl') }}
-              successColor='green'
-            />
-            {checkStock && (
-              <Column style={{ gap: getGlobalStyle('--spacing-s'), marginBottom: getGlobalStyle('--spacing-2xl') }}>
-                <Text color='black' size='xl' as='h3' weight={700}>
-                  {`Stock actual: ${stockFloor}`}
-                </Text>
-                <Divider marginTop={getGlobalStyle('--spacing-2xl')} />¨
-                <AlertInfo
-                  message='Solo puedes aumentar el stock (entrada de inventario). Para disminuirlo usa una venta o un ajuste de inventario.'
-                  type='warning'
-                />
-                <Column alignItems='flex-start' style={{ gap: getGlobalStyle('--spacing-m') }}>
-                  <QuantityButton
-                    handleDecrement={() => {
-                      // Clamp at the floor: never allow the target below the
-                      // current persisted/reached stock.
-                      setTargetStock((prev) => Math.max((Number(prev) || stockFloor) - 1, stockFloor))
-                    }}
-                    handleIncrement={() => {
-                      setTargetStock((prev) => Math.max(Number(prev) || stockFloor, stockFloor) + 1)
-                    }}
-                    showNegativeButton={!canLower}
-                    quantity={targetStock}
-                  />
-                  <RippleButton
-                    disabled={restocking || !canLower}
-                    onClick={onRestock}
-                    fullWidth={true}
-                  >
-                    {`Agregar entrada (+${Math.max(targetStock - stockFloor, 0)})`}
-                  </RippleButton>
-                </Column>
-              </Column>
-            )}
-          </Column>
-          {tag?.nameTag !== null ? (
-            <div>
-              <Text color='black' size='xl' as='h3' weight={700}>
-                Tag descripción del producto
-              </Text>
-              <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-              <div>
-                {tag?.nameTag ? <Tag label={tag.nameTag} /> : null}
-              </div>
+              {ProBarCode !== null && ProBarCode !== '' && (
+                <>
+                  <Divider />
+                  <SectionTitle>Código de barras</SectionTitle>
+                  <BarCodes value={ProBarCode} />
+                </>
+              )}
             </div>
-          ) : null}
-          <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-          {loading ? (
-            <LoaderSubItem />
-          ) : (
-            <ExtrasProductsItems
-              dataExtra={dataExtra || []}
-              dataOptional={dataOptional || []}
-              editing={true}
-              modal={modal}
-              pId={pId}
-              propsExtra={propsExtra}
-            />
-          )}
-        </div>
-        <div>
-          <Text color='gray-dark' size='lg'>
-            Días de la semana disponibles
-          </Text>
-          {isEditingAvailability ? (
-            <Column>
-              <DaySelector
-                days={editableWeekDays}
-                dayConfigs={
-                  editDayConfigs as Record<number, { startTime: string, endTime: string }>
-                }
-                selectedDays={editSelectedDays}
-                handleDaySelection={handleEditDaySelection}
-                handleChange={handleEditTimeChange}
-                timeSuggestions={timeSuggestions}
-              />
-              <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-              <Row gap='sm'>
-                <Button
-                  primary
-                  disabled={savingAvailability}
-                  onClick={() => {
-                    void handleSaveAvailability()
-                  }}
-                >
-                  {savingAvailability ? 'Guardando...' : 'Guardar cambios'}
-                </Button>
-                <Button
-                  disabled={savingAvailability}
-                  onClick={handleCancelAvailabilityEdit}
-                >
-                  Cancelar
-                </Button>
-              </Row>
-            </Column>
-          ) : (
-            <Column>
+          </div>
+        )}
+
+        {step === 1 && (
+          <div className={styles.columns2}>
+            <div className={styles.stack} style={{ gap: 16 }}>
+              <ToggleSwitch checked={checkStock} id='stock' label='Controlar stock de este producto' onChange={() => handleCheckStock()} successColor='green' />
+              {!checkStock
+                ? <Text color='gray-dark' size='sm'>Se vende sin límite de existencias. Activa el control para registrar entradas y evitar sobreventas.</Text>
+                : (
+                  <>
+                    <div className={styles.fields4}>
+                      <Field label='En existencia'>{stockFloor}</Field>
+                      <Field label='En pedidos'>
+                        {reserved}
+                        {' '}
+                        <CommitmentsLocatorButton count={reserved} label='Ver dónde' name={pName} unitId={productId} />
+                      </Field>
+                      <Field label='Disponible'>{available}</Field>
+                      <Field label='Estado'><StatusTag label={stockTag.label} size='sm' tone={stockTag.tone} /></Field>
+                    </div>
+                    <StockLevel maxStock={Math.max(stockFloor, LOW_STOCK * 4)} minStock={LOW_STOCK} stock={available} />
+                    {commitments.length > 0 && (
+                      <div className={styles.stack} style={{ gap: 6 }}>
+                        <Text color='gray-dark' size='xs'>Comprometido en cuentas abiertas</Text>
+                        <Row style={{ gap: 6, flexWrap: 'wrap' }}>
+                          {commitments.map(item => <Tag backgroundColor='warning' color='warning' key={item.reservationId} label={`${item.tableName ?? 'Mesa'} · ${item.outstanding} u.`} rounded='full' size='xs' variant='soft' weight='semibold' />)}
+                        </Row>
+                      </div>
+                    )}
+                    <Divider />
+                    <SectionTitle>Registrar entrada</SectionTitle>
+                    <div className={styles.inline}>
+                      <div className={styles.quantity}>
+                      <QuantityButton
+                        handleDecrement={() => { setTargetStock((prev) => Math.max((Number(prev) || stockFloor) - 1, stockFloor)) }}
+                        handleIncrement={() => { setTargetStock((prev) => Math.max(Number(prev) || stockFloor, stockFloor) + 1) }}
+                        quantity={targetStock}
+                        showNegativeButton={targetStock <= stockFloor}
+                      />
+                      </div>
+                      <Button disabled={restocking || entry === 0} loading={restocking} onClick={() => { void onRestock() }} primary padding='6px 14px' fontSize='13px'>
+                        {`Agregar entrada (+${entry})`}
+                      </Button>
+                    </div>
+                    <Text color='gray-dark' size='xs'>Solo se puede aumentar desde aquí. Las salidas ocurren por ventas o ajustes de inventario.</Text>
+                  </>
+                  )}
+            </div>
+            {checkStock && (
+              <div className={styles.stack} style={{ gap: 8 }}>
+                <SectionTitle>Últimos movimientos</SectionTitle>
+                {loadingInventory && movements.length === 0
+                  ? <LoaderSubItem />
+                  : movements.length === 0
+                    ? <Text color='gray-dark' size='sm'>Sin movimientos registrados.</Text>
+                    : movements.map(movement => (
+                      <Row alignItems='center' className={styles.movement} key={movement.id}>
+                        <Column style={{ minWidth: 0, flex: 1 }}>
+                          <Text size='sm' weight='semibold'>{movement.label}</Text>
+                          {movement.reason && <Text color='gray-dark' size='xs'>{movement.reason}</Text>}
+                        </Column>
+                        <Text color='gray-dark' size='xs'>{formatDate(movement.createdAt)}</Text>
+                        <Text color={movement.delta < 0 ? 'error' : 'success'} size='sm' style={{ minWidth: 40, textAlign: 'right' }} weight='bold'>
+                          {movement.delta > 0 ? `+${movement.delta}` : movement.delta}
+                        </Text>
+                      </Row>
+                    ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {step === 2 && (
+          isEditingAvailability
+            ? (
+              <div className={styles.stack} style={{ gap: 12 }}>
+                <DaySelector
+                  dayConfigs={editDayConfigs as Record<number, { startTime: string, endTime: string }>}
+                  days={editableWeekDays}
+                  handleChange={handleEditTimeChange}
+                  handleDaySelection={handleEditDaySelection}
+                  selectedDays={editSelectedDays}
+                  timeSuggestions={timeSuggestions}
+                />
+                <Row justifyContent='flex-end' style={{ gap: 8 }}>
+                  <Button disabled={savingAvailability} onClick={() => { resetAvailabilityEdit(); setIsEditingAvailability(false) }} padding='6px 14px' fontSize='13px'>Cancelar</Button>
+                  <Button disabled={savingAvailability} loading={savingAvailability} onClick={() => { void handleSaveAvailability() }} primary padding='6px 14px' fontSize='13px'>Guardar cambios</Button>
+                </Row>
+              </div>
+              )
+            : (
               <AvailableDaysView
                 availableToday={availableToday}
                 days={availableDays}
                 editable
-                onEdit={handleOpenAvailabilityEdit}
+                onEdit={() => { resetAvailabilityEdit(); setIsEditingAvailability(true) }}
               />
-              {hasSchedule ? (
-                <>
-                  <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-                  <AlertInfo
-                    message='Estos son los días de la semana en que el producto estará disponible'
-                    type='warning'
-                  />
-                </>
-              ) : null}
-            </Column>
-          )}
-        </div>
+              )
+        )}
+
+        {step === 3 && (
+          <div className={styles.imageLayout}>
+            <Image alt={pName || 'Producto'} className={styles.imagePreview} height={280} src={imageSrc} width={280} />
+            <div className={styles.stack} style={{ gap: 12 }}>
+              <ImageProductEdit {...propsUploadProductImage} />
+              <Button onClick={handleUpdateImageProduct} primary padding='6px 14px' fontSize='13px' width='100%'>Guardar imagen</Button>
+            </div>
+          </div>
+        )}
+
+        {step === 4 && (
+          loading
+            ? <LoaderSubItem />
+            : <ExtrasProductsItems dataExtra={dataExtra || []} dataOptional={dataOptional || []} editing={true} modal={modal} pId={pId} propsExtra={propsExtra} />
+        )}
       </div>
+
       <AwesomeModal
         customHeight='calc(100vh - 100px)'
         footer={false}
         header={true}
         height='100%'
-        onHide={() => {
-          return onHideDessert()
-        }}
+        onHide={() => onHideDessert()}
         show={showDessert}
         size='100vw'
         zIndex='999999999'

@@ -13,6 +13,7 @@ import {
   usePrintSaleTicket,
   useStoreTables
 } from 'npm-pkg-hook'
+import type { ReportDatePresetKey } from 'pkg-components'
 import { EOrderQueryParams } from 'pkg-components/stories/organisms/ModalDetailOrder/type'
 import {
   useCallback,
@@ -28,10 +29,8 @@ import { Context } from '@/context/Context'
 import { useAccess } from '../../../context/AccessContext'
 import type {
   DateRangeValue,
-  OrderDetailsState,
   OrderRecord,
   OrdersLayout,
-  OrdersPreset,
   OrdersSort
 } from '../types'
 import { exportOrderPdf } from '../utils/exportOrderPdf'
@@ -39,13 +38,14 @@ import {
   extractSale,
   formatOrderDate,
   normalizeStatusTypes,
-  presetRange
+  pickerToRange,
+  presetRange,
+  rangeToPickerDates
 } from '../utils/orders'
 import { BoardRejectFlow, type RejectFlow } from './components/BoardRejectFlow'
 import { DragOrders } from './components/DragOrders'
 import { ListOrders } from './components/ListOrders'
 import { ModalOrder } from './components/ModalOrder'
-import { ModalQueries } from './components/ModalQueries'
 import { ModalStatusTypes } from './components/ModalStatusTypes'
 import {
   OrdersEmpty,
@@ -55,6 +55,7 @@ import {
 import { OrdersSummary } from './components/OrdersSummary'
 import { OrdersToolbar } from './components/OrdersToolbar'
 import { useBoardMoves } from './hooks/useBoardMoves'
+import { useSaleDetail } from './hooks/useSaleDetail'
 import {
   buildOrderBoard,
   columnIdOf,
@@ -67,14 +68,6 @@ import styles from './styles.module.css'
 
 export interface OrdersViewProps {
   query?: EOrderQueryParams
-}
-
-const EMPTY_DETAIL: OrderDetailsState = {
-  open: false,
-  code: '',
-  loading: false,
-  error: null,
-  order: null
 }
 
 const SEARCH_DEBOUNCE_MS = 360
@@ -91,16 +84,13 @@ export function OrdersView ({ query }: OrdersViewProps) {
   const [debouncedSearch, setDebouncedSearch] = useState('')
   /** Filter by board column id (never by status name). */
   const [selectedColumns, setSelectedColumns] = useState<string[]>([])
-  const [preset, setPreset] = useState<OrdersPreset>('today')
+  const [preset, setPreset] = useState<ReportDatePresetKey>('today')
   const [range, setRange] = useState<DateRangeValue>(() => presetRange('today'))
   const [manualRefreshing, setManualRefreshing] = useState(false)
 
-  const [openDateFilter, setOpenDateFilter] = useState(false)
   const [openManageStatuses, setOpenManageStatuses] = useState(false)
-  const [detail, setDetail] = useState<OrderDetailsState>(EMPTY_DETAIL)
   const [downloadingCode, setDownloadingCode] = useState<string | null>(null)
 
-  const detailSequence = useRef(0)
   const didInitDeepLink = useRef(false)
 
   // ------------------------------------------------------------------ services
@@ -111,6 +101,17 @@ export function OrdersView ({ query }: OrdersViewProps) {
     ? getParams({ param: EOrderQueryParams.CODE }) || null
     : null
   const { handleGetSale } = useGetSale()
+  const fetchSale = useCallback(async (code: string): Promise<OrderRecord> => {
+    const response: unknown = await handleGetSale(code)
+    const result = extractSale(response)
+    if (!result.order) { throw new Error(result.error ?? 'No encontramos la orden solicitada.') }
+    return result.order
+  }, [handleGetSale])
+
+  const syncSaleQuery = useCallback((code: string) => { handleQuery('sale', code) }, [handleQuery])
+  const {
+    detail, historyOpen, historyRequest, openSale, openHistory, changeHistoryOpen, hideSale, closeSale
+  } = useSaleDetail({ fetchSale, syncQuery: syncSaleQuery })
   const [handlePrintSale] = usePrintSaleTicket()
   const { moveOrder } = useMoveOrderOnBoard()
   const { reorderStatuses } = useOrderWorkflowActions()
@@ -230,14 +231,13 @@ export function OrdersView ({ query }: OrdersViewProps) {
     }
   }, [search, debouncedSearch, refetch, board, sendNotification])
 
-  const applyRange = useCallback((next: DateRangeValue, nextPreset: OrdersPreset) => {
+  const applyRange = useCallback((next: DateRangeValue, nextPreset: ReportDatePresetKey) => {
     if (next.fromDate.getTime() > next.toDate.getTime()) {
       sendNotification({ title: 'Rango inválido', description: 'La fecha inicial no puede ser posterior a la final.', backgroundColor: 'warning' })
       return
     }
     setRange(next)
     setPreset(nextPreset)
-    setOpenDateFilter(false)
   }, [sendNotification])
 
   // -------------------------------------------------------------------- moving
@@ -263,6 +263,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
   }, [columns, reorderStatuses, sendNotification])
 
   // ------------------------------------------------------------------- filters
+  const period = useMemo(() => ({ ...rangeToPickerDates(range), preset }), [range, preset])
   const hasFilters = Boolean(search.trim()) || activeColumnFilter.length > 0 || preset !== 'today'
   const toggleColumn = useCallback((id: string) => {
     setSelectedColumns(previous => previous.includes(id) ? previous.filter(c => c !== id) : [...previous, id])
@@ -277,43 +278,6 @@ export function OrdersView ({ query }: OrdersViewProps) {
   }, [])
 
   // -------------------------------------------------------------------- detail
-  const fetchSale = useCallback(async (code: string): Promise<OrderRecord> => {
-    const response: unknown = await handleGetSale(code)
-    const result = extractSale(response)
-    if (!result.order) { throw new Error(result.error ?? 'No encontramos la orden solicitada.') }
-    return result.order
-  }, [handleGetSale])
-
-  const openSale = useCallback(async (code: string, syncUrl = true) => {
-    const normalized = code.trim()
-    if (!normalized) { return }
-    const sequence = ++detailSequence.current
-    // Keep the previous order on screen while the same one reloads (no flash).
-    setDetail(previous => ({ open: true, code: normalized, loading: true, error: null, order: previous.code === normalized ? previous.order : null }))
-    if (syncUrl) { handleQuery('sale', normalized) }
-    try {
-      const order = await fetchSale(normalized)
-      if (sequence !== detailSequence.current) { return }
-      setDetail({ open: true, code: normalized, loading: false, error: null, order })
-    } catch (error) {
-      if (sequence !== detailSequence.current) { return }
-      setDetail(previous => ({ ...previous, open: true, code: normalized, loading: false, error: error instanceof Error ? error.message : 'Error consultando la orden.' }))
-    }
-  }, [handleQuery, fetchSale])
-
-  const [historyOpen, setHistoryOpen] = useState(false)
-  const openHistory = useCallback((code: string) => {
-    setHistoryOpen(true)
-    void openSale(code)
-  }, [openSale])
-
-  const closeSale = useCallback(() => {
-    ++detailSequence.current
-    setHistoryOpen(false)
-    setDetail(previous => ({ ...previous, open: false }))
-    handleQuery('sale', '')
-  }, [handleQuery])
-
   // Keep an open detail in sync when its order changes on the board (move, refund…).
   const detailVersion = useMemo(() => {
     const order = serverOrders.find(o => o.pCodeRef === detail.code)
@@ -322,7 +286,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
   const lastDetailVersion = useRef<string | null>(null)
   useEffect(() => {
     if (!detail.open || detail.loading || detailVersion === null) { lastDetailVersion.current = detailVersion; return }
-    if (lastDetailVersion.current !== null && lastDetailVersion.current !== detailVersion) { void openSale(detail.code, false) }
+    if (lastDetailVersion.current !== null && lastDetailVersion.current !== detailVersion) { void openSale(detail.code, false, 'keep') }
     lastDetailVersion.current = detailVersion
   }, [detailVersion, detail.open, detail.loading, detail.code, openSale])
 
@@ -337,14 +301,11 @@ export function OrdersView ({ query }: OrdersViewProps) {
     }
     const syncFromHistory = () => {
       const code = readCode()
-      if (code) { void openSale(code, false) } else {
-        ++detailSequence.current
-        setDetail(previous => ({ ...previous, open: false }))
-      }
+      if (code) { void openSale(code, false) } else { hideSale() }
     }
     window.addEventListener('popstate', syncFromHistory)
     return () => window.removeEventListener('popstate', syncFromHistory)
-  }, [openSale, routeCodeParam])
+  }, [openSale, hideSale, routeCodeParam])
 
   // ------------------------------------------------------------------- actions
   const printOrder = useCallback(async (code: string) => {
@@ -413,9 +374,8 @@ export function OrdersView ({ query }: OrdersViewProps) {
           onLayout={setLayout}
           sort={sort}
           onSort={setSort}
-          preset={preset}
-          onPreset={value => applyRange(presetRange(value), value)}
-          onOpenDateFilter={() => setOpenDateFilter(true)}
+          period={period}
+          onPeriod={value => applyRange(pickerToRange(value.preset, value.startDate, value.endDate), value.preset)}
           chips={chips}
           selectedColumns={activeColumnFilter}
           onToggleColumn={toggleColumn}
@@ -476,21 +436,15 @@ export function OrdersView ({ query }: OrdersViewProps) {
         onRejected={() => { void refetch() }}
       />
 
-      <ModalQueries
-        open={openDateFilter}
-        range={range}
-        onClose={() => setOpenDateFilter(false)}
-        onApply={value => applyRange(value, 'custom')}
-      />
-
       <ModalOrder
         state={detail}
         columns={columns}
         columnId={detailColumnId}
         onClose={closeSale}
         historyOpen={historyOpen}
-        onHistoryOpenChange={setHistoryOpen}
-        onRetry={() => { void openSale(detail.code, false) }}
+        historyRequest={historyRequest}
+        onHistoryOpenChange={changeHistoryOpen}
+        onRetry={() => { void openSale(detail.code, false, 'keep') }}
         onPrint={code => { void printOrder(code) }}
         onPdf={code => { void downloadPdf(code) }}
         downloading={downloadingCode === detail.code}

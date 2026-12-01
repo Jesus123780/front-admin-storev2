@@ -10,12 +10,14 @@ import {
   useGetAllPaymentMethods,
   useGetClients,
   useGetResolvedConfiguration,
+  useInventoryCommitmentLocator,
   usePrintSaleTicket,
   usePushNotifications,
   useSales,
   useScanFeedback,
   useStore,
   useStoreTables,
+  useTableFloor,
   useTableSessionActions,
   useUpsertConfiguration
 } from 'npm-pkg-hook'
@@ -59,9 +61,12 @@ import { resolveCheckoutAction } from './checkout-action'
 import {
   getAsideVisibility, resolveAsideRequest, shouldOpenRecoveryAside
 } from './checkout-visibility'
+import { commitmentLocatorErrorMessage } from './commitment-locator-error'
 import { CreateProductDrawer } from './CreateProductDrawer'
 import { DeliveryCheckoutPanel } from './DeliveryCheckoutPanel'
 import { useModalLayer } from './modalLayers'
+import { TablePicker } from './TablePicker'
+import { sendOrderToTable, type TableTarget } from './tableTarget'
 import { ModalSales } from './ModalSales'
 import { PaymentSetupNotice } from './PaymentSetupNotice'
 import { ProductNotFoundDialog } from './ProductNotFoundDialog'
@@ -69,8 +74,11 @@ import { buildPreviewReceipt, formatReceiptMoney } from './receipt/financial-rec
 import { GET_CONFIRMED_RECEIPT } from './receipt/queries'
 import { createInvoiceSnapshot } from './sale-invoice-snapshot'
 import { validateSaleRules } from './saleRules'
+import { isTableBusy } from './tableBusy'
+import { canEditProductFromPos } from './catalog-permissions'
 import { SubItems } from './SubItems'
 import { SuccessSaleModal } from './Success'
+import { useExtraImageMap, withExtraImages } from '../../product/extras/useExtraImageMap'
 
 /* =========================================================
    SALES TABLE CONFIGURATION
@@ -215,7 +223,10 @@ export const CreateSales = ({
   const router = useRouter()
   const apollo = useApolloClient()
   const [dataStore] = useStore()
-  const [storeTables] = useStoreTables()
+  // useStoreTables returns the query data ({ storeTables: [...] }), not the list.
+  const [storeTablesData] = useStoreTables() as [{ storeTables?: Array<{ tableId: string, tableName: string, tableState?: number } | null> | null } | undefined]
+  // Tables with an open tab are charged from their tab, never with a direct sale.
+  const { tables: floorTables } = useTableFloor()
 
   // Barcode scanning: camera modal visibility + mode ('barcode' | 'qr').
   const [showScanner, setShowScanner] = useState(false)
@@ -312,6 +323,7 @@ export const CreateSales = ({
     values,
     paymentKind,
     cashCheckout,
+    cashRounding,
     cartIntegrity,
     paymentMethodIssue,
     paymentConfirmationBlocker,
@@ -348,6 +360,9 @@ export const CreateSales = ({
     pendingOrdersCount,
     isPendingOrdersReady,
     canPersistPendingOrders,
+    canClearPendingOrders,
+    pendingOrdersRealtime,
+    isPendingOrdersLoading,
 
     // Acciones.
     handleResumePendingOrder,
@@ -368,7 +383,12 @@ export const CreateSales = ({
     recoveringCash,
     resolvePendingCashReference,
     retryPendingCashSale,
-    canRetryPendingCashSale
+    canRetryPendingCashSale,
+    discardPendingCashReference,
+    canDiscardPendingCash,
+    stockShortfall,
+    adjustStockShortfall,
+    dismissStockShortfall
   } = useSales({
     automaticCashChange: true,
     deliveryCheckoutEnabled: true,
@@ -592,9 +612,42 @@ export const CreateSales = ({
     }
   }, [])
 
+  const { can } = useAccess()
+  // Insignia ver/editar en el catálogo: el mismo permiso que exige la ruta /products/edit.
+  const canEditProduct = canEditProductFromPos({ can })
+
+  /* "N en pedidos": localizador de unidades comprometidas (mesas / lista de espera).
+     El servidor decide el acceso; aquí solo se mantiene vivo mientras el modal está abierto. */
+  const [locatePid, setLocatePid] = useState<string | null>(null)
+  const locateProduct = useMemo(
+    () => locatePid === null ? null : (productsFood ?? []).find((product: { pId?: string }) => product?.pId === locatePid) as { reservedStock?: number | null, availableStock?: number | null } | undefined,
+    [locatePid, productsFood]
+  )
+  // Cambia con la suscripción de inventario (reservas) y con la de la lista de espera (dueño/estado).
+  const locateRevision = useMemo(() => {
+    if (locatePid === null) {return null}
+    const pending = (pendingOrders ?? []).map(order => `${order.id}:${order.status}:${order.version ?? ''}:${order.lockedByOther === true ? 1 : 0}`).join('|')
+    return `${locateProduct?.reservedStock ?? ''}/${locateProduct?.availableStock ?? ''}#${pending}`
+  }, [locatePid, locateProduct, pendingOrders])
+  const { locator: commitmentLocator, loading: commitmentLoading, error: commitmentError, refetch: commitmentRefetch, releaseAnomalies } = useInventoryCommitmentLocator({ unitId: locatePid, revision: locateRevision, storeId: dataStore?.idStore ?? null })
+  // refetch del hook no es estable (nueva función por render): se lee la última vía ref.
+  const commitmentRefetchRef = useRef(commitmentRefetch)
+  commitmentRefetchRef.current = commitmentRefetch
+  const commitmentsLocator = useMemo(() => ({
+    locator: commitmentLocator,
+    loading: commitmentLoading,
+    error: commitmentLocatorErrorMessage(commitmentError),
+    onRetry: () => { void commitmentRefetchRef.current() },
+    // El servidor exige además alcance completo (mesas y pedidos); aquí solo se oculta a quien no ajusta inventario.
+    onReleaseAnomalies: can('inventory', 'update') && can('inventory', 'approve') ? releaseAnomalies : undefined
+  }), [commitmentLocator, commitmentLoading, commitmentError, can, releaseAnomalies])
+  const tableHref = useCallback((tableId: string) => `/tables?table=${encodeURIComponent(tableId)}`, [])
+
   const restPropsSliderCategory = {
     data: datCat,
     handleChangeCheck,
+    // Link «Ver categorías» solo para quien puede abrir el listado (mismo permiso que la ruta).
+    manageHref: can('categories') ? '/categories' : undefined,
     breakpoints: {
       320: {
         spaceBetween: 12,
@@ -618,6 +671,10 @@ export const CreateSales = ({
       }
     }
   }
+  // Imágenes de los complementos del producto abierto (se muestran en «Adicionales»).
+  const extraImages = useExtraImageMap(product?.PRODUCT?.pId)
+  const dataExtraWithImages = useMemo(() => withExtraImages(dataExtra, extraImages), [dataExtra, extraImages])
+
   const modalItems = {
     setModalItem,
     loading: loadingExtraProduct,
@@ -630,7 +687,7 @@ export const CreateSales = ({
     handleDecrementExtra,
     handleRemoveExtra,
     handleAddOptional,
-    dataExtra,
+    dataExtra: dataExtraWithImages,
     dataOptional,
     dataProduct,
     handleDecrement,
@@ -868,6 +925,16 @@ export const CreateSales = ({
     setPreviewDate(null)
   }
 
+  // Primitive keys keep the list referentially stable (the floor query returns a new [] while
+  // loading, and the sale aside reacts to its options: a new array per render would loop).
+  const busyTablesKey = floorTables.filter(isTableBusy).map(table => table.tableId).sort().join('|')
+  const currentTableId = String((values as { tableId?: string | null } | undefined)?.tableId ?? '')
+  const sellableTables = useMemo(() => {
+    const busy = new Set(busyTablesKey === '' ? [] : busyTablesKey.split('|'))
+
+    return (storeTablesData?.storeTables ?? []).filter((table): table is { tableId: string, tableName: string, tableState?: number } =>
+      table !== null && table !== undefined && (table.tableId === currentTableId || (Number(table.tableState ?? 1) !== 0 && !busy.has(table.tableId))))
+  }, [storeTablesData, busyTablesKey, currentTableId])
   const paymentBusy = isSubmitting || loadingRegisterSale || isRecoveringPayment || recoveringCash
   const pendingRecovery = Boolean(pendingCashReference || cashStorageIssue)
   const handleRecoverPayment = async (retry = false) => {
@@ -889,6 +956,19 @@ export const CreateSales = ({
     {pendingCashReference && <>
       <Button disabled={paymentBusy} onClick={() => void handleRecoverPayment(false)}>Verificar cobro anterior</Button>
       {canRetryPendingCashSale && <Button disabled={paymentBusy} onClick={() => void handleRecoverPayment(true)}>Reintentar el mismo registro</Button>}
+      {canDiscardPendingCash && (
+        <Button
+          disabled={paymentBusy}
+          onClick={() => {
+            if (!window.confirm(`El servidor confirma que ${pendingCashReference} no tiene ningún cobro. ¿Descartar el intento y continuar?`)) { return }
+            void discardPendingCashReference().catch((e: unknown) => {
+              sendNotification({ title: 'Revisión de cobro', backgroundColor: 'warning', description: e instanceof Error ? e.message : 'No fue posible descartar el intento.' })
+            })
+          }}
+        >
+          Descartar intento (no se cobró)
+        </Button>
+      )}
     </>}
   </section> : null
   const paymentConfirmation = cashControl.enabled && cashCheckout?.hasItems ? (
@@ -966,15 +1046,53 @@ export const CreateSales = ({
     if (saleSuccess && tableMode?.kind === 'charge') {tableCharge.exit()}
   }, [saleSuccess, tableMode, tableCharge])
 
+  // "Enviar a mesa" from the POS: pick a table on the floor; the cart is kept and goes to its tab.
+  const canSendToTable = can('tables', 'read') && can('tables', 'update')
+  const canOpenTable = can('tables', 'create')
+  const [tablePickerOpen, setTablePickerOpen] = useState(false)
+  const pickTable = useCallback((target: TableTarget) => {
+    if (!target.ok) {
+      sendNotification({ title: 'Mesas', description: target.reason, backgroundColor: 'warning' })
+      return
+    }
+    if (target.mode.sessionId === null && !canOpenTable) {
+      sendNotification({ title: target.mode.tableName, description: 'No tienes permiso para abrir cuentas de mesa.', backgroundColor: 'warning' })
+      return
+    }
+    setTablePickerOpen(false)
+    tableCharge.activate(target.mode)
+  }, [canOpenTable, sendNotification, tableCharge])
+
+  // One send at a time: opening the tab and adding the order are two requests.
+  const sendingTableOrder = useRef(false)
+  const [openingTable, setOpeningTable] = useState(false)
   const sendTableOrder = useCallback(async () => {
-    if (tableMode?.kind !== 'order') {return}
+    if (tableMode?.kind !== 'order' || sendingTableOrder.current) {return}
     const items = cartToTableItems(data?.PRODUCT ?? [])
     if (items.length === 0) {return}
-    const result = await tableActions.addItems({ sessionId: tableMode.sessionId, items })
-    if (result.success) {
+    sendingTableOrder.current = true
+    // Free table: its tab is opened first ("Abriendo…" while it happens).
+    setOpeningTable(tableMode.sessionId === null)
+    try {
+      const outcome = await sendOrderToTable({
+        mode: tableMode,
+        items,
+        open: input => tableActions.open(input),
+        addItems: input => tableActions.addItems(input),
+        onOpened: sessionId => {
+          setOpeningTable(false)
+          tableCharge.activate({ ...tableMode, sessionId })
+        }
+      })
+      if (outcome === 'failed') {return}
       clearCart()
+      // Chosen from the POS: stay on the table for the next round.
+      if (tableMode.stay === true) {return}
       tableCharge.exit()
       setShow(false)
+    } finally {
+      sendingTableOrder.current = false
+      setOpeningTable(false)
     }
   }, [tableMode, data?.PRODUCT, tableActions, clearCart, tableCharge, setShow])
 
@@ -1290,10 +1408,12 @@ export const CreateSales = ({
       tableMode={tableMode === null ? null : {
         tableName: tableMode.tableName,
         kind: tableMode.kind,
-        sending: tableActions.pending.addItems === true,
+        sending: tableActions.pending.addItems === true || openingTable,
         onSendOrder: () => { void sendTableOrder() },
+        onChangeTable: tableMode.kind === 'order' && tableMode.stay === true ? () => { setTablePickerOpen(true) } : undefined,
         onExit: exitTableMode
       }}
+      onSendToTable={canSendToTable && tableMode === null ? () => { setTablePickerOpen(true) } : undefined}
         // Guardar una venta pendiente.
         handleSavePendingOrder={(details) => handleSavePendingOrder(details)}
 
@@ -1303,6 +1423,9 @@ export const CreateSales = ({
         totalStoredOrdersCount={pendingOrders.length}
         isPendingOrdersReady={isPendingOrdersReady}
         canPersistPendingOrders={canPersistPendingOrders}
+        canClearPendingOrders={canClearPendingOrders}
+        pendingOrdersRealtime={pendingOrdersRealtime}
+        pendingOrdersLoading={isPendingOrdersLoading}
 
         // Acciones disponibles sobre cada orden.
         handleResumePendingOrder={handleResumePendingOrder}
@@ -1369,6 +1492,7 @@ export const CreateSales = ({
         checkoutBlocker={requiredAction?.message || cashCheckout?.message}
         onReturnToCart={() => handleOpenAside(false)}
         cashCheckout={cashCheckout}
+        cashRounding={cashRounding}
         onCashReceivedChange={handleCashReceivedChange}
         productsFood={productsFood}
         propsSliderCategory={restPropsSliderCategory}
@@ -1377,7 +1501,7 @@ export const CreateSales = ({
           setShow(show)
         }}
         show={variant === 'modal' ? modalShow : true}
-        storeTables={storeTables}
+        storeTables={sellableTables}
         discountableSubtotal={discountableSubtotal}
         totalProductPrice={formatReceiptMoney(totalProductPrice)}
         useAmountInput={useAmountInput}
@@ -1389,6 +1513,13 @@ export const CreateSales = ({
         dividerPositionLoading={loadingSalesDividerPositions}
         onDividerPositionChange={handleSalesDividerPositionChange}
         handleRedirectCreateProduct={handleRedirectCreateProduct}
+        canEditProduct={canEditProduct}
+        onLocateCommitments={setLocatePid}
+        commitmentsLocator={commitmentsLocator}
+        stockShortfall={stockShortfall}
+        onAdjustStockShortfall={adjustStockShortfall}
+        onDismissStockShortfall={dismissStockShortfall}
+        tableHref={tableHref}
         {...filterProps}
       />
   )
@@ -1448,6 +1579,12 @@ export const CreateSales = ({
         ? createPortal(renderGenerateSales('embedded'), embedSlot)
         : renderGenerateSales('modal')}
       <SubItems {...modalItems} />
+      <TablePicker
+        show={tablePickerOpen}
+        selectedTableId={tableMode?.kind === 'order' ? tableMode.tableId : null}
+        onHide={() => { setTablePickerOpen(false) }}
+        onPick={pickTable}
+      />
       <AwesomeModal
         btnConfirm={false}
         footer={false}

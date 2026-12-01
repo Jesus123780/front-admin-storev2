@@ -9,13 +9,15 @@ import {
   Divider,
   getCurrencySymbol,
   getGlobalStyle,
-  ImageProductEdit,
   InputHooks,
   NewSelect,
   RippleButton,
   Text
 } from 'pkg-components'
 import React from 'react'
+
+import { CatalogGallery } from '@/components/CatalogGallery'
+import type { CatalogImage } from '@/components/CatalogGallery/queries'
 
 type SendNotificationFn = (params: {
   description: string
@@ -55,7 +57,8 @@ interface FormProps {
 
   fileInputRef: React.RefObject<HTMLInputElement>
 
-  propsImageEdit?: React.ComponentProps<typeof ImageProductEdit>
+  /** Gallery changes (e.g. to refresh the preview with the new cover). */
+  onImagesChange?: (images: CatalogImage[]) => void
 
   dataForm?: {
     ProDescription?: string
@@ -90,7 +93,8 @@ export const FormMemo: React.FC<FormProps> = ({
   categories = [],
   loading = false,
   savingCategory = false,
-  propsImageEdit = {},
+  onImagesChange,
+  pId,
   errorForm = {
     ProDescription: false,
     ProDescuento: false,
@@ -129,7 +133,14 @@ export const FormMemo: React.FC<FormProps> = ({
 
   return (
     <form onSubmit={handleForm}>
-      <ImageProductEdit {...propsImageEdit} />
+      <CatalogGallery
+        entityType='PRODUCT'
+        entityId={pId}
+        itemName={dataForm?.pName ?? ''}
+        title='Imágenes del producto'
+        aspect={10 / 9}
+        onChange={onImagesChange}
+      />
       <InputHooks
         error={errorForm?.pName}
         info='Nombre del producto que se mostrará en la tienda'

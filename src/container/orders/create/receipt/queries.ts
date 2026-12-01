@@ -42,6 +42,10 @@ query getOneSalesStore($pCodeRef: String) {
           }
         }
       }
+      cashPaymentEvidence {
+        id direction status paymentKind amountAppliedMinor settlementAmountMinor
+        roundingDeltaMinor cashTenderedMinor cashChangeMinor
+      }
       createdAt change channel pCodeRef id idStore payId locationUser pdpId ppState
       shoppingCartRefCode pSState totalProductsPrice discountType discountValue
       discountAmount netTotal valueDelivery tip unidProducts updatedAt
@@ -76,3 +80,4 @@ query getOneSalesStore($pCodeRef: String) {
 }
 
 `
+

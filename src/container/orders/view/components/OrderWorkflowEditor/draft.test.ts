@@ -1,5 +1,5 @@
 import {
- hasTransition, sameDraft, toDraft, toggleLocked, toggleTransition, toInput 
+ flowProblems, hasTransition, linearDraft, sameDraft, toDraft, toggleLocked, toggleTransition, toInput 
 } from './draft'
 
 const status = (idStatus: string, locked = false) => ({
@@ -37,5 +37,19 @@ describe('borrador del flujo', () => {
     expect(toInput(draft, ['a', 'b', 'c'])).toEqual({
       enabled: true, transitions: [{ fromStatusId: 'a', toStatusId: 'b' }], lockedStatusIds: ['c'], expectedVersion: 4
     })
+  })
+
+  it('«usar el orden del tablero» arma un camino a→b→c y termina en c', () => {
+    const draft = linearDraft({ ...toDraft(workflow), enabled: false, transitions: new Set(['c>a']) }, ['a', 'b', 'c'])
+    expect(draft.enabled).toBe(true)
+    expect([...draft.transitions]).toEqual(['a>b', 'b>c'])
+    expect([...draft.locked]).toEqual(['c'])
+    expect(flowProblems(draft, ['a', 'b', 'c'])).toEqual({ stuck: new Set() })
+  })
+
+  it('detecta estados atascados (sin salida y sin «Aquí termina»)', () => {
+    const { stuck } = flowProblems(toDraft(workflow), ['a', 'b', 'c'])
+    expect([...stuck]).toEqual(['b'])
+    expect(flowProblems({ ...toDraft(workflow), enabled: false }, ['a', 'b', 'c']).stuck.size).toBe(0)
   })
 })

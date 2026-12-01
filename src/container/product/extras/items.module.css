@@ -384,3 +384,60 @@
     transform: none;
   }
 }
+
+/* Imagen del complemento + nombre. */
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.identity > :first-child {
+  flex: 0 0 auto;
+}
+
+.identity > :last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Acciones del complemento: botones de icono consistentes. */
+.iconButton {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  color: var(--color-icons-primary, var(--color-primary-red));
+  background: transparent;
+  border: 1px solid var(--color-neutral-gray);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.iconButton:hover {
+  border-color: var(--color-primary-red);
+  background-color: var(--color-background-primary-light);
+}
+
+.iconButton:focus-visible {
+  outline: 2px solid var(--color-primary-red);
+  outline-offset: 2px;
+}
+
+.iconButtonDanger {
+  color: var(--color-primary-red-dark);
+}
+
+.iconButtonDanger:hover {
+  color: var(--color-base-white);
+  background-color: var(--color-primary-red);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iconButton {
+    transition: none;
+  }
+}

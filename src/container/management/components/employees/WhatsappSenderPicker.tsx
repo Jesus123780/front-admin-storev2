@@ -4,7 +4,7 @@ import {
  useWhatsappSenders, useWhatsappSessionActions, type WhatsappSender 
 } from 'npm-pkg-hook'
 import {
- AlertInfo, Button, ImageQRCode, Loading, Tag
+ AlertInfo, Button, ImageQRCode, Loading, StatusTag
 } from 'pkg-components'
 import {
  useContext, useEffect, useState 
@@ -12,7 +12,9 @@ import {
 
 import { useAccess } from '../../../../context/AccessContext'
 import { Context } from '../../../../context/Context'
-import { errorMessage, SESSION_STATUS_LABEL } from './labels'
+import {
+ errorMessage, SESSION_STATUS_LABEL, SESSION_STATUS_TONE 
+} from './labels'
 import styles from './styles.module.css'
 
 export type SenderScope = 'USER' | 'STORE'
@@ -139,12 +141,10 @@ export const WhatsappSenderPicker = ({
         </button>
 
         <div className={styles.sender_meta}>
-          <Tag
-            backgroundColor={ready ? 'success-light' : 'gray-light'}
-            color={ready ? 'white' : 'gray'}
+          <StatusTag
             label={SESSION_STATUS_LABEL[status] ?? status}
-            rounded='full'
             size='sm'
+            tone={SESSION_STATUS_TONE[status] ?? 'expired'}
           />
 
           {canLink && !ready && status !== 'unavailable' && (

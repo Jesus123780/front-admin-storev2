@@ -1,5 +1,6 @@
 'use client'
 
+import { describeSelectionRule, ruleFromGroup } from 'npm-pkg-hook'
 import {
   Button,
   Checkbox,
@@ -86,11 +87,10 @@ export const Optional = ({
                   {x.OptionalProName}
                 </h3>
 
-                {!!x.numbersOptionalOnly && (
-                  <p className={styles.optionalGroupTitleDesc}>
-                    Escoge hasta {x.numbersOptionalOnly} opciones.
-                  </p>
-                )}
+                <p className={styles.optionalGroupTitleDesc}>
+                  {describeSelectionRule(ruleFromGroup(x as never))}
+                  {ruleFromGroup(x as never).required ? ' · Obligatorio' : ''}
+                </p>
               </div>
 
               <div className={styles.optionalGroupMeta}>

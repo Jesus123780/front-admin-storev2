@@ -342,39 +342,6 @@
   min-width: 0;
 }
 
-.status {
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.status_success {
-  background: rgba(36, 186, 0, 0.12);
-  color: var(--color-feedback-success-dark, #1a7f00);
-}
-
-.status_warning {
-  background: rgba(240, 169, 46, 0.16);
-  color: var(--color-feedback-warning-dark, #cc870f);
-}
-
-.status_danger {
-  background: var(--color-primary-red-bg);
-  color: var(--color-text-error, #ee0000);
-}
-
-.status_info {
-  background: rgba(0, 98, 255, 0.1);
-  color: var(--color-secondary-blue, #0062ff);
-}
-
-.status_muted {
-  background: var(--color-neutral-gray-light);
-  color: var(--color-text-gray-light);
-}
-
 .icon_action {
   display: grid;
   place-items: center;
@@ -470,4 +437,80 @@
   .skeleton {
     animation-duration: 2.4s;
   }
+}
+
+/* Código de barras compacto: se adapta al ancho de la celda sin desbordar */
+.mini_barcode {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+/* El SVG trae ancho fijo: se escala solo en horizontal (proporción de módulos intacta) */
+.mini_barcode svg {
+  display: block;
+  max-width: 100%;
+  height: 24px;
+}
+
+/* Etiquetas de la columna "Detalles" (envío, adicionales, horario, destacado) */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chip {
+  padding: 2px 8px;
+  border: var(--border-width-xs) solid var(--color-neutral-gray);
+  border-radius: 999px;
+  background: var(--color-neutral-gray-white);
+  color: var(--color-text-gray-light);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Celda "Código": barras + ampliar arriba; número y SKU en líneas propias */
+.code_cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
+.code_bars {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.code_value,
+.code_sku {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.code_value {
+  color: var(--color-text-black);
+  font-size: 0.75rem;
+}
+
+.code_sku {
+  color: var(--color-text-gray-light);
+  font-size: 0.6875rem;
+}
+
+/* Comprometido en mesas por encima de lo físico */
+.stock_shortage {
+  color: var(--color-feedback-error-dark, #c62828);
+  font-size: 0.6875rem;
+  font-weight: 600;
 }

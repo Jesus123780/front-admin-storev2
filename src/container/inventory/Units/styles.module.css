@@ -92,26 +92,6 @@
   background-color: var(--color-secondary-light, rgba(140, 90, 255, 0.08));
 }
 
-.status {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--spacing-2xs) var(--spacing-md);
-  border-radius: var(--border-radius-rounded);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-}
-
-.statusActive {
-  color: var(--color-base-green, #0a7d32);
-  background-color: rgba(10, 125, 50, 0.1);
-}
-
-.statusInactive {
-  color: var(--color-base-red, #c0392b);
-  background-color: rgba(192, 57, 43, 0.1);
-}
-
 @media (max-width: 640px) {
   .header {
     grid-template-columns: 1fr;

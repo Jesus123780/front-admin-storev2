@@ -4,7 +4,7 @@ import { useQuery } from '@apollo/client'
 import { useRouter } from 'next/navigation'
 import {
   Button, Column, getGlobalStyle, Icon, Loading, numberFormat,
-  Pagination, Section, Table, TableCell, type TableTitleColumn, Text
+  Pagination, Section, StatusTag, Table, TableCell, type TableTitleColumn, Text
 } from 'pkg-components'
 import { useState } from 'react'
 
@@ -140,9 +140,7 @@ export const InventoryUnits = () => {
                   </TableCell>
                   <TableCell col={4} row={globalIndex}><Text>{numberFormat(row.price)}</Text></TableCell>
                   <TableCell col={5} row={globalIndex}>
-                    <span className={`${styles.status} ${row.active ? styles.statusActive : styles.statusInactive}`}>
-                      {row.active ? 'Activo' : 'Inactivo'}
-                    </span>
+                    <StatusTag label={row.active ? 'Activo' : 'Inactivo'} size='sm' tone={row.active ? 'success' : 'review'} />
                   </TableCell>
                   <TableCell col={6} row={globalIndex}>
                     {isProduct && (

@@ -1,15 +1,12 @@
 import { getDateFormatter } from 'npm-pkg-hook'
+import type { StatusTone } from 'pkg-components'
 
 import type { ReportJobStatus } from './reports.types'
 
-/**
- * Visual metadata for each report job status, consumed by the shared
- * `StatusBadge` component (statusOrder shape: name/color/backgroundColor).
- */
+/** Label and tone of a report job status, rendered with the shared `StatusTag`. */
 export interface StatusVisual {
   name: string
-  color: string
-  backgroundColor: string
+  tone: StatusTone
 }
 
 /**
@@ -21,19 +18,19 @@ export interface StatusVisual {
 export const statusVisual = (status: ReportJobStatus): StatusVisual => {
   switch (status) {
     case 'PENDING':
-      return { name: 'En cola', color: '#b45309', backgroundColor: '#fef3c7' }
+      return { name: 'En cola', tone: 'pending' }
     case 'PROCESSING':
-      return { name: 'Procesando', color: '#1d4ed8', backgroundColor: '#dbeafe' }
+      return { name: 'Procesando', tone: 'progress' }
     case 'COMPLETED':
-      return { name: 'Completado', color: '#15803d', backgroundColor: '#dcfce7' }
+      return { name: 'Completado', tone: 'success' }
     case 'FAILED':
-      return { name: 'Fallido', color: '#b91c1c', backgroundColor: '#fee2e2' }
+      return { name: 'Fallido', tone: 'failed' }
     case 'CANCELLED':
-      return { name: 'Cancelado', color: '#6b7280', backgroundColor: '#f3f4f6' }
+      return { name: 'Cancelado', tone: 'expired' }
     case 'EXPIRED':
-      return { name: 'Expirado', color: '#6b7280', backgroundColor: '#f3f4f6' }
+      return { name: 'Expirado', tone: 'expired' }
     default:
-      return { name: String(status), color: '#6b7280', backgroundColor: '#f3f4f6' }
+      return { name: String(status), tone: 'expired' }
   }
 }
 

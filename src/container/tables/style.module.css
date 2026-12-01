@@ -1,0 +1,112 @@
+.toolbar {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Realtime connection: one line, dot + text; the state is also in words. */
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: #f0f0f2;
+  color: #6b6b6b;
+}
+
+.liveDot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.isLive { background: #e8f6ee; color: #1b7a43; }
+.isReconnecting { background: #fff3e0; color: #9a5b00; }
+
+.isLive .liveDot::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: currentcolor;
+  content: '';
+  animation: pulse 1.8s ease-out infinite;
+}
+
+@keyframes pulse {
+  from { opacity: 0.6; transform: scale(1); }
+  to { opacity: 0; transform: scale(2.6); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .isLive .liveDot::after { animation: none; }
+}
+
+.switch {
+  display: inline-flex;
+  height: 30px;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 10px;
+  background: #f0f0f2;
+}
+
+.switch button {
+  border: 0;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: #6b6b6b;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.switch button:hover { color: #222; }
+.switch button:focus-visible { outline: 2px solid var(--color-primary-red, #e01e37); outline-offset: 1px; }
+.switch .active { background: #fff; color: #222; box-shadow: 0 1px 2px rgb(0 0 0 / 8%); }
+
+.header3d {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title3d { font-size: 18px; font-weight: 700; }
+
+/* "Crear mesas": acción principal del salón (abre el gestor de mesas en un modal). */
+.createButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-primary-red, #ea1d2c);
+  color: var(--color-base-white, #ffffff);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.createButton:hover {
+  filter: brightness(0.94);
+}
+
+.createButton:focus-visible {
+  outline: 2px solid var(--color-primary-red, #ea1d2c);
+  outline-offset: 2px;
+}

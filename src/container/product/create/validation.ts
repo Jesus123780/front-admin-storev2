@@ -3,8 +3,8 @@
  *
  * Funciones puras (sin React) para que cada paso tenga una única fuente de
  * verdad: el botón principal, los mensajes inline y el resumen del footer
- * leen el mismo resultado. Solo se valida lo que el negocio necesita; los
- * campos opcionales nunca bloquean (barcode, SKU, imagen, tags, máximo...).
+ * leen el mismo resultado. Solo el nombre es obligatorio; el resto se valida
+ * únicamente cuando tiene valor (precio, categoría, imagen, códigos, tags...).
  */
 
 export const NAME_MIN_LENGTH = 2
@@ -16,7 +16,6 @@ export type DetailsField =
     | 'ProPrice'
     | 'ProDescuento'
     | 'ValueDelivery'
-    | 'carProId'
     | 'ProDescription'
     | 'stock'
 
@@ -50,9 +49,9 @@ export interface DaySchedule {
 export interface AvailabilityInput {
     alwaysAvailable: boolean
     specificSchedule: boolean
-    selectedDays: number[]
-    dayConfigs: Record<number, DaySchedule | undefined>
-    dayNames?: Record<number, string>
+    selectedDays: Array<number | string>
+    dayConfigs: Record<number | string, DaySchedule | undefined>
+    dayNames?: Record<number | string, string>
 }
 
 /**
@@ -85,7 +84,6 @@ const DETAILS_ORDER: DetailsField[] = [
     'ProPrice',
     'ProDescuento',
     'ValueDelivery',
-    'carProId',
     'ProDescription',
     'stock'
 ]
@@ -108,10 +106,9 @@ export const validateDetails = ({
         errors.names = `El nombre admite máximo ${NAME_MAX_LENGTH} caracteres.`
     }
 
+    // Precio: opcional (vacío = 0). Si se escribe, debe ser un valor válido.
     const price = toAmount(values.ProPrice)
-    if (price === null || price === 0) {
-        errors.ProPrice = 'Ingresa el precio de venta.'
-    } else if (Number.isNaN(price) || price < 0) {
+    if (price !== null && (Number.isNaN(price) || price < 0)) {
         errors.ProPrice = 'El precio debe ser un valor positivo.'
     }
 
@@ -134,10 +131,6 @@ export const validateDetails = ({
         }
     }
 
-    if (!`${values.carProId ?? ''}`.trim()) {
-        errors.carProId = 'Selecciona una categoría.'
-    }
-
     if (`${values.ProDescription ?? ''}`.length > DESCRIPTION_MAX_LENGTH) {
         errors.ProDescription = `La descripción admite máximo ${DESCRIPTION_MAX_LENGTH} caracteres.`
     }
@@ -149,12 +142,12 @@ export const validateDetails = ({
     return build(errors, DETAILS_ORDER)
 }
 
-/** Paso 2: listas de adicionales. Solo bloquea si hay obligatorias incompletas. */
-export const validateExtras = (isCompleteRequired: boolean): StepValidation<'extras'> =>
-    build(
-        isCompleteRequired ? {} : { extras: 'Completa las listas marcadas como obligatorias.' },
-        ['extras']
-    )
+/**
+ * Paso 2: listas de adicionales. Cada lista necesita opciones suficientes para
+ * cumplir su mínimo; el mensaje concreto viene de `useDessert`.
+ */
+export const validateExtras = (setupError: string | null | undefined): StepValidation<'extras'> =>
+    build(setupError ? { extras: setupError } : {}, ['extras'])
 
 const toMinutes = (time?: string): number | null => {
     const match = /^(\d{1,2}):(\d{2})/.exec(`${time ?? ''}`.trim())

@@ -84,6 +84,7 @@ import { AccessGuard, START_PAGE_FLAG } from './AccessGuard'
 import { AccessSync } from './AccessSync'
 import { Footer } from './Footer/index'
 import { heights, widths } from './helpers'
+import { type AvailabilityStatus, inventoryQueriesToResync, shouldResyncInventory } from './inventoryResync'
 import { PageBreadcrumbs } from './PageBreadcrumbs'
 import { StoreMembershipCheck } from './StoreMembershipCheck'
 import { StoreSwitcher } from './StoreSwitcher'
@@ -346,7 +347,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // One realtime subscription for the whole app (only for roles that sell or see stock/tables):
   // every catalog card shows what is still sellable.
   const seesAvailability = canAccess('orders', 'create') || canAccess('inventory', 'read') || canAccess('tables', 'read')
-  useInventoryAvailability({ storeId: idStore === '' ? null : idStore, skip: !seesAvailability })
+  const { status: availabilityStatus } = useInventoryAvailability({ storeId: idStore === '' ? null : idStore, skip: !seesAvailability })
   const canCreateSale = canAccess('orders', 'create')
   const canSeeSales = canAccess('orders', 'read') || canAccess('dashboard', 'read')
   const canSeeFinance = canAccess('finance', 'read') || canAccess('dashboard', 'read')
@@ -498,6 +499,17 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   const [countOrders, setCountOrders] = useState(0)
 
   const client = useApolloClient()
+
+  // Al conectar o reconectar el stock en tiempo real, el hook solo resincroniza el catálogo del POS:
+  // el listado de inventario y sus totales (si están montados) se refrescan por los cambios perdidos.
+  const lastAvailabilityStatus = useRef<AvailabilityStatus>(availabilityStatus)
+  useEffect(() => {
+    const previous = lastAvailabilityStatus.current
+    lastAvailabilityStatus.current = availabilityStatus
+    if (!shouldResyncInventory(previous, availabilityStatus)) {return}
+    const include = inventoryQueriesToResync([...client.getObservableQueries().values()].map(query => query.queryName))
+    if (include.length > 0) {void client.refetchQueries({ include })}
+  }, [availabilityStatus, client])
 
   const [
     orders,

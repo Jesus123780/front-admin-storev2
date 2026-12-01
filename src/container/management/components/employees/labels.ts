@@ -1,11 +1,12 @@
 import { getDateFormatter } from 'npm-pkg-hook'
+import type { StatusTone } from 'pkg-components'
 
 import { BRAND_NAME } from '@/utils/brand'
-export const EMPLOYEE_STATUS_LABEL: Record<string, { label: string, color: 'success' | 'warning' | 'gray' | 'error' }> = {
-  INVITED: { label: 'Invitado', color: 'warning' },
-  ACTIVE: { label: 'Activo', color: 'success' },
-  SUSPENDED: { label: 'Suspendido', color: 'gray' },
-  REVOKED: { label: 'Revocado', color: 'error' }
+export const EMPLOYEE_STATUS_LABEL: Record<string, { label: string, tone: StatusTone }> = {
+  INVITED: { label: 'Invitado', tone: 'pending' },
+  ACTIVE: { label: 'Activo', tone: 'success' },
+  SUSPENDED: { label: 'Suspendido', tone: 'review' },
+  REVOKED: { label: 'Revocado', tone: 'failed' }
 }
 
 export const INVITATION_STATUS_LABEL: Record<string, string> = {
@@ -17,6 +18,15 @@ export const INVITATION_STATUS_LABEL: Record<string, string> = {
   EXPIRED: 'Vencida'
 }
 
+export const INVITATION_STATUS_TONE: Record<string, StatusTone> = {
+  PENDING: 'pending',
+  SENT: 'submitted',
+  FAILED: 'failed',
+  ACCEPTED: 'success',
+  REVOKED: 'expired',
+  EXPIRED: 'expired'
+}
+
 export const CHANNEL_LABEL: Record<string, string> = {
   EMAIL: 'Correo',
   WHATSAPP: 'WhatsApp'
@@ -26,6 +36,15 @@ export const SENDER_LABEL: Record<string, string> = {
   USER: 'Mi WhatsApp',
   STORE: 'WhatsApp del comercio',
   SYSTEM: BRAND_NAME
+}
+
+export const SESSION_STATUS_TONE: Record<string, StatusTone> = {
+  ready: 'success',
+  qr_pending: 'pending',
+  authenticated: 'progress',
+  connecting: 'progress',
+  disconnected: 'expired',
+  unavailable: 'failed'
 }
 
 export const SESSION_STATUS_LABEL: Record<string, string> = {

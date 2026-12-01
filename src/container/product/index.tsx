@@ -5,7 +5,6 @@ import {
   useCategoriesProduct,
   useCreateProduct,
   useDeleteProductsFood,
-  useImageUploaderProduct,
   useProductsFood,
 } from 'npm-pkg-hook'
 import React, { useContext } from 'react'
@@ -38,10 +37,6 @@ export const Product = ({ barcode, onProductCreated }: ProductProps = {}) => {
   // Código de barras precargado: prioridad al prop (drawer embebido en ventas),
   // si no, al query param `?barcode=` (persiste al recargar, AC-22).
   const initialBarcode = barcode ?? searchParams?.get('barcode') ?? ''
-  const propsUploadProductImage = useImageUploaderProduct({
-    sendNotification
-  })
-  const { image } = propsUploadProductImage
   // STATES AND HOOKS
   const handleCloseCreateProduct = () => {
     handleClick(false)
@@ -73,7 +68,8 @@ export const Product = ({ barcode, onProductCreated }: ProductProps = {}) => {
     ...propsCreateProduct
   } = useCreateProduct({
     handleCloseCreateProduct,
-    image,
+    // Las imágenes las sube la galería al crear el producto (CatalogGallery.commit).
+    image: null,
     router,
     sendNotification,
     setAlertBox,
@@ -105,9 +101,6 @@ export const Product = ({ barcode, onProductCreated }: ProductProps = {}) => {
     tags
   }
 
-  const propsImageEdit = {
-    ...propsUploadProductImage
-  }
   const foodComponentProps = {
     ...propsCreateProduct,
     data: productsFood,
@@ -128,8 +121,7 @@ export const Product = ({ barcode, onProductCreated }: ProductProps = {}) => {
     handleCheckStock,
     setShowComponentModal,
     setAlertBox,
-    valuesForm: values,
-    propsImageEdit: propsImageEdit
+    valuesForm: values
   }
 
   return (

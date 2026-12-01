@@ -1,6 +1,8 @@
 'use client'
 
-import { Icon, Tag, formatNumber } from 'pkg-components'
+import {
+ formatNumber,Icon, StatusTag, type StatusTone, Tag 
+} from 'pkg-components'
 import React from 'react'
 
 import { minorCOP, RefundOrderSummaryView } from '../OrderRefundView'
@@ -14,8 +16,7 @@ type StatusPresentation = {
   description: string
   label: string
   icon: string
-  tagColor: 'success' | 'warning' | 'secondary' | 'error'
-  tagBackground: 'success' | 'warning' | 'secondary' | 'error'
+  tone: StatusTone
 }
 
 const STATUS: Record<VisibleStatus, StatusPresentation> = {
@@ -24,32 +25,28 @@ const STATUS: Record<VisibleStatus, StatusPresentation> = {
     description: 'El importe de la mercancía fue reembolsado en su totalidad.',
     label: 'Devolución total',
     icon: 'IconMiniCheck',
-    tagColor: 'success',
-    tagBackground: 'success'
+    tone: 'success'
   },
   PARTIALLY_REFUNDED: {
     title: 'Venta devuelta parcialmente',
     description: 'Una parte de la mercancía fue reembolsada; queda un saldo de venta.',
     label: 'Devolución parcial',
     icon: 'IconReload',
-    tagColor: 'warning',
-    tagBackground: 'warning'
+    tone: 'progress'
   },
   REFUND_PENDING: {
     title: 'Devolución pendiente',
     description: 'Existe una solicitud pendiente de confirmación. Su importe todavía no se descuenta del neto.',
     label: 'Pendiente',
     icon: 'IconWallet',
-    tagColor: 'secondary',
-    tagBackground: 'secondary'
+    tone: 'pending'
   },
   REVIEW_REQUIRED: {
     title: 'Devolución en revisión',
     description: 'Hay diferencias en las evidencias de la operación que requieren validación.',
     label: 'Requiere revisión',
     icon: 'IconWarning',
-    tagColor: 'error',
-    tagBackground: 'error'
+    tone: 'review'
   }
 }
 
@@ -120,16 +117,7 @@ export const RefundStatus = React.memo(function RefundStatus({
           <p className={styles.description}>{visual.description}</p>
 
           <div className={styles.tags}>
-            <Tag
-              size="sm"
-              rounded="full"
-              variant="soft"
-              color={visual.tagColor}
-              backgroundColor={visual.tagBackground}
-              weight="semibold"
-              textTransform="none"
-              label={visual.label}
-            />
+            <StatusTag size="sm" tone={visual.tone} label={visual.label} />
             {originalStatus?.trim() && (
               <Tag
                 size="sm"

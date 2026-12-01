@@ -8,7 +8,9 @@ jest.mock('pkg-components', () => ({
 jest.mock('./labels', () => ({ formatDateTime: (value?: string | null) => `fecha:${value ?? ''}` }))
 
 // eslint-disable-next-line import/first
-import { type ActivityItem, describeActivity, EMPLOYEE_ACTIVITY, EmployeeActivity } from './EmployeeActivity'
+import {
+ type ActivityItem, describeActivity, EMPLOYEE_ACTIVITY, EmployeeActivity 
+} from './EmployeeActivity'
 
 const item = (type: string, details: Record<string, unknown> = {}): ActivityItem => ({
   id: type, type, at: '2026-11-29T10:00:00.000Z', actorName: 'Ana', actorEmail: 'ana@x.co', eId: 'e1', employeeName: 'Lía', employeeEmail: 'lia@x.co', details

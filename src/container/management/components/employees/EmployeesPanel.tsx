@@ -16,8 +16,8 @@ import {
   NewSelect,
   Pagination,
   Section,
+  StatusTag,
   Table,
-  Tag,
   Text
 } from 'pkg-components'
 import {
@@ -37,6 +37,7 @@ import {
   errorMessage,
   formatDateTime,
   INVITATION_STATUS_LABEL,
+  INVITATION_STATUS_TONE,
   SENDER_LABEL
 } from './labels'
 import styles from './styles.module.css'
@@ -291,13 +292,7 @@ export const EmployeesPanel = ({ roles }: Props) => {
       case 'status': {
         const statusInfo = EMPLOYEE_STATUS_LABEL[employee.status] ?? EMPLOYEE_STATUS_LABEL.ACTIVE
         return (
-          <Tag
-            backgroundColor={`${statusInfo.color}-light` as 'success-light'}
-            color={statusInfo.color === 'gray' ? 'gray' : 'white'}
-            label={statusInfo.label}
-            rounded='full'
-            size='sm'
-          />
+          <StatusTag label={statusInfo.label} size='sm' tone={statusInfo.tone} />
         )
       }
       case 'invitation': {
@@ -583,7 +578,14 @@ export const EmployeesPanel = ({ roles }: Props) => {
           <ul className={styles.history}>
             {invitations.map(item => (
               <li key={item.idInvitation}>
-                <strong>{CHANNEL_LABEL[item.channel]} · {INVITATION_STATUS_LABEL[item.status] ?? item.status}</strong>
+                <span className={styles.history_heading}>
+                  <strong>{CHANNEL_LABEL[item.channel]}</strong>
+                  <StatusTag
+                    label={INVITATION_STATUS_LABEL[item.status] ?? item.status}
+                    size='sm'
+                    tone={INVITATION_STATUS_TONE[item.status] ?? 'expired'}
+                  />
+                </span>
                 <span className={styles.muted}>
                   {item.channel === 'WHATSAPP' ? `De ${SENDER_LABEL[item.senderType] ?? item.senderType} a +${item.recipient}` : `A ${item.recipient}`}
                   {' · '}{formatDateTime(item.sentAt ?? item.createdAt)}

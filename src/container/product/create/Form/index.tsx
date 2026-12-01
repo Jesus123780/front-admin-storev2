@@ -2,192 +2,169 @@ import {
   AmountInput,
   Checkbox,
   Column,
-  Divider,
   getCurrencySymbol,
-  getGlobalStyle,
   InputHooks,
   NewSelect,
   Text
 } from 'pkg-components'
-import PropTypes from 'prop-types'
 import React from 'react'
 
-export const FormProduct = ({
-  check = {
-    desc: false
-  },
-  dataCategoriesProducts = [],
-  errors = {
-    ProDescuento: false,
-    ProPrice: false,
-    ValueDelivery: false,
-    carProId: false,
-    names: false,
-    ProDescription: false
-  },
-  names = '',
-  values = {
-    ProDescription: '',
-    ProDescuento: '',
-    ProPrice: '',
-    ValueDelivery: '',
-    carProId: '',
-    ProBarCode: ''
-  },
-  handleChange = (e: React.ChangeEvent<HTMLInputElement>) => { return e },
-  setName = (name: string) => { return name },
-  handleCheckFreeShipping = () => { return },
-  handleShowCategories = () => { return }
-}) => {
-  const disableFree = check?.desc
+import type { DetailsField } from '../validation'
+import { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH } from '../validation'
+import styles from './styles.module.css'
 
-  return (
-    <Column as='form'>
-      <InputHooks
-        tabIndex={0}
-        error={errors.names}
-        info='Nombre del producto que se mostrará en la tienda'
-        name='names'
-        onChange={e => { return setName(e.target.value) }}
-        range={{ min: 0, max: 180 }}
-        required={true}
-        title='Nombre del producto*'
-        type='text'
-        value={names}
-      />
-      <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-      <AmountInput
-        tabIndex={1}
-        allowDecimals={true}
-        decimalsLimit={2}
-        disabled={false}
-        label='Precio del producto*'
-        name='ProPrice'
-        onValueChange={(value, name) => {
-          handleChange({
-            target: {
-              name: name ?? 'ProPrice',
-              value: value
-            }
-          })
-        }}
-        prefix={getCurrencySymbol()}
-        defaultValue={values?.ProPrice}
-        value={values?.ProPrice}
-      />
-      <AmountInput
-        tabIndex={2}
-        allowDecimals={true}
-        decimalsLimit={2}
-        disabled={false}
-        label='Precio anterior'
-        name='ProDescuento'
-        onValueChange={(value) => {
-          handleChange({
-            target: {
-              name: 'ProDescuento',
-              value
-            }
-          })
-        }}
-        prefix={getCurrencySymbol()}
-        value={values?.ProDescuento}
-      />
-      <Text as='p' size='sm'>
-        Ingresa el precio que tenía el producto antes de aplicar el descuento.
-      </Text>
-      <Checkbox
-        checked={disableFree}
-        id='checkboxF'
-        label='Envío gratis'
-        name='desc'
-        onChange={handleCheckFreeShipping}
-      />
-      <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-      {!disableFree &&
-        <AmountInput
-          tabIndex={3}
-          allowDecimals={true}
-          decimalsLimit={2}
-          disabled={disableFree}
-          label='Precio del domicilio'
-          name='ValueDelivery'
-          onValueChange={(value) => {
-            handleChange({
-              target: {
-                name: 'ValueDelivery',
-                value: value
-              }
-            })
-          }}
-          prefix={getCurrencySymbol()}
-          value={values?.ValueDelivery}
-        />
-      }
-      <Text as='p' size='sm'>
-        Valor que se cobrará al cliente por el servicio de domicilio.
-      </Text>
-      <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
+/* eslint-disable @typescript-eslint/no-explicit-any -- los inputs de pkg-components tipan sus eventos de forma distinta */
+type ChangeHandler = (event: any) => void
 
-      <NewSelect
-        tabIndex={4}
-        action={true}
-        error={errors.carProId}
-        handleClickAction={() => {
-          handleShowCategories()
-        }}
-        id='carProId'
-        name='carProId'
-        onChange={handleChange}
-        optionName='pName'
-        options={dataCategoriesProducts || []}
-        required={true}
-        search={true}
-        title='Categoría del producto'
-        value={values?.carProId}
-      />
-      <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-      <InputHooks
-        tabIndex={5}
-        error={errors.ProDescription}
-        info='Descripción del producto que se mostrará en la tienda'
-        name='ProDescription'
-        onChange={handleChange}
-        range={{ min: 0, max: 180 }}
-        required={false}
-        title='Descripción del producto'
-        as='textarea'
-        value={values?.ProDescription}
-      />
-      <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
-      
-    </Column>
-  )
+interface FormProductProps {
+  check?: { desc?: boolean }
+  dataCategoriesProducts?: any[]
+  /** Errores visibles (ya filtrados por el contenedor). */
+  fieldErrors?: Partial<Record<DetailsField, string>>
+  names?: string
+  values?: {
+    ProDescription?: string
+    ProDescuento?: number | string
+    ProPrice?: number | string
+    ValueDelivery?: number | string
+    carProId?: string
+  }
+  handleChange?: ChangeHandler
+  setName?: (name: string) => void
+  handleCheckFreeShipping?: (event: React.ChangeEvent<HTMLInputElement>) => void
+  handleShowCategories?: () => void
+  /** Props extra del contenedor (se ignoran). */
+  [key: string]: unknown
 }
 
-FormProduct.propTypes = {
-  check: PropTypes.shape({
-    desc: PropTypes.any
-  }),
-  dataCategoriesProducts: PropTypes.array,
-  errors: PropTypes.shape({
-    ProDescuento: PropTypes.any,
-    ProPrice: PropTypes.any,
-    ValueDelivery: PropTypes.any,
-    carProId: PropTypes.any,
-    names: PropTypes.any
-  }),
-  handleChange: PropTypes.any,
-  handleShowCategories: PropTypes.func,
-  handleCheckFreeShipping: PropTypes.any,
-  names: PropTypes.any,
-  setName: PropTypes.func,
-  values: PropTypes.shape({
-    ProDescription: PropTypes.string,
-    ProDescuento: PropTypes.string,
-    ProPrice: PropTypes.string,
-    ValueDelivery: PropTypes.string,
-    carProId: PropTypes.string,
-    ProBarCode: PropTypes.string
-  })
+const FieldError = ({ message }: { message?: string }) =>
+  message
+    ? <span className={styles.field_error} role='alert'>{message}</span>
+    : null
+
+/** Datos principales del producto: nombre, precios, categoría y descripción. */
+export const FormProduct = ({
+  check = { desc: false },
+  dataCategoriesProducts = [],
+  fieldErrors = {},
+  names = '',
+  values = {},
+  handleChange = () => undefined,
+  setName = () => undefined,
+  handleCheckFreeShipping = () => undefined,
+  handleShowCategories = () => undefined
+}: FormProductProps) => {
+  const freeShipping = Boolean(check?.desc)
+
+  const onAmount = (name: string) => (value: unknown) => {
+    handleChange({ target: { name, value } })
+  }
+
+  return (
+    <Column as='form' className={styles.form} onSubmit={(event: React.FormEvent) => event.preventDefault()}>
+      <div className={styles.field}>
+        <InputHooks
+          tabIndex={0}
+          error={Boolean(fieldErrors.names)}
+          name='names'
+          onChange={(event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setName(event.target.value)}
+          range={{ min: 0, max: NAME_MAX_LENGTH }}
+          required
+          title='Nombre del producto'
+          type='text'
+          value={names}
+        />
+        <FieldError message={fieldErrors.names} />
+      </div>
+
+      <div className={styles.row}>
+        <div className={styles.field}>
+          <AmountInput
+            tabIndex={1}
+            allowDecimals
+            decimalsLimit={2}
+            label='Precio de venta'
+            name='ProPrice'
+            onValueChange={onAmount('ProPrice')}
+            prefix={getCurrencySymbol()}
+            value={values?.ProPrice}
+          />
+          <FieldError message={fieldErrors.ProPrice} />
+        </div>
+
+        <div className={styles.field}>
+          <AmountInput
+            tabIndex={2}
+            allowDecimals
+            decimalsLimit={2}
+            label='Precio anterior'
+            name='ProDescuento'
+            onValueChange={onAmount('ProDescuento')}
+            prefix={getCurrencySymbol()}
+            value={values?.ProDescuento}
+          />
+          <FieldError message={fieldErrors.ProDescuento} />
+        </div>
+      </div>
+      <Text as='p' size='sm' color='gray-dark'>
+        Usa «Precio anterior» solo si el producto tiene descuento.
+      </Text>
+
+      <div className={styles.delivery}>
+        <Checkbox
+          checked={freeShipping}
+          id='checkboxF'
+          label='Envío gratis'
+          name='desc'
+          onChange={handleCheckFreeShipping}
+        />
+        {!freeShipping && (
+          <div className={styles.field}>
+            <AmountInput
+              tabIndex={3}
+              allowDecimals
+              decimalsLimit={2}
+              label='Precio del domicilio'
+              name='ValueDelivery'
+              onValueChange={onAmount('ValueDelivery')}
+              prefix={getCurrencySymbol()}
+              value={values?.ValueDelivery}
+            />
+            <FieldError message={fieldErrors.ValueDelivery} />
+          </div>
+        )}
+      </div>
+
+      <div className={styles.field}>
+        <NewSelect
+          tabIndex={4}
+          action
+          handleClickAction={handleShowCategories}
+          id='carProId'
+          name='carProId'
+          onChange={handleChange}
+          optionName='pName'
+          options={dataCategoriesProducts || []}
+          required={false}
+          title='Categoría del producto'
+          value={values?.carProId}
+        />
+      </div>
+
+      <div className={styles.field}>
+        <InputHooks
+          tabIndex={5}
+          error={Boolean(fieldErrors.ProDescription)}
+          name='ProDescription'
+          onChange={handleChange}
+          range={{ min: 0, max: DESCRIPTION_MAX_LENGTH }}
+          required={false}
+          title='Descripción'
+          as='textarea'
+          value={values?.ProDescription}
+        />
+        <FieldError message={fieldErrors.ProDescription} />
+      </div>
+    </Column>
+  )
 }

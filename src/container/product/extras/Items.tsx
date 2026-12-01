@@ -63,6 +63,10 @@ interface ItemsProps<T extends ExtraItem = ExtraItem> {
   handleSelect?: (item: EditableLine, index: number) => void
   handleLineChange?: (index: number, field: string, value: string | number | boolean) => void
   handleEdit?: (index: number, exPid: string) => void
+  /** Optional image slot shown before each complement (view and edit). */
+  renderImage?: (extra: T, index: number) => React.ReactNode
+  /** When provided, «Editar» opens this editor instead of the inline one. */
+  onEditExtra?: (extra: T) => void
 }
 
 /**
@@ -84,7 +88,9 @@ const Items = <T extends ExtraItem = ExtraItem>({
   selected,
   handleSelect,
   handleLineChange,
-  handleEdit
+  handleEdit,
+  renderImage,
+  onEditExtra
 }: ItemsProps<T>) => {
   // Inline editing is available only when the hook wiring is provided.
   const canInlineEdit = Boolean(handleLineChange && handleEdit && handleSelect)
@@ -320,34 +326,37 @@ const Items = <T extends ExtraItem = ExtraItem>({
               </div>
             ) : (
               <div className={styles.info}>
-                <div className={styles.nameWrapper}>
-                  <h3 className={styles.title}>
-                    {extra?.extraName || 'Sin nombre'}
+                <div className={styles.identity}>
+                  {renderImage?.(extra, index)}
+                  <div className={styles.nameWrapper}>
+                    <h3 className={styles.title}>
+                      {extra?.extraName || 'Sin nombre'}
 
-                    {isSoldOut && (
-                      <span className={styles.soldOutBadge}>
-                        Agotado
+                      {isSoldOut && (
+                        <span className={styles.soldOutBadge}>
+                          Agotado
+                        </span>
+                      )}
+                    </h3>
+
+                    {managesStock && !isSoldOut && (
+                      <Text
+                        className={styles.stockHint}
+                        title='Stock disponible'
+                      >
+                        Disponibles: {availableStock}
+                      </Text>
+                    )}
+
+                    {showUnitPrice && (
+                      <span
+                        className={styles.unitPrice}
+                        title='Precio unitario'
+                      >
+                        Precio unitario: {numberFormat(extraPrice)}
                       </span>
                     )}
-                  </h3>
-
-                  {managesStock && !isSoldOut && (
-                    <Text
-                      className={styles.stockHint}
-                      title='Stock disponible'
-                    >
-                      Disponibles: {availableStock}
-                    </Text>
-                  )}
-
-                  {showUnitPrice && (
-                    <span
-                      className={styles.unitPrice}
-                      title='Precio unitario'
-                    >
-                      Precio unitario: {numberFormat(extraPrice)}
-                    </span>
-                  )}
+                  </div>
                 </div>
 
                 <div className={styles.priceWrapper}>
@@ -371,55 +380,59 @@ const Items = <T extends ExtraItem = ExtraItem>({
             <div className={styles.actions}>
               {editing ? (
                 <>
-                  {canInlineEdit && extra?.exPid && (
-                    <RippleButton
-                      aria-label={
-                        isRowSelected
-                          ? `Guardar ${extra?.extraName || 'complemento'}`
-                          : `Editar ${extra?.extraName || 'complemento'}`
-                      }
-                      bgColor='transparent'
-                      disabled={rowSaving}
-                      margin='0'
-                      onClick={() => {
-                        if (isRowSelected) {
-                          handleEdit?.(index, String(extra?.exPid))
-                        } else {
-                          handleSelect?.(editLine, index)
-                        }
-                      }}
-                      type='button'
-                      widthButton='min-content'
-                      className={styles.deleteButton}
-                    >
-                      <Icon
-                        icon={isRowSelected ? 'IconMiniCheck' : 'IconEdit'}
-                        color={
+                  {onEditExtra && extra?.exPid
+                    ? (
+                      <button
+                        aria-label={`Editar ${extra?.extraName || 'complemento'}`}
+                        title='Editar complemento'
+                        className={styles.iconButton}
+                        type='button'
+                        onClick={() => { onEditExtra(extra) }}
+                      >
+                        <Icon icon='IconEdit' color='currentColor' size={20} />
+                      </button>
+                    )
+                    : canInlineEdit && extra?.exPid && (
+                      <RippleButton
+                        aria-label={
                           isRowSelected
-                            ? getGlobalStyle('--color-feedback-success-dark')
-                            : getGlobalStyle('--color-icons-primary')
+                            ? `Guardar ${extra?.extraName || 'complemento'}`
+                            : `Editar ${extra?.extraName || 'complemento'}`
                         }
-                        size={22}
-                      />
-                    </RippleButton>
-                  )}
-                  <RippleButton
-                    aria-label={`Eliminar ${
-                      extra?.extraName || 'complemento'
-                    }`}
-                    bgColor={getGlobalStyle('--color-primary-pink-light')}
-                    margin='0'
-                    onClick={handleRemoveItem}
+                        bgColor='transparent'
+                        disabled={rowSaving}
+                        margin='0'
+                        onClick={() => {
+                          if (isRowSelected) {
+                            handleEdit?.(index, String(extra?.exPid))
+                          } else {
+                            handleSelect?.(editLine, index)
+                          }
+                        }}
+                        type='button'
+                        widthButton='min-content'
+                        className={styles.deleteButton}
+                      >
+                        <Icon
+                          icon={isRowSelected ? 'IconMiniCheck' : 'IconEdit'}
+                          color={
+                            isRowSelected
+                              ? getGlobalStyle('--color-feedback-success-dark')
+                              : getGlobalStyle('--color-icons-primary')
+                          }
+                          size={22}
+                        />
+                      </RippleButton>
+                    )}
+                  <button
+                    aria-label={`Eliminar ${extra?.extraName || 'complemento'}`}
+                    title='Eliminar complemento'
+                    className={`${styles.iconButton} ${styles.iconButtonDanger}`}
                     type='button'
-                    widthButton='min-content'
+                    onClick={handleRemoveItem}
                   >
-                    <Icon
-                      icon='IconDelete'
-                      color={EColor}
-                      size={25}
-                    />
-                      
-                  </RippleButton>
+                    <Icon icon='IconDelete' color='currentColor' size={20} />
+                  </button>
                 </>
               ) : (
                 <>

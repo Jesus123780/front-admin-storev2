@@ -84,13 +84,13 @@ Alternatives evaluated: (1) compact operational, (2) kitchen (items list, big ti
 ## 6. Status configuration (modal "Estados y flujo de órdenes")
 
 - Tabs **Estados** / **Flujo**.
-- Estados: internal statuses in board order, draggable (SortableList) and ↑/↓; Propio/Sistema tags; Final tag when the workflow is on; *Editar* inline; **no delete action** (backend endpoint kept for other callers); "+ Nuevo estado" opens a collapsible form. Financial statuses read-only in a separate dashed block.
-- Flujo: toggle, one card per internal status with "Puede pasar a" checkboxes and "Estado final"; dead-end warning; version conflict reload.
+- Estados: internal statuses in board order, draggable (SortableList) and ↑/↓; Propio/Sistema tags; Final tag when the workflow is on; *Editar* inline; *Eliminar* (inline confirmation) only for the store's own internal statuses (*Propio*, seeded ESPERA…LISTOS included; only PENDIENTE/CONCLUIDA/RECHAZADA are *Sistema*) that the workflow does not reference (no transition, not final); the backend also refuses system, financial and in-use statuses; "+ Nuevo estado" opens a collapsible form. Financial statuses read-only in a separate dashed block.
+- Flujo (plain language): mode cards «Libre» / «Paso a paso»; one numbered step per internal status (board order; no step is a start: sales are born in CONCLUIDA and can move from a financial column to any internal one) with toggle chips «Después puede ir a →» and «🏁 Aquí termina»; one-click «Usar el orden del tablero» (a→b→…, last one ends) and «Empezar de cero»; one fixed informative line under the explanation: «Las ventas llegan al tablero en CONCLUIDA; desde ahí puedes moverlas a cualquier paso.» (a step nobody leads to is not flagged); per-step alerts only for stuck steps (error), plus one summary line that counts only stuck steps; version conflict reload.
 - Each control is gated by its own RBAC operation (create / update / priorities / workflow).
 
 ### Why LISTOS shows "Final" and EMPACADO after it
 
-Not a bug of position: "Final" is the persisted `order_workflow_locks` row for LISTOS (the store marked it), and EMPACADO is a store-created status, so it receives `priority = max(internal) + 1` and appears after the system ones until reordered. Order and transitions are independent by design (reordering never edits transitions).
+Not a bug of position: "Final" is the persisted `order_workflow_locks` row for LISTOS (the store marked it), and EMPACADO was created later by the store, so it receives `priority = max(internal) + 1` and appears after the seeded ones (ESPERA…LISTOS) until reordered. Order and transitions are independent by design (reordering never edits transitions).
 
 ## 7. Acceptance criteria
 
