@@ -172,6 +172,10 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
               : result.error ?? 'Intenta por otro canal o comparte el enlace manualmente.'}
           </p>
 
+          {/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(result?.inviteUrl ?? '') && (
+            <p className={styles.muted}>Este enlace solo abre en el POS. Activa el acceso en el menú Red local y genera un enlace nuevo.</p>
+          )}
+
           <div className={styles.copy_box}>
             <span className={styles.muted}>Enlace de activación (un solo uso):</span>
             <CopyToClipboard copiedMessage='Enlace copiado' label='Copiar enlace' text={result.inviteUrl} />

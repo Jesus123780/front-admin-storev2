@@ -26,8 +26,9 @@ export interface PendingTableCharge {
 /**
  * The POS builds an order (products, extras, optionals, notes) that is sent to a table tab
  * instead of being charged.
- * - sessionId null: the table is free; its tab is opened on the first send (never an empty tab
- *   for a table the cashier picked and then left).
+ * - sessionId null: the table is free; its tab is opened on the first send (no tab for a table
+ *   the cashier picked and then left). If the tab opens but the order fails, the tab stays open
+ *   and empty; the mode keeps its sessionId so the retry sends to that tab.
  * - stay: chosen from the POS ("Enviar a mesa"): after each send the POS stays on the table for
  *   the next round. From the floor the POS closes after sending.
  */
@@ -58,9 +59,11 @@ interface TablePosValue {
   activate: (mode: TablePosMode) => void
   /** Back to a normal sale. */
   exit: () => void
+  /** Drop the floor's request only (the POS keeps its active table). */
+  dismissPending: () => void
 }
 
-const TablePosContext = createContext<TablePosValue>({ pending: null, active: null, request: () => {}, activate: () => {}, exit: () => {} })
+const TablePosContext = createContext<TablePosValue>({ pending: null, active: null, request: () => {}, activate: () => {}, exit: () => {}, dismissPending: () => {} })
 
 /** Bridge between the floor and the layout's single POS instance (no second cart, no duplicated sale logic). */
 export const TableChargeProvider = ({ children, openPos }: { children: ReactNode; openPos: () => void }) => {
@@ -78,7 +81,10 @@ export const TableChargeProvider = ({ children, openPos }: { children: ReactNode
     setPending(null)
     setActive(null)
   }, [])
-  const value = useMemo(() => ({ pending, active, request, activate, exit }), [pending, active, request, activate, exit])
+  const dismissPending = useCallback(() => {
+    setPending(null)
+  }, [])
+  const value = useMemo(() => ({ pending, active, request, activate, exit, dismissPending }), [pending, active, request, activate, exit, dismissPending])
 
   return <TablePosContext.Provider value={value}>{children}</TablePosContext.Provider>
 }

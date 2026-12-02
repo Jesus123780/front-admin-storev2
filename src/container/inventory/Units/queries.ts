@@ -37,3 +37,20 @@ export const GET_MANAGED_UNITS_IN_STOCK = gql`
     }
   }
 `
+
+/**
+ * R7.01: productos gestionados cuyo stock no cuadra con la suma de su kardex
+ * (`difference = stock − kardex`). Vacío cuando todo cuadra.
+ */
+export const GET_STOCK_RECONCILIATION = gql`
+  query stockReconciliation {
+    stockReconciliation {
+      pId
+      pName
+      stock
+      kardex
+      difference
+      __typename
+    }
+  }
+`

@@ -1,6 +1,6 @@
 'use client'
 
-import { useApolloClient } from '@apollo/client'
+import { useApolloClient, useQuery } from '@apollo/client'
 import { useRouter } from 'next/navigation'
 import {
   cartToTableItems,
@@ -54,9 +54,13 @@ import { Context } from '../../../context/Context'
 import { usePosEmbed } from '../../../context/PosEmbedContext'
 import { useTableCharge } from '../../../context/TableChargeContext'
 import { useStoreSettings } from '../../../hooks/useAppSettings'
+import { SALE_PRINTER_DESTINATION } from '../../configuration/printers/queries'
 import { ModalScanner } from '../../ModalScanner'
+import { useExtraImageMap, withExtraImages } from '../../product/extras/useExtraImageMap'
 import { CashPOSPanel } from './CashPOSPanel'
+import { buildSaleOverview } from './saleOverview'
 import { CashRealtimeStatus } from './CashRealtimeStatus'
+import { canEditProductFromPos } from './catalog-permissions'
 import { resolveCheckoutAction } from './checkout-action'
 import {
   getAsideVisibility, resolveAsideRequest, shouldOpenRecoveryAside
@@ -64,21 +68,25 @@ import {
 import { commitmentLocatorErrorMessage } from './commitment-locator-error'
 import { CreateProductDrawer } from './CreateProductDrawer'
 import { DeliveryCheckoutPanel } from './DeliveryCheckoutPanel'
+import { TipField } from './TipField'
 import { useModalLayer } from './modalLayers'
-import { TablePicker } from './TablePicker'
-import { sendOrderToTable, type TableTarget } from './tableTarget'
 import { ModalSales } from './ModalSales'
 import { PaymentSetupNotice } from './PaymentSetupNotice'
 import { ProductNotFoundDialog } from './ProductNotFoundDialog'
 import { buildPreviewReceipt, formatReceiptMoney } from './receipt/financial-receipt'
+import { receiptPrintPlan, type ReceiptPrintPlan, type ReceiptPrintStatus } from './receipt/print-plan'
 import { GET_CONFIRMED_RECEIPT } from './receipt/queries'
 import { createInvoiceSnapshot } from './sale-invoice-snapshot'
-import { validateSaleRules } from './saleRules'
-import { isTableBusy } from './tableBusy'
-import { canEditProductFromPos } from './catalog-permissions'
+import { canApproveDiscount, validateSaleRules } from './saleRules'
+import { checkoutTaxLine } from '../tax/taxDisplay'
 import { SubItems } from './SubItems'
 import { SuccessSaleModal } from './Success'
-import { useExtraImageMap, withExtraImages } from '../../product/extras/useExtraImageMap'
+import { isTableBusy } from './tableBusy'
+import { TablePicker } from './TablePicker'
+import {
+  afterTableSend, canOfferSendToTable, cartAfterSend, createAttemptKeys, createSingleFlight, saleSubmitBlocker, sendOrderToTable, shouldRememberOpened,
+  tableSendBlocker, type TableTarget
+} from './tableTarget'
 
 /* =========================================================
    SALES TABLE CONFIGURATION
@@ -212,7 +220,10 @@ export const CreateSales = ({
   const recoveryLockRef = useRef(false)
   const submitLockRef = useRef(false)
   const completedCheckoutRef = useRef(false)
-  const printLockRef = useRef(false)
+  const printLockRef = useRef(new Set<string>())
+  const [printOverride, setPrintOverride] = useState<boolean | null>(null)
+  const submittedPrintPlan = useRef<ReceiptPrintPlan | null>(null)
+  const [printInfo, setPrintInfo] = useState<(ReceiptPrintPlan & { code: string, status: ReceiptPrintStatus }) | null>(null)
   const downloadLockRef = useRef(false)
   const [dataClientes, { loading: loadingClients }] = useGetClients()
   const [fetchMoreLoader, setFetchMoreLoader] = useState(false)
@@ -286,6 +297,24 @@ export const CreateSales = ({
   }
   // QUERIES
 
+  const access = useAccess()
+  const { settings: storeSettings, loading: loadingStoreSettings } = useStoreSettings()
+  const storeAutoPrint = loadingStoreSettings ? null : storeSettings.receiptAutoPrint
+  const printPlan = receiptPrintPlan(storeAutoPrint, printOverride, loadingStoreSettings ? null : storeSettings.receiptCopies)
+  const { data: printerDestination } = useQuery<{
+    printerOverview: {
+      available: boolean
+      effectivePrinter?: string | null
+      roles: Array<{ role: string, printer: string }>
+      devices: Array<{ name: string, alias?: string | null }>
+    }
+  }>(SALE_PRINTER_DESTINATION, { skip: !saleSuccess, fetchPolicy: 'network-only' })
+  // D-12 (RT-06-02): sin orders.approve no hay cortesías y el descuento se limita al umbral (el back decide).
+  const discountPolicy = useMemo(() => ({
+    canApprove: canApproveDiscount(access),
+    maxPercent: storeSettings.maxDiscountPercent
+  }), [access, storeSettings.maxDiscountPercent])
+
   const {
     data,
     dataExtra,
@@ -323,6 +352,8 @@ export const CreateSales = ({
     values,
     paymentKind,
     cashCheckout,
+    tip,
+    handleTipChange,
     cashRounding,
     cartIntegrity,
     paymentMethodIssue,
@@ -333,6 +364,7 @@ export const CreateSales = ({
     sessionPaymentSelection,
     deliveryCheckout,
     handleCashReceivedChange,
+    authorizationReference,
     handleUpdateAllExtra,
     handleAddOptional,
     handleIncrementExtra,
@@ -367,6 +399,7 @@ export const CreateSales = ({
     // Acciones.
     handleResumePendingOrder,
     handleLoadTableSession,
+    activePendingOrderId,
     removePendingOrder,
     updatePendingOrder,
     updatePendingStatus,
@@ -388,12 +421,15 @@ export const CreateSales = ({
     canDiscardPendingCash,
     stockShortfall,
     adjustStockShortfall,
-    dismissStockShortfall
+    dismissStockShortfall,
+    taxedCart,
+    cartTaxTotals
   } = useSales({
     automaticCashChange: true,
     deliveryCheckoutEnabled: true,
     cashManagementEnabled: true,
     cashPollingEnabled: false,
+    discountPolicy,
     disabled: false,
     router,
     sendNotification,
@@ -403,6 +439,11 @@ export const CreateSales = ({
       const saleCode = typeof payload?.code === 'string' ? payload.code.trim() : ''
       if (!saleCode || completedCheckoutRef.current) { return }
       completedCheckoutRef.current = true
+      // A recovered sale without a local submission may have been printed in another session.
+      const plan = submittedPrintPlan.current ?? { ...printPlan, automatic: false }
+      submittedPrintPlan.current = null
+      setPrintOverride(null)
+      setPrintInfo({ ...plan, code: saleCode, status: plan.automatic ? 'sending' : 'manual' })
       // Normal confirmation and verified recovery share this terminal transition.
       setOpenAside(false)
       setPreviewDate(null)
@@ -412,15 +453,22 @@ export const CreateSales = ({
       setSuccessInfo({ ...saleSnapshotRef.current })
       setSaleSuccess(true)
       notifyNewSaleRef.current(saleCode)
+      if (plan.automatic) { void printConfirmedSale(saleCode) }
     }
   })
 
+  const hasCartItems = Boolean(data?.PRODUCT?.length)
+  useEffect(() => {
+    if (!hasCartItems) { setPrintOverride(null) }
+  }, [hasCartItems])
+
   const previewInput = useMemo(() => ({
-    cart: data.PRODUCT ?? [], discountType: data.discountType,
+    // TAX-3.4: carrito con el impuesto por línea resuelto en useSales (misma regla del back).
+    cart: taxedCart ?? data.PRODUCT ?? [], discountType: data.discountType,
     discountPercent: data.discountPercent, discountAmount: data.discountAmount,
     quote: deliveryCheckout?.quote ?? null, quoteReady: deliveryCheckout?.ready === true,
     cash: cashCheckout, paymentMethod: '', paymentKind
-  }), [data.PRODUCT, data.discountType, data.discountPercent, data.discountAmount, deliveryCheckout?.quote, deliveryCheckout?.ready, cashCheckout, paymentKind])
+  }), [taxedCart, data.PRODUCT, data.discountType, data.discountPercent, data.discountAmount, deliveryCheckout?.quote, deliveryCheckout?.ready, cashCheckout, paymentKind])
 
   const client = useMemo(() => {
     const clients = Array.isArray(dataClientes) ? dataClientes : []
@@ -612,7 +660,7 @@ export const CreateSales = ({
     }
   }, [])
 
-  const { can } = useAccess()
+  const { can, canAny } = useAccess()
   // Insignia ver/editar en el catálogo: el mismo permiso que exige la ruta /products/edit.
   const canEditProduct = canEditProductFromPos({ can })
 
@@ -722,11 +770,14 @@ export const CreateSales = ({
     return data?.PRODUCT?.find(item => item.pId === pId)
   }
 
-  const { isOwner } = useAccess()
-  const { settings: storeSettings } = useStoreSettings()
 
   const handleSubmit = async () => {
     if (submitLockRef.current || loadingRegisterSale || cashOperationLocked || isOpeningCash || saleSuccess || completedCheckoutRef.current) { return }
+    const tableOrderIssue = saleSubmitBlocker(tableCharge.active)
+    if (tableOrderIssue !== null) {
+      sendNotification({ title: 'Mesas', description: tableOrderIssue, backgroundColor: 'warning' })
+      return
+    }
     if (!data?.PRODUCT?.length) {
       sendNotification({ title: 'Carrito vacío', description: 'Agrega al menos un producto.', backgroundColor: 'warning' })
       return
@@ -743,7 +794,8 @@ export const CreateSales = ({
       gross: Number(cartIntegrity?.gross ?? 0),
       discount: Number(cartIntegrity?.discount ?? 0),
       clientId: values?.cliId ?? null,
-      isOwner,
+      canApproveDiscount: discountPolicy.canApprove,
+      hasCourtesy: (data?.PRODUCT ?? []).some(item => item?.free === true),
       maxDiscountPercent: storeSettings.maxDiscountPercent,
       requireClientOnSale: storeSettings.requireClientOnSale
     })
@@ -756,6 +808,7 @@ export const CreateSales = ({
     try {
       const preview = buildPreviewReceipt(previewInput)
       if (!preview.canConfirm) { throw new Error('La cotización o el checkout no está listo') }
+      submittedPrintPlan.current = printPlan
       await submitSale()
     } catch (error) {
       sendNotification({ title: 'Verifica el cobro', description: error instanceof Error ? error.message : 'No fue posible completar la venta.', backgroundColor: 'warning' })
@@ -791,6 +844,8 @@ export const CreateSales = ({
     dispatch({ type: 'REMOVE_ALL_PRODUCTS' })
     setValues({})
     setPreviewDate(null)
+    setPrintOverride(null)
+    submittedPrintPlan.current = null
     onCloseModalSale()
     return true
   }
@@ -859,24 +914,33 @@ export const CreateSales = ({
     setOpenAside(previous => resolveAsideRequest(previous, requested, blocked, closeLocked))
   }
   const [handlePrintSale] = usePrintSaleTicket()
-  const handlePrint = async () => {
-    if (!confirmedCode || printLockRef.current) { return }
-    printLockRef.current = true
+  async function printConfirmedSale(saleCode: string) {
+    if (printLockRef.current.has(saleCode)) { return }
+    printLockRef.current.add(saleCode)
+    const updateStatus = (status: ReceiptPrintStatus) => {
+      setPrintInfo(current => current?.code === saleCode ? { ...current, status } : current)
+    }
+    updateStatus('sending')
     setIsPrinting(true)
     try {
       if (typeof handlePrintSale !== 'function') { throw new Error('Servicio de impresión no disponible') }
-      const result = await handlePrintSale(confirmedCode)
+      const result = await handlePrintSale(saleCode)
+      updateStatus(result?.success ? 'sent' : 'unconfirmed')
       sendNotification({
         title: result?.success ? 'Impresión enviada' : 'Error al imprimir',
-        description: result?.message ?? 'No se pudo enviar el comprobante a la impresora.',
+        description: result?.success ? result.message ?? 'Enviado a la impresora.' : 'No se pudo confirmar el envío. Revisa la impresora antes de repetir.',
         backgroundColor: result?.success ? 'success' : 'error'
       })
     } catch {
-      sendNotification({ title: 'Error al imprimir', description: 'No se pudo enviar el comprobante a la impresora.', backgroundColor: 'error' })
+      updateStatus('unconfirmed')
+      sendNotification({ title: 'Error al imprimir', description: 'No se pudo confirmar el envío del comprobante.', backgroundColor: 'error' })
     } finally {
-      printLockRef.current = false
-      setIsPrinting(false)
+      printLockRef.current.delete(saleCode)
+      setIsPrinting(printLockRef.current.size > 0)
     }
+  }
+  const handlePrint = async () => {
+    if (confirmedCode) { await printConfirmedSale(confirmedCode) }
   }
   const { data: paymentMethodsData } = useGetAllPaymentMethods()
 
@@ -988,11 +1052,19 @@ export const CreateSales = ({
       <CashPOSPanel control={cashControl} disabled={paymentBusy || pendingRecovery} onOpeningChange={setIsOpeningCash} />
     </>
   ) : null
+  const saleOverview = useMemo(() => buildSaleOverview({
+    known: cashControl.known,
+    enabled: cashControl.enabled,
+    registerId: cashControl.registerId,
+    registers: cashControl.registers,
+    session: cashControl.session,
+    actorId: cashControl.access?.actorId
+  }, canAny), [canAny, cashControl.access?.actorId, cashControl.enabled, cashControl.known, cashControl.registerId, cashControl.registers, cashControl.session])
   const cashSectionSummary = !cashControl.known ? 'Consultando…'
     : cashControl.session?.status === 'OPEN' ? 'Caja abierta' : 'Requiere revisión'
   const deliverySection = <DeliveryCheckoutPanel checkout={deliveryCheckout} disabled={paymentBusy || pendingRecovery || isOpeningCash} />
   const accountingSummary = cashCheckout?.amountsValid && cashCheckout.hasItems && cartIntegrity?.valid
-    ? { gross: cartIntegrity.gross, discount: cartIntegrity.discount, net: cartIntegrity.net }
+    ? { gross: cartIntegrity.gross, discount: cartIntegrity.discount, net: cartIntegrity.net, tax: checkoutTaxLine(cartTaxTotals) }
     : undefined
   // Presentation hints never replace the hook's financial gate.
   const requiredAction = resolveCheckoutAction({
@@ -1016,6 +1088,8 @@ export const CreateSales = ({
   const clearCart = useCallback(() => {
     // Same action the POS already uses to empty the cart (handled by the reducer, missing in its type).
     dispatch({ type: 'REMOVE_ALL_PRODUCTS' } as never)
+    setPrintOverride(null)
+    submittedPrintPlan.current = null
     setValues({ change: '', cliId: '', comment: '', tableId: '', valueDelivery: '', tableSessionId: null, expectedTableSessionVersion: null })
   }, [dispatch, setValues])
 
@@ -1026,7 +1100,8 @@ export const CreateSales = ({
     // Never drop the current cart silently.
     const replace = !cartHasProducts || window.confirm(`El carrito tiene productos. ¿Reemplazarlos para ${request.kind === 'order' ? 'el pedido de' : 'cobrar'} ${request.tableName}?`)
     if (!replace) {
-      tableCharge.exit()
+      // Only the floor's request is dropped: a table the POS is already on stays active.
+      tableCharge.dismissPending()
       sendNotification({ title: request.tableName, description: 'Vacía el carrito y vuelve a intentarlo desde el salón.', backgroundColor: 'warning' })
       return
     }
@@ -1050,9 +1125,32 @@ export const CreateSales = ({
   const canSendToTable = can('tables', 'read') && can('tables', 'update')
   const canOpenTable = can('tables', 'create')
   const [tablePickerOpen, setTablePickerOpen] = useState(false)
+  // What a tab cannot carry (resumed pending order, courtesies, discount, delivery, fractional
+  // quantities) or a charge in flight: checked when choosing the table and again when sending.
+  const tableSendIssue = tableSendBlocker({
+    lines: data?.PRODUCT ?? [],
+    discountPercent: data?.discountPercent,
+    discountAmount: data?.discountAmount,
+    delivery: deliveryCheckout?.posCharge,
+    pendingOrderId: activePendingOrderId ?? null,
+    cartLocked: cashOperationLocked === true
+  })
+  const openTablePicker = useCallback(() => {
+    if (tableSendIssue !== null) {
+      sendNotification({ title: 'Mesas', description: tableSendIssue, backgroundColor: 'warning' })
+      return
+    }
+    setTablePickerOpen(true)
+  }, [tableSendIssue, sendNotification])
+  // Same key while retrying the same cart on the same table (a lost answer is not applied twice).
+  const [tableSendKeys] = useState(() => createAttemptKeys(() => `pos-${Date.now()}-${Math.random().toString(36).slice(2)}`))
   const pickTable = useCallback((target: TableTarget) => {
     if (!target.ok) {
       sendNotification({ title: 'Mesas', description: target.reason, backgroundColor: 'warning' })
+      return
+    }
+    if (tableSendIssue !== null) {
+      sendNotification({ title: target.mode.tableName, description: tableSendIssue, backgroundColor: 'warning' })
       return
     }
     if (target.mode.sessionId === null && !canOpenTable) {
@@ -1060,47 +1158,83 @@ export const CreateSales = ({
       return
     }
     setTablePickerOpen(false)
+    // The order is sent, not charged: the checkout panel closes.
+    setOpenAside(false)
+    tableSendKeys.reset()
     tableCharge.activate(target.mode)
-  }, [canOpenTable, sendNotification, tableCharge])
+  }, [canOpenTable, sendNotification, tableCharge, tableSendIssue, tableSendKeys])
 
   // One send at a time: opening the tab and adding the order are two requests.
-  const sendingTableOrder = useRef(false)
+  const [tableSendFlight] = useState(createSingleFlight)
+  // An emptied cart is a new round: its same items later are a new order.
+  useEffect(() => {
+    if ((data?.PRODUCT?.length ?? 0) === 0) {tableSendKeys.reset()}
+  }, [data?.PRODUCT?.length, tableSendKeys])
+  // The mode may change while sending (another table from the floor, exit).
+  const latestTableMode = useRef(tableCharge.active)
+  latestTableMode.current = tableCharge.active
+  const latestCart = useRef(data?.PRODUCT ?? [])
+  latestCart.current = data?.PRODUCT ?? []
   const [openingTable, setOpeningTable] = useState(false)
   const sendTableOrder = useCallback(async () => {
-    if (tableMode?.kind !== 'order' || sendingTableOrder.current) {return}
+    if (tableMode?.kind !== 'order') {return}
+    if (tableSendIssue !== null) {
+      sendNotification({ title: tableMode.tableName, description: tableSendIssue, backgroundColor: 'warning' })
+      return
+    }
     const items = cartToTableItems(data?.PRODUCT ?? [])
     if (items.length === 0) {return}
-    sendingTableOrder.current = true
-    // Free table: its tab is opened first ("Abriendo…" while it happens).
-    setOpeningTable(tableMode.sessionId === null)
-    try {
-      const outcome = await sendOrderToTable({
-        mode: tableMode,
-        items,
-        open: input => tableActions.open(input),
-        addItems: input => tableActions.addItems(input),
-        onOpened: sessionId => {
-          setOpeningTable(false)
-          tableCharge.activate({ ...tableMode, sessionId })
+    const clientId = values?.cliId ? String(values.cliId) : null
+    await tableSendFlight.run(async () => {
+      // Free table: its tab is opened first ("Abriendo…" while it happens).
+      setOpeningTable(tableMode.sessionId === null)
+      try {
+        const outcome = await sendOrderToTable({
+          mode: tableMode,
+          items,
+          clientId,
+          open: input => tableActions.open(input),
+          addItems: input => tableActions.addItems(input),
+          keyFor: tableSendKeys.keyFor,
+          onOpened: sessionId => {
+            setOpeningTable(false)
+            if (shouldRememberOpened(latestTableMode.current, tableMode.tableId)) {tableCharge.activate({ ...tableMode, sessionId })}
+          }
+        })
+        // The table or its tab changed meanwhile (the floor was reloaded): leave it, keep the cart and
+        // choose a table again (a retry on the old one would fail the same way).
+        if (outcome === 'reselect') {
+          tableSendKeys.reset()
+          tableCharge.exit()
+          setTablePickerOpen(true)
+          return
         }
-      })
-      if (outcome === 'failed') {return}
-      clearCart()
-      // Chosen from the POS: stay on the table for the next round.
-      if (tableMode.stay === true) {return}
-      tableCharge.exit()
-      setShow(false)
-    } finally {
-      sendingTableOrder.current = false
-      setOpeningTable(false)
-    }
-  }, [tableMode, data?.PRODUCT, tableActions, clearCart, tableCharge, setShow])
+        if (outcome === 'failed') {return}
+        tableSendKeys.reset()
+        // The tab already existed: its client is not changed from here.
+        if (clientId !== null && tableMode.sessionId !== null) {
+          sendNotification({ title: tableMode.tableName, description: 'El cliente de la venta no se asignó: la cuenta de la mesa ya estaba abierta.', backgroundColor: 'warning' })
+        }
+        if (cartAfterSend(items, cartToTableItems(latestCart.current)) === 'clear') {
+          clearCart()
+        } else {
+          sendNotification({ title: tableMode.tableName, description: 'Pedido enviado. El carrito cambió mientras se enviaba: quita lo ya enviado antes de volver a enviar.', backgroundColor: 'warning' })
+        }
+        if (afterTableSend(tableMode) === 'stay') {return}
+        tableCharge.exit()
+        setShow(false)
+      } finally {
+        setOpeningTable(false)
+      }
+    })
+  }, [tableMode, tableSendIssue, data?.PRODUCT, values?.cliId, tableSendFlight, tableSendKeys, tableActions, clearCart, tableCharge, setShow, sendNotification])
 
   const exitTableMode = useCallback(() => {
     // Leaving a charge must not leave the tab's lines (or its session id) in a normal sale.
     if (tableMode?.kind === 'charge') {clearCart()}
+    tableSendKeys.reset()
     tableCharge.exit()
-  }, [tableMode, clearCart, tableCharge])
+  }, [tableMode, clearCart, tableCharge, tableSendKeys])
 
   const asideVisible = getAsideVisibility({ openAside, show, print, saleSuccess })
   useEffect(() => {
@@ -1117,6 +1251,7 @@ export const CreateSales = ({
   }, [pendingRecovery, show, print, saleSuccess, paymentBusy, isOpeningCash])
 
   const restPropsSalesModal = {
+    receiptPrintOption: { automatic: printPlan.automatic, storeDefault: storeAutoPrint, onChange: setPrintOverride },
     code: null, // Sale reference is generated by useSales on submission. Never reuse the previous sale's code.
     saleDate: previewDate,
     data,
@@ -1125,6 +1260,11 @@ export const CreateSales = ({
     cashCheckout,
     previewInput: { ...previewInput, paymentMethod: paymentMethods.find(method => method.id === data?.payId)?.name ?? 'Sin seleccionar' },
     deliverySection: <DeliveryCheckoutPanel checkout={deliveryCheckout} disabled={paymentBusy || pendingRecovery || isOpeningCash} compact />,
+    // TIP-1: propina voluntaria (Ley 1935), aparte del total de la venta y fuera de la base.
+    tipSection: cashCheckout?.hasItems ? (
+      <TipField tip={tip ?? 0} consumption={cashCheckout.subtotal} configuredPercent={storeSettings.suggestedTipPercent}
+        onTipChange={handleTipChange} disabled={paymentBusy || pendingRecovery || isOpeningCash} />
+    ) : null,
     recoverySection,
     paymentConfirmationSection: paymentConfirmation ? (
       <Checkbox
@@ -1140,6 +1280,7 @@ export const CreateSales = ({
     pendingRecovery,
     requiredAction,
     onCashReceivedChange: handleCashReceivedChange,
+    authorizationReference,
     delivery,
     print,
     totalProductPrice,
@@ -1410,10 +1551,10 @@ export const CreateSales = ({
         kind: tableMode.kind,
         sending: tableActions.pending.addItems === true || openingTable,
         onSendOrder: () => { void sendTableOrder() },
-        onChangeTable: tableMode.kind === 'order' && tableMode.stay === true ? () => { setTablePickerOpen(true) } : undefined,
+        onChangeTable: tableMode.kind === 'order' && tableMode.stay === true ? openTablePicker : undefined,
         onExit: exitTableMode
       }}
-      onSendToTable={canSendToTable && tableMode === null ? () => { setTablePickerOpen(true) } : undefined}
+      onSendToTable={canOfferSendToTable({ canSendToTable, tableMode }) ? openTablePicker : undefined}
         // Guardar una venta pendiente.
         handleSavePendingOrder={(details) => handleSavePendingOrder(details)}
 
@@ -1484,6 +1625,7 @@ export const CreateSales = ({
         deliverySectionRequired={Boolean(data?.PRODUCT?.length) && !deliveryCheckout.ready}
         cashSection={cashSection}
         cashSectionSummary={cashSectionSummary}
+        saleOverview={saleOverview}
         cashSectionRequired={!cashControl.known || Boolean(cashControl.blocking)}
         recoverySection={recoverySection}
         paymentConfirmationSection={paymentConfirmation}
@@ -1524,6 +1666,12 @@ export const CreateSales = ({
       />
   )
 
+  const printerOverview = printerDestination?.printerOverview
+  const printerName = printerOverview?.roles.find(role => role.role === 'receipt')?.printer ?? printerOverview?.effectivePrinter
+  const printerLabel = printerName
+    ? printerOverview?.devices.find(device => device.name === printerName)?.alias?.trim() || printerName
+    : undefined
+
   return (
     <>
       <SuccessSaleModal
@@ -1532,6 +1680,11 @@ export const CreateSales = ({
         handleCloseModal={handleCloseModal}
         handleDownLoad={handleDownLoad}
         handlePrint={handlePrint}
+        printInfo={printInfo}
+        printerLabel={printerLabel}
+        printerUnavailable={printerOverview?.available === false}
+        canViewPrinters={access.can('settings', 'read')}
+        canEditReceiptSettings={access.isOwner}
         openCurrentSale={saleSuccess}
         router={router}
         setOpenCurrentSale={setSaleSuccess}

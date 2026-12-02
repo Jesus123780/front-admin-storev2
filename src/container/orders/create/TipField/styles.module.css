@@ -1,0 +1,6 @@
+.options { display:flex; flex-wrap:wrap; gap:0.5rem; margin:0 0 0.75rem; }
+.chip { min-height:40px; padding:0 0.875rem; border:1px solid var(--border, #e1e4e9); border-radius:999px; background:var(--surface, #fff); color:var(--ink, #222); font-size:0.8125rem; cursor:pointer; }
+.chip:disabled { cursor:not-allowed; opacity:.55; }
+.chipActive { border-color:var(--ink, #222); font-weight:650; }
+.line { display:flex; justify-content:space-between; gap:1rem; font-size:0.875rem; }
+.hint { margin:0.5rem 0 0; color:var(--muted, #626973); font-size:0.75rem; line-height:1.5; }

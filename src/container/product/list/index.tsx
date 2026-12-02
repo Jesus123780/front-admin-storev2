@@ -3,7 +3,7 @@
 import { gql, useQuery } from '@apollo/client'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ProductStatus,
   useDeleteProductsFood,
@@ -66,8 +66,8 @@ const PAGE_SIZE = 20
  * con todos los datos del producto que expone ProductFood.
  */
 const PRODUCTS_INVENTORY = gql`
-  query productsInventory($search: String, $page: Int, $max: Int, $categories: [ID], $pState: Int) {
-    productFoodsAll(search: $search, page: $page, max: $max, categories: $categories, pState: $pState) {
+  query productsInventory($search: String, $page: Int, $max: Int, $categories: [ID], $pState: Int, $taxUnclassified: Boolean) {
+    productFoodsAll(search: $search, page: $page, max: $max, categories: $categories, pState: $pState, taxUnclassified: $taxUnclassified) {
       pagination {
         totalRecords
         totalPages
@@ -89,6 +89,11 @@ const PRODUCTS_INVENTORY = gql`
           nameTag
         }
         vat
+        # Categoría fiscal efectiva (null con impuestos desactivados).
+        taxPreview {
+          code
+          label
+        }
         stock
         manageStock
         minStock
@@ -140,6 +145,7 @@ interface InventoryProduct {
   ProDescuento?: number | null
   ProDescription?: string | null
   vat?: number | null
+  taxPreview?: { code: string, label: string } | null
   stock?: number | null
   manageStock?: boolean | null
   minStock?: number | null
@@ -315,6 +321,9 @@ const GridIcon = () => (
   </svg>
 )
 
+/** R4.01: parámetro de URL del filtro "Sin categoría fiscal". */
+export const TAX_UNCLASSIFIED_PARAM = 'taxUnclassified'
+
 export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: ListProductsProps) => {
   const isDisabledView = mode === 'disabled'
   // Vista tabla / tarjetas (se recuerda por navegador).
@@ -376,6 +385,10 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
   const [status, setStatus] = useState<StockFilter>('')
+  // R4.01 (PRD-19): "Sin categoría fiscal" (taxCode null, heredan la de la tienda). Enlazable desde
+  // Configuración → Impuestos con ?taxUnclassified=1.
+  const searchParams = useSearchParams()
+  const [taxUnclassified, setTaxUnclassified] = useState(searchParams?.get(TAX_UNCLASSIFIED_PARAM) === '1')
   const [page, setPage] = useState(1)
 
   useEffect(() => {
@@ -395,7 +408,8 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
       page,
       max: PAGE_SIZE,
       categories: category ? [category] : [],
-      pState: isDisabledView ? DISABLED_STATE : undefined
+      pState: isDisabledView ? DISABLED_STATE : undefined,
+      taxUnclassified: taxUnclassified || undefined
     },
     fetchPolicy: 'cache-and-network',
     // Un fallo parcial (p. ej. reservas en mesa) no debe tumbar el listado: se pinta lo que llegó.
@@ -456,7 +470,7 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     return counts
   }, [products, lowStockThreshold])
 
-  const hasFilters = search !== '' || category !== '' || status !== ''
+  const hasFilters = search !== '' || category !== '' || status !== '' || taxUnclassified
   const typing = searchDraft.trim() !== search
   const scrollRef = useRef<HTMLElement>(null)
 
@@ -470,6 +484,7 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     setSearch('')
     setCategory('')
     setStatus('')
+    setTaxUnclassified(false)
     setPage(1)
   }
 
@@ -661,11 +676,13 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         // ProDescuento es el precio anterior (tachado), no un porcentaje.
         const discount = discountPercent(product.ProPrice, product.ProDescuento)
         const vat = toNumber(product.vat)
+        // La categoría efectiva reemplaza el "IVA x%" legacy cuando existe.
+        const taxLabel = product.taxPreview?.label ?? (vat ? `IVA ${formatPercent(vat)}` : null)
         return (
           <span className={`${styles.stack} ${styles.align_end}`}>
             <strong className={styles.price}>{formatMoney(price)}</strong>
             <span className={styles.muted}>
-              {[discount !== null ? `-${formatPercent(discount)} (antes ${formatMoney(product.ProDescuento)})` : null, vat ? `IVA ${formatPercent(vat)}` : null]
+              {[discount !== null ? `-${formatPercent(discount)} (antes ${formatMoney(product.ProDescuento)})` : null, taxLabel]
                 .filter(Boolean)
                 .join(' · ') || ' '}
             </span>
@@ -927,6 +944,14 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         >
           {STATUS_FILTERS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
+        <label className={styles.select} title='Productos que heredan la categoría de impuesto por defecto de la tienda'>
+          <input
+            checked={taxUnclassified}
+            type='checkbox'
+            onChange={event => { setTaxUnclassified(event.target.checked); setPage(1) }}
+          />
+          {' '}Sin categoría fiscal
+        </label>
         <div className={styles.layout_switch} role='group' aria-label='Vista del listado'>
           <button
             aria-pressed={layout === 'table'}

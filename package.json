@@ -6,6 +6,15 @@
   "build": {
     "appId": "com.saybackend.nextjs-electronJ",
     "asar": true,
+    "extraResources": [
+      {
+        "from": "dist/whatsapp-service",
+        "to": "whatsapp-service",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
     "publish": [
       {
         "provider": "github",
@@ -22,12 +31,6 @@
     ],
     "copyright": "Copyright (c) 2025 Venty",
     "executableName": "NextJSElectronJ",
-    "extraResources": [
-      {
-        "from": "front-back-server/front-back-server.exe",
-        "to": "front-back-server.exe"
-      }
-    ],
     "files": [
       "build",
       {
@@ -57,6 +60,20 @@
     "win": {
       "target": [
         "nsis"
+      ],
+      "extraResources": [
+        {
+          "from": "front-back-server/front-back-server.exe",
+          "to": "front-back-server.exe"
+        }
+      ]
+    },
+    "mac": {
+      "extraResources": [
+        {
+          "from": "front-back-server/front-back-server-mac-${arch}",
+          "to": "front-back-server-mac-${arch}"
+        }
       ]
     }
   },
@@ -78,7 +95,7 @@
     "dotenv": "16.5.0",
     "electron-log": "5.3.4",
     "electron-updater": "6.8.11",
-    "exact-cart-totals": "15.1.0",
+    "exact-cart-totals": "16.0.0",
     "express": "5.1.0",
     "get-port-please": "3.1.2",
     "google-auth-library": "9.15.1",
@@ -191,6 +208,8 @@
     "next:start": "next start",
     "postinstall": "electron-builder install-app-deps",
     "prebuild:backend": "node electron/src/build-backend.js",
+    "backend:copy": "node electron/src/build-backend.js",
+    "package:desktop": "node scripts/package-desktop.cjs",
     "prepare": "husky",
     "remove:ports:3000": "npx kill-port 3000",
     "remove:ports:8080": "npx kill-port 8080",
@@ -202,5 +221,5 @@
     "type-check": "tsc --noEmit",
     "e2e:flows": "playwright test -c playwright.flows.config.ts"
   },
-  "version": "1.0.18"
+  "version": "1.0.19"
 }

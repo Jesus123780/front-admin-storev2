@@ -28,5 +28,9 @@ export const TAX_REGIMES = [
   { id: 'REGIMEN_SIMPLE', name: 'Régimen Simple de Tributación (RST)' }
 ] as const
 
+/** ONB-14: una persona jurídica no puede ser no responsable de IVA (art. 437 par. 3 ET). */
+export const taxRegimesFor = (personType?: string) =>
+  TAX_REGIMES.filter(regime => !(personType === 'JURIDICA' && regime.id === 'NO_RESPONSABLE_IVA'))
+
 /** RUT: 1 principal + 1 secundaria + 2 "otras" => 3 adicionales. */
 export const MAX_SECONDARY_ACTIVITIES = 3

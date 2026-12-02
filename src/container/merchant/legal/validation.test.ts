@@ -42,3 +42,15 @@ describe('buildRegisterInput', () => {
     expect(input.addressStore).toBe('Calle 10 # 5-20, Local 2')
   })
 })
+
+describe('ONB-14: persona jurídica no responsable de IVA', () => {
+  it('el paso legal la rechaza y no la ofrece como opción', () => {
+    const { taxRegimesFor } = jest.requireActual('./constants')
+    const form = { personType: 'JURIDICA', taxRegime: 'NO_RESPONSABLE_IVA' } as MerchantForm
+    const messages = Object.values(MERCHANT_STEPS).map(step => validateMerchantStep(step as never, form).taxRegime)
+    expect(messages).toContain('Una persona jurídica no puede ser no responsable de IVA')
+    expect(taxRegimesFor('JURIDICA').map((r: { id: string }) => r.id)).not.toContain('NO_RESPONSABLE_IVA')
+    expect(taxRegimesFor('NATURAL').map((r: { id: string }) => r.id)).toContain('NO_RESPONSABLE_IVA')
+  })
+})
+

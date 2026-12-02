@@ -40,7 +40,8 @@ export const ROUTE_VIEWS: readonly RouteRule[] = [
   { prefix: '/sales', views: ['reports'] },
   // Personal screens and the settings hub (it filters its own cards).
   { prefix: '/configuration/profile', views: [], public: true },
-  { prefix: '/configuration/notifications', views: [], public: true },
+  // Order and message alerts: only for roles that see orders or WhatsApp.
+  { prefix: '/configuration/notifications', views: ['orders', 'whatsapp'] },
   { prefix: '/configuration', views: [], public: true, exact: true },
   { prefix: '/configuration', views: ['settings'], writeAction: 'update' },
   { prefix: '/merchant', views: ['settings'], writeAction: 'update' },

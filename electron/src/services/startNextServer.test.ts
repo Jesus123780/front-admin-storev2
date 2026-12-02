@@ -1,44 +1,53 @@
-import { normalize } from 'node:path'
+import { createServer, get } from 'node:http'
+import type { AddressInfo } from 'node:net'
 
 import { jest } from '@jest/globals'
-import { getPort } from 'get-port-please'
-import { startServer } from 'next/dist/server/lib/start-server'
 
 import { startNextJSServer } from './startNextServer'
 
-jest.mock('get-port-please')
-jest.mock('next/dist/server/lib/start-server')
-jest.mock('electron', () => ({
-  app: { getAppPath: jest.fn(() => '/fake/app/path') }
-}))
+jest.mock('next', () => jest.fn())
+jest.spyOn(console, 'info').mockImplementation(() => undefined)
 
-describe('startNextJSServer', () => {
+const fakeNext = (prepare: () => Promise<void> = async () => undefined) =>
+  jest.fn(() => ({
+    prepare,
+    getRequestHandler: () => async (_req: unknown, res: { end: (body: string) => void }) => res.end('next')
+  })) as never
 
-  it('should get an available port, start Next server and return the port', async () => {
-    jest.mocked(getPort).mockResolvedValue(40000)
-    ;(startServer as jest.Mock).mockImplementation(() => {})
-
-    const port = await startNextJSServer()
-
-    expect(port).toBe(40000)
-
-    expect(getPort).toHaveBeenCalledWith({ portRange: [30011, 50000] })
-
-    expect(startServer).toHaveBeenCalledWith({
-      dir: normalize('/fake/app/path/app'),
-      isDev: false,
-      hostname: 'localhost',
-      port: 40000,
-      customServer: true,
-      allowRetry: false,
-      keepAliveTimeout: 5000,
-      minimalMode: false,
-    })
+const fetchText = (port: number): Promise<string> =>
+  new Promise((resolve, reject) => {
+    get(`http://127.0.0.1:${port}/`, (res) => {
+      let body = ''
+      res.on('data', (chunk: Buffer) => { body += chunk.toString() })
+      res.on('end', () => resolve(body))
+    }).on('error', reject)
   })
 
-  it('should throw if something inside fails', async () => {
-    jest.mocked(getPort).mockImplementation(() => Promise.reject(new Error('boom')))
+describe('startNextJSServer', () => {
+  it('binds the listener itself, then serves Next on the effective port', async () => {
+    const createNextApp = fakeNext()
+    const handle = await startNextJSServer({ dir: '/app', host: '127.0.0.1', createNextApp })
+    expect(handle.port).toBeGreaterThan(0)
+    expect(createNextApp).toHaveBeenCalledWith(expect.objectContaining({ dir: '/app', dev: false, port: handle.port }))
+    await expect(fetchText(handle.port)).resolves.toBe('next')
+    await handle.close()
+  })
 
-    await expect(startNextJSServer()).rejects.toThrow('boom')
+  it('moves to another port when the preferred one is busy', async () => {
+    const blocker = createServer()
+    await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve))
+    const busy = (blocker.address() as AddressInfo).port
+    const handle = await startNextJSServer({ dir: '/app', host: '127.0.0.1', preferred: [busy], createNextApp: fakeNext() })
+    expect(handle.port).not.toBe(busy)
+    await handle.close()
+    await new Promise((resolve) => blocker.close(resolve))
+  })
+
+  it('releases the port when Next fails to prepare', async () => {
+    await expect(startNextJSServer({
+      dir: '/app',
+      host: '127.0.0.1',
+      createNextApp: fakeNext(() => Promise.reject(new Error('boom')))
+    })).rejects.toThrow('boom')
   })
 })

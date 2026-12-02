@@ -41,6 +41,7 @@ export interface InventoryProductDetail {
   ProDescuento?: number | null
   ProDescription?: string | null
   vat?: number | null
+  taxPreview?: { code: string, label: string } | null
   stock?: number | null
   manageStock?: boolean | null
   minStock?: number | null
@@ -610,7 +611,7 @@ export const ProductDetailDrawer = ({ product: openProduct, onClose, lowStockThr
     ['Precio base', formatMoney(price)],
     ['Descuento', discount ? formatPercent(discount) : 'Sin descuento'],
     ['Precio final', formatMoney(finalPrice)],
-    ['IVA', product.vat ? formatPercent(product.vat) : 'No aplica'],
+    ['Impuesto', product.taxPreview?.label ?? (product.vat ? `IVA ${formatPercent(product.vat)}` : 'No aplica')],
     ['Stock mínimo', ownMin > 0 ? formatCount(ownMin) : `${formatCount(lowStockThreshold)} (umbral de la tienda)`],
     ['Stock máximo', hasMax ? formatCount(max) : 'Sin configurar'],
     ['Control de stock', product.manageStock === false ? 'Desactivado' : 'Activo'],

@@ -196,6 +196,10 @@ export const AccessQrModal = ({ employee, onClose }: Props) => {
             </dl>
           )}
 
+          {/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(generated?.url ?? '') && (
+            <p className={styles.muted}>Este enlace solo abre en el POS. Activa el acceso en el menú Red local y genera un enlace nuevo.</p>
+          )}
+
           {generated && showQr && (
             <div className={styles.copy_box}>
               <span className={styles.muted}>Enlace de un solo uso (no lo publiques):</span>

@@ -26,6 +26,22 @@ const singletonModules = [
 /** Packages imported by npm-pkg-hook that this app does not declare itself. */
 const linkedPackageDeps = ['file-saver']
 
+/**
+ * TAX-3.7: una sola copia de exact-cart-totals (la que usa npm-pkg-hook, 16.x).
+ * El paquete solo exporta "." (no `package.json`), así que se ubica por su entrada.
+ */
+const exactCartTotalsDir = () => {
+  for (const base of [join(__dirname, 'node_modules', 'npm-pkg-hook'), __dirname]) {
+    try {
+      const entry = require.resolve('exact-cart-totals', { paths: [base] })
+      return entry.slice(0, entry.lastIndexOf('/dist/'))
+    } catch {
+      // siguiente candidato
+    }
+  }
+  return null
+}
+
 const require = createRequire(import.meta.url)
 
 /** Package directory of `moduleName`, looked up from each path in order. */
@@ -119,6 +135,8 @@ const nextConfig = {
       const resolved = resolveFrom(moduleName, [__dirname, join(__dirname, 'node_modules', 'npm-pkg-hook')])
       if (resolved) config.resolve.alias[moduleName] = resolved
     }
+    const exactDir = exactCartTotalsDir()
+    if (exactDir) config.resolve.alias['exact-cart-totals'] = exactDir
 
     return config
   }

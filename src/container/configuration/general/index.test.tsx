@@ -1,0 +1,103 @@
+import {
+  fireEvent, render, screen, waitFor
+} from '@testing-library/react'
+import React from 'react'
+
+import GeneralSettings from './index'
+
+const settings = {
+  values: { taxEnabled: true, taxActivity: 'RETAIL_IVA', taxDefaultCode: 'IVA_19', receiptCopies: 2 } as Record<string, unknown>,
+  status: {},
+  loading: false,
+  customizedKeys: [] as string[],
+  resetting: false,
+  onChange: jest.fn(),
+  resetKeys: jest.fn(async () => undefined)
+}
+const impactQuery = jest.fn(async (options: { variables: { change: Record<string, unknown> } }) => ({ options,
+  data: { taxProfileImpact: { total: 5, changed: 3, before: [{ code: 'IVA_19', count: 3 }, { code: 'INC_8', count: 2 }], after: [{ code: 'SIN_IMPUESTO', count: 5 }] } } }))
+jest.mock('@apollo/client', () => ({ ...jest.requireActual('@apollo/client'), useApolloClient: () => ({ query: impactQuery }) }))
+jest.mock('../hooks/useScopedSettings', () => ({ useScopedSettings: () => settings }))
+jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ isOwner: true, ready: true, loading: false }) }))
+jest.mock('../../../context/Context', () => {
+  const { createContext } = jest.requireActual('react')
+  return { Context: createContext({ sendNotification: jest.fn() }) }
+})
+jest.mock('npm-pkg-hook', () => ({
+  ConfigurationScope: { STORE: 'STORE' },
+  useGetConfigurationEvents: () => ({ events: [], loading: false, refetch: jest.fn() }),
+  useStoreTaxProfile: () => ({ profile: null, refetch: jest.fn() }),
+  useTaxCategories: () => ({ categories: [{ code: 'IVA_19', label: 'IVA 19%' }] }),
+  useUnclassifiedProducts: () => ({ unclassified: null })
+}))
+jest.mock('pkg-components/stories/organisms/AwesomeModal/constanst', () => ({ MODAL_SIZES: { small: 'small' } }))
+// Dobles mínimos: el panel expone onChange/onReset; el modal muestra el mensaje y sus botones.
+jest.mock('pkg-components', () => ({
+  getGlobalStyle: () => '1',
+  Text: ({ children, role }: { children: React.ReactNode, role?: string }) => <p role={role}>{children}</p>,
+  ChangeHistory: () => null,
+  SettingsPanel: ({ children, onChange, onReset }: { children: React.ReactNode, onChange: (key: string, value: unknown) => void, onReset?: (keys: string[]) => void }) => (
+    <div>
+      <button onClick={() => { onChange('taxEnabled', false) }}>desactivar</button>
+      <button onClick={() => onReset?.(['taxEnabled', 'taxActivity', 'taxDefaultCode'])}>restablecer impuestos</button>
+      <button onClick={() => onReset?.(['receiptCopies'])}>restablecer copias</button>
+      {children}
+    </div>
+  ),
+  AwesomeModal: ({ show, children, onCancel, onConfirm }: { show: boolean, children: React.ReactNode, onCancel: () => void, onConfirm: () => void }) => show
+    ? <div><button onClick={onCancel}>Cancelar</button><button onClick={onConfirm}>Continuar</button>{children}</div>
+    : null
+}))
+
+describe('GeneralSettings: confirmación de cambios fiscales (R4.07/H6)', () => {
+  beforeEach(() => { settings.onChange.mockClear(); settings.resetKeys.mockClear() })
+
+  it('R4.07: cancelar no guarda el cambio fiscal', () => {
+    render(<GeneralSettings />)
+    fireEvent.click(screen.getByText('desactivar'))
+    expect(screen.getByRole('alertdialog').textContent).toContain('Antes: Impuestos activados. Después: Impuestos desactivados.')
+    fireEvent.click(screen.getByText('Cancelar'))
+    expect(settings.onChange).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('H6: restablecer la sección de impuestos pide confirmación; cancelar no resetea', () => {
+    render(<GeneralSettings />)
+    fireEvent.click(screen.getByText('restablecer impuestos'))
+    expect(screen.getByRole('alertdialog').textContent).toContain('Antes: Impuestos activados. Después: Impuestos desactivados.')
+    expect(screen.getByRole('alertdialog').textContent).toContain('Antes: IVA 19%. Después: Sin definir.')
+    fireEvent.click(screen.getByText('Cancelar'))
+    expect(settings.resetKeys).not.toHaveBeenCalled()
+  })
+
+  it('H6: confirmar restablece las claves fiscales', () => {
+    render(<GeneralSettings />)
+    fireEvent.click(screen.getByText('restablecer impuestos'))
+    fireEvent.click(screen.getByText('Continuar'))
+    expect(settings.resetKeys).toHaveBeenCalledWith(['taxEnabled', 'taxActivity', 'taxDefaultCode'])
+  })
+
+  it('restablecer preferencias no fiscales no pide confirmación', () => {
+    render(<GeneralSettings />)
+    fireEvent.click(screen.getByText('restablecer copias'))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(settings.resetKeys).toHaveBeenCalledWith(['receiptCopies'])
+  })
+
+  it('R10.03: el modal antes/después muestra el conteo de productos por código simulado en el back', async () => {
+    impactQuery.mockClear()
+    render(<GeneralSettings />)
+    fireEvent.click(screen.getByText('desactivar'))
+    expect(impactQuery).toHaveBeenCalledWith(expect.objectContaining({ variables: { change: { taxEnabled: false } }, fetchPolicy: 'network-only' }))
+    await waitFor(() => {
+      expect(screen.getByRole('note').textContent).toBe('Productos por impuesto — Antes: IVA 19%: 3, INC_8: 2. Después: Sin impuesto: 5. Cambian 3 de 5.')
+    })
+  })
+
+  it('R10.03: preferencias no fiscales no consultan la simulación', () => {
+    impactQuery.mockClear()
+    render(<GeneralSettings />)
+    fireEvent.click(screen.getByText('restablecer copias'))
+    expect(impactQuery).not.toHaveBeenCalled()
+  })
+})

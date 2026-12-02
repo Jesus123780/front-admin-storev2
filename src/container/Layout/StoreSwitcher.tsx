@@ -1,5 +1,6 @@
 'use client'
 
+import { Icon } from 'pkg-components'
 import {
   type CSSProperties, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState
 } from 'react'
@@ -65,6 +66,9 @@ export const StoreSwitcher = ({
     password, setPassword, onSelect, confirmWithGoogle, confirmWithPassword, cancelStepUp
   } = controller ?? own
   const [open, setOpen] = useState(false)
+  const [revealPassword, setRevealPassword] = useState(false)
+  // No dejar la contraseña visible para la próxima confirmación.
+  useEffect(() => { if (!stepUp) {setRevealPassword(false)} }, [stepUp])
   const [activeIndex, setActiveIndex] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -236,16 +240,29 @@ export const StoreSwitcher = ({
               Confirmar con Google
             </button>
             <form className={styles.stepUpForm} onSubmit={event => { void confirmWithPassword(event) }}>
-              <input
-                aria-label={`Contraseña de ${stepUp.email || 'la otra cuenta'}`}
-                autoComplete='current-password'
-                className={styles.input}
-                disabled={switching}
-                placeholder='o escribe su contraseña'
-                type='password'
-                value={password}
-                onChange={event => setPassword(event.target.value)}
-              />
+              <span className={styles.passwordField}>
+                <input
+                  aria-label={`Contraseña de ${stepUp.email || 'la otra cuenta'}`}
+                  autoComplete='current-password'
+                  className={styles.input}
+                  disabled={switching}
+                  placeholder='o escribe su contraseña'
+                  type={revealPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={event => setPassword(event.target.value)}
+                />
+                <button
+                  aria-label={revealPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  aria-pressed={revealPassword}
+                  className={styles.reveal}
+                  disabled={switching}
+                  type='button'
+                  onClick={() => setRevealPassword(value => !value)}
+                  onMouseDown={event => event.preventDefault()}
+                >
+                  <Icon color='currentColor' icon={revealPassword ? 'IconNoShow' : 'IconShowEye'} size={16} />
+                </button>
+              </span>
               <button className={styles.secondary} disabled={switching || !password} type='submit'>
                 Confirmar
               </button>

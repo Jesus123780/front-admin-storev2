@@ -2,7 +2,7 @@
 
 import { Cookies } from 'npm-pkg-hook'
 
-import { resolveBackendUrl } from '../../src/utils/network/resolveBackendUrl'
+import { backendBaseUrl } from '../../src/utils/network/backendUrl'
 import { extendSessionCookies, writeSessionCookie } from '../../src/utils/session/sessionCookies'
 
 /**
@@ -23,7 +23,7 @@ const REFRESH_LOCK = 'venty:session-refresh'
 
 /** Resolved per call: on the LAN the backend host follows the page host. */
 const refreshEndpoint = (): string =>
-  `${resolveBackendUrl(process.env.NEXT_PUBLIC_URL_BACK_SERVER)}/api/auth/refresh`
+  `${backendBaseUrl()}/api/auth/refresh`
 
 /**
  * Seconds before the access token's expiry at which we proactively refresh.

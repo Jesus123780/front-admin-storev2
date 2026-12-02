@@ -6,8 +6,11 @@ import { buildPreviewReceipt } from '../receipt/financial-receipt'
 jest.mock('pkg-components', () => ({
   AwesomeModal: ({ show, children }: any) => show ? <div role='dialog'>{children}</div> : null,
   CashPaymentFields: () => <input aria-label='Efectivo recibido' />,
-  InputHooks: () => null,
+  InputHooks: ({ name, title, value, onChange }: { name?: string, title?: string, value?: string, onChange?: React.ChangeEventHandler<HTMLInputElement> }) => name === 'authorizationReference'
+    ? <input aria-label={title} value={value} onChange={onChange} /> : null,
   Icon: () => null,
+  ToggleSwitch: ({ checked, disabled, label, onChange }: { checked: boolean, disabled?: boolean, label: string, onChange: (value: boolean) => void }) =>
+    <input aria-label={label} checked={checked} disabled={disabled} role='switch' type='checkbox' onChange={event => onChange(event.target.checked)} />,
   numberFormat: (value: number) => new Intl.NumberFormat('es-CO', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
@@ -73,4 +76,52 @@ test('prevents closing or submitting while recovering an earlier payment', () =>
   render(<Component {...fixture({ pendingRecovery: true })} />)
   expect(screen.getByRole('button', { name: 'Confirmar venta' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Volver' })).toBeDisabled()
+})
+test('PAY-5: shows the authorization reference whenever the hook requires it, even if the method name is not recognized', () => {
+  const onChange = jest.fn()
+  render(<Component {...fixture({ paymentKind: undefined, paymentMethod: 'Datáfono Bold',
+    cashCheckout: { kind: 'non-cash', total: 4250, amountsValid: true, hasItems: true, canSubmit: true, received: 0, missing: 0 },
+    authorizationReference: { required: true, value: '', onChange } })} />)
+  fireEvent.change(screen.getByLabelText('Referencia de autorización'), { target: { value: 'AUT-9' } })
+  expect(onChange).toHaveBeenCalledWith('AUT-9')
+})
+test('RT-04-01: missing authorization reference disables confirm and shows the reason next to the field', () => {
+  const issue = 'Ingresa la referencia de autorización del datáfono o de la transferencia'
+  const props = { cashCheckout: { kind: 'non-cash', total: 1899, amountsValid: true, hasItems: true, canSubmit: true, received: 0, missing: 0 } }
+  const { rerender } = render(<Component {...fixture({ ...props, authorizationReference: { required: true, value: '', issue, onChange: jest.fn() } })} />)
+  expect(screen.getByRole('button', { name: 'Confirmar venta' })).toBeDisabled()
+  expect(screen.getAllByText(issue).length).toBeGreaterThan(0)
+  rerender(<Component {...fixture({ ...props, authorizationReference: { required: true, value: 'TRX-1', issue: '', onChange: jest.fn() } })} />)
+  expect(screen.queryByText(issue)).toBeNull()
+})
+
+test('D-13: avisa sin bloquear los productos sin clasificación tributaria, con su nombre', () => {
+  const PRODUCT = [
+    { pId: 'p1', pName: 'Pan', unclassifiedTax: true },
+    { pId: 'p1', pName: 'Pan', unclassifiedTax: true },
+    { pId: 'p2', pName: 'Café', unclassifiedTax: false },
+    { pId: 'p3', pName: 'Jugo', unclassifiedTax: true }
+  ]
+  render(<Component {...fixture({ data: { PRODUCT } })} />)
+  expect(screen.getByText('2 producto(s) sin clasificación tributaria: se venden como no gravados. Clasifícalos en Productos.')).toBeInTheDocument()
+  expect(screen.getAllByRole('listitem').map(li => li.textContent)).toEqual(['Pan', 'Jugo'])
+  expect(screen.queryByText('Café')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Confirmar venta' })).toBeEnabled()
+})
+test('D-13: sin productos sin clasificar no muestra el aviso', () => {
+  render(<Component {...fixture({ data: { PRODUCT: [{ pId: 'p2', pName: 'Café' }] } })} />)
+  expect(screen.queryByText(/sin clasificación tributaria/)).not.toBeInTheDocument()
+})
+
+test('permite apagar la impresión de esta venta antes de pagar y la bloquea durante el registro', () => {
+  const onChange = jest.fn()
+  const props = fixture({ receiptPrintOption: { automatic: true, storeDefault: true, onChange } })
+  const { rerender } = render(<Component {...props} />)
+  const toggle = screen.getByRole('switch', { name: 'Imprimir al confirmar esta venta' })
+  expect(toggle).toBeChecked()
+  fireEvent.click(toggle)
+  expect(onChange).toHaveBeenCalledWith(false)
+  expect(props.handleSubmit).not.toHaveBeenCalled()
+  rerender(<Component {...props} paymentBusy />)
+  expect(toggle).toBeDisabled()
 })

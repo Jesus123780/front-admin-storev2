@@ -51,7 +51,7 @@ const renderForm = (mocks: MockedResponse[], props: Partial<React.ComponentProps
   )
 
 describe('SendReceiptWhatsapp', () => {
-  it('envía la factura con el teléfono y el remitente elegidos y muestra la confirmación', async () => {
+  it('envía el comprobante con el teléfono y el remitente elegidos y muestra la confirmación', async () => {
     const onSent = jest.fn()
     renderForm([mock({ success: true, status: 'SENT', message: 'Factura enviada por WhatsApp a +573001234567.', phone: '573001234567' })], {
       defaultPhone: '+57 300 123 4567',
@@ -63,9 +63,9 @@ describe('SendReceiptWhatsapp', () => {
     expect(screen.getByText('Ana Gómez')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Usar WhatsApp del comercio' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar factura por WhatsApp' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar comprobante por WhatsApp' }))
 
-    expect(await screen.findByText('Factura enviada')).toBeInTheDocument()
+    expect(await screen.findByText('Comprobante enviado')).toBeInTheDocument()
     expect(screen.getByText('Factura enviada por WhatsApp a +573001234567.')).toBeInTheDocument()
     expect(onSent).toHaveBeenCalledWith(expect.objectContaining({ success: true, status: 'SENT' }))
     expect(screen.getByRole('button', { name: 'Enviar de nuevo' })).toBeInTheDocument()
@@ -76,19 +76,19 @@ describe('SendReceiptWhatsapp', () => {
       defaultPhone: '+57 300 123 4567'
     })
     fireEvent.click(screen.getByRole('button', { name: 'Usar WhatsApp del comercio' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar factura por WhatsApp' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar comprobante por WhatsApp' }))
 
-    expect(await screen.findByText('No se envió la factura')).toBeInTheDocument()
+    expect(await screen.findByText('No se envió el comprobante')).toBeInTheDocument()
     expect(screen.getByText('El WhatsApp seleccionado no está conectado.')).toBeInTheDocument()
   })
 
   it('no llama al backend sin teléfono válido ni sin remitente', async () => {
     renderForm([])
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar factura por WhatsApp' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar comprobante por WhatsApp' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Ingresa un número de WhatsApp válido.')
 
     fireEvent.change(screen.getByLabelText('WhatsApp del cliente'), { target: { value: '+57 300 123 4567' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar factura por WhatsApp' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar comprobante por WhatsApp' }))
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Selecciona un WhatsApp conectado.'))
   })
 

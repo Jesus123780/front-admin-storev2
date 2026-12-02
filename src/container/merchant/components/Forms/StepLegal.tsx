@@ -4,7 +4,7 @@ import React from 'react'
 import { CalcularDigitoVerificacion } from '@/utils'
 
 import {
- DOCUMENT_TYPES, DOCUMENTS_BY_PERSON, PERSON_TYPES, TAX_REGIMES 
+ DOCUMENT_TYPES, DOCUMENTS_BY_PERSON, PERSON_TYPES, taxRegimesFor 
 } from '../../legal/constants'
 import type { MerchantForm, StepErrors } from '../../legal/validation'
 import styles from './steps.module.css'
@@ -144,7 +144,7 @@ export const StepLegal = ({ dataForm = {}, errors = {}, setField = () => undefin
               name='taxRegime'
               title='Responsabilidad tributaria (RUT) *'
               optionName='name'
-              options={[...TAX_REGIMES]}
+              options={taxRegimesFor(dataForm.personType)}
               value={dataForm.taxRegime ?? ''}
               error={Boolean(errors.taxRegime)}
               onChange={(e: { target: { value: unknown } }) => setField('taxRegime', String(e.target.value ?? ''))}

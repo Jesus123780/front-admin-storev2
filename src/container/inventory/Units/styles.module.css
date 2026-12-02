@@ -141,3 +141,16 @@
   background: rgba(0, 98, 255, 0.1);
   color: var(--color-secondary-blue, #0062ff);
 }
+
+.reconciliationAlert {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: rgba(240, 169, 46, 0.16);
+  color: var(--color-feedback-warning-dark, #cc870f);
+}
+
+.reconciliationAlert ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}

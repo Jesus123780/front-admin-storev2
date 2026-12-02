@@ -9,11 +9,11 @@ jest.mock('pkg-components', () => ({
   Icon: () => null,
   numberFormat: (value: number) => `$ ${value.toLocaleString('es-CO')}`,
   ROUTES: { orders: '/orders' },
+  StatusTag: ({ label }: { label: string }) => <span>{label}</span>,
   Text: ({ children, id }: { children: React.ReactNode, id?: string }) => <span id={id}>{children}</span>
 }))
 jest.mock('pkg-components/stories/organisms/AwesomeModal/constanst', () => ({ MODAL_SIZES: { large: 'large' } }))
 jest.mock('../modalLayers', () => ({ useModalLayer: () => 10 }))
-jest.mock('@/utils/brand', () => ({ BRAND_NAME: 'Venty' }))
 jest.mock('npm-pkg-hook', () => ({
   SalesActionTypes: { REMOVE_ALL_PRODUCTS: 'REMOVE_ALL_PRODUCTS' },
   useManageQueryParams: () => ({ handleCleanQuery: jest.fn() })
@@ -62,7 +62,7 @@ describe('SuccessSaleModal', () => {
 
   it('imprimir, descargar, ver pedido y nueva venta llaman a sus acciones', () => {
     render(<SuccessSaleModal {...baseProps} />)
-    fireEvent.click(screen.getByRole('button', { name: /Imprimir factura/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Imprimir comprobante/ }))
     expect(baseProps.handlePrint).toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: /Descargar PDF/ }))
     expect(baseProps.handleDownLoad).toHaveBeenCalled()
@@ -71,4 +71,22 @@ describe('SuccessSaleModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Nueva venta' }))
     expect(baseProps.setOpenCurrentSale).toHaveBeenCalledWith(false)
   })
+})
+
+it('muestra el ajuste guardado y el estado del envío para esta venta', () => {
+  const info = { automatic: true, storeDefault: false, copies: 2 } as const
+  const { rerender } = render(<SuccessSaleModal {...baseProps} printInfo={{ ...info, status: 'sending' }}
+    canViewPrinters canEditReceiptSettings printerLabel='Caja principal' />)
+  expect(screen.getByRole('status')).toHaveTextContent('Enviando')
+  expect(screen.getByText('Caja principal')).toBeInTheDocument()
+  expect(screen.getByText('Envío automático')).toBeInTheDocument()
+  expect(screen.getByText('Manual', { exact: true })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Configurar impresoras' })).toHaveAttribute('href', '/configuration/printers')
+  expect(screen.getByRole('link', { name: 'Editar ajustes de recibos' })).toHaveAttribute('href', '/configuration/general#settings-receipt')
+  expect(screen.getByRole('button', { name: /Imprimir comprobante/ })).toBeDisabled()
+
+  rerender(<SuccessSaleModal {...baseProps} printInfo={{ ...info, status: 'sent' }} />)
+  expect(screen.getByRole('status')).toHaveTextContent('Enviado a imprimir')
+  expect(screen.getByRole('button', { name: /Reimprimir comprobante/ })).toBeEnabled()
+  expect(screen.queryByRole('link', { name: 'Configurar impresoras' })).not.toBeInTheDocument()
 })

@@ -17,6 +17,7 @@ query getOneSalesStore($pCodeRef: String) {
       totals { key name value unit numericValue exactValue }
       financials {
         source valid issues breakdownVerified currency
+          tax { engineVersion includedTotal addedTotal exact { includedTotal addedTotal } }
         gross discountAmount netTotal delivery tip payableTotal change
         persisted { gross discountAmount netTotal delivery tip change }
         exact { gross discountAmount netTotal delivery tip payableTotal change }
@@ -39,6 +40,7 @@ query getOneSalesStore($pCodeRef: String) {
             free originalProductTotal courtesyAmount productGross discountableSubtotal
             globalDiscountAmount commercialDiscountAmount productNet extrasNet netTotal
             extras { id quantity gross discountAmount net }
+            tax { code kind rate base amount included }
           }
         }
       }
@@ -49,6 +51,8 @@ query getOneSalesStore($pCodeRef: String) {
       createdAt change channel pCodeRef id idStore payId locationUser pdpId ppState
       shoppingCartRefCode pSState totalProductsPrice discountType discountValue
       discountAmount netTotal valueDelivery tip unidProducts updatedAt
+        taxEngineVersion taxIncludedTotal taxAddedTotal
+        taxSummary { taxCode taxKind rate base tax lineCount }
       store {
         addressStore banner cId createdAt dailyGoal description upLon upLat
         deliveryTimeMinutes emailStore Image documentIdentifier Viaprincipal uState

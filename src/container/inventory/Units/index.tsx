@@ -8,7 +8,7 @@ import {
 } from 'pkg-components'
 import { useState } from 'react'
 
-import { GET_MANAGED_UNITS_IN_STOCK } from './queries'
+import { GET_MANAGED_UNITS_IN_STOCK, GET_STOCK_RECONCILIATION } from './queries'
 import styles from './styles.module.css'
 
 const PAGE_SIZE = 50
@@ -29,6 +29,14 @@ const STOCK_ALERT: Record<string, { label: string, className: string }> = {
   OUT_OF_STOCK: { label: 'Agotado', className: 'stockOut' },
   OVERSTOCK: { label: 'Sobre stock', className: 'stockOver' }
 }
+interface StockReconciliationRow {
+  pId: string
+  pName?: string | null
+  stock: number
+  kardex: number
+  difference: number
+}
+const RECONCILIATION_PREVIEW = 5
 interface PaginationMeta {
   totalRecords?: number
   totalPages?: number
@@ -53,6 +61,10 @@ export const InventoryUnits = () => {
     notifyOnNetworkStatusChange: true,
     variables: { page, pageSize: PAGE_SIZE }
   })
+
+  // R7.01: aviso de kardex descuadrado (stock ≠ Σ movimientos). Sin permiso o con error, no se muestra.
+  const { data: reconciliationData } = useQuery(GET_STOCK_RECONCILIATION, { fetchPolicy: 'cache-and-network', errorPolicy: 'ignore' })
+  const unreconciled: StockReconciliationRow[] = reconciliationData?.stockReconciliation ?? []
 
   const rows: InventoryUnitRow[] = data?.getManagedUnitsInStock?.data ?? []
   const pagination: PaginationMeta = data?.getManagedUnitsInStock?.pagination ?? {}
@@ -86,6 +98,23 @@ export const InventoryUnits = () => {
           </Column>
         </div>
       </header>
+
+      {unreconciled.length > 0 && (
+        <div className={styles.reconciliationAlert} role='alert'>
+          <Text size='sm' weight={600}>
+            {unreconciled.length} producto(s) con existencias que no cuadran con sus movimientos de inventario.
+          </Text>
+          <ul>
+            {unreconciled.slice(0, RECONCILIATION_PREVIEW).map(item => (
+              <li key={item.pId}>
+                <Text size='sm'>
+                  {item.pName ?? item.pId}: stock {item.stock}, movimientos {item.kardex} (diferencia {item.difference})
+                </Text>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* La tabla permanece montada incluso sin filas, para que el último ítem
           pueda ejecutar su animación de salida. */}

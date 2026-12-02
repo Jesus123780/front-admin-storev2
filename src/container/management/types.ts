@@ -297,6 +297,8 @@ export interface PermissionMatrixProps {
   value: RolePermissions
   disabled?: boolean
   onChange: (value: RolePermissions) => void
+  /** Icon per view key (from the side menu modules). Falls back to a static map. */
+  icons?: Readonly<Record<string, string>>
 }
 
 /* =====================================================

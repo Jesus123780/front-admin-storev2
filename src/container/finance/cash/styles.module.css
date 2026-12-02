@@ -177,7 +177,12 @@
   background: var(--cash-accent-soft);
 }
 
-.page button {
+/* `.ownStyles`: contenedor de componentes con estilos propios (p. ej. ReportDateRangePicker); no heredan el botón de caja. */
+.ownStyles {
+  min-width: 0;
+}
+
+.page button:not(:where(.ownStyles *)) {
   cursor: pointer;
   border: 1px solid transparent;
   border-radius: 9px;
@@ -190,11 +195,11 @@
   transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
 }
 
-.page button:where(:not(:disabled)):active {
+.page button:where(:not(:disabled)):not(:where(.ownStyles *)):active {
   transform: scale(.99);
 }
 
-.page button:disabled {
+.page button:disabled:not(:where(.ownStyles *)) {
   opacity: .48;
   cursor: not-allowed;
 }

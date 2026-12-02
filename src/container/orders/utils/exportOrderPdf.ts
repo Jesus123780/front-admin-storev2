@@ -5,6 +5,10 @@ import {
  clientName, formatCOP, formatOrderDate, orderAmount 
 } from './orders'
 
+
+/** R2.09 (UX-9): mismo texto que el ticket del back (pos_print_core/domain/receipt-settings). */
+export const NON_FISCAL_RECEIPT_LEGEND = 'Documento no fiscal — no reemplaza la factura electrónica / documento equivalente POS'
+
 /** Real PDF export. Install once in the consuming app: npm install jspdf. */
 export async function exportOrderPdf(order: OrderRecord): Promise<void> {
   const { jsPDF } = false
@@ -36,6 +40,8 @@ export async function exportOrderPdf(order: OrderRecord): Promise<void> {
   pdf.setTextColor(40, 40, 40)
   text('VENTY · COMPROBANTE DE ORDEN', 16, true)
   text(`Orden #${order.pCodeRef}`, 12, true)
+  // R2.09 (UX-9): rótulo provisional hasta que exista el documento equivalente electrónico.
+  text(NON_FISCAL_RECEIPT_LEGEND, 9, true)
   text(`Fecha: ${formatOrderDate(order.createdAt)}`)
   text(`Establecimiento: ${safeValue(order.store?.description)}`)
   line()

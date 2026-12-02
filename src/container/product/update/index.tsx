@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
+  buildProductTaxInput,
   useAmountInput,
   useCategoriesProduct,
   useDeleteProductsFood,
@@ -11,6 +12,7 @@ import {
   useFormTools,
   useGetOneProductsFood,
   useRestockProduct,
+  useTaxCategories,
   useUpdateManageStock,
   useUpdateProductCategory
 } from 'npm-pkg-hook'
@@ -45,6 +47,7 @@ import React, {
 
 import { useBreadcrumbLabel } from '../../../context/BreadcrumbContext'
 import { Context } from '../../../context/Context'
+import { isValidTaxCode } from '../tax/taxPreview'
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems'
 import { Form } from './Form'
 import styles from './styles.module.css'
@@ -285,6 +288,7 @@ export const Update = ({ id = '' } = { id: null }) => {
   const { handleDelete, loading: loadingDeleteProduct } = useDeleteProductsFood(
     { sendNotification }
   )
+  const { categories: taxCategories } = useTaxCategories()
   const [editProductFoods] = useEditProduct({
     sendNotification
   })
@@ -395,7 +399,14 @@ export const Update = ({ id = '' } = { id: null }) => {
     ProBarCode?: string
     pState?: string
     sTateLogistic?: string
+    /** '' / null = hereda de la tienda. */
+    taxCode?: string | null
+    priceIncludesTax?: boolean | string | null
   }
+
+  const taxError = isValidTaxCode((dataForm as DataForm | undefined)?.taxCode, taxCategories)
+    ? undefined
+    : 'Elige una categoría de impuesto válida.'
 
   interface EditProductFoodsResponse {
     data?: {
@@ -436,6 +447,11 @@ export const Update = ({ id = '' } = { id: null }) => {
           sTateLogistic
         } = dataForm as DataForm || {}
 
+        if (taxError) {
+          sendNotification({ title: 'Error', description: taxError, backgroundColor: 'error' })
+          return
+        }
+
         try {
           const response: EditProductFoodsResponse = await editProductFoods({
             variables: {
@@ -460,7 +476,9 @@ export const Update = ({ id = '' } = { id: null }) => {
                 // An empty barcode must not clear the barcode already saved.
                 ...(ProBarCodeForm ? { ProBarCode: ProBarCodeForm } : {}),
                 pState,
-                sTateLogistic
+                sTateLogistic,
+                // Impuesto: null explícito = hereda de la tienda.
+                ...buildProductTaxInput(dataForm as DataForm)
               }
             }
           })
@@ -516,8 +534,10 @@ export const Update = ({ id = '' } = { id: null }) => {
   // EFFECTS
   useEffect(() => {
     handleGetOneProduct({ pId: id })
-    setDataValue(dataProduct || {})
-    setCheckStock(dataProduct?.manageStock)
+    // Sin producto aún (refetch): no vaciar el formulario; evita inputs controlled→uncontrolled.
+    if (dataProduct) { setDataValue(dataProduct) }
+    // Siempre boolean: undefined mientras carga vuelve el ToggleSwitch no controlado (warning de React).
+    setCheckStock(Boolean(dataProduct?.manageStock))
     const stock = Number(dataProduct?.stock) || 0
     setCurrentStock(stock)
     setTargetStock(stock)
@@ -588,6 +608,7 @@ export const Update = ({ id = '' } = { id: null }) => {
             src={src}
             sendNotification={sendNotification}
             savingCategory={savingCategory}
+            taxError={taxError}
             selectedCategory={selectedCategory}
             setSelectedCategory={setSelectedCategory}
           />

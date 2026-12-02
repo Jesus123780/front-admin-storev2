@@ -1,12 +1,57 @@
 import { fetchJson } from 'npm-pkg-hook'
 
-import { resolveBackendUrl } from '../network/resolveBackendUrl'
+import { backendBaseUrl } from '../network/backendUrl'
 import { buildSessionCookies, type SessionResponseData } from './buildSessionCookies'
 
 interface PasswordLoginResponse {
   success?: boolean
   error?: string
   data?: SessionResponseData
+  /** Failed attempts left before the account is locked (401). */
+  attemptsLeft?: number
+  /** Bucket that locked the request (429): "login:email" | "login:ip". */
+  limit?: string
+  retryAfterSeconds?: number
+}
+
+const minutes = (seconds: number): string => {
+  const value = Math.max(1, Math.ceil(seconds / 60))
+  return `${value} ${value === 1 ? 'minuto' : 'minutos'}`
+}
+
+/** Login failure with what the person needs to know (attempts left, lock time). */
+export class PasswordLoginError extends Error {
+  constructor (
+    message: string,
+    readonly kind: 'INVALID' | 'LOCKED_ACCOUNT' | 'LOCKED_DEVICE' | 'OTHER',
+    readonly attemptsLeft: number | null = null,
+    readonly retryAfterSeconds: number | null = null
+  ) {
+    super(message)
+    this.name = 'PasswordLoginError'
+  }
+}
+
+/** Builds the message from the server's answer (exported for tests). */
+export const loginErrorFrom = (status: number | undefined, payload: PasswordLoginResponse | undefined): PasswordLoginError => {
+  if (status === 429) {
+    const wait = minutes(Number(payload?.retryAfterSeconds ?? 900))
+    return payload?.limit === 'login:ip'
+      ? new PasswordLoginError(`Demasiados intentos desde este equipo. Podrás intentarlo de nuevo en ${wait}.`, 'LOCKED_DEVICE', 0, payload?.retryAfterSeconds ?? null)
+      : new PasswordLoginError(
+        `Tu acceso con contraseña está bloqueado por reintentos. Podrás intentarlo de nuevo en ${wait}. Mientras tanto puedes ingresar con Google o recuperar tu contraseña (eso también te desbloquea).`,
+        'LOCKED_ACCOUNT', 0, payload?.retryAfterSeconds ?? null
+      )
+  }
+  if (status === 401) {
+    const left = typeof payload?.attemptsLeft === 'number' ? payload.attemptsLeft : null
+    if (left === null) {return new PasswordLoginError('Correo o contraseña incorrectos.', 'INVALID')}
+    const tail = left === 0
+      ? 'Era tu último intento: el próximo error bloqueará el ingreso con contraseña por 15 minutos.'
+      : `Te ${left === 1 ? 'queda 1 intento' : `quedan ${left} intentos`} antes del bloqueo.`
+    return new PasswordLoginError(`Correo o contraseña incorrectos. ${tail}`, 'INVALID', left)
+  }
+  return new PasswordLoginError(payload?.error ?? 'No pudimos iniciar sesión. Inténtalo de nuevo.', 'OTHER')
 }
 
 /**
@@ -23,7 +68,7 @@ export const loginWithPassword = async ({
   password: string
   idStore?: string | null
 }) => {
-  const BACKEND_URL = resolveBackendUrl(process.env.NEXT_PUBLIC_URL_BACK_SERVER)
+  const BACKEND_URL = backendBaseUrl()
   if (!BACKEND_URL) {throw new Error('Backend URL is not configured')}
 
   const response = await fetchJson(`${BACKEND_URL}/api/auth/password`, {
@@ -32,8 +77,8 @@ export const loginWithPassword = async ({
     credentials: 'include',
     body: JSON.stringify({ email: email.trim().toLowerCase(), password, idStore: idStore ?? undefined })
   }).catch((error: unknown) => {
-    const payload = (error as { data?: PasswordLoginResponse })?.data
-    throw new Error(payload?.error ?? 'Correo o contraseña incorrectos.')
+    const { data, response } = (error ?? {}) as { data?: PasswordLoginResponse, response?: { status?: number } }
+    throw loginErrorFrom(response?.status, data)
   }) as PasswordLoginResponse
 
   if (!response?.success || !response.data) {

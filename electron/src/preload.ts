@@ -14,6 +14,13 @@ contextBridge.exposeInMainWorld('electron', {
     send: (channel: string, data: unknown) => ipcRenderer.send(channel, data),
     on: (channel: string, listener: (event: unknown, ...args: unknown[]) => void) =>
       ipcRenderer.on(channel, listener),
+    subscribe: (channel: string, callback: (payload: unknown) => void) => {
+      const listener = (_event: IpcRendererEvent, payload: unknown): void => {
+        callback(payload)
+      }
+      ipcRenderer.on(channel, listener)
+      return () => ipcRenderer.removeListener(channel, listener)
+    },
     invoke: (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args),
     removeAllListeners: (channel: string) => ipcRenderer.removeAllListeners(channel),
     removeListener: (channel: string, listener: (...args: unknown[]) => void) =>
@@ -46,3 +53,22 @@ const updater: ElectronUpdaterAPI = {
 }
 
 contextBridge.exposeInMainWorld('updater', updater)
+
+/**
+ * Runtime config (backend URL, LAN flag) available before any page script:
+ * same object /api/runtime/config.js publishes, which then leaves it as is.
+ */
+const runtimeConfig: unknown = ipcRenderer.sendSync('runtime:get-config')
+if (runtimeConfig && typeof runtimeConfig === 'object') {
+  contextBridge.exposeInMainWorld('__POS_RUNTIME__', runtimeConfig)
+}
+
+/** Read-only runtime endpoints (OS-assigned ports). Exposes no secrets or process control. */
+contextBridge.exposeInMainWorld('posRuntime', {
+  getEndpoints: () => ipcRenderer.invoke('runtime:get-endpoints') as Promise<{
+    frontendUrl: string
+    backendUrl: string
+    lanUrl: string | null
+    printManagerPort: number | null
+  } | null>
+})

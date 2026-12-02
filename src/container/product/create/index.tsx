@@ -12,6 +12,7 @@ import {
     useManageQueryParams,
     useSaveAvailableProduct,
     useStore,
+    useTaxCategories,
 } from 'npm-pkg-hook';
 import {
     AwesomeModal,
@@ -138,6 +139,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     const { setAlertBox, sendNotification } = useContext(Context);
 
     const [dataStore] = useStore();
+    const { categories: taxCategories } = useTaxCategories();
     const { idStore } = dataStore ?? {};
 
     const food = getQuery('food');
@@ -449,6 +451,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
      * el resumen del footer y los mensajes inline.
      * ------------------------------------------------------------- */
     const productId = pId || food;
+    const taxCodes = taxCategories.map(({ code }) => code);
     const freeShipping = Boolean(check?.desc);
 
     const stepValidation: Record<number, StepValidation> = {
@@ -456,6 +459,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
             names,
             values,
             freeShipping,
+            taxCodes,
             stockConfigValid: !checkStock || stockConfigValid,
         }),
         [STEPS.DESSERTS]: validateExtras(listSetupError),

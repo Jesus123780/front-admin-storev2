@@ -171,6 +171,51 @@
   width: min(44rem, calc(100vw - 2 * var(--spacing-lg)));
 }
 
+.activity_modal {
+  box-sizing: border-box;
+  max-width: 100%;
+  width: min(44rem, calc(100vw - 24px));
+}
+
+.activity_modal h2 {
+  white-space: normal;
+}
+
+.store_activity {
+  max-height: min(60vh, 32rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px var(--spacing-2xl, 24px) 16px;
+}
+
+.history .activity_item {
+  background-color: var(--color-background-gray-light, #f5f5f5);
+  border: 0;
+  border-radius: var(--border-radius-md, 8px);
+  gap: var(--spacing-xs);
+  min-width: 0;
+  padding: var(--spacing-md);
+}
+
+.activity_tag {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.activity_text {
+  margin: 0;
+}
+
+.activity_loading,
+.activity_actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -774,4 +819,16 @@ fieldset.row_actions:disabled .icon_action {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--spacing-md);
+}
+
+.status_stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.lock_hint {
+  display: inline-flex;
+  cursor: help;
 }

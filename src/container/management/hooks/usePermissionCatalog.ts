@@ -3,7 +3,8 @@
 import { useRbacPermissionCatalog } from 'npm-pkg-hook'
 import { useMemo } from 'react'
 
-import type { PermissionAction, PermissionView } from '../types'
+import { ACTIONS, safeSubject } from '../helpers'
+import type { PermissionView } from '../types'
 
 /**
  * Permission catalog defined by the backend (views and the actions that
@@ -12,10 +13,10 @@ import type { PermissionAction, PermissionView } from '../types'
 export const usePermissionCatalog = (enabled = true) => {
   const { views, loading, error, refetch, catalog } = useRbacPermissionCatalog({ skip: !enabled })
 
-  const permissionViews = useMemo<PermissionView[]>(() => views.map(view => ({
+  const permissionViews = useMemo<PermissionView[]>(() => views.filter(view => safeSubject(view.view)).map(view => ({
     subject: view.view,
     label: view.label,
-    actions: view.actions as PermissionAction[]
+    actions: ACTIONS.filter(action => view.actions.some(allowed => allowed === action))
   })), [views])
 
   const ready = enabled && !loading && !error && Boolean(catalog)

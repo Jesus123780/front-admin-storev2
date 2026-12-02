@@ -24,35 +24,36 @@ export function useDevServerStatus() {
           return
         }
 
-        ws = new WebSocket(`ws://localhost:${data.port}`)
-        wsRef.current = ws
+        // Same host the page was opened from (LAN devices included); the port
+        // is OS-assigned on every launch, so it is read from /api/ws each time.
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+        const authority = data.sameOrigin ? window.location.host : `${window.location.hostname}:${data.port}`
+        if (stopped) {return}
+        const socket = new WebSocket(`${protocol}//${authority}${data.path ?? ''}`)
+        ws = socket
+        wsRef.current = socket
 
-        ws.onopen = () => {
+        socket.onopen = () => {
           setConnected(true)
           if (reconnectRef.current) {clearTimeout(reconnectRef.current)}
         }
 
-        ws.onclose = () => {
-          if (!stopped) {
-            setConnected(false)
-            attemptReconnect()
-          }
+        // Detaching the handlers first makes every socket fail (and reconnect) once.
+        const fail = () => {
+          if (stopped) {return}
+          dispose()
+          setConnected(false)
+          attemptReconnect()
         }
+        socket.onclose = fail
+        socket.onerror = fail
 
-        ws.onerror = () => {
-          if (!stopped) {
-            setConnected(false)
-            attemptReconnect()
-          }
-        }
-
-        ws.onmessage = evt => {
+        socket.onmessage = evt => {
           try {
             const msg = JSON.parse(evt.data)
             if (msg.active) {setConnected(true)}
           } catch {
-            setConnected(false)
-            attemptReconnect()
+            fail()
           }
         }
       } catch {
@@ -61,8 +62,21 @@ export function useDevServerStatus() {
       }
     }
 
+    /** Detaches and closes the current socket so reconnects never leak sockets. */
+    const dispose = () => {
+      const socket = ws
+      ws = null
+      wsRef.current = null
+      if (!socket) {return}
+      socket.onopen = null
+      socket.onclose = null
+      socket.onerror = null
+      socket.onmessage = null
+      socket.close()
+    }
+
     const attemptReconnect = () => {
-      if (reconnectRef.current) {return}
+      if (stopped || reconnectRef.current) {return}
       reconnectRef.current = setTimeout(() => {
         reconnectRef.current = null
         connect()
@@ -73,7 +87,7 @@ export function useDevServerStatus() {
 
     return () => {
       stopped = true
-      ws?.close()
+      dispose()
       if (reconnectRef.current) {clearTimeout(reconnectRef.current)}
     }
   }, [])

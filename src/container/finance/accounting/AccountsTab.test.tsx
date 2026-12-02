@@ -1,0 +1,55 @@
+import {
+ fireEvent, render, screen 
+} from '@testing-library/react'
+import type { AccountingAccount } from 'npm-pkg-hook'
+import React from 'react'
+
+import { MappingsTable } from './AccountsTab'
+
+const mockUpdate = jest.fn(async () => ({ data: {} }))
+jest.mock('npm-pkg-hook', () => ({
+  useAccountingAccounts: () => ({ data: null, error: null }),
+  useUpdateAccountingMapping: () => [mockUpdate, { loading: false }]
+}))
+
+const account = (id: string, code: string, type: string, concepts: string[], active = true) =>
+  ({ id, code, name: `Cuenta ${code}`, type, normalSide: 'CREDIT', systemKey: null, active, concepts }) as unknown as AccountingAccount
+const accounts: AccountingAccount[] = [
+  account('a-4135', '4135', 'INCOME', ['SALES_REVENUE']),
+  account('a-4295', '4295', 'INCOME', []),
+  account('a-4299', '4299', 'INCOME', [], false),
+  account('a-4235', '4235', 'INCOME', ['DELIVERY_REVENUE']),
+  account('a-1105', '1105', 'ASSET', ['COLLECTION_CASH']),
+  account('a-1110', '1110', 'ASSET', [])
+]
+
+describe('MappingsTable (R7.10)', () => {
+  it('solo ofrece cuentas activas del mismo tipo y envía concepto, cuenta y motivo', async () => {
+    render(<MappingsTable accounts={accounts} />)
+    const select = screen.getByLabelText('Cuenta de Ventas') as HTMLSelectElement
+    expect(Array.from(select.options).map(o => o.value)).toEqual(['a-4135', 'a-4295'])
+    // H1: una cuenta de otro concepto (4235) no se ofrece; un concepto conciliado no se edita.
+    const cashSelect = screen.getByLabelText('Cuenta de Cobros en efectivo') as HTMLSelectElement
+    expect(cashSelect).toBeDisabled()
+    expect(Array.from(cashSelect.options).map(o => o.value)).toEqual(['a-1105'])
+    const save = screen.getAllByRole('button', { name: 'Guardar' })[2]
+    fireEvent.change(select, { target: { value: 'a-4295' } })
+    expect(save).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Plan del contador' } })
+    fireEvent.click(save)
+    expect(mockUpdate).toHaveBeenCalledWith({ variables: { input: { concept: 'SALES_REVENUE', accountId: 'a-4295', reason: 'Plan del contador' } } })
+    expect(await screen.findByRole('status')).toHaveTextContent('Aplica a los asientos nuevos')
+  })
+
+  it('muestra la cuenta de inventario como protegida y rotula el costo de ventas', () => {
+    render(<MappingsTable accounts={[
+      account('a-1435', '1435', 'ASSET', ['INVENTORY']),
+      account('a-1110', '1110', 'ASSET', []),
+      account('a-6135', '6135', 'COST', ['COST_OF_SALES'])
+    ]} />)
+    const select = screen.getByLabelText('Cuenta de Inventario') as HTMLSelectElement
+    expect(select).toBeDisabled()
+    expect(Array.from(select.options).map(option => option.value)).toEqual(['a-1435'])
+    expect(screen.getByLabelText('Cuenta de Costo de ventas')).toBeEnabled()
+  })
+})

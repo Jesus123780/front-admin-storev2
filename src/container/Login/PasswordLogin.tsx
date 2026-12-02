@@ -2,12 +2,20 @@
 
 import Link from 'next/link'
 import { Button, InputHooks } from 'pkg-components'
-import { type FormEvent, useState } from 'react'
+import {
+ type FormEvent, useContext, useState 
+} from 'react'
 
-import { loginWithPassword } from '../../utils/session/loginWithPassword'
+import { AuthBackButton } from '@/components/AuthBackButton'
+import { SecurityNote } from '@/components/SecurityNote'
+
+import { Context } from '../../context/Context'
+import { loginWithPassword, PasswordLoginError } from '../../utils/session/loginWithPassword'
 import { safeNextPath, withNext } from '../../utils/session/nextPath'
 import { useSetSession } from '../../utils/session/useSetSession'
 import styles from '../invitation/styles.module.css'
+import { passwordChecks } from '../PasswordRecovery/passwordPolicy'
+import { PasswordRequirements } from '../PasswordRecovery/PasswordRequirements'
 
 /**
  * Email + password login for employees activated by invitation.
@@ -19,6 +27,9 @@ export const PasswordLogin = () => {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const { sendNotification } = useContext(Context) as unknown as {
+    sendNotification?: (payload: { title: string, description: string, backgroundColor: string }) => void
+  }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -37,7 +48,14 @@ export const PasswordLogin = () => {
       await handleSession({ cookies })
       window.location.assign(safeNextPath() ?? (storeId ? '/dashboard' : '/merchant'))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Correo o contraseña incorrectos.')
+      const message = cause instanceof Error ? cause.message : 'Correo o contraseña incorrectos.'
+      setError(message)
+      const locked = cause instanceof PasswordLoginError && cause.kind.startsWith('LOCKED')
+      sendNotification?.({
+        title: locked ? 'Ingreso bloqueado por reintentos' : 'No fue posible iniciar sesión',
+        description: message,
+        backgroundColor: locked ? 'warning' : 'error'
+      })
       setLoading(false)
     }
   }
@@ -48,6 +66,7 @@ export const PasswordLogin = () => {
   return (
     <main className={styles.page}>
       <section className={styles.card}>
+        <AuthBackButton />
         <header className={styles.header}>
           <h1>Ingresar</h1>
           <p className={styles.muted}>Usa el correo y la contraseña con los que activaste tu acceso.</p>
@@ -72,6 +91,10 @@ export const PasswordLogin = () => {
             value={password}
             onChange={event => setPassword(event.target.value)}
           />
+          <PasswordRequirements
+            checks={passwordChecks(password, password).filter(check => check.id !== 'match')}
+            title='Tu contraseña debe tener:'
+          />
 
           {error && <p className={styles.error} role='alert'>{error}</p>}
 
@@ -82,6 +105,7 @@ export const PasswordLogin = () => {
 
         <Link className={styles.link} href={forgotHref}>¿No tienes contraseña o la olvidaste?</Link>
         <Link className={styles.link} href='/login'>Volver a otras opciones de ingreso</Link>
+        <SecurityNote />
       </section>
     </main>
   )

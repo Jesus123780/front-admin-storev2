@@ -15,7 +15,7 @@ Este documento reemplaza las instrucciones del boilerplate original basadas en `
 3. [Instalación y desarrollo local](#instalación-y-desarrollo-local)
 4. [Estructura y configuración](#estructura-y-configuración)
 5. [Pruebas y verificaciones](#pruebas-y-verificaciones)
-6. [Compilación local para macOS](#compilación-local-para-macos)
+6. [Empaquetado: cómo queda el backend](#empaquetado-cómo-queda-el-backend) · [Un solo comando](#empaquetado-en-un-solo-comando-macos-y-windows) · [Compilación local para macOS](#compilación-local-para-macos-probado-en-apple-silicon)
 7. [Compilación para Windows](#compilación-para-windows)
 8. [GitHub Actions y publicación](#github-actions-y-publicación)
 9. [Crear y publicar un nuevo tag](#crear-y-publicar-un-nuevo-tag)
@@ -172,10 +172,10 @@ El `package.json` define actualmente:
 - `executableName`: `NextJSElectronJ`
 - Windows: instalador **NSIS** (`.exe`), con accesos directos y elección de carpeta.
 - `publish`: proveedor GitHub, repositorio `Jesus123780/front-admin-storev2`.
-- `extraResources` base: `front-back-server/front-back-server.exe`.
-- En Mac, `scripts/configure-mac-build.cjs` reemplaza los recursos de Windows por el backend nativo y configura objetivos `.dmg` y `.zip`.
-
-**Atención:** el script de Mac *modifica `package.json` localmente*. Utiliza una rama de prueba y revisa `git diff -- package.json` antes de hacer commit. Evita empaquetar macOS con la configuración Windows sin haber generado el ejecutable correspondiente.
+- Backend empaquetado **por plataforma** (`extraResources`):
+  - `build.win`: `front-back-server/front-back-server.exe` → `resources/front-back-server.exe`.
+  - `build.mac`: `front-back-server/front-back-server-mac-${arch}` → `resources/front-back-server-mac-${arch}` (`arm64` o `x64`).
+- `scripts/configure-mac-build.cjs` (lo usa el workflow de macOS) añade los objetivos `.dmg`/`.zip` y la categoría. Modifica `package.json` localmente: revisa `git diff -- package.json` antes de hacer commit.
 
 ## Pruebas y verificaciones
 
@@ -197,104 +197,79 @@ npm run e2e:report
 
 `npm run check` agrupa lint y verificación de tipos. El proyecto tiene algunas comprobaciones de TypeScript/ESLint deshabilitadas durante `next build` en `next.config.mjs`; por ello, ejecutar `npm run next:build` **no sustituye** `npm run check` ni las pruebas.
 
-## Compilación local para macOS
+## Empaquetado: cómo queda el backend
 
-Esta sección genera una aplicación de **prueba local**, no una distribución firmada para clientes. El backend debe empaquetarse para la arquitectura elegida; el `.exe` de Windows no funciona en Mac.
+La app de escritorio lleva dentro dos piezas:
 
-### 1. Confirmar arquitectura y herramientas
+| Pieza | Origen | Dónde queda en la app | Quién la arranca |
+|---|---|---|---|
+| Next.js (UI) + Electron | este repo (`.next/standalone`, `build/main.js`) | `app.asar` / `app/` | Electron |
+| Backend (`front-back-server`) | binario `pkg` del repo `front-back-server` | `resources/front-back-server.exe` (Windows) o `resources/front-back-server-mac-<arch>` (macOS) | Electron, como proceso hijo |
+
+En ejecución, Electron arranca Next en un puerto del sistema (prefiere el último usado y 30011), abre la ventana y lanza el backend con `PORT=0`. El backend avisa con `POS_READY` cuando escucha y la ventana se recarga con su URL real (`window.__POS_RUNTIME__`). El servidor de impresión va dentro del backend (solo loopback). Al cerrar la app, Electron detiene el backend (drena impresión) y, si Electron muere, el backend se apaga solo. Los datos (SQLite, imágenes) viven en `~/app_data` (o `PATH_EXTERNAL_OS`), fuera de la instalación.
+
+Cada sistema necesita **su propio** binario del backend: el `.exe` no funciona en macOS. `sqlite3` es nativo, así que cada binario se genera en una máquina de ese sistema y arquitectura.
+
+> **Secretos:** `pkg.assets` del backend incluye `.env` (útil para pruebas locales). Un binario construido así contiene esos secretos: **no lo distribuyas**. Los workflows de GitHub borran `.env` antes de empaquetar.
+
+## Empaquetado en un solo comando (macOS y Windows)
 
 ```bash
-uname -m
-node -v
-python3 --version
-export MAC_ARCH="$(node -p 'process.arch')"
-echo "$MAC_ARCH"          # arm64 o x64
+npm run package:desktop              # instaladores del SO actual: .dmg + .zip (macOS) o NSIS .exe (Windows)
+npm run package:desktop -- --dir     # solo la carpeta de la app, para probar rápido
+npm run package:desktop -- --skip-backend   # reutiliza ./front-back-server sin recompilar el backend
 ```
 
-En Mac Apple Silicon, utiliza Node ARM64 si deseas generar un paquete ARM64. Si ejecutas Node mediante Rosetta, `process.arch` puede dar `x64`.
+El mismo comando sirve en macOS (arm64/x64) y en Windows x64; genera para el sistema y la arquitectura donde se ejecuta. Hace, en orden: backend (`npm ci` si falta, `prepare-build`, binario `pkg` del SO), `backend:copy`, `next:build`, `electron:compile` y `electron-builder --publish never`. Resultado en `dist/`.
 
-### 2. Descargar y compilar el backend
+- El backend se busca en `../front-back-server` (o `POS_BACKEND_REPO=/ruta`).
+- No hay compilación cruzada: el `.exe` se genera en Windows y el binario de Mac en un Mac (sqlite3 es nativo).
+- En macOS, sin certificado, la app queda sin firmar (prueba local). Con `CSC_LINK` configurado, electron-builder firma.
+- Las variables de Google Desktop se toman del entorno o del `.env` al compilar (ver `.env.example`).
+
+Los pasos manuales equivalentes están en las secciones siguientes.
+
+## Compilación local para macOS (probado en Apple Silicon)
+
+Requisitos: los repos hermanos `../front-back-server` y este; Node instalado en el Mac (el binario lleva su propio Node 16).
+
+### 1. Backend: compilar y empaquetar
 
 ```bash
-# Desde la raíz del frontend; solo la primera vez:
-git clone https://github.com/foodi-app-org/front-back-server.git backend-source
-
-cd backend-source
-npm ci
-npm run prepare-build
-test -f build/server.js
+cd ../front-back-server
+npm ci                       # solo la primera vez
+npm run prepare-build        # tsc + resolución de alias (@modules/...) + copia de .gql a build/
+npm run build:pkg:mac-arm64  # → dist/front-back-server-mac-arm64 (firmado ad-hoc con codesign)
+# Mac Intel: npm run build:pkg:mac-x64 (ejecútalo en un Mac x64)
 ```
 
-El workflow de GitHub prepara temporalmente `backend-source/package.json` para `@yao-pkg/pkg`. Para reproducirlo localmente, **en tu rama de prueba del backend**, ejecuta:
+Prueba rápida opcional del binario (debe imprimir `POS_READY {...}` y salir al cerrar stdin):
 
 ```bash
-node <<'NODE'
-const fs = require('node:fs')
-const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
-pkg.bin = { server: 'build/server.js' }
-pkg.pkg = {
-  scripts: ['build/**/*.js'],
-  assets: [
-    'build/**/*.gql', 'build/**/*.graphql',
-    'public/**/*', 'config/**/*',
-    'src/api/lib/types/**/*', 'build/api/lib/types/**/*',
-    'node_modules/sequelize/lib/**/*.js',
-    'node_modules/sqlite3/**/*'
-  ]
-}
-fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n')
-NODE
+PORT=0 PRINT_MANAGER_PORT=0 POS_ORCHESTRATED=1 POS_BIND_HOST=127.0.0.1 ./dist/front-back-server-mac-arm64
 ```
 
-Desde `backend-source/`:
+### 2. Frontend: Next, Electron y copia del backend
 
 ```bash
-mkdir -p ../front-back-server
-npx --yes @yao-pkg/pkg@6.25.0 . \
-  --sea \
-  --targets "node22-macos-${MAC_ARCH}" \
-  --output "../front-back-server/front-back-server-mac-${MAC_ARCH}"
-chmod +x "../front-back-server/front-back-server-mac-${MAC_ARCH}"
-cd ..
-```
-
-> Este procedimiento es experimental: dependencias nativas como SQLite pueden requerir ajustes. Si `backend-source` ya existe, reutilízalo. No incluyas `.env` ni secretos en el ejecutable destinado a clientes. Revisa las dependencias, licencias y recursos empaquetados.
-
-### 3. Generar Next.js y Electron
-
-```bash
-npm ci
+cd ../front-admin-storev2
 npm run next:build
-npm run electron:compile
-node scripts/configure-mac-build.cjs
+npm run electron:compile   # tsup; inyecta GOOGLE_DESKTOP_CLIENT_ID / _TOKEN_PARAMETER del entorno o .env
+npm run backend:copy       # copia ../front-back-server/dist → ./front-back-server/ (ignorado por git)
+test -x front-back-server/front-back-server-mac-arm64
 ```
 
-Verifica el ejecutable:
+### 3. Empaquetar sin publicar
 
 ```bash
-test -f "front-back-server/front-back-server-mac-${MAC_ARCH}"
+npx electron-builder --dir --mac                    # carpeta .app: dist/mac-arm64/NextJSElectronJ.app
+# o instalables: CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dmg zip --arm64 --publish never
+open dist/mac-arm64/NextJSElectronJ.app
 ```
 
-### 4. Empaquetar sin publicar
+Comprobación: en los logs (`.../Contents/MacOS/NextJSElectronJ` lanzado desde una terminal) deben aparecer `service_ready` de `frontend`, `backend` y `print-manager`, y `services_ready` con `backendUrl`. Al salir: `shutdown_completed` y ningún proceso `front-back-server-mac-*` vivo.
 
-```bash
-CSC_IDENTITY_AUTO_DISCOVERY=false \
-  npx electron-builder --mac dmg zip --"$MAC_ARCH" --publish never
-```
-
-Los resultados suelen guardarse en `dist/`. Encuentra el `.app` exacto:
-
-```bash
-find dist -maxdepth 3 -name '*.app' -print
-```
-
-Para abrirlo, utiliza la ruta devuelta por `find`. Por ejemplo, en Apple Silicon:
-
-```bash
-open 'dist/mac-arm64/NextJSElectronJ.app'
-```
-
-El nombre/carpeta pueden variar con la configuración y versión de `electron-builder`. Si macOS impide abrir la aplicación sin firma, **no desactives de forma general Gatekeeper para los clientes**; prepara firma y notarización. Prueba que Next.js y el backend arranquen, que haya conectividad local y que no se afecten datos reales.
+La app no está firmada con Developer ID: sirve para pruebas locales. Para distribuir a clientes hace falta firma y notarización (no desactives Gatekeeper de forma general).
 
 ## Compilación para Windows
 
@@ -312,7 +287,7 @@ puedes ejecutar:
 npx electron-builder --win nsis --publish never
 ```
 
-El comando **no compila automáticamente el backend**. Si falta `front-back-server.exe`, reproduce los pasos de backend del workflow `.github/workflows/electron-release-windows.yml` o utiliza GitHub Actions. No uses un ejecutable macOS en Windows.
+El comando **no compila automáticamente el backend**. Para generarlo en Windows: en `../front-back-server`, `npm run prepare-build` y `npm run build:pkg` (→ `dist/front-back-server.exe`); en este repo, `npm run backend:copy`. También puedes reproducir los pasos del workflow `.github/workflows/electron-release-windows.yml` o utilizar GitHub Actions. No uses un ejecutable macOS en Windows.
 
 ## GitHub Actions y publicación
 

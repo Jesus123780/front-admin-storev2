@@ -9,6 +9,8 @@ import {
 } from 'pkg-components'
 import { type FormEvent, useState } from 'react'
 
+import { AuthBackButton } from '@/components/AuthBackButton'
+import { SecurityNote } from '@/components/SecurityNote'
 import { BRAND_NAME } from '@/utils/brand'
 
 import { loginWithPassword } from '../../utils/session/loginWithPassword'
@@ -107,6 +109,7 @@ export const Invitation = ({ token }: { token: string }) => {
     return (
       <main className={styles.page}>
         <section className={styles.card} aria-busy='true'>
+          <AuthBackButton />
           <Loading />
           <p className={styles.muted}>Validando invitación…</p>
         </section>
@@ -121,6 +124,7 @@ export const Invitation = ({ token }: { token: string }) => {
     return (
       <main className={styles.page}>
         <section className={styles.card} role='alert'>
+          <AuthBackButton />
           <header className={styles.header}>
             <h1>{message.title}</h1>
             <p className={styles.muted}>{message.body}</p>
@@ -134,6 +138,7 @@ export const Invitation = ({ token }: { token: string }) => {
   return (
     <main className={styles.page}>
       <section className={styles.card}>
+        <AuthBackButton />
         <header className={styles.header}>
           <h1>Únete a {preview.storeName}</h1>
           <p className={styles.muted}>
@@ -223,6 +228,7 @@ export const Invitation = ({ token }: { token: string }) => {
             </Link>
           </form>
         )}
+        <SecurityNote items={['Invitación de un solo uso', 'Contraseña protegida']} />
       </section>
     </main>
   )

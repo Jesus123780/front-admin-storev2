@@ -21,9 +21,14 @@ jest.mock('pkg-components', () => ({
   InputHooks: ({ title, value, onChange, type }: { title: string, value: string, type?: string, onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }) =>
     <label>{title}<input type={type ?? 'text'} value={value} onChange={onChange} /></label>,
   Icon: () => null,
+  InputOTPHook: ({ onChangeOTP }: { onChangeOTP: (value: string) => void }) =>
+    <label>Código<input onChange={event => onChangeOTP(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>,
+  StatusTag: ({ label }: { label: string }) => <span>{label}</span>,
+  Tag: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
   getGlobalStyle: () => ''
 }))
 
+jest.mock('next/navigation', () => ({ usePathname: () => '/access/t', useRouter: () => ({ back: jest.fn(), push: jest.fn() }) }))
 jest.mock('../../utils/session/passwordReset', () => ({ resetPassword: jest.fn() }))
 jest.mock('../../utils/session/loginWithPassword', () => ({ loginWithPassword: jest.fn() }))
 
@@ -38,8 +43,9 @@ const basePreview = {
   expiresAt: new Date(Date.now() + 60_000).toISOString(),
   sessionMatches: false,
   sessionMismatch: true,
-  methods: { session: false, password: true, emailCode: true },
+  methods: { session: false, password: true, emailCode: true, whatsappCode: false },
   maskedEmail: 'an***@test.co',
+  maskedPhone: null,
   claimed: false
 }
 
@@ -74,8 +80,21 @@ describe('EmployeeAccess', () => {
     fireEvent.change(screen.getByLabelText('Código'), { target: { value: '12a3456' } })
     fireEvent.click(screen.getByText('Verificar e ingresar'))
 
+    expect(startChallenge).toHaveBeenCalledWith('t'.repeat(43), null, 'EMAIL')
     await waitFor(() => expect(redeem).toHaveBeenCalledWith(expect.objectContaining({ method: 'EMAIL_CODE', claim: 'c'.repeat(43), code: '123456' })))
     expect(await screen.findByRole('alert')).toHaveTextContent('Te quedan 4 intentos')
     expect(handleSession).not.toHaveBeenCalled()
+  })
+
+  it('sin correo: ofrece el código por WhatsApp al número registrado', async () => {
+    preview = { ...basePreview, methods: { session: false, password: false, emailCode: false, whatsappCode: true }, maskedEmail: null, maskedPhone: '+57 ••• 4567' }
+    startChallenge.mockResolvedValue({ claim: 'c'.repeat(43), destination: '+57 ••• 4567', expiresAt: new Date().toISOString(), channel: 'WHATSAPP' })
+
+    render(<EmployeeAccess token={'t'.repeat(43)} />)
+    expect(screen.queryByText(/Enviarme un código a an/)).toBeNull()
+    fireEvent.click(screen.getByText('Enviarme un código por WhatsApp a +57 ••• 4567'))
+
+    expect(await screen.findByText(/por WhatsApp/, { selector: 'p' })).toBeInTheDocument()
+    expect(startChallenge).toHaveBeenCalledWith('t'.repeat(43), null, 'WHATSAPP')
   })
 })

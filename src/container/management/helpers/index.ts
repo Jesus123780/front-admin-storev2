@@ -48,8 +48,8 @@ export const normalizeSubject = (value: string): string => {
 }
 
 export const safeSubject = (value: string): boolean => {
-  return Boolean(value) &&
-    !['__proto__', 'constructor', 'prototype'].includes(value)
+  return typeof value === 'string' && value.trim().length > 0 &&
+    !['__proto__', 'constructor', 'prototype'].includes(normalizeSubject(value))
 }
 
 export const isProtectedRole = (role: Role): boolean => {
@@ -71,7 +71,9 @@ export function togglePermission(
 ): RolePermissions {
   if (!safeSubject(subject)) {return previous}
 
-  const actions = new Set(previous[subject] ?? [])
+  const stored = Object.prototype.hasOwnProperty.call(previous, subject) ? previous[subject] : []
+  if (stored.includes(action) === checked) {return previous}
+  const actions = new Set(stored)
 
   if (checked) {
     actions.add(action)
@@ -81,7 +83,7 @@ export function togglePermission(
 
   return {
     ...previous,
-    [subject]: ACTIONS.filter(item => actions.has(item))
+    [subject]: [...ACTIONS.filter(item => actions.has(item)), ...stored.filter(item => !ACTIONS.includes(item))]
   }
 }
 

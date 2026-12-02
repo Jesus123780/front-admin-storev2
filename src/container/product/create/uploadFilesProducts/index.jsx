@@ -17,7 +17,9 @@ import {
 import PropTypes from 'prop-types'
 import React, { useContext } from 'react'
 
+import { useAccess } from '../../../../context/AccessContext'
 import { Context } from '../../../../context/Context'
+import { canManageProductTax } from '../../tax/ProductTaxSection'
 import { excelData, generateBarcode } from './helpers'
 import { ListData } from './ListData'
 import styles from './styles.module.css'
@@ -49,8 +51,11 @@ export const UploadFilesProducts = ({
     sendNotification
   })
 
+  const access = useAccess()
+  // R2.08: sin permiso fiscal se omite CATEGORÍA IMPUESTO (si no, el back rechaza todo el lote).
   const { updateProducts, loading } = useUpdateMultipleProducts({
-    sendNotification
+    sendNotification,
+    canManageTax: canManageProductTax(access)
   })
   const steps = ['SUBIR ARCHIVOS', `LISTAR PRODUCTOS (${Number(data?.length) || 0})`]
 

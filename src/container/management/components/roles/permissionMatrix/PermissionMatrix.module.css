@@ -1,0 +1,752 @@
+/* ---------- Section: tools + table. The table is the only vertical scroller. ---------- */
+
+.permission_section {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  min-height: 0;
+  min-width: 0;
+}
+
+.matrix_tools {
+  align-items: center;
+  display: grid;
+  flex: none;
+  gap: var(--spacing-sm) var(--spacing-lg);
+  grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr) auto;
+}
+
+.search {
+  min-width: 0;
+}
+
+/* Fixed one-line slot: hint, drag preview and its count swap here without moving anything else. */
+.status {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-sm);
+  min-height: var(--spacing-2xl);
+  min-width: 0;
+}
+
+.hint {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-md);
+}
+
+.tool_actions {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-xs);
+  justify-content: flex-end;
+}
+
+.tool_actions button {
+  white-space: nowrap;
+}
+
+.table_scroll {
+  border: var(--border-width-xs) solid var(--color-neutral-gray-light);
+  border-radius: var(--border-radius-md);
+  flex: 0 1 auto;
+  isolation: isolate;
+  /* Containing block for the absolute sr-only labels: without it they escape the clip and stretch the modal. */
+  position: relative;
+  /* Header plus about three rows: never collapses even on short screens. */
+  min-height: 11rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--color-neutral-gray-silver) transparent;
+}
+
+.table_scroll:has(.empty) {
+  min-height: 0;
+}
+
+.table_scroll:focus-visible,
+.permission_section button:focus-visible {
+  outline: var(--border-width-lg) solid var(--color-primary-red-dark) !important;
+  outline-offset: calc(-1 * var(--border-width-lg));
+}
+
+/* ---------- Table ---------- */
+
+.permission_table {
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--color-text-black);
+  font-size: var(--font-size-sm);
+  min-width: 56rem;
+  table-layout: fixed;
+  user-select: none;
+  width: 100%;
+}
+
+.module_column {
+  width: 19rem;
+}
+
+
+.permission_table :is(td, th) {
+  border-block-end: var(--border-width-xs) solid var(--color-neutral-gray-light);
+  box-sizing: border-box;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  text-align: center;
+}
+
+.permission_table tbody tr:last-child :is(td, th) {
+  border-block-end: none;
+}
+
+.permission_table thead th {
+  background: var(--color-background-gray-light);
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  inset-block-start: 0;
+  line-height: var(--line-height-sm);
+  padding-block: var(--spacing-sm);
+  position: sticky;
+  vertical-align: bottom;
+  z-index: var(--z-index-20);
+}
+
+.permission_table th:first-child {
+  border-inline-end: var(--border-width-xs) solid var(--color-neutral-gray-light);
+  inset-inline-start: 0;
+  position: sticky;
+  text-align: start;
+}
+
+.permission_table thead th:first-child {
+  z-index: var(--z-index-30);
+}
+
+.permission_table tbody th {
+  background: var(--color-background-white);
+  font-weight: var(--font-weight-normal);
+  padding-inline: var(--spacing-md) var(--spacing-sm);
+  z-index: var(--z-index-10);
+}
+
+.module_head {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-md);
+}
+
+.module_text {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+/* Long names use two lines; the title attribute keeps the full text. */
+.module_name {
+  -webkit-box-orient: vertical;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: var(--line-height-md);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.module_key {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-normal);
+}
+
+/* Cell = touch target (44px row); the 16px box stays small. */
+.permission_table td {
+  background: var(--color-background-white);
+  height: 2.75rem;
+  transition: background-color 80ms linear;
+}
+
+.permission_table td[data-editable] {
+  cursor: crosshair;
+}
+
+@media (hover: hover) {
+  .permission_table:not([data-dragging]) td[data-editable]:hover {
+    background: var(--color-background-gray-light);
+  }
+}
+
+.permission_table td[data-preview='add'] {
+  background: var(--color-primary-red-bg);
+  box-shadow: inset 0 calc(-1 * var(--border-width-lg)) var(--color-background-primary);
+}
+
+.permission_table td[data-preview='remove'] {
+  background: color-mix(in srgb, var(--color-feedback-warning-light) 16%, var(--color-base-white));
+  box-shadow: inset 0 calc(-1 * var(--border-width-lg)) var(--color-feedback-warning-dark);
+}
+
+/* Inside the range but not applicable: hatched, so it reads as "skipped". */
+.permission_table td[data-preview='skip'] {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-background-gray-light) 0 var(--spacing-xs),
+    var(--color-background-white) var(--spacing-xs) var(--spacing-sm)
+  );
+}
+
+.permission_cell {
+  --checkbox-color: var(--color-primary-red-dark);
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.permission_cell label::before,
+.module_toggle label::before {
+  margin-top: 0 !important;
+  margin-inline-end: 0 !important;
+}
+
+.permission_cell input,
+.module_toggle input,
+.permission_cell div,
+.module_toggle div {
+  top: 0 !important;
+}
+
+/* The invisible native input is scaled 2.4x by a global rule; keep it on the 16px box so it cannot overflow the table. */
+.permission_cell input,
+.module_toggle input {
+  height: 16px !important;
+  transform: none !important;
+  width: 16px !important;
+}
+
+/* No zoom/bounce on the mark: the preview repaints many boxes per pointer move. */
+.permission_table .permission_cell div,
+.permission_table .module_toggle div,
+.permission_table .permission_cell label::before,
+.permission_table .module_toggle label::before {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* Historical permission: kept on save, not editable. Gray fill, not the brand red. */
+.permission_table td[data-state='retained'] .permission_cell {
+  --checkbox-color: var(--color-neutral-gray-dark);
+  cursor: help;
+}
+
+.permission_table td[data-state='retained'] .permission_cell label::before {
+  cursor: help;
+}
+
+/* Read-only role: boxes keep their meaning but lose the brand weight. */
+.table_scroll[data-disabled] .permission_cell,
+.table_scroll[data-disabled] .module_toggle {
+  --checkbox-color: var(--color-neutral-gray-dark);
+  opacity: 0.6;
+}
+
+.table_scroll[data-disabled] label::before {
+  cursor: not-allowed;
+}
+
+.module_toggle {
+  --checkbox-color: var(--color-primary-red-dark);
+  display: inline-flex;
+  flex: none;
+  position: relative;
+}
+
+/* Partial row: filled box with a dash, distinct from complete (check) and empty. */
+.module_toggle[data-partial] label::before {
+  box-shadow: 0 0 0 1em var(--checkbox-color) inset !important;
+}
+
+.module_toggle[data-partial]::after {
+  background: var(--color-base-white);
+  border-radius: var(--border-radius-xs);
+  content: '';
+  height: 2px;
+  inset: 0;
+  margin: auto;
+  pointer-events: none;
+  position: absolute;
+  width: 8px;
+}
+
+.module_toggle :has(input:disabled) label::before {
+  --checkbox-color: var(--color-neutral-gray-silver);
+  cursor: default;
+}
+
+.not_applicable {
+  color: var(--color-neutral-gray-silver);
+  font-size: var(--font-size-xs);
+}
+
+.empty {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-sm);
+  padding: var(--spacing-xl);
+  text-align: center;
+}
+
+.sr_only {
+  clip-path: inset(50%);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 60rem) {
+  .matrix_tools {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .search {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 38rem) {
+  .module_head {
+    gap: var(--spacing-sm);
+  }
+
+  .permission_table tbody th {
+    padding-inline: var(--spacing-sm) var(--spacing-xs);
+  }
+}
+
+/* Touch screens: no drag gesture, so the drag hint gives way to a tap hint. */
+@media (hover: none) {
+  .hint[data-drag] {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .permission_section *,
+  .permission_section *::before,
+  .permission_section *::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+  }
+}
+
+/* Rows without editable actions keep the name aligned with the rest. */
+.toggle_spacer {
+  flex: none;
+  width: 16px;
+}
+
+/* ---------- Color: action families and module state ---------- */
+
+.permission_table {
+  --family-read: var(--color-secondary-blue);
+  --family-write: var(--color-feedback-success-dark);
+  --family-approve: var(--color-campaigns-orange);
+  --family-danger: var(--color-primary-red-dark);
+}
+
+.permission_table [data-family='read'] { --family: var(--family-read); }
+.permission_table [data-family='write'] { --family: var(--family-write); }
+.permission_table [data-family='approve'] { --family: var(--family-approve); }
+.permission_table [data-family='danger'] { --family: var(--family-danger); }
+
+.permission_table thead th[data-family] {
+  border-block-start: var(--border-width-lg) solid var(--family);
+  color: var(--color-text-black);
+}
+
+.action_icon {
+  color: var(--family);
+  display: block;
+  line-height: 0;
+  margin: 0 auto var(--spacing-xs);
+  width: max-content;
+}
+
+/* Each box takes its family color; historical and read-only rules below still win. */
+.permission_table td[data-family] .permission_cell {
+  --checkbox-color: var(--family);
+}
+
+.permission_table td[data-state='retained'][data-family] .permission_cell {
+  --checkbox-color: var(--color-neutral-gray-dark);
+}
+
+.permission_table td:where([data-state='on']) {
+  background: color-mix(in srgb, var(--family) 7%, var(--color-base-white));
+}
+
+.module_icon {
+  align-items: center;
+  background: var(--color-background-gray-light);
+  border-radius: var(--border-radius-xs);
+  color: var(--color-neutral-gray-dark);
+  display: inline-flex;
+  flex: none;
+  height: 2rem;
+  justify-content: center;
+  transition: background-color 120ms linear, color 120ms linear;
+  width: 2rem;
+}
+
+tr[data-status='complete'] .module_icon {
+  background: color-mix(in srgb, var(--color-feedback-success-dark) 16%, var(--color-base-white));
+  color: var(--color-feedback-success-dark);
+}
+
+tr[data-status='partial'] .module_icon {
+  background: var(--color-secondary-blue-bg);
+  color: var(--color-secondary-blue-dark);
+}
+
+tr[data-status='legacy'] .module_icon {
+  background: color-mix(in srgb, var(--color-feedback-warning-light) 20%, var(--color-base-white));
+  color: var(--color-feedback-warning-dark);
+}
+
+.module_text {
+  flex: 1 1 auto;
+}
+
+.module_tag {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.module_tag:empty {
+  display: none;
+}
+
+.empty_icon {
+  color: var(--color-neutral-gray-silver);
+  display: block;
+  line-height: 0;
+  margin: 0 auto var(--spacing-md);
+  width: max-content;
+}
+
+@media (max-width: 38rem) {
+  .module_column {
+    width: 10.5rem;
+  }
+
+  /* The icon chip color already shows the state; the tag would eat the action columns. */
+  .module_tag {
+    display: none;
+  }
+
+  .module_icon {
+    height: 1.75rem;
+    width: 1.75rem;
+  }
+}
+
+/* ---------- Panel header: title, coverage, legend ---------- */
+
+.panel_head {
+  flex-direction: row;
+  align-items: center;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--spacing-md) var(--spacing-xl);
+}
+
+.panel_title {
+  flex-direction: row;
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-md);
+}
+
+.panel_title h3 {
+  color: var(--color-text-black);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-md);
+  margin: 0;
+}
+
+.panel_title p {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-xs);
+  margin: 0;
+}
+
+.panel_icon {
+  align-items: center;
+  background: linear-gradient(135deg, var(--color-primary-red-bg), color-mix(in srgb, var(--color-background-primary) 18%, var(--color-base-white)));
+  border-radius: var(--border-radius-md);
+  color: var(--color-primary-red-dark);
+  display: inline-flex;
+  height: 2.25rem;
+  justify-content: center;
+  width: 2.25rem;
+}
+
+.coverage {
+  flex-direction: row;
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-md);
+  min-width: 10rem;
+}
+
+.coverage strong {
+  color: var(--color-primary-red-dark);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.coverage_track {
+  background: var(--color-background-gray-light);
+  border-radius: 999px;
+  display: block;
+  height: 0.5rem;
+  overflow: hidden;
+  width: 8rem;
+}
+
+.coverage_fill {
+  background: linear-gradient(90deg, var(--color-primary-red-dark), var(--color-background-primary));
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+  transition: width 200ms ease-out;
+}
+
+.legend {
+  flex-direction: row;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  list-style: none;
+  margin: 0 0 0 auto;
+  padding: 0;
+}
+
+.legend_dot {
+  background: var(--family);
+  border-radius: 50%;
+  display: inline-block;
+  height: 0.5rem;
+  margin-inline-end: var(--spacing-sm);
+  width: 0.5rem;
+}
+
+.legend [data-family='read'] { --family: var(--color-secondary-blue); }
+.legend [data-family='write'] { --family: var(--color-feedback-success-dark); }
+.legend [data-family='approve'] { --family: var(--color-campaigns-orange); }
+.legend [data-family='danger'] { --family: var(--color-primary-red-dark); }
+
+/* ---------- Search (InputQuery) and filters ---------- */
+
+.matrix_tools .search_query {
+  border-color: var(--color-neutral-gray);
+  border-radius: 999px;
+  height: 2.5rem;
+  transition: border-color 120ms linear, box-shadow 120ms linear;
+}
+
+.matrix_tools .search_query:focus-within {
+  border-color: var(--color-secondary-blue);
+  box-shadow: 0 0 0 3px var(--color-secondary-blue-bg);
+}
+
+.matrix_tools .search_query input {
+  background: transparent;
+  font-size: var(--font-size-sm);
+  height: auto;
+  padding-block: var(--spacing-sm);
+}
+
+.filters {
+  background: var(--color-background-gray-light);
+  max-width: 100%;
+  width: max-content;
+  border-radius: 999px;
+  display: inline-flex;
+  gap: var(--spacing-xs);
+  justify-self: start;
+  padding: var(--spacing-xs);
+}
+
+.filter_chip {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--color-text-gray-light);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-lg);
+  transition: background-color 120ms linear, color 120ms linear;
+  white-space: nowrap;
+}
+
+.filter_chip:hover {
+  color: var(--color-text-black);
+}
+
+.filter_chip[aria-pressed='true'] {
+  background: var(--color-base-white);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  color: var(--color-text-black);
+  font-weight: var(--font-weight-semibold);
+}
+
+.filter_count {
+  background: var(--color-neutral-gray);
+  border-radius: 999px;
+  color: var(--color-text-black);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  min-width: 1.25rem;
+  padding: 0 var(--spacing-sm);
+  text-align: center;
+}
+
+.filter_chip[aria-pressed='true'] .filter_count {
+  background: var(--color-primary-red-bg);
+  color: var(--color-primary-red-dark);
+}
+
+/* ---------- Templates ---------- */
+
+.presets_row {
+  flex-direction: row;
+  align-items: center;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.presets_label {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  margin-inline-end: var(--spacing-xs);
+  text-transform: uppercase;
+}
+
+.preset {
+  align-items: center;
+  background: var(--color-base-white);
+  border: var(--border-width-xs) dashed var(--color-neutral-gray-silver);
+  border-radius: 999px;
+  color: var(--color-text-black);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-lg);
+  transition: border-color 120ms linear, background-color 120ms linear;
+}
+
+.preset:hover:not(:disabled) {
+  background: var(--color-primary-red-bg);
+  border-color: var(--color-primary-red-dark);
+  border-style: solid;
+  color: var(--color-primary-red-dark);
+}
+
+.preset:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.presets_row .status {
+  margin-inline-start: auto;
+}
+
+.hint {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--spacing-sm);
+}
+
+:is(.filter_chip, .preset):focus-visible {
+  outline: var(--border-width-lg) solid var(--color-primary-red-dark);
+  outline-offset: 2px;
+}
+
+@media (max-width: 60rem) {
+  .legend {
+    margin-inline-start: 0;
+  }
+}
+
+@media (max-width: 38rem) {
+  .filters {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .presets_row .status {
+    display: none;
+  }
+}
+
+/* The app reset gives every div `width: 100%`: these flex children size to their content. */
+.panel_head > *,
+.coverage > *,
+.legend > *,
+.presets_row > * {
+  flex: none;
+  width: auto;
+}
+
+.panel_head > .legend {
+  flex: 0 1 auto;
+}
+
+.coverage > .coverage_track {
+  width: 8rem;
+}
+
+/* Phones: the column colors already explain the families; keep one line per tool row. */
+@media (max-width: 38rem) {
+  .legend {
+    display: none;
+  }
+
+  .filters {
+    grid-column: 1 / -1;
+  }
+
+  .tool_actions {
+    grid-column: 1 / -1;
+  }
+
+  .presets_row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .panel_icon {
+    display: none;
+  }
+}

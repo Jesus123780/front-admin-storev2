@@ -20,12 +20,14 @@ const Configuration = () => {
           icon: 'IconUser',
           href: '/configuration/profile'
         },
-        {
-          title: 'Notificaciones',
-          description: 'Activa los avisos de pedidos y mensajes en este dispositivo.',
-          icon: 'IconNotification',
-          href: '/configuration/notifications'
-        }
+        ...(canAny(['orders', 'whatsapp'])
+          ? [{
+              title: 'Notificaciones',
+              description: 'Activa los avisos de pedidos y mensajes en este dispositivo.',
+              icon: 'IconNotification',
+              href: '/configuration/notifications'
+            }]
+          : [])
       ]
     },
     {
@@ -48,6 +50,14 @@ const Configuration = () => {
               description: 'Datos, logo e información pública de tu tienda.',
               icon: 'IconStore',
               href: '/configuration/business'
+            }]
+          : []),
+        ...(can('settings')
+          ? [{
+              title: 'Impresoras',
+              description: 'Impresoras de tickets de esta caja: estado, papel, prueba y asignación.',
+              icon: 'IconPrint',
+              href: '/configuration/printers'
             }]
           : []),
         ...(can('schedules')

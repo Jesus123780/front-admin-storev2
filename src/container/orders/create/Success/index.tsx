@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime'
 import { SalesActionTypes, useManageQueryParams } from 'npm-pkg-hook'
 import {
@@ -6,15 +7,15 @@ import {
   Icon,
   numberFormat,
   ROUTES,
+  StatusTag,
   Text
 } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import React, { useState } from 'react'
 
-import { BRAND_NAME } from '@/utils/brand'
-
 import { SendReceiptWhatsappModal } from '../../receipt-whatsapp'
 import { useModalLayer } from '../modalLayers'
+import type { ReceiptPrintPlan, ReceiptPrintStatus } from '../receipt/print-plan'
 import styles from './styles.module.css'
 
 interface ISuccessSaleModal {
@@ -31,6 +32,11 @@ interface ISuccessSaleModal {
   /** Cliente de la venta (opcional): nombre y teléfono para precargar WhatsApp. */
   clientName?: string | null
   clientPhone?: string | null
+  printInfo?: (ReceiptPrintPlan & { status: ReceiptPrintStatus }) | null
+  printerLabel?: string
+  printerUnavailable?: boolean
+  canViewPrinters?: boolean
+  canEditReceiptSettings?: boolean
 }
 
 interface SuccessAction {
@@ -39,8 +45,16 @@ interface SuccessAction {
   description: string
   icon: string
   highlight?: boolean
+  disabled?: boolean
   onClick: () => void
 }
+
+const printStates = {
+  manual: { label: 'Impresión manual', tone: 'pending' },
+  sending: { label: 'Enviando…', tone: 'progress' },
+  sent: { label: 'Enviado a imprimir', tone: 'success' },
+  unconfirmed: { label: 'Envío sin confirmar', tone: 'failed' }
+} as const
 
 export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
   code,
@@ -53,7 +67,12 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
   handleCloseModal = () => { return },
   total = null,
   clientName = null,
-  clientPhone = null
+  clientPhone = null,
+  printInfo,
+  printerLabel,
+  printerUnavailable,
+  canViewPrinters,
+  canEditReceiptSettings
 }) => {
   const { handleCleanQuery } = useManageQueryParams()
   const zIndex = useModalLayer(Boolean(openCurrentSale))
@@ -67,6 +86,12 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
     return setOpenCurrentSale(false)
   }
 
+  const closeForSettings = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) { return }
+    setOpenCurrentSale(false)
+    handleCloseModal()
+  }
+
   const copyCode = async () => {
     try {
       await navigator.clipboard.writeText(code)
@@ -77,26 +102,30 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
     }
   }
 
+  const status = printInfo ? printStates[printInfo.status] : null
   const actions: SuccessAction[] = [
     {
       id: 'whatsapp',
       title: 'Enviar por WhatsApp',
-      description: 'Comparte la factura con tu cliente al instante.',
+      description: 'Comparte el comprobante con tu cliente al instante.',
       icon: 'IconWhatsApp',
       highlight: true,
       onClick: () => setShowWhatsapp(true)
     },
     {
       id: 'print',
-      title: 'Imprimir factura',
-      description: 'Envía el ticket a la impresora configurada.',
+      title: printInfo?.status === 'sent' ? 'Reimprimir comprobante' : 'Imprimir comprobante',
+      description: printInfo?.status === 'unconfirmed'
+        ? 'Revisa primero si salió en papel antes de volver a enviarlo.'
+        : 'Envía el ticket a la impresora de ventas.',
       icon: 'IconTicket',
+      disabled: printInfo?.status === 'sending',
       onClick: () => { handlePrint() }
     },
     {
       id: 'pdf',
       title: 'Descargar PDF',
-      description: 'Guarda o comparte la factura como archivo.',
+      description: 'Guarda o comparte el comprobante como archivo.',
       icon: 'IconDownload',
       onClick: () => { handleDownLoad() }
     },
@@ -173,11 +202,31 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
           )}
         </header>
 
+        {printInfo && status && (
+          <section aria-labelledby='sale-print-title' className={styles.print_summary}>
+            <div className={styles.print_heading}>
+              <h3 id='sale-print-title'>Impresión del comprobante</h3>
+              <span role='status'><StatusTag label={status.label} size='sm' tone={status.tone} /></span>
+            </div>
+            <dl className={styles.print_details}>
+              <div><dt>Ajuste del comercio</dt><dd>{printInfo.storeDefault === null ? 'Sin confirmar' : printInfo.storeDefault ? 'Automática' : 'Manual'}</dd></div>
+              <div><dt>Esta venta</dt><dd>{printInfo.automatic ? 'Envío automático' : 'Impresión a solicitud'}</dd></div>
+              <div><dt>Impresora de ventas</dt><dd>{printerUnavailable ? 'Servicio no disponible' : printerLabel ?? 'Por determinar'}</dd></div>
+              {printInfo.copies !== null && <div><dt>Copias configuradas</dt><dd>{printInfo.copies}</dd></div>}
+            </dl>
+            {(canViewPrinters || canEditReceiptSettings) && <div className={styles.print_links}>
+              {canViewPrinters && <Link href='/configuration/printers' onClick={closeForSettings}>Configurar impresoras</Link>}
+              {canEditReceiptSettings && <Link href='/configuration/general#settings-receipt' onClick={closeForSettings}>Editar ajustes de recibos</Link>}
+            </div>}
+          </section>
+        )}
+
         <div aria-label='¿Qué quieres hacer ahora?' className={styles.actions} role='group'>
           {actions.map(action => (
             <button
               className={`${styles.action} ${action.highlight ? styles.action_highlight : ''}`}
               key={action.id}
+              disabled={action.disabled}
               type='button'
               onClick={action.onClick}
             >
@@ -211,9 +260,6 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
           >
             Ver todos los pedidos
           </button>
-          <Text as='p' align='center' color='gray-dark' customSize='0.75rem'>
-            Gestiona tus pedidos realizados en la tienda {BRAND_NAME}.
-          </Text>
         </footer>
       </section>
 

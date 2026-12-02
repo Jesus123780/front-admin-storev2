@@ -45,7 +45,7 @@ export interface SendReceiptWhatsappProps {
 }
 
 /**
- * Envía la factura de una venta por WhatsApp, con el mismo flujo que la
+ * Envía el comprobante de una venta por WhatsApp, con el mismo flujo que la
  * invitación de empleados: número con indicativo + remitente ("Mi WhatsApp" o
  * "WhatsApp del comercio"). El backend arma el texto con los datos reales de
  * la venta y re-verifica permiso y conexión del remitente.
@@ -62,7 +62,7 @@ export const SendReceiptWhatsapp = ({ saleCode, defaultPhone, clientName, onSent
 
   const fail = (message: string): void => {
     setError(message)
-    sendNotification({ title: 'Factura por WhatsApp', description: message, backgroundColor: 'error' })
+    sendNotification({ title: 'Comprobante por WhatsApp', description: message, backgroundColor: 'error' })
   }
 
   useEffect(() => {
@@ -88,25 +88,25 @@ export const SendReceiptWhatsapp = ({ saleCode, defaultPhone, clientName, onSent
       const response = await send({ variables: { saleId: saleCode, phone, sender } })
       const data = response.data?.sendSaleReceiptWhatsapp ?? null
       if (!data) {
-        fail('No fue posible enviar la factura.')
+        fail('No fue posible enviar el comprobante.')
         return
       }
       setResult(data)
       sendNotification({
-        title: data.success ? 'Factura enviada' : 'No se envió la factura',
-        description: data.message || (data.success ? `Factura #${saleCode} enviada por WhatsApp.` : 'Inténtalo de nuevo.'),
+        title: data.success ? 'Comprobante enviado' : 'No se envió el comprobante',
+        description: data.message || (data.success ? `Comprobante #${saleCode} enviado por WhatsApp.` : 'Inténtalo de nuevo.'),
         backgroundColor: data.success ? 'success' : 'error'
       })
       if (data.success) {onSent?.(data)}
     } catch (cause) {
-      fail(cause instanceof Error ? cause.message : 'No fue posible enviar la factura.')
+      fail(cause instanceof Error ? cause.message : 'No fue posible enviar el comprobante.')
     }
   }
 
   return (
-    <form aria-label='Enviar factura por WhatsApp' className={styles.form} noValidate onSubmit={event => { void submit(event) }}>
+    <form aria-label='Enviar comprobante por WhatsApp' className={styles.form} noValidate onSubmit={event => { void submit(event) }}>
       <div className={styles.summary}>
-        <span className={styles.summary_label}>Factura</span>
+        <span className={styles.summary_label}>Comprobante</span>
         <strong className={styles.summary_code}>#{saleCode}</strong>
         {clientName && <span className={styles.summary_client}>{clientName}</span>}
       </div>
@@ -135,7 +135,7 @@ export const SendReceiptWhatsapp = ({ saleCode, defaultPhone, clientName, onSent
         <span className={styles.label}>Enviar desde</span>
         <WhatsappSenderPicker
           disabled={loading}
-          unavailableMessage='El servicio de WhatsApp no está disponible en este momento. Descarga el PDF o imprime la factura, o inténtalo más tarde.'
+          unavailableMessage='El servicio de WhatsApp no está disponible en este momento. Descarga el PDF o imprime el comprobante, o inténtalo más tarde.'
           value={sender}
           onChange={setSender}
         />
@@ -144,13 +144,13 @@ export const SendReceiptWhatsapp = ({ saleCode, defaultPhone, clientName, onSent
       {error && <AlertInfo message={error} type='error' />}
       {result && (
         <div className={result.success ? styles.result_ok : styles.result_error} role='status'>
-          <Text customSize='0.875rem' weight={600}>{result.success ? 'Factura enviada' : 'No se envió la factura'}</Text>
+          <Text customSize='0.875rem' weight={600}>{result.success ? 'Comprobante enviado' : 'No se envió el comprobante'}</Text>
           <Text customSize='0.8125rem'>{result.message}</Text>
         </div>
       )}
 
       <Button disabled={loading} loading={loading} primary type='submit' width='100%'>
-        {result?.success ? 'Enviar de nuevo' : 'Enviar factura por WhatsApp'}
+        {result?.success ? 'Enviar de nuevo' : 'Enviar comprobante por WhatsApp'}
       </Button>
     </form>
   )
@@ -171,7 +171,7 @@ export const SendReceiptWhatsappModal = ({
     padding='var(--spacing-2xl)'
     show={show}
     size='small'
-    title='Enviar factura por WhatsApp'
+    title='Enviar comprobante por WhatsApp'
     zIndex={zIndex}
     onCancel={onClose}
     onHide={onClose}

@@ -7,6 +7,9 @@ import {
  type FormEvent, useCallback, useEffect, useRef, useState 
 } from 'react'
 
+import { AuthBackButton } from '@/components/AuthBackButton'
+import { SecurityNote } from '@/components/SecurityNote'
+
 import styles from '../invitation/styles.module.css'
 import local from './QrLogin.module.css'
 import { accessTokenFrom } from './qrToken'
@@ -94,6 +97,7 @@ export const QrLogin = () => {
   return (
     <main className={styles.page}>
       <section className={styles.card}>
+        <AuthBackButton />
         <header className={styles.header}>
           <h1>Ingresar con código QR</h1>
           <p className={styles.muted}>Escanea el código que te muestra el administrador. Después confirmarás tu identidad.</p>
@@ -122,6 +126,10 @@ export const QrLogin = () => {
 
         {error && <p className={styles.error} role='alert'>{error}</p>}
         <Link className={styles.link} href='/login'>Volver a otras opciones de ingreso</Link>
+        <SecurityNote
+          description='El código QR vence en pocos minutos y solo se puede usar una vez.'
+          items={['Código de un solo uso', 'Identidad verificada', 'Contraseña protegida']}
+        />
       </section>
     </main>
   )

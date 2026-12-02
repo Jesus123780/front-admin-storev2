@@ -18,8 +18,19 @@ const mockActions = {
   moveItems: jest.fn(() => Promise.resolve({ success: true }))
 }
 const mockRequest = jest.fn()
+const tax = { profile: null as { taxEnabled: boolean } | null, issue: '' }
+const TAX_CATALOG = [{ code: 'IVA_19', label: 'IVA 19%', family: 'IVA', kind: 'PERCENT', rate: 19 }]
+const mockTableSessionTaxes = jest.fn<{ issue: string } & Record<string, unknown>, unknown[]>(() => ({ lines: { i1: null }, totals: { included: 0, added: 800, byCode: [] }, chargeTotal: 30800, issue: tax.issue }))
+const taxCategoryCalls: Array<{ skip?: boolean }> = []
 const historyCalls: Array<{ tableId: string | null, skip: boolean }> = []
 jest.mock('npm-pkg-hook', () => ({
+  tableSessionTaxes: (...args: unknown[]) => mockTableSessionTaxes(...args),
+  useStoreTaxProfile: () => ({ profile: tax.profile }),
+  useTaxCategories: (args: { skip?: boolean }) => {
+    taxCategoryCalls.push(args)
+
+    return { categories: args.skip === true ? [] : TAX_CATALOG }
+  },
   useSaveFloorLayout: () => ({ save: jest.fn(), pending: false }),
   useStore: () => [{ idStore: 's1' }],
   useTableActivity: () => ({ status: 'live' }),
@@ -214,5 +225,38 @@ describe('TablesFloor: unificar mesas', () => {
     mockActions.unlinkTable.mockImplementationOnce(() => Promise.resolve({ success: false }))
     await act(async () => { (mockPanel.last.onUnlinkTable as (tableId: string) => void)('t4') })
     expect(screen.getByRole('dialog').textContent).toBe('Mesa 4')
+  })
+})
+
+describe('TablesFloor: impuestos de la cuenta (TAX-3.5)', () => {
+  const session = { sessionId: 's1', tableId: 't1', status: 'OPEN', version: 1, clientId: null, items: [{ itemId: 'i1' }], pendingTotal: '30000', tables: [{ tableId: 't1', tableName: 'Mesa 1' }] }
+  beforeEach(() => {
+    mockTableSessionTaxes.mockClear()
+    taxCategoryCalls.length = 0
+    tax.issue = ''
+    floor.tables = [{ tableId: 't1', tableName: 'Mesa 1', status: 'OCCUPIED', session }]
+    window.history.replaceState(null, '', '/tables?table=t1')
+  })
+
+  it('con impuestos activos resuelve con perfil y catálogo y pasa taxes al panel', () => {
+    tax.profile = { taxEnabled: true }
+    render(<TablesFloor />)
+    expect(mockTableSessionTaxes).toHaveBeenCalledWith(session.items, tax.profile, TAX_CATALOG, '30000')
+    expect(mockPanel.last.taxes).toMatchObject({ totals: { added: 800 }, chargeTotal: 30800 })
+  })
+
+  it('sin impuestos activos no consulta el catálogo ni pasa taxes', () => {
+    tax.profile = { taxEnabled: false }
+    render(<TablesFloor />)
+    expect(taxCategoryCalls.every(call => call.skip === true)).toBe(true)
+    expect(mockTableSessionTaxes).not.toHaveBeenCalled()
+    expect(mockPanel.last.taxes).toBeUndefined()
+  })
+
+  it('si no se puede resolver (catálogo cargando o código desconocido) no pasa taxes', () => {
+    tax.profile = { taxEnabled: true }
+    tax.issue = 'Cargando el catálogo de impuestos…'
+    render(<TablesFloor />)
+    expect(mockPanel.last.taxes).toBeUndefined()
   })
 })

@@ -1,0 +1,26 @@
+/* eslint-disable no-undef, no-console, @typescript-eslint/no-require-imports -- plain Node CommonJS test fixture */
+// Minimal stand-in for the bundled backend: same READY/stdin contract.
+const http = require('node:http')
+
+if (process.env.FAKE_EXIT_BEFORE_READY === '1') process.exit(3)
+
+const server = http.createServer((req, res) => {
+  res.setHeader('Content-Type', 'application/json')
+  res.end(JSON.stringify({ service: 'backend', status: 'ok', instance: process.env.POS_INSTANCE_ID || null, origins: process.env.POS_ALLOWED_ORIGINS }))
+})
+server.once('error', (error) => { console.error(`listen failed ${error.code}`); process.exit(1) })
+// FAKE_READY_DELAY_MS: slow startup (e.g. migrations) before READY.
+setTimeout(() => server.listen(Number(process.env.PORT || 0), process.env.POS_BIND_HOST || '127.0.0.1', () => {
+  const ready = { service: 'backend', pid: process.pid, host: process.env.POS_BIND_HOST, port: server.address().port, graphqlPath: '/graphql', printManagerPort: null }
+  process.stdout.write(`POS_READY ${JSON.stringify(ready)}\n`)
+}), Number(process.env.FAKE_READY_DELAY_MS || 0))
+// FAKE_IGNORE_STDIN: a backend that never honours the graceful stop (SIGKILL fallback).
+const stop = () => {
+  if (process.env.FAKE_IGNORE_STDIN === '1') return
+  if (!server.listening) process.exit(0)
+  server.close(() => process.exit(0))
+}
+process.stdin.on('end', stop)
+process.stdin.on('close', stop)
+process.stdin.resume()
+process.on('SIGTERM', stop)

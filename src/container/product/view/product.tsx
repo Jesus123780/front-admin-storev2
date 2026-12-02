@@ -95,6 +95,7 @@ interface IProductViewProps {
   ProVoltaje?: string | null
   ValueDelivery?: number | string | null
   vat?: number | string | null
+  taxPreview?: { label?: string | null } | null
   ProStar?: number | null
   ProDelivery?: number | null
   ProOutstanding?: number | null
@@ -187,6 +188,7 @@ export const ProductView: React.FC<IProductViewProps> = ({
   ProVoltaje = null,
   ValueDelivery = null,
   vat = null,
+  taxPreview = null,
   ProStar = null,
   ProDelivery = null,
   ProOutstanding = null,
@@ -287,7 +289,8 @@ export const ProductView: React.FC<IProductViewProps> = ({
   const details = [
     { label: 'Código', value: pCode },
     { label: 'Categoría', value: categoryName },
-    { label: 'IVA', value: vat === null || vat === undefined || vat === '' ? null : `${vat}%` },
+    // La categoría efectiva reemplaza el "IVA x%" legacy cuando existe.
+    { label: 'Impuesto', value: taxPreview?.label ?? (vat === null || vat === undefined || vat === '' ? null : `IVA ${vat}%`) },
     { label: 'Valor de envío', value: present(ValueDelivery) ? numberFormat(ValueDelivery) : null },
     { label: 'Calificación', value: present(ProStar) ? `${ProStar} ★` : null },
     { label: 'Cantidad por unidad', value: present(ProQuantity) ? String(ProQuantity) : null },

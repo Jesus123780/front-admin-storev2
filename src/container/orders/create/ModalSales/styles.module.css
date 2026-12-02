@@ -72,3 +72,19 @@ details:not([open]) > summary.sectionHeading { margin-bottom:0; }
 }
 @media print { .header,.controls,.footer,.previewHeading { display:none!important; } .shell,.workspace,.preview { display:block; height:auto; overflow:visible; padding:0; border:0; background:white; } }
 @media (prefers-reduced-motion:reduce) { .shell * { scroll-behavior:auto; } .primary,.secondary { transition:none; } .shell button:not(:disabled):active { transform:none; } }
+
+/* D-13: aviso informativo de productos sin clasificación tributaria (no bloquea el cobro). */
+.taxNotice { padding:0.75rem 1rem; border:1px solid var(--border); border-left:3px solid #d99a00; border-radius:14px; background:var(--surface); color:var(--ink); font-size:0.8125rem; line-height:1.5; }
+.taxNotice p, .taxNotice ul { margin: 0; }
+.taxNotice ul { padding-left: 1.25rem; }
+
+.receiptOption {
+  display: grid;
+  gap: var(--spacing-sm, .5rem);
+  justify-items: start;
+}
+
+.receiptOption h3 {
+  margin: 0;
+  font-size: .95rem;
+}

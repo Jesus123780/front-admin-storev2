@@ -119,8 +119,9 @@ export const useScopedSettings = ({
     }
   }, [])
 
-  const notifyError = useCallback((description: string) => {
-    sendNotification({ title: 'No se pudo guardar', description, backgroundColor: 'error' })
+  const notifyError = useCallback((description: string, key?: string) => {
+    // Motivo del back (response.message / error GraphQL) con la clave afectada.
+    sendNotification({ title: key ? `No se guardó "${key}"` : 'No se pudo guardar', description, backgroundColor: 'error' })
   }, [sendNotification])
 
   const persist = useCallback(async (key: string, value: SettingsValue): Promise<void> => {
@@ -151,6 +152,20 @@ export const useScopedSettings = ({
     }
 
     if (failure) {
+      // La respuesta falló, pero el back pudo haber persistido (error posterior a la escritura):
+      // se consulta la verdad del servidor para esta clave antes de marcarla como no guardada.
+      let persisted = false
+      try {
+        const fresh = await refetch()
+        const rows = (fresh?.data?.getConfigurations ?? []) as StoredConfiguration[]
+        persisted = rows.some(row => row.key === key && row.value === value)
+      } catch {
+        persisted = false
+      }
+      if (persisted) {
+        setFieldStatus(key, 'saved')
+        return
+      }
       // Back to what the server holds (the optimistic value is dropped).
       setOverrides(prev => {
         const rest = { ...prev }
@@ -158,14 +173,14 @@ export const useScopedSettings = ({
         return rest
       })
       setFieldStatus(key, 'error')
-      notifyError(failure)
+      notifyError(failure, key)
       return
     }
 
     // Persisted: the server copy now matches, keep the override until the
     // list refetch catches up (avoids a flicker back to the old value).
     setFieldStatus(key, 'saved')
-  }, [componentName, notifyError, scope, setFieldStatus, upsertConfiguration])
+  }, [componentName, notifyError, refetch, scope, setFieldStatus, upsertConfiguration])
 
   const onChange = useCallback((key: string, value: SettingsValue) => {
     if (skip) { return }

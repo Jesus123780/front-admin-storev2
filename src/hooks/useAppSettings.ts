@@ -13,13 +13,22 @@ import {
 } from '../container/configuration/profile/schema'
 
 /** Effective store-wide settings (readable by every member, writable by the owner). */
+/** Zona por defecto del comercio cuando la configuración regional no la trae. */
+export const DEFAULT_TIME_ZONE = 'America/Bogota'
+
 export interface StoreSettings {
   currency: string
   numberFormat: string
   dateFormat: string
   timezone: string
-  taxRate: number
   pricesIncludeTax: boolean
+  /** Módulo de impuestos (false: nada cambia hasta activarlo). */
+  taxEnabled: boolean
+  /** RESTAURANT_INC | RETAIL_IVA */
+  taxActivity: string | null
+  /** Categoría que heredan los productos sin taxCode. */
+  taxDefaultCode: string | null
+  deliveryTaxable: boolean
   requireClientOnSale: boolean
   maxDiscountPercent: number
   suggestedTipPercent: number

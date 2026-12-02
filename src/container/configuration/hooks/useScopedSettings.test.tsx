@@ -8,11 +8,12 @@ type Deferred = { resolve: (value: { success: boolean, message: string }) => voi
 
 const pending: Deferred[] = []
 const upsertConfiguration = jest.fn(() => new Promise(resolve => { pending.push({ resolve }) }))
+const refetch = jest.fn()
 const stored = { configurations: [{ key: 'taxRate', value: 5 }] as Array<{ key: string, value: unknown }> }
 
 jest.mock('npm-pkg-hook', () => ({
   ConfigurationScope: { STORE: 'STORE', USER: 'USER', APP: 'APP' },
-  useGetConfigurations: () => ({ configurations: stored.configurations, loading: false, refetch: jest.fn() }),
+  useGetConfigurations: () => ({ configurations: stored.configurations, loading: false, refetch }),
   useUpsertConfiguration: () => ({ upsertConfiguration }),
   useResetConfiguration: () => ({ resetConfiguration: jest.fn() })
 }))
@@ -36,6 +37,7 @@ describe('useScopedSettings', () => {
     pending.length = 0
     upsertConfiguration.mockClear()
     sendNotification.mockClear()
+    refetch.mockReset()
   })
 
   it('merges stored values over defaults and reports customized keys', () => {
@@ -81,7 +83,19 @@ describe('useScopedSettings', () => {
     await flush()
     expect(result.current.values.taxRate).toBe(5)
     expect(result.current.status.taxRate).toBe('error')
-    expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ description: 'Sin permiso' }))
+    expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se guardó "taxRate"', description: 'Sin permiso' }))
+  })
+
+  it('marca guardado si la respuesta falla pero el servidor ya tiene el valor', async () => {
+    refetch.mockResolvedValue({ data: { getConfigurations: [{ key: 'taxRate', value: 50 }] } })
+    const { result } = setup()
+    act(() => { result.current.onChange('taxRate', 50) })
+    await act(async () => { pending[0].resolve({ success: false, message: 'Error tras guardar' }) })
+    await flush()
+    expect(refetch).toHaveBeenCalled()
+    expect(result.current.status.taxRate).toBe('saved')
+    expect(result.current.values.taxRate).toBe(50)
+    expect(sendNotification).not.toHaveBeenCalled()
   })
 })
 

@@ -367,3 +367,41 @@ li + li > .group {
     max-width: 11rem;
   }
 }
+
+.passwordField {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.passwordField .input {
+  padding-right: 2rem;
+}
+
+.reveal {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-neutral-gray-dark);
+  cursor: pointer;
+}
+
+.reveal:hover:not(:disabled),
+.reveal[aria-pressed='true'] {
+  color: var(--color-primary-red);
+}
+
+.reveal:focus-visible {
+  outline: 2px solid var(--color-primary-red);
+}

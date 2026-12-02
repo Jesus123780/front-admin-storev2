@@ -4,19 +4,27 @@ import Link from 'next/link'
 import {
  type RedeemEmployeeAccessResult, useEmployeeAccessPreview, useEmployeeAccessRedemption 
 } from 'npm-pkg-hook'
-import { Button, InputHooks } from 'pkg-components'
+import {
+  Button, getGlobalStyle, Icon, InputHooks, InputOTPHook, Tag
+} from 'pkg-components'
 import { type FormEvent, useState } from 'react'
+
+import { AuthBackButton } from '@/components/AuthBackButton'
+import { SecurityNote } from '@/components/SecurityNote'
 
 import { buildSessionCookies } from '../../utils/session/buildSessionCookies'
 import { loginWithPassword } from '../../utils/session/loginWithPassword'
 import { resetPassword } from '../../utils/session/passwordReset'
 import { useSetSession } from '../../utils/session/useSetSession'
 import styles from '../invitation/styles.module.css'
+import { AuthNextSteps } from '../PasswordRecovery/AuthNextSteps'
 import { PasswordFields } from '../PasswordRecovery/PasswordFields'
 import { isSubmittable } from '../PasswordRecovery/passwordPolicy'
+import otp from '../PasswordRecovery/WhatsappRecovery.module.css'
 import local from './styles.module.css'
 
 type Step = 'choose' | 'code' | 'setup'
+type Channel = 'EMAIL' | 'WHATSAPP'
 
 const STATUS_COPY: Record<string, string> = {
   INVALID: 'Este código QR no es válido.',
@@ -41,6 +49,8 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
   const [step, setStep] = useState<Step>('choose')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
+  const [otpKey, setOtpKey] = useState(0)
+  const [channel, setChannel] = useState<Channel>('EMAIL')
   const [claim, setClaim] = useState<string | null>(null)
   const [destination, setDestination] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -92,12 +102,15 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
     }
   }
 
-  const sendCode = async () => {
+  const sendCode = async (via: Channel = channel) => {
     setError(null)
     try {
-      const challenge = await startChallenge(token, claim)
+      const challenge = await startChallenge(token, claim, via)
       setClaim(challenge.claim)
       setDestination(challenge.destination)
+      setChannel(via)
+      setCode('')
+      setOtpKey(key => key + 1)
       setStep('code')
     } catch (cause) {
       setError(message(cause))
@@ -125,7 +138,10 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
   if (loading && !preview) {
     return (
       <main className={styles.page}>
-        <section className={styles.card}><p className={styles.muted} role='status'>Validando código…</p></section>
+        <section className={styles.card}>
+          <AuthBackButton />
+          <p className={styles.muted} role='status'>Validando código…</p>
+        </section>
       </main>
     )
   }
@@ -136,6 +152,7 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
   return (
     <main className={styles.page}>
       <section className={`${styles.card} ${local.enter}`}>
+        <AuthBackButton />
         <header className={styles.header}>
           <h1>{step === 'setup' ? 'Crea tu contraseña' : 'Acceso temporal'}</h1>
           {usable && preview && step !== 'setup' && (
@@ -146,15 +163,28 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
         {!usable && step !== 'setup' && (
           <>
             <p className={styles.error} role='alert'>{STATUS_COPY[status] ?? STATUS_COPY.INVALID}</p>
-            <Link className={styles.primary_link} href='/login'>Ir a iniciar sesión</Link>
+            <AuthNextSteps next={null} />
           </>
         )}
 
         {usable && preview && step !== 'setup' && (
-          <dl className={styles.summary}>
-            <dt>Comercio</dt><dd>{preview.storeName}</dd>
-            <dt>Rol</dt><dd>{preview.roleName}</dd>
-            <dt>Empleado</dt><dd>{preview.employeeName}</dd>
+          <dl className={local.summary}>
+            <div className={local.summary_row}>
+              <dt><Icon color={getGlobalStyle('--color-icons-gray')} icon='IconStore' size={16} />Comercio</dt>
+              <dd>{preview.storeName}</dd>
+            </div>
+            <div className={local.summary_row}>
+              <dt><Icon color={getGlobalStyle('--color-icons-gray')} icon='IconLock' size={16} />Rol</dt>
+              <dd>
+                <Tag backgroundColor='error-light' className={local.role_tag} color='primary' rounded='full' size='sm' textTransform='capitalize' variant='soft'>
+                  {preview.roleName?.toLowerCase()}
+                </Tag>
+              </dd>
+            </div>
+            <div className={local.summary_row}>
+              <dt><Icon color={getGlobalStyle('--color-icons-gray')} icon='IconUser' size={16} />Empleado</dt>
+              <dd>{preview.employeeName}</dd>
+            </div>
           </dl>
         )}
 
@@ -186,16 +216,23 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
                 <Button disabled={!password} loading={redeeming} primary={!preview.methods.session} type='submit' width='100%'>
                   Ingresar con contraseña
                 </Button>
+                <Link className={styles.link} href='/forgot-password'>¿Olvidaste tu contraseña?</Link>
               </form>
             )}
 
+            {preview.methods.whatsappCode && (
+              <Button loading={sendingCode} primary={!preview.methods.session && !preview.methods.password} type='button' width='100%' onClick={() => { void sendCode('WHATSAPP') }}>
+                Enviarme un código por WhatsApp a {preview.maskedPhone}
+              </Button>
+            )}
+
             {preview.methods.emailCode && (
-              <Button loading={sendingCode} primary={!preview.methods.session && !preview.methods.password} type='button' width='100%' onClick={() => { void sendCode() }}>
+              <Button loading={sendingCode} primary={!preview.methods.session && !preview.methods.password && !preview.methods.whatsappCode} type='button' width='100%' onClick={() => { void sendCode('EMAIL') }}>
                 Enviarme un código a {preview.maskedEmail}
               </Button>
             )}
 
-            {!preview.methods.session && !preview.methods.password && !preview.methods.emailCode && (
+            {!preview.methods.session && !preview.methods.password && !preview.methods.emailCode && !preview.methods.whatsappCode && (
               <p className={styles.muted}>
                 Tu cuenta aún no tiene un método para verificar tu identidad. Inicia sesión con Google o pide al administrador que te reenvíe la invitación.
               </p>
@@ -205,14 +242,17 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
 
         {usable && step === 'code' && (
           <form className={styles.form} noValidate onSubmit={event => { event.preventDefault(); void complete('EMAIL_CODE') }}>
-            <p className={styles.muted} role='status'>Enviamos un código de 6 dígitos a <strong>{destination}</strong>. Vence en 5 minutos.</p>
-            <InputHooks
-              autoComplete='one-time-code'
-              marginBottom='none'
-              name='code'
-              title='Código'
-              value={code}
-              onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+            <p className={styles.muted} role='status'>
+              Enviamos un código de 6 dígitos {channel === 'WHATSAPP' ? 'por WhatsApp ' : ''}a <strong>{destination}</strong>. Vence en 5 minutos.
+            </p>
+            <InputOTPHook
+              autoFocus
+              className={otp.otp}
+              inputClassName={otp.otp_input}
+              isNumberInput
+              key={otpKey}
+              length={6}
+              onChangeOTP={(value: string) => setCode(value)}
             />
             <Button disabled={code.length !== 6} loading={redeeming} primary type='submit' width='100%'>
               Verificar e ingresar
@@ -226,7 +266,7 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
         {step === 'setup' && result && (
           <form className={styles.form} noValidate onSubmit={event => { void createPassword(event) }}>
             <p className={styles.muted}>
-              Verificamos tu correo. Crea una contraseña para ingresar sin QR la próxima vez.
+              {channel === 'WHATSAPP' ? 'Verificamos tu WhatsApp.' : 'Verificamos tu correo.'} Crea una contraseña para ingresar sin QR la próxima vez.
             </p>
             <PasswordFields
               confirm={confirm}
@@ -245,6 +285,13 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
         )}
 
         {error && <p className={styles.error} role='alert'>{error}</p>}
+        {usable && step !== 'setup' && (
+          <Link className={styles.link} href='/login'>Ingresar de otra forma</Link>
+        )}
+        <SecurityNote
+          description='Tener el QR no basta: confirmamos tu identidad antes de abrir una sesión temporal.'
+          items={['Código de un solo uso', 'Identidad verificada', 'Contraseña protegida']}
+        />
       </section>
     </main>
   )

@@ -6,9 +6,13 @@ import {
  type FormEvent, useEffect, useState 
 } from 'react'
 
+import { AuthBackButton } from '@/components/AuthBackButton'
+import { SecurityNote } from '@/components/SecurityNote'
+
 import { safeNextPath, withNext } from '../../utils/session/nextPath'
 import { checkResetToken, resetPassword } from '../../utils/session/passwordReset'
 import styles from '../invitation/styles.module.css'
+import { AuthNextSteps } from './AuthNextSteps'
 import { PasswordFields } from './PasswordFields'
 import { isSubmittable } from './passwordPolicy'
 
@@ -53,12 +57,12 @@ export const ResetPassword = ({ token }: { token: string }) => {
     }
   }
 
-  const loginHref = next ? withNext('/login/password', next) : '/login/password'
   const forgotHref = next ? withNext('/forgot-password', next) : '/forgot-password'
 
   return (
     <main className={styles.page}>
       <section className={styles.card}>
+        <AuthBackButton />
         <header className={styles.header}>
           <h1>Nueva contraseña</h1>
           {status === 'ready' && <p className={styles.muted}>Elige una contraseña segura que no uses en otros sitios.</p>}
@@ -70,6 +74,8 @@ export const ResetPassword = ({ token }: { token: string }) => {
           <>
             <p className={styles.error} role='alert'>El enlace no es válido, ya se usó o venció.</p>
             <Link className={styles.primary_link} href={forgotHref}>Solicitar un enlace nuevo</Link>
+            <p className={styles.muted}>¿Ya cambiaste tu contraseña con este enlace? Ingresa directamente:</p>
+            <AuthNextSteps emphasize={false} next={next} />
           </>
         )}
 
@@ -94,9 +100,13 @@ export const ResetPassword = ({ token }: { token: string }) => {
             <p className={styles.muted} role='status'>
               Contraseña actualizada. Por seguridad cerramos tus sesiones abiertas; ingresa de nuevo{next ? ' para continuar con tu invitación' : ''}.
             </p>
-            <Link className={styles.primary_link} href={loginHref}>Ingresar</Link>
+            <AuthNextSteps next={next} primaryLabel='Ingresar con mi nueva contraseña' />
           </>
         )}
+        <SecurityNote
+          description='Al cambiarla cerramos tus sesiones abiertas. Tu nueva contraseña se guarda protegida.'
+          items={['Enlace de un solo uso', 'Contraseña protegida']}
+        />
       </section>
     </main>
   )

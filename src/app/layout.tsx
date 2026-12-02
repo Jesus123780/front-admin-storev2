@@ -69,6 +69,9 @@ export default function RootLayout({
       />
 
       <head>
+        {/* Runtime endpoints (OS-assigned ports) before any app code runs. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script id='pos-runtime-config' src='/api/runtime/config.js' />
         {/* Applies the cached text size/density before first paint. */}
         <script dangerouslySetInnerHTML={{ __html: VISUAL_PREFERENCES_BOOT_SCRIPT }} id='visual-preferences-boot' />
       </head>

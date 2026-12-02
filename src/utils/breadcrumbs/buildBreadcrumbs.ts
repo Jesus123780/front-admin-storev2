@@ -50,6 +50,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   business: 'Perfil del negocio',
   delivery: 'Métodos de entrega',
   notifications: 'Notificaciones',
+  printers: 'Impresoras',
   schedules: 'Horarios',
   whatsapp: 'WhatsApp',
   create: 'Crear',
@@ -64,7 +65,9 @@ const SEGMENT_LABELS: Record<string, string> = {
   daily: 'Ventas diarias',
   monthly: 'Ventas mensuales',
   merchant: 'Comercio',
-  tables: 'Salón'
+  tables: 'Salón',
+  accounting: 'Contabilidad',
+  taxes: 'Impuestos'
 }
 
 /** Labels for the tail of known dynamic routes, by parent path. */

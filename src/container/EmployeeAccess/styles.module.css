@@ -20,3 +20,47 @@
 @media (prefers-reduced-motion: reduce) {
   .enter { animation: none; }
 }
+
+.summary {
+  background-color: var(--color-background-gray-light);
+  border-radius: var(--border-radius-md);
+  display: flex;
+  flex-direction: column;
+  margin: var(--spacing-none);
+  padding: var(--spacing-xs) var(--spacing-lg);
+}
+
+.summary_row {
+  align-items: center;
+  display: flex;
+  gap: var(--spacing-md);
+  justify-content: space-between;
+  padding-block: var(--spacing-sm);
+}
+
+.summary_row + .summary_row {
+  border-top: var(--border-width-xs) solid var(--color-neutral-gray-light);
+}
+
+.summary_row dt {
+  align-items: center;
+  color: var(--color-text-gray-light);
+  display: inline-flex;
+  font-size: var(--font-size-sm);
+  gap: var(--spacing-sm);
+}
+
+.summary_row dd {
+  color: var(--color-text-black);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-sm);
+  margin: var(--spacing-none);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.summary_row dd .role_tag {
+  border: var(--border-width-xs) solid var(--color-primary-red);
+  padding: 2px var(--spacing-md);
+}

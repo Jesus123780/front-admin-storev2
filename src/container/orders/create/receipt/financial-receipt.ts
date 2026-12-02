@@ -1,4 +1,5 @@
 import { numberFormat } from 'pkg-components'
+import { toTaxBreakdown, taxBreakdownText, taxNotice, type SaleTaxView } from '../../tax/taxDisplay'
 import { computeCartTotals, minor, moneyNumber, productMinor, type DeliveryFinancialTerms, type GlobalDiscount, type ReadonlyCartItem, type LineDetail, type SaleSettlement } from 'exact-cart-totals'
 
 // Pure adapter, shared verbatim with the thermal printer. No React, DB or UI dependencies.
@@ -6,7 +7,7 @@ export type Amount = number | null
 export interface ReceiptExtra { key:string; name:string; quantity:Amount; unitPrice:Amount; total:Amount; originalTotal:Amount; discountAmount:Amount; reportedDiscountAmount:Amount; inconsistentCourtesyPrice:boolean }
 export interface ReceiptOption { key:string; name:string; options:{key:string;name:string}[] }
 export interface ReceiptProduct { key:string; name:string; quantity:Amount; unitPrice:Amount; total:Amount; free:boolean; originalTotal:Amount; discountAmount:Amount; discountPercent:Amount; reportedDiscountAmount:Amount; sku:string; comment:string; extras:ReceiptExtra[]; optionals:ReceiptOption[] }
-export interface ReceiptFinancials { total:Amount; productNet:Amount; extraNet:Amount; productGross:Amount; extraGross:Amount; appliedDiscount:Amount; courtesy:Amount; reportedDiscount:Amount; reportedDiscountLabel:string|null; netMatches:boolean; showBreakdown:boolean; warnings:string[]; merchandiseNet?:Amount; delivery?:Amount; tip?:Amount; settlement?:SaleSettlement|null; deliveryLabel?:string; source?:'preview'|'persisted' }
+export interface ReceiptFinancials { total:Amount; productNet:Amount; extraNet:Amount; productGross:Amount; extraGross:Amount; appliedDiscount:Amount; courtesy:Amount; reportedDiscount:Amount; reportedDiscountLabel:string|null; netMatches:boolean; showBreakdown:boolean; warnings:string[]; merchandiseNet?:Amount; delivery?:Amount; tip?:Amount; settlement?:SaleSettlement|null; deliveryLabel?:string; source?:'preview'|'persisted'; /** TAX-3.4: impuestos de la venta (snapshot/motor), null sin impuestos. */ taxes?:SaleTaxView|null }
 export interface ReceiptPayment { name:string; kind:'cash'|'non-cash'|'unknown'; change:Amount; reportedChange:Amount; warning:string|null; received?:Amount; /** Redondeo de efectivo aceptado (≤ 0); la venta no cambia. */ rounding?:Amount; /** Efectivo cobrado tras el redondeo. */ payable?:Amount }
 export type PreviewInput = { cart:readonly unknown[]; discountType?:unknown; discountPercent?:unknown; discountAmount?:unknown; quote?:DeliveryFinancialTerms|null; quoteReady:boolean; cash:unknown; paymentMethod:string; paymentKind?:ReceiptPayment['kind'] }
 export interface ReceiptView {items:ReceiptProduct[]; financials:ReceiptFinancials;payment:ReceiptPayment; canConfirm:boolean}
@@ -46,20 +47,23 @@ function itemFrom(raw:unknown,line:LineDetail,index:number,persisted:boolean):Re
   const productGross=money(line.productGross),productNet=money(line.productNet),off=minus(productGross,productNet)
   if(line.free&&minor(productNet)!==BigInt(0))throw new Error('Cortesía con cargo')
   eq(moneyNumber(productMinor(originalUnit,quantity,'half-up','product')),line.free?line.originalProductTotal:productGross,'importe original producto')
-  eq(add([productNet,...detail.map(x=>x.total)]),line.netTotal,'neto línea')
+  // El netTotal de la línea incluye su impuesto excluido (TAX-3.4).
+  eq(add([productNet,...detail.map(x=>x.total)]),minus(line.netTotal,line.tax&&!line.tax.included?line.tax.amount:0),'neto línea')
   eq(add([productGross,...detail.map(x=>x.originalTotal)]),line.lineSubtotal,'bruto línea')
   eq(add([off,...detail.map(x=>x.discountAmount)]),line.commercialDiscountAmount,'descuento línea')
   return {key:`${line.id}:${index}`,name:str(p.pName)||'Producto',quantity,unitPrice:originalUnit,total:productNet,free:line.free,originalTotal:line.free?(line.originalProductTotal==null?null:money(line.originalProductTotal)):productGross,discountAmount:off,discountPercent:null,reportedDiscountAmount:null,sku:str(p.pCode),comment:str(persisted?r.comments:p.comment??p.comments),extras:detail,optionals:options(persisted?(p.dataOptional??p.ExtProductFoodOptional):p.dataOptional,persisted)}
 }
-function financial(items:ReceiptProduct[],exact:Record<string,unknown>,settlement:SaleSettlement,source:'preview'|'persisted',warnings:string[]):ReceiptFinancials{
-  const gross=money(exact.gross??exact.subtotal),net=money(exact.netTotal),discount=money(exact.discountAmount)
+function financial(items:ReceiptProduct[],exact:Record<string,unknown>,settlement:SaleSettlement,source:'preview'|'persisted',warnings:string[],taxes:SaleTaxView|null=null):ReceiptFinancials{
+  // netTotal (y el settlement) incluyen el impuesto excluido; la mercancía no.
+  const taxAdded=taxes?money(taxes.added):0
+  const gross=money(exact.gross??exact.subtotal),net=money(exact.netTotal),discount=money(exact.discountAmount),goods=minus(net,taxAdded)
   const pnet=add(items.map(i=>i.total)),enet=add(items.flatMap(i=>i.extras.map(x=>x.total))),pgross=add(items.filter(i=>!i.free).map(i=>i.originalTotal)),egross=add(items.flatMap(i=>i.extras.map(x=>x.originalTotal)))
-  eq(add([pnet,enet]),net,'neto mercancía');eq(add([pgross,egross]),gross,'bruto mercancía');eq(minus(gross,discount),net,'descuento');eq(settlement.merchandiseNet,net,'neto settlement');eq(add([net,settlement.posCharge,settlement.tip]),settlement.checkoutTotal,'total POS');eq(exact.payableTotal,settlement.checkoutTotal,'cabecera total POS');eq(exact.delivery,settlement.posCharge,'domicilio POS');eq(exact.tip,settlement.tip,'propina')
+  eq(add([pnet,enet]),goods,'neto mercancía');eq(add([pgross,egross]),gross,'bruto mercancía');eq(minus(gross,discount),goods,'descuento');eq(settlement.merchandiseNet,net,'neto settlement');eq(add([net,settlement.posCharge,settlement.tip]),settlement.checkoutTotal,'total POS');eq(exact.payableTotal,settlement.checkoutTotal,'cabecera total POS');eq(exact.delivery,settlement.posCharge,'domicilio POS');eq(exact.tip,settlement.tip,'propina')
   if(settlement.currency!=='COP')throw new Error('Moneda incompatible')
   if(settlement.classification==='CLASSIFIED'){
     eq(add([settlement.posCharge,settlement.externalCharge]),settlement.customerFee,'tarifa domicilio');eq(add([settlement.deliveryRevenue,settlement.thirdPartyPayable]),settlement.posCharge,'distribución domicilio');eq(add([net,settlement.deliveryRevenue]),settlement.merchantRevenue,'ingreso comercio');eq(add([settlement.checkoutTotal,settlement.externalCharge]),settlement.customerTotal,'total cliente')
   }else if(settlement.classification==='UNKNOWN'){warnings.push('Domicilio histórico sin clasificación verificable.')}else throw new Error('Clasificación inválida')
-  return {total:money(settlement.checkoutTotal),merchandiseNet:net,productNet:pnet,extraNet:enet,productGross:pgross,extraGross:egross,appliedDiscount:discount,courtesy:items.some(i=>i.free&&i.originalTotal===null)?null:add(items.filter(i=>i.free).map(i=>i.originalTotal)),reportedDiscount:discount,reportedDiscountLabel:null,netMatches:true,showBreakdown:true,warnings,delivery:money(settlement.posCharge),tip:money(settlement.tip),settlement,deliveryLabel:modeLabel(settlement.mode),source}
+  return {total:money(settlement.checkoutTotal),merchandiseNet:goods,taxes,productNet:pnet,extraNet:enet,productGross:pgross,extraGross:egross,appliedDiscount:discount,courtesy:items.some(i=>i.free&&i.originalTotal===null)?null:add(items.filter(i=>i.free).map(i=>i.originalTotal)),reportedDiscount:discount,reportedDiscountLabel:null,netMatches:true,showBreakdown:true,warnings,delivery:money(settlement.posCharge),tip:money(settlement.tip),settlement,deliveryLabel:modeLabel(settlement.mode),source}
 }
 export function buildPreviewReceipt(input:PreviewInput):ReceiptView{
   if(!input.quoteReady||!input.quote||!input.cart.length)throw new Error('Confirma la cotización del domicilio antes de cobrar.')
@@ -67,11 +71,13 @@ export function buildPreviewReceipt(input:PreviewInput):ReceiptView{
   if(cash.kind!==kind||cash.hasItems!==true||cash.amountsValid!==true)throw new Error('El checkout todavía no es verificable')
   const type=input.discountType??'PERCENT';if(type!=='PERCENT'&&type!=='AMOUNT')throw new Error('Tipo de descuento inválido')
   const discount:GlobalDiscount={type,value:(type==='AMOUNT'?input.discountAmount??0:input.discountPercent??0) as number|string}
-  const rows:ReadonlyCartItem[]=input.cart.map((raw,i)=>{const p=rec(raw);return {shoppingCartId:`pos-${i}`,priceProduct:p.unitPrice as number,cantProducts:p.ProQuantity as number,free:p.free??false,products:{ProPrice:p.unitPrice as number,dataExtra:selectedExtras(p.dataExtra)}}})
-  // Tip remains zero in the currently installed useSales flow; never infer from arbitrary form fields.
-  const totals=computeCartTotals(rows,{pricingMode:'pos',includeExtras:true,includeLines:true,globalDiscount:discount,deliveryTerms:input.quote})
-  const items=input.cart.map((r,i)=>itemFrom(r,totals.lines[i],i,false));const f=financial(items,totals.exact,totals.settlement,'preview',[...totals.warnings]);f.deliveryLabel=str(rec(input.quote).methodName)||modeLabel(totals.settlement.mode)
-  eq(cash.subtotal,totals.exact.netTotal,'checkout mercancía');eq(cash.delivery,totals.settlement.posCharge,'checkout domicilio');eq(cash.total,totals.settlement.checkoutTotal,'checkout total')
+  const rows:ReadonlyCartItem[]=input.cart.map((raw,i)=>{const p=rec(raw);return {shoppingCartId:`pos-${i}`,priceProduct:p.unitPrice as number,cantProducts:p.ProQuantity as number,free:p.free??false,products:{ProPrice:p.unitPrice as number,dataExtra:selectedExtras(p.dataExtra)},...(p.tax?{tax:p.tax as ReadonlyCartItem['tax']}:{})}})
+  // TIP-1: la propina del checkout entra al settlement (fuera de la base) y el recibo la muestra.
+  const totals=computeCartTotals(rows,{pricingMode:'pos',includeExtras:true,includeLines:true,globalDiscount:discount,deliveryTerms:input.quote,tip:(cash.tip??0) as number|string})
+  const items=input.cart.map((r,i)=>itemFrom(r,totals.lines[i],i,false))
+  const taxes:SaleTaxView|null=totals.taxSummary?{included:totals.taxIncluded??0,added:totals.taxAdded??0,summary:toTaxBreakdown(totals.taxSummary)}:null
+  const f=financial(items,totals.exact,totals.settlement,'preview',[...totals.warnings],taxes);f.deliveryLabel=str(rec(input.quote).methodName)||modeLabel(totals.settlement.mode)
+  eq(cash.subtotal,totals.exact.netTotal,'checkout mercancía');eq(cash.delivery,totals.settlement.posCharge,'checkout domicilio');eq(cash.tip??0,totals.settlement.tip,'checkout propina');eq(cash.total,totals.settlement.checkoutTotal,'checkout total')
   const received=kind==='cash'&&cash.received!=null?money(cash.received):null
   const change=kind==='cash'&&cash.canSubmit===true?money(cash.change):null
   // Redondeo de efectivo aceptado por el cajero: solo hacia abajo y solo en efectivo.
@@ -118,7 +124,11 @@ export function buildPersistedReceipt(value:unknown,reference:string,evidence:re
   const carts=arr(sale.shoppingCarts),lines=arr(calc.lines) as LineDetail[]
   if(!carts.length||carts.length!==lines.length||new Set(lines.map(x=>x.id)).size!==lines.length||new Set(carts.map(r=>str(rec(r).shoppingCartId))).size!==carts.length)throw new Error('Detalle de venta incompleto')
   const byId=new Map(lines.map(x=>[x.id,x]));const items=carts.map((r,i)=>{const l=byId.get(str(rec(r).shoppingCartId));if(!l)throw new Error('Línea histórica sin correspondencia');return itemFrom(r,l,i,true)})
-  const result=financial(items,exact,settlement,'persisted',warnings)
+  // Impuestos persistidos (snapshot al vender), nunca del catálogo actual.
+  const taxTotals=f.tax&&typeof f.tax==='object'?rec(f.tax):null
+  const taxes:SaleTaxView|null=taxTotals?{included:money(taxTotals.includedTotal??0),added:money(taxTotals.addedTotal??0),summary:toTaxBreakdown(sale.taxSummary)}:null
+  if(taxes&&exact.netTotal!=null&&sale.taxAddedTotal!=null)eq(sale.taxAddedTotal,taxes.added,'impuesto excluido persistido')
+  const result=financial(items,exact,settlement,'persisted',warnings,taxes)
   // Independently verify recorded header values, not just the calculated view.
   const persisted=rec(f.persisted);eq(persisted.gross,exact.gross,'bruto persistido');eq(persisted.discountAmount,exact.discountAmount,'descuento persistido');eq(persisted.netTotal,exact.netTotal,'neto persistido');eq(persisted.delivery??0,exact.delivery,'domicilio persistido');eq(persisted.tip??0,exact.tip,'propina persistida')
   if((persisted.change==null)!==(exact.change==null))throw new Error('Vuelto persistido incompleto')
@@ -136,6 +146,9 @@ export function receiptRows(f:ReceiptFinancials):ReceiptRow[]{
   const rows:ReceiptRow[]=[];const put=(label:string,value:unknown,effect:ReceiptRow['effect'])=>rows.push({label,value:formatReceiptMoney(value),effect})
   if(f.showBreakdown){put('Productos',f.productGross,'ADD');put('Complementos',f.extraGross,'ADD');if(f.courtesy!==null&&f.courtesy>0)put('Cortesías (ya excluidas)',f.courtesy,'INFO');if(f.appliedDiscount!==null&&f.appliedDiscount>0)put('Descuento comercial',f.appliedDiscount,'SUBTRACT')}
   put('Neto de mercancía',f.merchandiseNet,'TOTAL')
+  // TAX-3.4: desglose por tarifa; el excluido suma, el incluido es informativo.
+  const notice=taxNotice(f.taxes,formatReceiptMoney)
+  if(f.taxes&&notice){for(const row of f.taxes.summary)rows.push({label:taxBreakdownText(row,formatReceiptMoney),value:'',effect:'INFO'});rows.push(f.taxes.added>0?{label:'+ Impuestos',value:formatReceiptMoney(f.taxes.added),effect:'ADD'}:{label:notice,value:'',effect:'INFO'})}
   if(f.settlement){rows.push({label:'Modalidad de entrega',value:f.deliveryLabel??modeLabel(f.settlement.mode),effect:'INFO'});put('Domicilio cobrado en POS',f.delivery,'ADD');if(f.settlement.classification==='CLASSIFIED'&&minor(f.settlement.externalCharge!)>BigInt(0))put('Domicilio a pagar al repartidor',f.settlement.externalCharge,'INFO')}
   if(f.tip!==null&&f.tip!==undefined&&f.tip>0)put('Propina',f.tip,'ADD')
   put('Total a cobrar en POS',f.total,'TOTAL');if(f.settlement?.classification==='CLASSIFIED'&&minor(f.settlement.externalCharge!)>BigInt(0))put('Total cliente incl. pago externo',f.settlement.customerTotal,'INFO')

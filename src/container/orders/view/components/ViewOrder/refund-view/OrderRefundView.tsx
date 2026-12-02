@@ -143,7 +143,8 @@ export const RefundFinancialSummary = React.memo(function RefundFinancialSummary
         </p>
       )}
       <p className={styles.finePrint}>
-        El resumen se limita a mercancía; no recalcula automáticamente propinas, entregas ni impuestos.
+        {/* TODO(TAX-3.6): mostrar la parte de impuesto revertida (proporcional a las unidades) cuando el back la exponga en las devoluciones. */}
+        El resumen se limita a mercancía; propinas y entregas no se recalculan.
       </p>
     </section>
   )

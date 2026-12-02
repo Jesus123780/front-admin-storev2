@@ -20,13 +20,15 @@ import React, {
   useState
 } from 'react'
 
+import { SecurityNote } from '@/components/SecurityNote'
+
 import { getDeviceId } from '../../../apollo/getDeviceId'
 import pkg from '../../../package.json'
 import { Context } from '../../context/Context'
+import { backendBaseUrl } from '../../utils/network/backendUrl'
 import { buildSessionCookies, type SessionResponseData } from '../../utils/session/buildSessionCookies'
 import { GoogleIdTokenError, requestGoogleIdToken } from '../../utils/session/googleIdToken'
 import { safeNextPath, withNext } from '../../utils/session/nextPath'
-import { resolveBackendUrl } from '../../utils/network/resolveBackendUrl'
 import { useSetSession } from '../../utils/session/useSetSession'
 import styles from './styles.module.css'
 
@@ -75,6 +77,7 @@ type LoginCredential =
   | { kind: 'dev' }
 
 interface LoginApiResponse {
+  code?: string
   success?: boolean
   ok?: boolean
   message?: string
@@ -112,13 +115,19 @@ interface ElectronUserInfo {
 interface ElectronAuthPayload {
   /** Google ID token, verified again by the backend. */
   id_token?: string
+  /**
+   * Single-use code (desktop flow): exchanged for the verified ID token with
+   * `google-auth:redeem`, so the token is never broadcast as an event.
+   */
+  handoff?: string
   user_info?: ElectronUserInfo
 }
 
-type ElectronListener = (
-  event: unknown,
-  payload?: unknown
-) => void
+/** Payload of 'google-auth-error': category and a generic, non-sensitive message. */
+interface ElectronAuthErrorPayload {
+  code?: string
+  message?: string
+}
 
 interface ElectronIpcRenderer {
   invoke: (
@@ -126,24 +135,27 @@ interface ElectronIpcRenderer {
     ...args: unknown[]
   ) => Promise<unknown>
 
-  on: (
+  subscribe: (
     channel: string,
-    listener: ElectronListener
-  ) => void
-
-  removeListener: (
-    channel: string,
-    listener: ElectronListener
-  ) => void
+    listener: (payload: unknown) => void
+  ) => () => void
 }
 
-/**
- * Normalizes a string or numeric identifier.
- */
 /**
  * Returns a user-friendly error message.
  */
 const getFriendlyErrorMessage = (error: unknown): string => {
+  if (error instanceof Error && 'data' in error) {
+    const data = error.data as LoginApiResponse | null | undefined
+    const detail = data?.error || data?.message
+    if (typeof detail === 'string' && detail.trim() && detail !== error.message) {
+      const code = data?.code
+      return typeof code === 'string' && /^GOOGLE_[A-Z_]+$/.test(code)
+        ? `${detail} (${code})`
+        : detail
+    }
+  }
+
   const message =
     error instanceof Error
       ? error.message
@@ -294,7 +306,7 @@ export const Login: React.FC<LoginProps> = ({
     async (credential: LoginCredential): Promise<void> => {
       // Same host as refresh/logout, otherwise the refresh cookie is set on
       // another host (LAN) and the session dies when the access token expires.
-      const BACKEND_URL = resolveBackendUrl(process.env.NEXT_PUBLIC_URL_BACK_SERVER)
+      const BACKEND_URL = backendBaseUrl()
       if (!BACKEND_URL) {
         throw new Error('Backend URL is not configured')
       }
@@ -550,8 +562,7 @@ export const Login: React.FC<LoginProps> = ({
 
     if (
       !ipcRenderer ||
-      typeof ipcRenderer.on !== 'function' ||
-      typeof ipcRenderer.removeListener !== 'function'
+      typeof ipcRenderer.subscribe !== 'function'
     ) {
       return
     }
@@ -561,40 +572,50 @@ export const Login: React.FC<LoginProps> = ({
       setElectronAuthPending(false)
     }
 
-    const successListener: ElectronListener = (
-      _event,
-      payload
-    ) => {
+    const successListener = (payload: unknown): void => {
       const eventData = payload as
         | ElectronAuthPayload
         | undefined
 
-      const idToken = eventData?.id_token
-
-      if (!idToken) {
-        resetElectronAuthentication()
-        notifyLoginError(
-          new Error(
-            'La autenticación no devolvió una credencial válida de Google.'
-          )
-        )
-        return
+      const redeem = async (): Promise<string | undefined> => {
+        if (eventData?.id_token) {return eventData.id_token}
+        if (!eventData?.handoff || typeof ipcRenderer.invoke !== 'function') {return undefined}
+        const token: unknown = await ipcRenderer
+          .invoke('google-auth:redeem', eventData.handoff)
+          .catch(() => null)
+        return typeof token === 'string' && token ? token : undefined
       }
 
-      void responseGoogle({ kind: 'google', idToken })
+      void redeem().then((idToken) => {
+        if (!idToken) {
+          resetElectronAuthentication()
+          notifyLoginError(
+            new Error(
+              'La autenticación no devolvió una credencial válida de Google.'
+            )
+          )
+          return
+        }
+
+        void responseGoogle({ kind: 'google', idToken })
+      })
     }
 
-    const errorListener: ElectronListener = () => {
+    const errorListener = (payload: unknown): void => {
       resetElectronAuthentication()
+
+      const detail = payload as ElectronAuthErrorPayload | undefined
 
       notifyLoginError(
         new Error(
-          'No se pudo completar el inicio de sesión con Google.'
+          typeof detail?.message === 'string' && detail.message
+            ? detail.message
+            : 'No se pudo completar el inicio de sesión con Google.'
         )
       )
     }
 
-    const cancelledListener: ElectronListener = () => {
+    const cancelledListener = (): void => {
       resetElectronAuthentication()
 
       sendNotification({
@@ -605,38 +626,14 @@ export const Login: React.FC<LoginProps> = ({
       })
     }
 
-    ipcRenderer.on(
-      'google-auth-success',
-      successListener
-    )
-
-    ipcRenderer.on(
-      'google-auth-error',
-      errorListener
-    )
-
-    ipcRenderer.on(
-      'google-auth-cancelled',
-      cancelledListener
-    )
+    const unsubscribeSuccess = ipcRenderer.subscribe('google-auth-success', successListener)
+    const unsubscribeError = ipcRenderer.subscribe('google-auth-error', errorListener)
+    const unsubscribeCancelled = ipcRenderer.subscribe('google-auth-cancelled', cancelledListener)
 
     return () => {
-      ipcRenderer.removeListener(
-        'google-auth-success',
-        successListener
-      )
-
-      ipcRenderer.removeListener(
-        'google-auth-error',
-        errorListener
-      )
-
-      ipcRenderer.removeListener(
-        'google-auth-cancelled',
-        cancelledListener
-      )
-
-      clearElectronAuthTimeout()
+      unsubscribeSuccess()
+      unsubscribeError()
+      unsubscribeCancelled()
     }
   }, [
     clearElectronAuthTimeout,
@@ -645,6 +642,8 @@ export const Login: React.FC<LoginProps> = ({
     responseGoogle,
     sendNotification
   ])
+
+  useEffect(() => clearElectronAuthTimeout, [clearElectronAuthTimeout])
 
   /**
    * Initializes the optional Google One Tap flow.
@@ -933,6 +932,8 @@ return (
           )}
         </div>
       </div>
+
+      <SecurityNote />
 
       {/* Footer */}
       <footer className={styles.footer}>

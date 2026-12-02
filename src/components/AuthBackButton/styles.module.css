@@ -1,0 +1,31 @@
+.back {
+  align-items: center;
+  align-self: flex-start;
+  background-color: transparent;
+  border: none;
+  border-radius: var(--border-radius-full);
+  cursor: pointer;
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 2.25rem;
+  justify-content: center;
+  margin: calc(var(--spacing-sm) * -1) 0 calc(var(--spacing-sm) * -1) calc(var(--spacing-sm) * -1);
+  padding: 0;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+  width: 2.25rem;
+}
+
+.back:hover {
+  background-color: var(--color-background-gray-light);
+  transform: translateX(-2px);
+}
+
+.back:focus-visible {
+  outline: var(--border-width-md) solid var(--color-primary-red);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back { transition: none; }
+  .back:hover { transform: none; }
+}

@@ -80,3 +80,23 @@ describe('validateAvailability', () => {
     expect(validateAvailability({ ...base, dayConfigs: { 1: { startTime: '09:00', endTime: '18:00' } } }).isValid).toBe(true)
   })
 })
+
+describe('validateDetails: impuesto', () => {
+    const base = { names: 'Hamburguesa', values: { ProPrice: 10000 } }
+    const taxCodes = ['IVA_19', 'INC_8']
+
+    it('acepta heredar (vacío) y códigos del catálogo', () => {
+        expect(validateDetails({ ...base, taxCodes }).errors.taxCode).toBeUndefined()
+        expect(validateDetails({ ...base, values: { ...base.values, taxCode: 'INC_8' }, taxCodes }).errors.taxCode).toBeUndefined()
+    })
+
+    it('rechaza códigos fuera del catálogo', () => {
+        const result = validateDetails({ ...base, values: { ...base.values, taxCode: 'IVA_21' }, taxCodes })
+        expect(result.isValid).toBe(false)
+        expect(result.errors.taxCode).toBe('Elige una categoría de impuesto válida.')
+    })
+
+    it('no bloquea si el catálogo aún no cargó', () => {
+        expect(validateDetails({ ...base, values: { ...base.values, taxCode: 'IVA_21' } }).errors.taxCode).toBeUndefined()
+    })
+})

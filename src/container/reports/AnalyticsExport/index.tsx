@@ -19,6 +19,7 @@ import {
 
 import { Context } from '@/context/Context'
 
+import { DEFAULT_TIME_ZONE, useStoreSettings } from '../../../hooks/useAppSettings'
 import { toYMD } from './helpers'
 import { RecentReportRequests } from './RecentReportRequests'
 import { ReportCatalog } from './ReportCatalog'
@@ -76,6 +77,9 @@ const createDefaultRange = (): ReportDateRangeValue => {
  */
 export const ReportDownloadsPanel: FC = () => {
   const { sendNotification } = useContext(Context)
+  // D8: zona de la configuración regional del comercio; Bogotá si no viene.
+  const { settings: storeSettings } = useStoreSettings()
+  const timeZone = storeSettings.timezone || DEFAULT_TIME_ZONE
 
   const {
     categories = [],
@@ -220,9 +224,9 @@ export const ReportDownloadsPanel: FC = () => {
       format: exportFormat,
       startDate: toYMD(range.startDate),
       endDate: toYMD(range.endDate),
-      timezone: 'America/Bogota'
+      timezone: timeZone
     })
-  }, [canGenerate, effectiveSelected, exportFormat, range.endDate, range.startDate, submit])
+  }, [canGenerate, effectiveSelected, exportFormat, range.endDate, range.startDate, submit, timeZone])
 
   const showProgress = Boolean(
     activeJob && (

@@ -4,13 +4,16 @@ import dynamic from 'next/dynamic'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   type FloorTable,
+  tableSessionTaxes,
   useSaveFloorLayout,
   useStore,
+  useStoreTaxProfile,
   useTableActivity,
   useTableFloor,
   useTableSessionActions,
   useTableSessionAssignees,
-  useTableSessionHistory
+  useTableSessionHistory,
+  useTaxCategories
 } from 'npm-pkg-hook'
 import {
   AwesomeModal,
@@ -87,6 +90,15 @@ export const TablesFloor = () => {
   const floor = tables as FloorTable[]
   const selected = useMemo(() => floor.find(table => table.tableId === selectedId) ?? null, [floor, selectedId])
   const session = selected?.session ?? null
+  // TAX-3.5: same tax rule as the POS (profile + catalog), only when the store has taxes enabled.
+  const { profile: taxProfile } = useStoreTaxProfile()
+  const { categories: taxCategories } = useTaxCategories({ skip: taxProfile?.taxEnabled !== true })
+  const taxes = useMemo(() => {
+    if (session === null || taxProfile?.taxEnabled !== true) { return undefined }
+    const result = tableSessionTaxes(session.items, taxProfile, taxCategories, session.pendingTotal)
+    // Unresolved (catalog loading / unknown code): show nothing rather than a wrong charge.
+    return result.issue === '' ? result : undefined
+  }, [session, taxProfile, taxCategories])
   // Recent tabs of a free table (no extra query while a tab is open). Only for a table that exists
   // in the floor: a deep-linked id waits for the floor (or never queries if it is unknown).
   const { sessions: history } = useTableSessionHistory({ tableId: selectedId, limit: 5, skip: selected === null || session !== null })
@@ -227,11 +239,13 @@ export const TablesFloor = () => {
         onClose={close}
         table={selected as FloorTableView | null}
         session={session}
+        taxes={taxes}
         freeTables={freeTables}
         can={permissions}
         pending={actions.pending}
         history={history}
         saleHref={reference => `/orders/${encodeURIComponent(reference)}`}
+        productHref={pId => `/products/edit?pId=${encodeURIComponent(pId)}`}
         onOpenSession={({ guests, note }) => {
           if (selected === null) {return}
           void actions.open({ tableId: selected.tableId, guests, note: note.trim() === '' ? null : note })

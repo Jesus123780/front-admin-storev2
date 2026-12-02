@@ -1,0 +1,30 @@
+/* Impuestos — complementa ../cash y ../accounting con los mismos tokens. */
+.sub {
+  display: block;
+  font-weight: 400;
+  font-size: .78rem;
+  color: var(--color-text-gray-light, #667085);
+}
+
+.legend {
+  margin: var(--spacing-md, 0.75rem) 0 0;
+  padding-left: 1.1rem;
+  font-size: .84rem;
+  line-height: 1.5;
+  color: var(--color-text-gray-light, #667085);
+}
+
+/* Periodo: selector a la izquierda, exportación a la derecha en la misma fila. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--spacing-md, 0.75rem);
+  margin-top: var(--spacing-sm, 0.5rem);
+}
+
+.toolbar > :first-child {
+  flex: 1 1 18rem;
+  min-width: 0;
+}

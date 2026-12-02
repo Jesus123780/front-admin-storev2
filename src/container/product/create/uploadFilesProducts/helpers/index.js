@@ -21,7 +21,10 @@ export const excelData = [
     DESCUENTO: 10,
     CATEGORIA: 'BEBIDAS',
     CODIGO_DE_BARRAS: '345669764567',
-    ['IMPUESTO (%)']: 9
+    // vat legacy (informativo; también se acepta 'TAX (%)').
+    ['IMPUESTO (%)']: 19,
+    // Opcional y vacío en la plantilla: solo el propietario puede fijarla (R2.08); si no, el back rechaza el lote. Códigos: (IVA_19, IVA_5, IVA_EXENTO, IVA_EXCLUIDO, INC_8, NO_GRAVADO, INC_BOLSA).
+    ['CATEGORÍA IMPUESTO']: ''
   },
   {
     NOMBRE: 'COCA-COLA',
@@ -32,7 +35,10 @@ export const excelData = [
     DESCUENTO: 10,
     CATEGORIA: 'BEBIDAS',
     CODIGO_DE_BARRAS: '345669764567',
-    ['IMPUESTO (%)']: 9
+    // vat legacy (informativo; también se acepta 'TAX (%)').
+    ['IMPUESTO (%)']: 19,
+    // Opcional y vacío en la plantilla: solo el propietario puede fijarla (R2.08); si no, el back rechaza el lote. Códigos: (IVA_19, IVA_5, IVA_EXENTO, IVA_EXCLUIDO, INC_8, NO_GRAVADO, INC_BOLSA).
+    ['CATEGORÍA IMPUESTO']: ''
   },
   {
     NOMBRE: 'COCA-COLA',
@@ -43,7 +49,10 @@ export const excelData = [
     DESCUENTO: 10,
     CATEGORIA: 'BEBIDAS',
     CODIGO_DE_BARRAS: '345669764567',
-    ['IMPUESTO (%)']: 9
+    // vat legacy (informativo; también se acepta 'TAX (%)').
+    ['IMPUESTO (%)']: 19,
+    // Opcional y vacío en la plantilla: solo el propietario puede fijarla (R2.08); si no, el back rechaza el lote. Códigos: (IVA_19, IVA_5, IVA_EXENTO, IVA_EXCLUIDO, INC_8, NO_GRAVADO, INC_BOLSA).
+    ['CATEGORÍA IMPUESTO']: ''
   },
   {
     NOMBRE: 'COCA-COLA',
@@ -54,7 +63,10 @@ export const excelData = [
     DESCUENTO: 10,
     CATEGORIA: 'BEBIDAS',
     CODIGO_DE_BARRAS: '345669764567',
-    ['IMPUESTO (%)']: 9
+    // vat legacy (informativo; también se acepta 'TAX (%)').
+    ['IMPUESTO (%)']: 19,
+    // Opcional y vacío en la plantilla: solo el propietario puede fijarla (R2.08); si no, el back rechaza el lote. Códigos: (IVA_19, IVA_5, IVA_EXENTO, IVA_EXCLUIDO, INC_8, NO_GRAVADO, INC_BOLSA).
+    ['CATEGORÍA IMPUESTO']: ''
   },
   {
     NOMBRE: 'COCA-COLA',
@@ -65,6 +77,9 @@ export const excelData = [
     DESCUENTO: 10,
     CATEGORIA: 'BEBIDAS',
     CODIGO_DE_BARRAS: '345669764567',
-    ['IMPUESTO (%)']: 9
+    // vat legacy (informativo; también se acepta 'TAX (%)').
+    ['IMPUESTO (%)']: 19,
+    // Opcional y vacío en la plantilla: solo el propietario puede fijarla (R2.08); si no, el back rechaza el lote. Códigos: (IVA_19, IVA_5, IVA_EXENTO, IVA_EXCLUIDO, INC_8, NO_GRAVADO, INC_BOLSA).
+    ['CATEGORÍA IMPUESTO']: ''
   }
 ]

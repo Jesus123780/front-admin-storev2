@@ -52,7 +52,7 @@ const isTyping = (target: EventTarget | null): boolean => {
 }
 
 /**
- * Barra de acciones de la factura, fija bajo el encabezado de la orden:
+ * Barra de acciones del comprobante, fija bajo el encabezado de la orden:
  * las frecuentes a la vista (WhatsApp, PDF, imprimir, enlace, devolver) y el
  * resto en "Más acciones" (compartir, cancelar, contabilidad). Con atajos.
  */
@@ -107,7 +107,7 @@ export const OrderQuickActions: React.FC<Props> = ({
 
   const shareLink = useCallback(async () => {
     try {
-      await navigator.share({ title: `Orden #${pCodeRef}`, text: `Factura de la orden #${pCodeRef}`, url: orderUrl() })
+      await navigator.share({ title: `Orden #${pCodeRef}`, text: `Comprobante de la orden #${pCodeRef}`, url: orderUrl() })
     } catch (cause) {
       // Cerrar la hoja de compartir no es un error.
       if (cause instanceof DOMException && cause.name === 'AbortError') { return }
@@ -118,7 +118,7 @@ export const OrderQuickActions: React.FC<Props> = ({
   const downloadPdf = useCallback(async () => {
     try {
       await download()
-      sendNotification({ title: 'PDF descargado', description: `Factura #${pCodeRef} guardada en tu dispositivo.`, backgroundColor: 'success' })
+      sendNotification({ title: 'PDF descargado', description: `Comprobante #${pCodeRef} guardado en tu dispositivo.`, backgroundColor: 'success' })
     } catch (cause) {
       notifyError('Comprobante no disponible', cause, 'No fue posible generar el PDF.')
     }
@@ -157,12 +157,12 @@ export const OrderQuickActions: React.FC<Props> = ({
     const list: QuickAction[] = [
       {
         id: 'whatsapp', placement: 'bar', title: 'Enviar por WhatsApp', short: 'WhatsApp',
-        description: 'Comparte la factura con el cliente.', icon: 'IconWhatsApp', shortcut: 'W', tone: 'whatsapp',
+        description: 'Comparte el comprobante con el cliente.', icon: 'IconWhatsApp', shortcut: 'W', tone: 'whatsapp',
         run: () => { setShowWhatsapp(true) }
       },
       {
         id: 'pdf', placement: 'bar', title: 'Descargar PDF', short: 'PDF',
-        description: 'Guarda la factura como archivo.', icon: 'IconDownload', shortcut: 'D', busy: downloading,
+        description: 'Guarda el comprobante como archivo.', icon: 'IconDownload', shortcut: 'D', busy: downloading,
         run: downloadPdf
       }
     ]
@@ -249,7 +249,7 @@ export const OrderQuickActions: React.FC<Props> = ({
   const sections = Array.from(new Set(moreActions.map(action => action.section ?? '')))
 
   return (
-    <nav className={styles.bar} aria-label='Acciones de la factura'>
+    <nav className={styles.bar} aria-label='Acciones del comprobante'>
       <div className={styles.barItems}>
         {barActions.map(action => (
           <button

@@ -1,0 +1,259 @@
+/* ---------- Modal (class passed through AwesomeModal `size`) ---------- */
+
+/* [role] raises specificity over the modal's own .modal width. */
+.role_modal[role='dialog'] {
+  max-height: calc(100dvh - 2 * var(--spacing-xl));
+  width: min(76rem, calc(100vw - 2 * var(--spacing-xl)));
+}
+
+/* ---------- Form shell: sized by content, capped by the modal ---------- */
+
+.role_form {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  font-family: var(--font-family-regular);
+  min-height: 0;
+}
+
+/* Shrinks with the modal; only the matrix scrolls. Overflow here is a fallback for very short screens. */
+.container_form {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--spacing-md) var(--spacing-2xl);
+}
+
+.container_form > :not(section) {
+  flex: none;
+}
+
+.role_meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+}
+
+.meta_text {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-xs);
+}
+
+/* Name 1/3, description 2/3: same height, neither stretches the other. */
+.form_grid {
+  align-items: start;
+  display: grid;
+  gap: var(--spacing-lg);
+  grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr);
+}
+
+.field {
+  min-width: 0;
+  position: relative;
+}
+
+/* One line that grows with the text, up to four lines. */
+.field textarea {
+  field-sizing: content;
+  max-height: calc(4lh + var(--spacing-xl));
+  min-height: 0;
+}
+
+/* Sits on the bottom border, like the floating label on the top one: no extra row. */
+.character_count {
+  background: var(--color-base-white);
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-xs);
+  inset-block-end: calc(-1 * var(--spacing-md));
+  inset-inline-end: var(--spacing-lg);
+  line-height: 1;
+  padding-inline: var(--spacing-xs);
+  pointer-events: none;
+  position: absolute;
+}
+
+.field_error {
+  color: var(--color-text-error);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-normal);
+  margin: var(--spacing-none);
+}
+
+.muted {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-md);
+  margin: var(--spacing-none);
+}
+
+.loading_state,
+.error_state {
+  align-items: center;
+  border-radius: var(--border-radius-xs);
+  display: flex;
+  gap: var(--spacing-md);
+  padding: var(--spacing-lg);
+}
+
+.loading_state {
+  background-color: var(--color-background-gray-light);
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-sm);
+  justify-content: center;
+}
+
+.error_state {
+  background-color: var(--color-feedback-error-light);
+  color: var(--color-text-black);
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.error_state p {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-sm);
+  margin: var(--spacing-xs) 0 0;
+}
+
+/* ---------- Footer: summary once, next to the decision ---------- */
+
+.bottom_actions {
+  align-items: center;
+  background-color: var(--color-background-white);
+  border-top: var(--border-width-xs) solid var(--color-neutral-gray-light);
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--spacing-md) var(--spacing-lg);
+  justify-content: space-between;
+  padding: var(--spacing-md) var(--spacing-2xl) var(--spacing-lg);
+}
+
+.form_footer_information {
+  align-items: center;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  width: auto;
+}
+
+.form_actions {
+  display: flex;
+  flex: none;
+  width: auto;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+  margin-left: auto;
+}
+
+.role_form :is(textarea, input) {
+  font-family: inherit;
+}
+
+.bottom_actions button:focus-visible {
+  outline: var(--border-width-lg) solid var(--color-primary-red-dark) !important;
+  outline-offset: calc(-1 * var(--border-width-lg));
+}
+
+@media (max-width: 40rem) {
+  .role_modal[role='dialog'] {
+    max-height: calc(100dvh - var(--spacing-xl));
+    width: 100%;
+  }
+
+  .container_form,
+  .bottom_actions {
+    padding-inline: var(--spacing-lg);
+  }
+
+  .form_grid {
+    gap: var(--spacing-sm);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form_actions {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .form_actions > * {
+    flex: 1 1 0;
+  }
+}
+
+/* ---------- Identity card ---------- */
+
+.identity_card {
+  align-items: flex-start;
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--color-primary-red-bg) 0%, transparent 55%),
+    var(--color-base-white);
+  border: var(--border-width-xs) solid var(--color-neutral-gray);
+  border-radius: var(--border-radius-md);
+  display: flex;
+  gap: var(--spacing-xl);
+  padding: var(--spacing-xl) var(--spacing-2xl) var(--spacing-lg);
+}
+
+.role_avatar {
+  align-items: center;
+  background: linear-gradient(135deg, var(--color-background-primary), var(--color-primary-red-dark));
+  border-radius: var(--border-radius-md);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--color-background-primary) 30%, transparent);
+  color: var(--color-base-white);
+  display: inline-flex;
+  flex: none;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  height: 3.5rem;
+  justify-content: center;
+  letter-spacing: 0.02em;
+  width: 3.5rem;
+}
+
+.role_avatar[data-locked] {
+  background: linear-gradient(135deg, var(--color-neutral-gray-silver), var(--color-neutral-gray-dark));
+  box-shadow: none;
+}
+
+.identity_body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  min-width: 0;
+}
+
+.identity_head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm) var(--spacing-md);
+}
+
+.identity_name {
+  color: var(--color-text-black);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .identity_card {
+    gap: var(--spacing-md);
+    padding: var(--spacing-lg);
+  }
+
+  .role_avatar {
+    display: none;
+  }
+}

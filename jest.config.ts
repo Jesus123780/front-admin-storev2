@@ -13,6 +13,8 @@ const config: Config = {
 
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    // TAX-3.7: misma copia de exact-cart-totals que npm-pkg-hook (16.x).
+    '^exact-cart-totals$': path.resolve(__dirname, 'node_modules/npm-pkg-hook/node_modules/exact-cart-totals/dist/index.cjs'),
     '\\.(css|scss|sass)$': 'identity-obj-proxy',
     '^swiper/css.*$': 'identity-obj-proxy',
 

@@ -1,5 +1,7 @@
 import type { SettingsSectionSchema, SettingsValues } from 'pkg-components'
 
+import { buildTaxSection } from './taxSettings'
+
 /** Business-wide settings, ConfigurationScope.STORE (owner only). */
 export const STORE_SETTINGS_COMPONENT = 'StoreSettings'
 
@@ -8,10 +10,15 @@ export const STORE_SETTINGS_DEFAULTS: SettingsValues = {
   numberFormat: 'es-CO',
   dateFormat: 'DD/MM/YYYY',
   timezone: 'America/Bogota',
-  taxRate: 0,
+  // taxRate (deprecado) ya no se edita: el impuesto sale de la categoría.
   pricesIncludeTax: true,
+  taxEnabled: false,
+  taxActivity: null,
+  taxDefaultCode: null,
+  deliveryTaxable: true,
   requireClientOnSale: false,
-  maxDiscountPercent: 20,
+  // D-12: mismo default que el back (DEFAULT_MAX_DISCOUNT_PERCENT).
+  maxDiscountPercent: 10,
   suggestedTipPercent: 0,
   autoAcceptOrders: false,
   defaultPrepTimeMinutes: 20,
@@ -88,13 +95,13 @@ export const STORE_SETTINGS_SECTIONS: SettingsSectionSchema[] = [
     description: 'Reglas aplicadas al registrar una venta.',
     icon: 'IconSales',
     fields: [
-      { key: 'taxRate', label: 'Impuesto por defecto', type: 'number', min: 0, max: 100, step: 0.5, suffix: '%' },
-      { key: 'pricesIncludeTax', label: 'Los precios incluyen impuesto', type: 'toggle' },
-      { key: 'maxDiscountPercent', label: 'Descuento máximo permitido', description: 'Tope para los descuentos que aplica el equipo.', type: 'number', min: 0, max: 100, suffix: '%' },
+      { key: 'maxDiscountPercent', label: 'Descuento máximo permitido', description: 'Tope para los descuentos de quien no tiene permiso para aprobar descuentos (Ventas · Aprobar); las cortesías también exigen ese permiso.', type: 'number', min: 0, max: 100, suffix: '%' },
       { key: 'suggestedTipPercent', label: 'Propina sugerida', type: 'number', min: 0, max: 30, suffix: '%' },
       { key: 'requireClientOnSale', label: 'Exigir cliente en cada venta', type: 'toggle' }
     ]
   },
+  // Versión estática (sin catálogo): la página la reemplaza con buildTaxSection(...).
+  buildTaxSection(),
   {
     id: 'orders',
     title: 'Pedidos',

@@ -17,6 +17,7 @@ export type DetailsField =
     | 'ProDescuento'
     | 'ValueDelivery'
     | 'ProDescription'
+    | 'taxCode'
     | 'stock'
 
 export interface StepValidation<F extends string = string> {
@@ -35,8 +36,12 @@ export interface DetailsInput {
         ValueDelivery?: number | string | null
         carProId?: string | null
         ProDescription?: string | null
+        /** '' / null = hereda la categoría de la tienda. */
+        taxCode?: string | null
     }
     freeShipping?: boolean
+    /** Códigos del catálogo fiscal (vacío = aún no cargó: no se valida). */
+    taxCodes?: string[]
     /** Resultado de StockSettings (mín./máx. coherentes). */
     stockConfigValid?: boolean
 }
@@ -85,6 +90,7 @@ const DETAILS_ORDER: DetailsField[] = [
     'ProDescuento',
     'ValueDelivery',
     'ProDescription',
+    'taxCode',
     'stock'
 ]
 
@@ -93,7 +99,8 @@ export const validateDetails = ({
     names,
     values,
     freeShipping = false,
-    stockConfigValid = true
+    stockConfigValid = true,
+    taxCodes = []
 }: DetailsInput): StepValidation<DetailsField> => {
     const errors: Partial<Record<DetailsField, string>> = {}
 
@@ -133,6 +140,11 @@ export const validateDetails = ({
 
     if (`${values.ProDescription ?? ''}`.length > DESCRIPTION_MAX_LENGTH) {
         errors.ProDescription = `La descripción admite máximo ${DESCRIPTION_MAX_LENGTH} caracteres.`
+    }
+
+    const taxCode = `${values.taxCode ?? ''}`.trim()
+    if (taxCode !== '' && taxCodes.length > 0 && !taxCodes.includes(taxCode)) {
+        errors.taxCode = 'Elige una categoría de impuesto válida.'
     }
 
     if (!stockConfigValid) {

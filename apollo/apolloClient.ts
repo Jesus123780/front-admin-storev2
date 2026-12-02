@@ -1,6 +1,7 @@
 'use client'
 
 import { accessLink } from '../src/utils/access/accessLink'
+import { backendBaseUrl } from '../src/utils/network/backendUrl'
 import { resolveBackendUrl } from '../src/utils/network/resolveBackendUrl'
 import type { ApolloClient as ApolloClientType, NormalizedCacheObject } from '@apollo/client'
 import {
@@ -31,7 +32,6 @@ import {
   refreshSession
 } from './helpers/session-token'
 import { typeDefs } from './schema'
-import { URL_ADMIN } from './urls'
 
 export const APOLLO_STATE_PROP_NAME = '__APOLLO_STATE__'
 
@@ -193,9 +193,9 @@ const errorLink = onError(({ graphQLErrors, networkError, operation, forward }) 
  *  GraphQL over HTTP (queries & mutations)
  */
 function createHttpLink(service: string) {
-  let uri = `${resolveBackendUrl(process.env.NEXT_PUBLIC_URL_BACK_SERVER)}/graphql`
+  let uri = `${backendBaseUrl()}/graphql`
 
-  if (service === SERVICES.ADMIN_STORE) { uri = `${URL_ADMIN}graphql` }
+  if (service === SERVICES.ADMIN_STORE) { uri = `${backendBaseUrl()}/graphql` }
   if (service === SERVICES.WEB_SOCKET_CHAT) { uri = `${process.env.NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET}/graphql` }
   if (service === SERVICES.ADMIN_SERVER) { uri = `${process.env.NEXT_PUBLIC_URL_ADMIN_SERVER_HTTPS}` }
 
@@ -206,6 +206,11 @@ function createHttpLink(service: string) {
   })
 }
 
+const cashSocketBase = (): string =>
+  typeof window !== 'undefined' && window.__POS_RUNTIME__?.lanClient
+    ? backendBaseUrl()
+    : process.env.NEXT_PUBLIC_CASH_WS_URL || backendBaseUrl()
+
 /** Normalize either an HTTP base URL or an explicit WebSocket endpoint. */
 function socketUrl(raw?: string): string | undefined {
   if (!raw) return undefined
@@ -214,12 +219,18 @@ function socketUrl(raw?: string): string | undefined {
   return base.endsWith('/graphql') ? base : `${base}/graphql`
 }
 
-function createWsLink(raw: string | undefined, label: string) {
+/**
+ * `raw` is read on every (re)connection: the desktop runtime config may arrive
+ * after this client is created and the backend port changes on restarts.
+ */
+function createWsLink(raw: () => string | undefined, label: string) {
   if (typeof window === 'undefined') return null
-  const url = socketUrl(raw)
-  if (!url) return null
   return new GraphQLWsLink(createClient({
-    url,
+    url: () => {
+      const url = socketUrl(raw())
+      if (!url) { throw new Error(`${label}: WebSocket endpoint unavailable`) }
+      return url
+    },
     lazy: true,
     keepAlive: 15_000,
     retryAttempts: 10,
@@ -272,7 +283,7 @@ function cashTokenClaims(authorization: string): {sub?: string; exp?: number} {
 /** Each cash stream binds auth headers and tenant to its own operation. */
 function createCashWsLink() {
   return new ApolloLink(operation => new Observable(observer => {
-    const url = socketUrl(process.env.NEXT_PUBLIC_CASH_WS_URL || process.env.NEXT_PUBLIC_URL_BACK_SERVER)
+    const url = socketUrl(cashSocketBase())
     if (!url || typeof window === 'undefined') { observer.error(new Error('Cash WebSocket unavailable')); return }
     let disposed = false
     let stop: (() => void) | undefined
@@ -305,9 +316,11 @@ function createCashWsLink() {
 
 function createApolloClient() {
   const ssrMode = typeof window === 'undefined'
-  const legacyWsLink = createWsLink(process.env.NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET, 'AdminWS') ?? unavailableWs('AdminWS')
+  const legacyWsLink = (socketUrl(process.env.NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET)
+    ? createWsLink(() => process.env.NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET, 'AdminWS')
+    : null) ?? unavailableWs('AdminWS')
   const backendWsLink = createWsLink(
-    process.env.NEXT_PUBLIC_CASH_WS_URL || process.env.NEXT_PUBLIC_URL_BACK_SERVER,
+    cashSocketBase,
     'BackendWS'
   ) ?? unavailableWs('BackendWS')
   const cashWsLink = createCashWsLink()

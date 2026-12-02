@@ -1,9 +1,7 @@
 'use client'
 
-import {
- getGlobalStyle, Icon, InputHooks 
-} from 'pkg-components'
-import { useId, useState } from 'react'
+import { InputHooks } from 'pkg-components'
+import { useId } from 'react'
 
 import styles from './PasswordFields.module.css'
 import {
@@ -12,6 +10,7 @@ import {
   passwordStrength,
   STRENGTH_LABEL
 } from './passwordPolicy'
+import { PasswordRequirements } from './PasswordRequirements'
 
 interface Props {
   password: string
@@ -22,7 +21,7 @@ interface Props {
 }
 
 /**
- * New password + confirmation with show/hide, strength meter and live rules.
+ * New password + confirmation, strength meter and live rules.
  * Values stay in component memory only (never persisted).
  */
 export const PasswordFields = ({
@@ -32,39 +31,22 @@ export const PasswordFields = ({
   onPasswordChange,
   onConfirmChange
 }: Props) => {
-  const [visible, setVisible] = useState(false)
   const strength = passwordStrength(password)
   const checks = passwordChecks(password, confirm)
   const rulesId = useId()
 
   return (
     <div aria-describedby={rulesId} className={styles.fields} role='group'>
-      <div className={styles.input_row}>
-        <InputHooks
-          autoComplete='new-password'
-          disabled={disabled}
-          marginBottom='none'
-          name='password'
-          title='Nueva contraseña'
-          type={visible ? 'text' : 'password'}
-          value={password}
-          onChange={event => onPasswordChange(event.target.value.slice(0, MAX_LENGTH))}
-        />
-        <button
-          aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-          aria-pressed={visible}
-          className={styles.toggle}
-          disabled={disabled}
-          type='button'
-          onClick={() => setVisible(value => !value)}
-        >
-          <Icon
-            color={getGlobalStyle(visible ? '--color-icons-primary' : '--color-icons-gray')}
-            icon='IconShowEye'
-            size={20}
-          />
-        </button>
-      </div>
+      <InputHooks
+        autoComplete='new-password'
+        disabled={disabled}
+        marginBottom='none'
+        name='password'
+        title='Nueva contraseña'
+        type='password'
+        value={password}
+        onChange={event => onPasswordChange(event.target.value.slice(0, MAX_LENGTH))}
+      />
 
       <div
         aria-label={`Seguridad: ${STRENGTH_LABEL[strength] || 'sin evaluar'}`}
@@ -84,23 +66,12 @@ export const PasswordFields = ({
         marginBottom='none'
         name='confirm'
         title='Confirmar contraseña'
-        type={visible ? 'text' : 'password'}
+        type='password'
         value={confirm}
         onChange={event => onConfirmChange(event.target.value.slice(0, MAX_LENGTH))}
       />
 
-      <ul aria-live='polite' className={styles.rules} id={rulesId}>
-        {checks.map(check => (
-          <li className={check.ok ? styles.rule_ok : styles.rule} key={check.id}>
-            <Icon
-              color={getGlobalStyle(check.ok ? '--color-icons-success' : '--color-icons-gray')}
-              icon={check.ok ? 'IconMiniCheck' : 'IconClose'}
-              size={14}
-            />
-            {check.label}
-          </li>
-        ))}
-      </ul>
+      <PasswordRequirements checks={checks} id={rulesId} />
     </div>
   )
 }

@@ -9,14 +9,16 @@ import { AccountsTab } from './AccountsTab'
 import { currentMonth } from './format'
 import { JournalTab } from './JournalTab'
 import { LedgerTab } from './LedgerTab'
+import { ProfitTab } from './ProfitTab'
 import styles from './styles.module.css'
 import { TrialBalanceTab } from './TrialBalanceTab'
 
-type Tab = 'journal' | 'trial' | 'ledger' | 'accounts'
+type Tab = 'journal' | 'trial' | 'profit' | 'ledger' | 'accounts'
 
 const TABS: Array<{ id: Tab, label: string }> = [
   { id: 'journal', label: 'Libro diario' },
   { id: 'trial', label: 'Balance de comprobación' },
+  { id: 'profit', label: 'Estado de resultados' },
   { id: 'ledger', label: 'Libro mayor' },
   { id: 'accounts', label: 'Plan de cuentas' }
 ]
@@ -106,6 +108,7 @@ function AccountingContent ({ storeId }: { storeId: string }) {
 
                 {tab === 'journal' && <JournalTab range={range} />}
                 {tab === 'trial' && <TrialBalanceTab range={range} onOpenLedger={openLedger} />}
+                {tab === 'profit' && <ProfitTab range={range} />}
                 {tab === 'ledger' && <LedgerTab range={range} accountId={ledgerAccountId} onAccountChange={setLedgerAccountId} />}
                 {tab === 'accounts' && <AccountsTab onOpenLedger={openLedger} />}
               </>

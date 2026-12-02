@@ -19,6 +19,8 @@ import React from 'react'
 import { CatalogGallery } from '@/components/CatalogGallery'
 import type { CatalogImage } from '@/components/CatalogGallery/queries'
 
+import { ProductTaxSection } from '../tax/ProductTaxSection'
+
 type SendNotificationFn = (params: {
   description: string
   title: string
@@ -66,7 +68,13 @@ interface FormProps {
     ProPrice?: string
     ValueDelivery?: string
     pName?: string
+    /** '' / null = hereda de la tienda. */
+    taxCode?: string | null
+    priceIncludesTax?: boolean | string | null
   }
+
+  /** Error de la categoría de impuesto. */
+  taxError?: string
 
   onFileInputChange?: (
     event: React.ChangeEvent<HTMLInputElement>
@@ -93,6 +101,7 @@ export const FormMemo: React.FC<FormProps> = ({
   categories = [],
   loading = false,
   savingCategory = false,
+  taxError,
   onImagesChange,
   pId,
   errorForm = {
@@ -148,7 +157,7 @@ export const FormMemo: React.FC<FormProps> = ({
         onChange={handleChange}
         required
         title='Nombre del Producto*'
-        value={dataForm?.pName}
+        value={dataForm?.pName ?? ''}
       />
 
       <Divider marginTop={getGlobalStyle('--spacing-3xl')} />
@@ -188,7 +197,7 @@ export const FormMemo: React.FC<FormProps> = ({
           } as React.ChangeEvent<HTMLInputElement>)
         }}
         prefix={getCurrencySymbol()}
-        value={dataForm?.ProDescuento}
+        value={dataForm?.ProDescuento ?? ''}
       />
 
       <AmountInput
@@ -207,7 +216,7 @@ export const FormMemo: React.FC<FormProps> = ({
           } as React.ChangeEvent<HTMLInputElement>)
         }}
         prefix={getCurrencySymbol()}
-        value={dataForm?.ValueDelivery}
+        value={dataForm?.ValueDelivery ?? ''}
       />
 
       <InputHooks
@@ -217,8 +226,18 @@ export const FormMemo: React.FC<FormProps> = ({
         onChange={handleChange}
         range={{ min: 0, max: 180 }}
         title='Descripción'
-        value={dataForm?.ProDescription}
+        value={dataForm?.ProDescription ?? ''}
         width='100%'
+      />
+
+      <ProductTaxSection
+        error={taxError}
+        onChange={(name, value) => {
+          handleChange({ target: { name, value } } as React.ChangeEvent<HTMLInputElement>)
+        }}
+        price={dataForm?.ProPrice}
+        priceIncludesTax={dataForm?.priceIncludesTax}
+        taxCode={dataForm?.taxCode}
       />
 
       <Divider marginTop={getGlobalStyle('--spacing-3xl')} />

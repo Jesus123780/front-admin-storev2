@@ -47,7 +47,10 @@ export const CONCEPT_LABEL: Record<string, string> = {
   THIRD_PARTY_PAYABLE: 'Domicilios de terceros',
   UNCLASSIFIED_CHARGES: 'Cargos sin clasificar',
   ACCOUNTS_PAYABLE: 'Pagos a proveedores',
+  INVENTORY: 'Inventario',
+  COST_OF_SALES: 'Costo de ventas',
   OPERATING_EXPENSES: 'Gastos',
+  SUPPLIER_ADVANCES: 'Anticipos a proveedores',
   CASH_OVER_SHORT: 'Faltantes y sobrantes',
   CASH_ROUNDING: 'Redondeo de efectivo'
 }

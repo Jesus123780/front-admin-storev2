@@ -9,6 +9,7 @@ import {
 } from 'pkg-components'
 import React from 'react'
 
+import { ProductTaxSection } from '../../tax/ProductTaxSection'
 import type { DetailsField } from '../validation'
 import { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH } from '../validation'
 import styles from './styles.module.css'
@@ -28,6 +29,8 @@ interface FormProductProps {
     ProPrice?: number | string
     ValueDelivery?: number | string
     carProId?: string
+    taxCode?: string | null
+    priceIncludesTax?: boolean | string | null
   }
   handleChange?: ChangeHandler
   setName?: (name: string) => void
@@ -150,6 +153,14 @@ export const FormProduct = ({
           value={values?.carProId}
         />
       </div>
+
+      <ProductTaxSection
+        error={fieldErrors.taxCode}
+        onChange={(name, value) => handleChange({ target: { name, value } })}
+        price={values?.ProPrice}
+        priceIncludesTax={values?.priceIncludesTax}
+        taxCode={values?.taxCode}
+      />
 
       <div className={styles.field}>
         <InputHooks

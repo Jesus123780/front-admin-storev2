@@ -2,7 +2,7 @@
 
 import {
   AwesomeModal, CashPaymentFields, Icon, InputHooks,
-  numberFormat
+  numberFormat, ToggleSwitch
 } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import React, {
@@ -20,9 +20,9 @@ export const ModalSales = ({
   print, setPrint = noAction, totalProductPrice = 0, dataClientes = {},
   values = {}, code, data, delivery, loading, discount = {}, paymentKind,
   setDelivery = noAction, handleChange = noAction, handleSubmit,
-  deliverySection, cashCheckout, previewInput, onCashReceivedChange,
+  deliverySection, tipSection, cashCheckout, previewInput, onCashReceivedChange, authorizationReference,
   paymentConfirmationSection, recoverySection, pendingRecovery = false,
-  paymentBusy = false, requiredAction, ...rest
+  paymentBusy = false, requiredAction, receiptPrintOption, ...rest
 }) => {
   const printZIndex = useModalLayer(Boolean(print))
   const deliveryZIndex = useModalLayer(Boolean(delivery && !print))
@@ -45,6 +45,8 @@ export const ModalSales = ({
   const busy = Boolean(loading || paymentBusy || pending)
   const closeLocked = busy || pendingRecovery
   const receiptValues = resolvedKind === 'non-cash' ? { ...values, change: 0 } : values
+  // D-13: aviso NO bloqueante. `unclassifiedTax` lo deriva useSales del taxPreview.source UNCLASSIFIED (no va a la venta).
+  const unclassifiedNames = [...new Map((data?.PRODUCT || []).filter(line => line?.unclassifiedTax).map(line => [String(line.pId), String(line.pName ?? line.pId)])).values()]
   const preview = useMemo(() => {
     if (!print) { return { ready: false, issue: '' } }
     try {
@@ -56,8 +58,10 @@ export const ModalSales = ({
   }, [previewInput, print])
   const total = cashCheckout?.total ?? totalProductPrice
   const totalValid = cashCheckout?.amountsValid === true && typeof total === 'number' && Number.isFinite(total) && total >= 0
-  const canSubmit = Boolean(print && !busy && !pendingRecovery && cashCheckout?.canSubmit && preview.ready && typeof handleSubmit === 'function')
-  const blocker = pendingRecovery ? 'Verifica el cobro anterior antes de continuar.' : preview.issue || requiredAction?.message || cashCheckout?.message || 'Revisa los datos del cobro antes de confirmar.'
+  // PAY-5 (RT-04-01): sin referencia de autorización no se confirma tarjeta/transferencia (el hook también bloquea).
+  const referenceIssue = authorizationReference?.required ? authorizationReference.issue || '' : ''
+  const canSubmit = Boolean(print && !busy && !pendingRecovery && !referenceIssue && cashCheckout?.canSubmit && preview.ready && typeof handleSubmit === 'function')
+  const blocker = pendingRecovery ? 'Verifica el cobro anterior antes de continuar.' : preview.issue || referenceIssue || requiredAction?.message || cashCheckout?.message || 'Revisa los datos del cobro antes de confirmar.'
   const close = () => { if (!running.current && !closeLocked) { setPrint(false) } }
   const submit = async () => {
     if (!canSubmit || running.current) { return }
@@ -99,6 +103,10 @@ export const ModalSales = ({
         <div className={styles.workspace}>
           <main className={styles.controls} aria-label='Datos del cobro' tabIndex={0}>
             {recoverySection && <div ref={recoveryRef} tabIndex={-1} className={styles.recovery}>{recoverySection}</div>}
+            {unclassifiedNames.length > 0 && <div className={styles.taxNotice} role='status'>
+              <p>{unclassifiedNames.length} producto(s) sin clasificación tributaria: se venden como no gravados. Clasifícalos en Productos.</p>
+              <ul>{unclassifiedNames.map(name => <li key={name}>{name}</li>)}</ul>
+            </div>}
             <section className={styles.card}>
               <div className={styles.sectionHeading}>
                 <span className={styles.step}>01</span><h3>Medio de pago</h3></div><p className={styles.method}>{rest.paymentMethod || 'Sin seleccionar'}</p>
@@ -110,7 +118,27 @@ export const ModalSales = ({
               <summary className={styles.sectionHeading}><span className={styles.step}>02</span><h3>Entrega</h3></summary>
               <div className={styles.delivery}>{deliverySection || <p className={styles.hint}>Sin configuración de entrega disponible.</p>}</div>
             </details>
-            <section className={styles.card} ref={cashRef} tabIndex={-1}><div className={styles.sectionHeading}><span className={styles.step}>03</span><h3>Importes del cobro</h3></div>{hasCashFields && cashCheckout.kind === 'cash' && cashCheckout.hasItems && cashCheckout.amountsValid && cashCheckout.total > 0 ? cashFields : <p className={styles.hint}>{resolvedKind === 'non-cash' ? 'No requiere efectivo ni vuelto.' : 'Revisa los importes en el checkout.'}</p>}</section>
+            {tipSection && <section className={styles.card} aria-label='Propina voluntaria'><div className={styles.sectionHeading}><span className={styles.step}>03</span><h3>Propina (voluntaria)</h3></div>{tipSection}</section>}
+            <section className={styles.card} ref={cashRef} tabIndex={-1}><div className={styles.sectionHeading}><span className={styles.step}>{tipSection ? '04' : '03'}</span><h3>Importes del cobro</h3></div>{hasCashFields && cashCheckout.kind === 'cash' && cashCheckout.hasItems && cashCheckout.amountsValid && cashCheckout.total > 0 ? cashFields : (authorizationReference?.required
+              // PAY-5: el back rechaza tarjeta/transferencia sin la referencia del datáfono o de la transferencia.
+              ? <><InputHooks autoComplete='off' name='authorizationReference' required maxLength={100} disabled={busy || pendingRecovery}
+                  onChange={event => authorizationReference.onChange(event.target.value)} placeholder='Referencia de autorización (datáfono / transferencia)'
+                  title='Referencia de autorización' value={authorizationReference.value} />
+              {referenceIssue && <p className={styles.hint} role='alert'>{referenceIssue}</p>}</>
+              : <p className={styles.hint}>{resolvedKind === 'non-cash' ? 'No requiere efectivo ni vuelto.' : 'Revisa los importes en el checkout.'}</p>)}</section>
+            {receiptPrintOption && <section className={styles.card} aria-label='Impresión del comprobante'>
+              <div className={styles.receiptOption}>
+                <h3>Comprobante impreso</h3>
+                <ToggleSwitch checked={receiptPrintOption.automatic} disabled={closeLocked}
+                  id={`${uid}-receipt-print`} label='Imprimir al confirmar esta venta'
+                  onChange={receiptPrintOption.onChange} size='small' successColor='green' />
+                <p className={styles.hint}>
+                  {receiptPrintOption.storeDefault === null ? 'Consultando la configuración del comercio.' :
+                    `Impresión automática del comercio: ${receiptPrintOption.storeDefault ? 'activada' : 'desactivada'}.`}
+                  {' Esta elección solo se aplica a esta venta.'}
+                </p>
+              </div>
+            </section>}
           </main>
           <aside className={styles.preview} aria-label='Vista previa del comprobante' tabIndex={0}>
             <div className={styles.previewHeading}><h3>Vista previa del ticket</h3><span>No acredita un pago</span></div>

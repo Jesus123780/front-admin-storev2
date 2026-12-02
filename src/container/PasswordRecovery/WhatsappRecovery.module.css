@@ -1,0 +1,150 @@
+.steps {
+  display: grid;
+  gap: var(--spacing-xs);
+  grid-template-columns: repeat(3, 1fr);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.steps li {
+  align-items: center;
+  color: var(--color-text-gray-light);
+  display: flex;
+  flex-direction: column;
+  font-size: var(--font-size-xs);
+  gap: var(--spacing-xs);
+  text-align: center;
+}
+
+.steps li span {
+  align-items: center;
+  border: var(--border-width-xs) solid var(--color-neutral-gray-light);
+  border-radius: var(--border-radius-full);
+  display: inline-flex;
+  font-family: var(--font-family-medium);
+  height: 1.75rem;
+  justify-content: center;
+  width: 1.75rem;
+}
+
+.steps li[data-state='current'] {
+  color: var(--color-text-black);
+  font-family: var(--font-family-medium);
+}
+
+.steps li[data-state='current'] span {
+  background-color: var(--color-primary-red);
+  border-color: var(--color-primary-red);
+  color: var(--color-base-white);
+}
+
+.steps li[data-state='done'] span {
+  background-color: var(--color-feedback-success-light);
+  border-color: var(--color-feedback-success-dark);
+  color: var(--color-feedback-success-dark);
+}
+
+.notice {
+  align-items: flex-start;
+  border-left: var(--border-width-md, 3px) solid var(--color-feedback-info, #2563eb);
+  border-radius: var(--border-radius-xs);
+  background-color: var(--color-background-gray-light);
+  display: flex;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+}
+
+.notice[data-tone='warning'] {
+  border-left-color: var(--color-feedback-warning-dark, #d97706);
+  background-color: var(--color-feedback-warning-light);
+}
+
+.notice[data-tone='error'] {
+  border-left-color: var(--color-feedback-error-dark);
+  background-color: var(--color-primary-red-bg, #fff4f4);
+}
+
+.notice_body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.notice_body strong {
+  color: var(--color-text-black);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-sm);
+}
+
+.notice_body p {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-md);
+  margin: 0;
+}
+
+.notice_body a {
+  text-align: left;
+}
+
+.otp {
+  gap: var(--spacing-sm);
+}
+
+.otp .otp_input,
+.otp_input {
+  border: var(--border-width-xs) solid var(--color-neutral-gray-silver);
+  border-radius: var(--border-radius-xs);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-xl);
+  height: 3.25rem;
+  min-width: 0;
+  width: 100%;
+}
+
+.otp_input:focus {
+  border-color: var(--color-primary-red);
+  outline: none;
+  box-shadow: var(--box-shadow-xs);
+}
+
+.row_links {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+}
+
+.row_links button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.row_links button:disabled {
+  color: var(--color-text-gray-light);
+  cursor: default;
+}
+
+/* Contenedor que recibe el foco al cambiar de paso; no necesita anillo propio. */
+.panel:focus {
+  outline: none;
+}
+
+.phone_field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.phone_field label {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-sm);
+}
+
+.phone_field small {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-xs);
+}

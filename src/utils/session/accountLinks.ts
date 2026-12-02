@@ -2,7 +2,7 @@ import {
   getAccessToken, refreshSession, shouldProactivelyRefresh
 } from '../../../apollo/helpers/session-token'
 import type { MyStoreItem } from '../access/storeQueries'
-import { resolveBackendUrl } from '../network/resolveBackendUrl'
+import { backendBaseUrl } from '../network/backendUrl'
 import type { SessionResponseData } from './buildSessionCookies'
 
 /** Another account of the same person (proven when it was linked). */
@@ -32,7 +32,7 @@ export class AccountLinkRequestError extends Error {
 }
 
 const authUrl = (path: string): string =>
-  `${resolveBackendUrl(process.env.NEXT_PUBLIC_URL_BACK_SERVER)}/api/auth${path}`
+  `${backendBaseUrl()}/api/auth${path}`
 
 /** 401s that mean "the session token is no longer valid" (refresh and retry). */
 const SESSION_401_CODES = new Set([undefined, 'NOT_LINKED'])

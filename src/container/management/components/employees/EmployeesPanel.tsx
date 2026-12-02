@@ -52,15 +52,39 @@ const STATUS_OPTIONS = [
 ]
 
 type Confirm =
-  | { kind: 'suspend' | 'reactivate' | 'remove' | 'revoke', employee: EmployeeMember }
+  | { kind: 'suspend' | 'reactivate' | 'remove' | 'revoke' | 'unlock', employee: EmployeeMember }
   | null
 
 const CONFIRM_COPY = {
   suspend: { title: 'Suspender acceso', body: 'El empleado no podrá ingresar al comercio hasta que lo reactives.', action: 'Suspender' },
   reactivate: { title: 'Reactivar acceso', body: 'El empleado recuperará el acceso con su rol actual.', action: 'Reactivar' },
   remove: { title: 'Quitar empleado', body: 'Se eliminará su acceso a este comercio. Su cuenta personal no se borra.', action: 'Quitar' },
-  revoke: { title: 'Revocar invitación', body: 'El enlace enviado dejará de funcionar.', action: 'Revocar' }
+  revoke: { title: 'Revocar invitación', body: 'El enlace enviado dejará de funcionar.', action: 'Revocar' },
+  unlock: {
+    title: 'Desbloquear acceso',
+    body: 'Se reinician sus reintentos de contraseña y de códigos por WhatsApp. Hazlo solo si confirmaste con la persona que fue ella quien lo intentó. Queda registrado en el historial.',
+    action: 'Desbloquear'
+  }
 }
+
+const LOCK_REASON_LABEL: Record<string, string> = {
+  PASSWORD_ATTEMPTS: 'demasiados intentos de contraseña',
+  RECOVERY_CODES: 'demasiados códigos de recuperación por WhatsApp'
+}
+
+/** "42 min", "1 h 5 min", "menos de 1 min". */
+export const formatRemaining = (ms: number): string => {
+  const minutes = Math.ceil(ms / 60_000)
+  if (minutes <= 1) {return ms < 60_000 ? 'menos de 1 min' : '1 min'}
+  if (minutes < 60) {return `${minutes} min`}
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest ? `${hours} h ${rest} min` : `${hours} h`
+}
+
+/** Locks still running at `now`. */
+export const activeLocks = (employee: EmployeeMember, now: number) =>
+  (employee.accessLocks ?? []).filter(lock => new Date(lock.retryAt).getTime() > now)
 
 interface Props {
   roles: Role[]
@@ -121,7 +145,7 @@ const relativeTime = (value?: string | null): string => {
 }
 
 export const EmployeesPanel = ({ roles }: Props) => {
-  const { can } = useAccess()
+  const { can, isOwner: viewerIsOwner } = useAccess()
   const { sendNotification } = useContext(Context) as unknown as {
     sendNotification: (payload: { title: string, description: string, backgroundColor: string }) => void
   }
@@ -160,6 +184,16 @@ export const EmployeesPanel = ({ roles }: Props) => {
 
   const actions = useEmployeeActions()
 
+  // Reloj para la cuenta regresiva de los bloqueos (solo corre si hay alguno).
+  const [now, setNow] = useState(() => Date.now())
+  const hasLocks = employees.some(employee => (employee.accessLocks ?? []).length > 0)
+  useEffect(() => {
+    if (!hasLocks) {return}
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [hasLocks])
+
   const assignableRoles = useMemo(() => roles.filter(role => role.state === 1 && !isProtectedRole(role)), [roles])
 
   const [inviteTarget, setInviteTarget] = useState<EmployeeMember | null | undefined>(undefined)
@@ -197,6 +231,7 @@ export const EmployeesPanel = ({ roles }: Props) => {
       if (kind === 'reactivate') {await actions.reactivate([employee.eId])}
       if (kind === 'remove') {await actions.remove([employee.eId])}
       if (kind === 'revoke') {await actions.revoke(employee.eId)}
+      if (kind === 'unlock') {await actions.unlockAccess(employee.eId)}
       sendNotification({ title: 'Empleados', description: 'Cambios guardados.', backgroundColor: 'success' })
       setConfirm(null)
     } catch (error) {
@@ -216,11 +251,26 @@ export const EmployeesPanel = ({ roles }: Props) => {
   }
 
   const renderActions = (employee: EmployeeMember) => {
+    const who = employee.name ?? employee.email ?? 'empleado'
+    const unlock = viewerIsOwner && activeLocks(employee, now).length > 0
+      ? (
+        <button
+          aria-label={`Desbloquear acceso: ${who}`}
+          className={styles.icon_action}
+          key='unlock'
+          title='Desbloquear acceso (reinicia sus reintentos)'
+          type='button'
+          onClick={() => setConfirm({ kind: 'unlock', employee })}
+        >
+          <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconFingerPrint' size={18} />
+        </button>
+      )
+      : null
+
     if (employee.isOwner || employee.isSelf) {
-      return null
+      return unlock ? <fieldset className={styles.row_actions} disabled={busyId === employee.eId}>{unlock}</fieldset> : null
     }
 
-    const who = employee.name ?? employee.email ?? 'empleado'
     const action = (
       key: string,
       label: string,
@@ -246,6 +296,7 @@ export const EmployeesPanel = ({ roles }: Props) => {
 
     return (
       <fieldset className={styles.row_actions} disabled={busyId === employee.eId}>
+        {unlock}
         {employee.status === 'INVITED' && canInvite && action('resend', 'Reenviar invitación', 'IconSendMessage', () => setInviteTarget(employee))}
         {employee.status === 'INVITED' && canUpdate && action('revoke', 'Revocar invitación', 'IconCancel', () => setConfirm({ kind: 'revoke', employee }), 'danger')}
         {employee.status !== 'INVITED' && canUpdate && action('role', 'Cambiar rol', 'IconShield', () => { setRoleTarget(employee); setNewRole(employee.role?.idRole ?? '') })}
@@ -291,8 +342,22 @@ export const EmployeesPanel = ({ roles }: Props) => {
           : <span className={styles.muted}>Sin rol</span>
       case 'status': {
         const statusInfo = EMPLOYEE_STATUS_LABEL[employee.status] ?? EMPLOYEE_STATUS_LABEL.ACTIVE
+        const locks = activeLocks(employee, now)
+        if (locks.length === 0) {
+          return <StatusTag label={statusInfo.label} size='sm' tone={statusInfo.tone} />
+        }
+        const until = Math.max(...locks.map(lock => new Date(lock.retryAt).getTime()))
+        const reasons = locks.map(lock => LOCK_REASON_LABEL[lock.reason] ?? lock.reason).join(' y ')
         return (
-          <StatusTag label={statusInfo.label} size='sm' tone={statusInfo.tone} />
+          <div className={styles.status_stack}>
+            <StatusTag label={statusInfo.label} size='sm' tone={statusInfo.tone} />
+            <span
+              className={styles.lock_hint}
+              title={`Bloqueado por ${reasons}. Puede reintentar en ${formatRemaining(until - now)}. Ingresar con Google sigue disponible.`}
+            >
+              <StatusTag label={`Bloqueado · ${formatRemaining(until - now)}`} size='sm' tone='failed' />
+            </span>
+          </div>
         )
       }
       case 'invitation': {
@@ -604,15 +669,19 @@ export const EmployeesPanel = ({ roles }: Props) => {
         footer={false}
         header
         customHeight='min-content'
-        padding='var(--spacing-xl)'
+        padding='0'
         show={showStoreActivity}
-        size={styles.modal_wide}
+        size={styles.activity_modal}
         title='Historial de cambios en empleados'
         zIndex={getGlobalStyle('--z-index-99999')}
         onCancel={() => setShowStoreActivity(false)}
         onHide={() => setShowStoreActivity(false)}
       >
-        {showStoreActivity && <EmployeeActivity />}
+        {showStoreActivity && (
+          <div className={styles.store_activity}>
+            <EmployeeActivity />
+          </div>
+        )}
       </AwesomeModal>
 
       <AccessQrModal employee={accessTarget} onClose={() => setAccessTarget(null)} />

@@ -1,0 +1,34 @@
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm, 0.5rem);
+    min-width: 0;
+}
+
+.title {
+    /* Mismo patrón que el encabezado "Categoría" del formulario: separado de la ayuda anterior y
+       con espacio para la etiqueta flotante del primer selector. */
+    margin: var(--spacing-2xl, 1.5rem) 0 var(--spacing-2xl, 1.5rem);
+}
+
+/* Vista previa con el estilo de las ayudas del formulario: sin fondo, legible. */
+.preview {
+    margin: 0;
+    font-size: 0.875rem !important;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+}
+
+.error {
+    font-size: 0.75rem;
+    color: var(--color-feedback-error-dark, #c62828);
+}
+
+/* R2.08: agrupa los selects fiscales para deshabilitarlos juntos. */
+.fieldset {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+  display: contents;
+}

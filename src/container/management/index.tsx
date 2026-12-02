@@ -1,7 +1,7 @@
 'use client'
 
 import {
- usePathname, useRouter, useSearchParams 
+ usePathname, useRouter, useSearchParams
 } from 'next/navigation'
 import {
   AwesomeModal,
@@ -23,9 +23,9 @@ import {
 
 import { useAccess } from '../../context/AccessContext'
 import { Context } from '../../context/Context'
-import { FormRoles } from './components/create/roles'
 import { EmployeesPanel } from './components/employees/EmployeesPanel'
-import { ListRoles } from './components/view/roles/list'
+import { RoleEditorModal } from './components/roles/RoleEditorModal'
+import { ListRoles } from './components/roles/RoleList'
 import {
   buildPaginationItems,
   buildReorder,
@@ -387,28 +387,12 @@ export const ContainerManagement = () => {
         <p className={styles.muted}>No tienes permisos para administrar roles ni empleados.</p>
       )}
 
-      {/* Create / edit role */}
-
-      <AwesomeModal
-        footer={false}
-        header
-        show={modal !== null}
-        size='medium'
-        title={modal?.mode === 'edit' ? 'Editar rol' : 'Crear rol'}
-        zIndex={getGlobalStyle('--z-index-99999')}
-        onCancel={closeRoleModal}
-        onHide={closeRoleModal}
-      >
-        {modal && (
-          <FormRoles
-            key={modal.mode === 'edit' ? modal.role.idRole : 'create'}
-            loading={creating || updating}
-            role={modal.mode === 'edit' ? modal.role : null}
-            onCancel={closeRoleModal}
-            onSubmit={handleSubmitRole}
-          />
-        )}
-      </AwesomeModal>
+      <RoleEditorModal
+        modal={modal}
+        loading={creating || updating}
+        onClose={closeRoleModal}
+        onSubmit={handleSubmitRole}
+      />
 
       {/* Remove roles */}
 

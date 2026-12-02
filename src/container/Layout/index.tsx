@@ -84,7 +84,9 @@ import { AccessGuard, START_PAGE_FLAG } from './AccessGuard'
 import { AccessSync } from './AccessSync'
 import { Footer } from './Footer/index'
 import { heights, widths } from './helpers'
-import { type AvailabilityStatus, inventoryQueriesToResync, shouldResyncInventory } from './inventoryResync'
+import {
+  type AvailabilityStatus, inventoryQueriesToResync, shouldResyncInventory
+} from './inventoryResync'
 import { PageBreadcrumbs } from './PageBreadcrumbs'
 import { StoreMembershipCheck } from './StoreMembershipCheck'
 import { StoreSwitcher } from './StoreSwitcher'
@@ -351,6 +353,14 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   const canCreateSale = canAccess('orders', 'create')
   const canSeeSales = canAccess('orders', 'read') || canAccess('dashboard', 'read')
   const canSeeFinance = canAccess('finance', 'read') || canAccess('dashboard', 'read')
+  // Orders bell, pending-orders panel, live order alerts and push: only for roles that read orders.
+  const canSeeOrders = canAccess('orders', 'read')
+  // Device notifications (orders and messages) live in the settings hub.
+  const canSeeNotifications = canSeeOrders || canAccess('whatsapp', 'read')
+  // Same rule as the cards of /configuration: show the entry only if it has something besides the profile.
+  const canSeeSettings = canSeeNotifications || canAccess('settings', 'read') || canAccess('schedules', 'read') ||
+    canAccess('roles', 'read') || canAccess('employees', 'read')
+  const settingsHref = canSeeSettings ? '/configuration' : null
 
   // Quick actions of the side menu, by role.
   const asideActions = useMemo(() => ({
@@ -359,8 +369,11 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     createSale: canCreateSale,
     editModules: canAccess('settings', 'update'),
     editDeliveryTime: canAccess('schedules', 'update'),
-    editGoals: canAccess('settings', 'update') || canAccess('dashboard', 'update')
-  }), [canAccess, canCreateSale])
+    editGoals: canAccess('settings', 'update') || canAccess('dashboard', 'update'),
+    viewDashboard: canAccess('dashboard', 'read'),
+    viewOrders: canSeeOrders,
+    viewSettings: canSeeSettings
+  }), [canAccess, canCreateSale, canSeeOrders, canSeeSettings])
 
   const [count, { loading: loadingCount }] =
     useTotalSales({ skip: !canSeeSales })
@@ -521,7 +534,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     }
   ] = useManageNewOrder({
     client,
-    idStore,
+    idStore: canSeeOrders ? idStore : '',
     setCountOrders,
     setIsOpenOrder,
     sendNotification: sendOrderNotification,
@@ -572,8 +585,9 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     ]
   )
 
+  // Without access to orders there is no live subscription (no toasts, sound or push).
   newStoreOrderSubscription(
-    idStore,
+    canSeeOrders ? idStore : '',
     handleIncomingOrder
   )
 
@@ -1070,7 +1084,10 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           userSubscription={userSubscription}
           salesOpen={salesOpen}
           canCreateSale={canCreateSale}
-          settingsHref='/configuration'
+          settingsHref={settingsHref}
+          showOrders={canSeeOrders}
+          showActivity={canSeeNotifications || canSeeFinance}
+          showFinancialActivity={canSeeFinance}
           setIsOpenOrder={handleSetIsOpenOrder}
           setSalesOpen={setSalesOpen}
           theme={theme}
@@ -1104,7 +1121,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           setShowComponentModal={setShowComponentModal}
           version={version}
           user={dataUser}
-          settingsHref='/configuration'
+          settingsHref={settingsHref ?? undefined}
           profileHref='/configuration/profile'
           onLogout={async () => { await onClickLogout() }}
           accountGroups={accountGroups}

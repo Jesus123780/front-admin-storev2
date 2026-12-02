@@ -28,6 +28,7 @@ jest.mock('pkg-components', () => {
         Text: ({ children }: any) => React.createElement('span', null, children),
         Column: ({ children }: any) => React.createElement('div', null, children),
         Icon: () => React.createElement('span', { 'data-test-id': 'icon' }),
+        StatusTag: ({ label }: any) => React.createElement('span', null, label),
         LoadingButton: () => React.createElement('span', null, 'loading'),
         Button: ({ children, onClick, disabled, type }: any) =>
             React.createElement(

@@ -91,6 +91,9 @@ export const validateMerchantStep = (
       }
     }
     required(errors, 'taxRegime', form.taxRegime, 'Selecciona el régimen tributario')
+    if (form.personType === 'JURIDICA' && form.taxRegime === 'NO_RESPONSABLE_IVA') {
+      errors.taxRegime = 'Una persona jurídica no puede ser no responsable de IVA'
+    }
   }
 
   if (step === MERCHANT_STEPS.ACTIVITY) {

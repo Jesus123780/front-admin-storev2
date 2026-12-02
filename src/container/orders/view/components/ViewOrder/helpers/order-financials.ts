@@ -28,6 +28,19 @@ export function getSummary(f?: SaleFinancials | null, legacy?: (OrderTotalRow | 
     const netEqualsPayable = moneyMinor(f.exact?.netTotal ?? f.netTotal) !== null && moneyMinor(f.exact?.netTotal ?? f.netTotal) === moneyMinor(f.exact?.payableTotal ?? f.payableTotal)
     const rows = summary.filter(r => trusted || allowedUnverified.has(r.key)).filter(r => r.key !== 'payableTotal' && !(netEqualsPayable && r.key === 'netTotal'))
       .map(r => makeRow(r,r.key,r.effect,currency))
+    // TAX-3.4: impuesto real del snapshot. Incluido = informativo; excluido = suma (ya está en el total).
+    const tax = (f as { tax?: { includedTotal?: unknown; addedTotal?: unknown } | null }).tax
+    if (tax) {
+      // El back también emite filas fiscales en `summary` (totalVat / taxIncluded): se sustituyen, no se duplican.
+      const TAX_KEYS = new Set(['totalVat', 'taxIncluded', 'taxAdded'])
+      const at = rows.findIndex((r: DisplayRow) => TAX_KEYS.has(r.key))
+      const taxRows: DisplayRow[] = []
+      if (isPositiveMoney(tax.addedTotal)) {taxRows.push({ key: 'taxAdded', label: 'Impuestos (sumados al precio)', text: formatCOP(tax.addedTotal, currency), effect: 'ADD', unit: 'MONEY' })}
+      if (isPositiveMoney(tax.includedTotal)) {taxRows.push({ key: 'taxIncluded', label: 'Impuestos incluidos en los precios', text: formatCOP(tax.includedTotal, currency), effect: 'INFO', unit: 'MONEY' })}
+      const kept = rows.filter((r: DisplayRow) => !TAX_KEYS.has(r.key))
+      kept.splice(at < 0 ? kept.length : at, 0, ...taxRows)
+      rows.splice(0, rows.length, ...kept)
+    }
     // Never infer from legacy rows when a structured financial response exists.
     const final = formatCOP(f.exact?.payableTotal ?? f.payableTotal,currency)
     return { rows, final, finalLabel: f.source === 'persisted' ? 'Total de la venta' : 'Total de referencia', mode: trusted ? 'verified' as const : 'review' as const }
