@@ -158,7 +158,7 @@ async function startStandalone(env: NodeJS.ProcessEnv): Promise<RealtimeHub> {
     })
   )
   server.on('upgrade', (req, socket, head) => {
-    if (!hub.handleUpgrade(req, socket, head) && !handleOtherUpgrade?.(req, socket, head)) {socket.destroy()}
+    if (!hub.handleUpgrade(req, socket, head)) {socket.destroy()}
   })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
