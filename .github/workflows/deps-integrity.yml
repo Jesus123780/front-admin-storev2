@@ -1,0 +1,47 @@
+# R1.04 (DEP/ARC-8): instalación reproducible y una sola versión de exact-cart-totals.
+# Fallará hasta publicar exact-cart-totals@16.0.0 en el registro (R1.02/R1.03).
+name: Deps integrity
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  deps-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.21.0'
+          cache: npm
+      - name: Install (lockfile)
+        run: npm ci
+      - name: exact-cart-totals resolved once
+        run: |
+          npm ls exact-cart-totals --all
+          npm ls exact-cart-totals --all --json | node -e '
+            const tree = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const versions = new Set();
+            const walk = (deps = {}) => {
+              for (const [name, node] of Object.entries(deps)) {
+                if (name === "exact-cart-totals" && node.version) versions.add(node.version);
+                walk(node.dependencies);
+              }
+            };
+            walk(tree.dependencies);
+            if (versions.size !== 1) {
+              console.error("exact-cart-totals debe resolverse a una sola versión; encontradas:", [...versions]);
+              process.exit(1);
+            }
+            console.log("exact-cart-totals", [...versions][0]);
+          '
+      - name: Typecheck
+        run: npm run type-check
+      - name: Tests
+        run: npm test
