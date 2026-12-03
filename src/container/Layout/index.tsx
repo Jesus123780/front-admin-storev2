@@ -93,7 +93,19 @@ import { StoreSwitcher } from './StoreSwitcher'
 import styles from './styles.module.css'
 import { useNumberLocaleSync } from './useNumberLocaleSync'
 import { UserPreferencesSync } from './UserPreferencesSync'
-import { useStoreSwitch } from './useStoreSwitch'
+import { INVITATIONS_OPTION, useStoreSwitch } from './useStoreSwitch'
+
+/** Temporary QR sessions are store-bound. This claim is only used for display. */
+const isTemporaryStoreSession = (idStore: string): boolean => {
+  const payload = idStore ? Cookies.get('session')?.split('.')[1] : undefined
+  if (!payload) {return false}
+  try {
+    const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { purpose?: string, tid?: string } | null
+    return claims?.purpose === 'EMPLOYEE_ACCESS' && claims.tid === idStore
+  } catch {
+    return false
+  }
+}
 
 interface MemoLayoutProps {
   children: React.ReactNode
@@ -328,15 +340,16 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   const [dataStore] = useStore()
 
   const idStore = dataStore?.idStore ?? ''
+  const temporaryStoreSession = isTemporaryStoreSession(idStore)
   // Una sola instancia para el selector del header y el menú de cuenta del Aside.
-  const storeSwitch = useStoreSwitch(idStore)
+  const storeSwitch = useStoreSwitch(temporaryStoreSession ? '' : idStore)
   // Menú de cuenta: "Agregar comercio" ya cubre vincular una cuenta, así que la acción
   // de enlaces solo se muestra para administrar las que ya existen.
   const accountGroups = useMemo(() => storeSwitch.groups
     .map(group => ({
       label: group.label,
       options: group.options
-        .filter(option => option.kind !== 'action' || storeSwitch.hasLinkedAccounts)
+        .filter(option => option.kind !== 'action' || option.value === INVITATIONS_OPTION || storeSwitch.hasLinkedAccounts)
         .map(option => ({
           ...option,
           selected: option.value === storeSwitch.selectedValue
@@ -1092,7 +1105,14 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           setSalesOpen={setSalesOpen}
           theme={theme}
           toggleTheme={handleToggleTheme}
-          storeSlot={<StoreSwitcher idStore={idStore} variant='header' controller={storeSwitch} />}
+          storeSlot={(
+            <StoreSwitcher
+              controller={storeSwitch}
+              idStore={idStore}
+              temporaryStoreName={temporaryStoreSession ? dataStore.storeName || 'Comercio' : undefined}
+              variant='header'
+            />
+          )}
         />
 
         <Aside
@@ -1124,9 +1144,9 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           settingsHref={settingsHref ?? undefined}
           profileHref='/configuration/profile'
           onLogout={async () => { await onClickLogout() }}
-          accountGroups={accountGroups}
+          accountGroups={temporaryStoreSession ? undefined : accountGroups}
           onSelectAccount={value => { void storeSwitch.onSelect(value) }}
-          onAddAccount={storeSwitch.addStore}
+          onAddAccount={temporaryStoreSession ? undefined : storeSwitch.addStore}
         />
 
         <div

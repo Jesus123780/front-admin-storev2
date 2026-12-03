@@ -47,6 +47,16 @@ const fillIdentity = () => {
 describe('WhatsappRecovery', () => {
   beforeEach(() => { jest.clearAllMocks() })
 
+  it('no solicita un código si el correo tiene solo números', () => {
+    render(<WhatsappRecovery next={null} />)
+
+    fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: '2353452345325423' } })
+    fireEvent.change(screen.getByLabelText('Tu número de WhatsApp'), { target: { value: '300 123 4567' } })
+    fireEvent.click(screen.getByText('Enviarme un código por WhatsApp'))
+
+    expect(startWhatsappRecovery).not.toHaveBeenCalled()
+  })
+
   it('flujo completo: código por WhatsApp → nueva contraseña', async () => {
     startWhatsappRecovery.mockResolvedValue({ status: 'CODE_SENT', challenge: 'c'.repeat(43), maskedPhone: '+57 ••• 4567', storeName: 'Remo', expiresAt: '', sendsLeft: 3, attemptsLeft: 5 })
     verifyWhatsappRecovery.mockResolvedValue({ status: 'VERIFIED', resetToken: 'r'.repeat(43), expiresAt: '' })

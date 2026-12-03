@@ -10,19 +10,20 @@ import {
 } from '../../utils/access/storeQueries'
 import {
   AccountLinkRequestError,
-  fetchLinkedAccounts, LINKED_ACCOUNTS_CHANGED, type LinkedAccount, type SwitchProof, switchToLinkedAccount
+  completeBrokerAccountSwitch, fetchLinkedAccounts, LINKED_ACCOUNTS_CHANGED, type LinkedAccount, type SwitchProof, switchToLinkedAccount
 } from '../../utils/session/accountLinks'
 import { buildSessionCookies } from '../../utils/session/buildSessionCookies'
-import {
-  GoogleIdTokenError, loadGoogleIdentity, requestGoogleIdToken
-} from '../../utils/session/googleIdToken'
+import { requestAccountSwitchIdentity } from '../../utils/session/identityBroker'
 import { navigateTo } from '../../utils/session/navigate'
+import { clearStoreCookies } from '../../utils/session/sessionCookies'
 import { useSetSession } from '../../utils/session/useSetSession'
 
 export const LINKS_PAGE = '/account/links'
+const INVITATIONS_PAGE = '/account/invitations'
+export const INVITATIONS_OPTION = 'action|invitations'
 
 export interface SwitchOption {
-  /** `store|id`, `account|userId|id` or `action|links`. */
+  /** `store|id`, `account|userId[|id]` or `action|name`. */
   value: string
   label: string
   hint?: string
@@ -36,11 +37,12 @@ export interface SwitchGroup {
 
 export interface StepUp {
   userId: string
-  idStore: string
+  idStore?: string
   email: string
 }
 
-export const roleHint = (isOwner: boolean): string => (isOwner ? 'Propietario' : 'Empleado')
+export const roleHint = (isOwner: boolean, roleName?: string | null): string =>
+  isOwner ? 'Propietario' : roleName?.trim() || 'Empleado'
 
 /**
  * Estado y acciones para moverse entre los comercios de la persona:
@@ -56,7 +58,7 @@ export const useStoreSwitch = (idStore: string) => {
   const [error, setError] = useState<string | null>(null)
   const [linked, setLinked] = useState<LinkedAccount[]>([])
   const [stepUp, setStepUp] = useState<StepUp | null>(null)
-  const [googleReady, setGoogleReady] = useState(false)
+  const googleReady = process.env.NEXT_PUBLIC_AUTH_BROKER_ENABLED === 'true'
   const [password, setPassword] = useState('')
 
   const { data } = useQuery<{ myStores: MyStoreItem[] }>(MY_STORES, {
@@ -83,30 +85,30 @@ export const useStoreSwitch = (idStore: string) => {
     }
   }, [idStore])
 
-  useEffect(() => {
-    if (!stepUp) {return}
-    loadGoogleIdentity().then(() => setGoogleReady(true)).catch(() => setGoogleReady(false))
-  }, [stepUp])
-
   const stores = useMemo(() => data?.myStores ?? [], [data])
   const current = stores.find(store => store.idStore === idStore)
+  const linkedOwnerEmail = linked.find(account =>
+    account.stores.some(store => store.idStore === idStore && store.isOwner)
+  )?.email
 
   const groups = useMemo<SwitchGroup[]>(() => [
     {
-      label: 'Esta cuenta',
+      label: 'Cuenta actual',
       options: stores.map(store => ({
-        value: `store|${store.idStore}`, label: store.storeName, hint: roleHint(store.isOwner), kind: 'store' as const
+        value: `store|${store.idStore}`, label: store.storeName, hint: roleHint(store.isOwner, store.roleName), kind: 'store' as const
       }))
     },
-    ...linked.filter(account => account.stores.length > 0).map(account => ({
+    ...linked.map(account => ({
       label: account.email,
-      options: account.stores.map(store => ({
-        value: `account|${account.userId}|${store.idStore}`, label: store.storeName, hint: roleHint(store.isOwner), kind: 'account' as const
-      }))
+      options: account.stores.length > 0
+        ? account.stores.map(store => ({
+            value: `account|${account.userId}|${store.idStore}`, label: store.storeName, hint: roleHint(store.isOwner, store.roleName), kind: 'account' as const
+          }))
+        : [{ value: `account|${account.userId}`, label: 'Abrir cuenta', hint: 'Sin comercios activos', kind: 'account' as const }]
     })),
     {
       label: 'Cuentas',
-      options: [{
+      options: [{ value: INVITATIONS_OPTION, label: 'Invitaciones pendientes', kind: 'action' as const }, {
         value: 'action|links',
         label: linked.length > 0 ? 'Administrar cuentas vinculadas…' : 'Vincular otra cuenta mía…',
         kind: 'action' as const
@@ -116,14 +118,15 @@ export const useStoreSwitch = (idStore: string) => {
 
   const selectedValue = `store|${idStore}`
 
-  const switchAccount = useCallback(async (userId: string, targetStore: string, proof: SwitchProof = {}) => {
+  const switchAccount = useCallback(async (userId: string, targetStore?: string, proof: SwitchProof = {}) => {
     setSwitching(true)
     setError(null)
     try {
       const session = await switchToLinkedAccount(userId, targetStore, proof)
-      const { cookies } = buildSessionCookies(session)
+      const { cookies, storeId } = buildSessionCookies(session)
       await handleSession({ cookies })
-      navigateTo('/dashboard')
+      if (!storeId) {clearStoreCookies()}
+      navigateTo(storeId ? '/dashboard' : '/merchant')
     } catch (cause) {
       setSwitching(false)
       if (cause instanceof AccountLinkRequestError && cause.code === 'STEP_UP_REQUIRED') {
@@ -141,7 +144,7 @@ export const useStoreSwitch = (idStore: string) => {
     setError(null)
     setStepUp(null)
     if (kind === 'action') {
-      navigateTo(LINKS_PAGE)
+      navigateTo(value === INVITATIONS_OPTION ? INVITATIONS_PAGE : LINKS_PAGE)
       return
     }
     if (kind === 'store' && first && first !== idStore) {
@@ -151,22 +154,28 @@ export const useStoreSwitch = (idStore: string) => {
       navigateTo('/dashboard')
       return
     }
-    if (kind === 'account' && first && second) {
+    if (kind === 'account' && first) {
       await switchAccount(first, second)
     }
   }, [handleSession, idStore, selectedValue, switchAccount, switching])
 
   const confirmWithGoogle = useCallback(() => {
     if (!stepUp || switching) {return}
-    // Opens the popup synchronously inside this click.
-    requestGoogleIdToken()
-      .then(async idToken => { await switchAccount(stepUp.userId, stepUp.idStore, { idToken }) })
-      .catch(cause => {
-        if (!(cause instanceof GoogleIdTokenError && cause.cancelled)) {
-          setError(cause instanceof Error ? cause.message : 'No fue posible confirmar con Google.')
-        }
+    setSwitching(true)
+    setError(null)
+    requestAccountSwitchIdentity(stepUp.userId, stepUp.idStore)
+      .then(async result => {
+        const session = await completeBrokerAccountSwitch(result.transactionId, result.assertion)
+        const { cookies, storeId } = buildSessionCookies(session)
+        await handleSession({ cookies })
+        if (!storeId) {clearStoreCookies()}
+        navigateTo(storeId ? '/dashboard' : '/merchant')
       })
-  }, [stepUp, switchAccount, switching])
+      .catch(cause => {
+        setSwitching(false)
+        setError(cause instanceof Error ? cause.message : 'No fue posible confirmar con Google.')
+      })
+  }, [handleSession, stepUp, switching])
 
   const confirmWithPassword = useCallback(async (event: FormEvent) => {
     event.preventDefault()
@@ -188,6 +197,7 @@ export const useStoreSwitch = (idStore: string) => {
     idStore,
     stores,
     current,
+    linkedOwnerEmail,
     groups,
     selectedValue,
     switching,

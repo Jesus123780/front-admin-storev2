@@ -148,3 +148,7 @@
   color: var(--color-text-gray-light);
   font-size: var(--font-size-xs);
 }
+
+.phone_field:has([id='recovery-phone-error']) small {
+  margin-block-start: 2.1rem;
+}

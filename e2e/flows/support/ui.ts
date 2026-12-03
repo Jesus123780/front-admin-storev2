@@ -42,9 +42,11 @@ export const openDashboard = async (page: Page): Promise<void> => {
 }
 
 /** The "Comercio" selector in the layout (an accessible listbox). */
+const storeSwitcherTrigger = (page: Page) => page.getByRole('button', { name: /^Comercio / })
+
 export const storeSwitcher = {
-  trigger: (page: Page) => page.locator('button[aria-haspopup="listbox"]').filter({ has: page.locator('#store-switcher-value') }),
-  current: (page: Page) => page.locator('#store-switcher-value'),
+  trigger: storeSwitcherTrigger,
+  current: storeSwitcherTrigger,
   open: async (page: Page) => {
     await storeSwitcher.trigger(page).click()
     await expect(page.getByRole('listbox')).toBeVisible()

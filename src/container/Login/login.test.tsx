@@ -1,4 +1,5 @@
 import {
+    act,
     fireEvent,
     render,
     screen,
@@ -84,7 +85,7 @@ jest.mock('npm-pkg-hook', () => ({
 }))
 
 jest.mock('../../../apollo/getDeviceId', () => ({
-    getDeviceId: jest.fn(() => Promise.resolve('device-123')),
+    getDeviceId: jest.fn(() => Promise.resolve('a'.repeat(64))),
 }))
 
 jest.mock('../../utils/session/useSetSession', () => ({
@@ -248,7 +249,7 @@ describe('Login', () => {
         })))
         expect(fetchMock).toHaveBeenNthCalledWith(1, 'http://localhost/api/auth/identity/start', expect.objectContaining({
             method: 'POST', credentials: 'include',
-            body: JSON.stringify({ purpose: 'LOGIN' })
+            body: JSON.stringify({ deviceId: 'a'.repeat(64), purpose: 'LOGIN' })
         }))
         expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://localhost/api/auth/identity/complete', expect.objectContaining({
             method: 'POST', credentials: 'include',
@@ -261,5 +262,40 @@ describe('Login', () => {
         renderLogin({ isElectron: false })
 
         expect(screen.getByText('Continuar con Google')).toBeInTheDocument()
+    })
+
+    it('shows the Google cooldown and enables sign-in when it expires', async () => {
+        jest.useFakeTimers()
+        const close = jest.fn()
+        window.open = jest.fn(() => ({ close }) as unknown as Window)
+        const fetchMock = jest.fn().mockResolvedValue({
+            ok: false,
+            status: 429,
+            json: async () => ({ retryAfterSeconds: 313 })
+        })
+        Object.defineProperty(globalThis, 'fetch', {
+            configurable: true, writable: true, value: fetchMock
+        })
+
+        try {
+            renderLogin()
+            const google = screen.getByRole('button', { name: 'Continuar con Google' })
+            fireEvent.click(google)
+
+            expect(await screen.findByRole('timer')).toHaveTextContent('5:13')
+            expect(google).toBeDisabled()
+            expect(close).toHaveBeenCalledTimes(1)
+            fireEvent.click(google)
+            expect(fetchMock).toHaveBeenCalledTimes(1)
+
+            act(() => { jest.advanceTimersByTime(1000) })
+            expect(screen.getByRole('timer')).toHaveTextContent('5:12')
+
+            act(() => { jest.advanceTimersByTime(312_000) })
+            expect(screen.queryByRole('timer')).not.toBeInTheDocument()
+            expect(google).toBeEnabled()
+        } finally {
+            jest.useRealTimers()
+        }
     })
 })

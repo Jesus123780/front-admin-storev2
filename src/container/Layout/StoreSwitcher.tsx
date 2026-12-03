@@ -1,13 +1,16 @@
 'use client'
 
-import { Icon } from 'pkg-components'
+import { useQuery } from '@apollo/client'
+import { Icon, StatusTag } from 'pkg-components'
 import {
   type CSSProperties, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState
 } from 'react'
 
+import { useAccess } from '../../context/AccessContext'
+import { MY_PENDING_INVITATIONS, type MyPendingInvitation } from '../../utils/access/storeQueries'
 import styles from './StoreSwitcher.module.css'
 import {
-  roleHint, type StoreSwitchController, useStoreSwitch
+  INVITATIONS_OPTION, roleHint, type StoreSwitchController, useStoreSwitch
 } from './useStoreSwitch'
 
 
@@ -25,6 +28,22 @@ const StoreAvatar = ({ name, seed }: { name: string, seed: string }) => (
   <span aria-hidden='true' className={styles.avatar} style={{ '--avatar-hue': hueOf(seed) } as CSSProperties}>
     {initialsOf(name)}
   </span>
+)
+
+const StoreRoleTag = ({ label, description }: { label: string, description: string }) => (
+  <StatusTag
+    hideIcon
+    className={styles.roleTag}
+    label={(
+      <span className={styles.roleTagLabel}>
+        <span aria-hidden='true'><Icon color='currentColor' icon='IconShield' size={13} /></span>
+        <span>{label}</span>
+      </span>
+    )}
+    size='sm'
+    title={description}
+    tone='success'
+  />
 )
 
 const Check = () => (
@@ -53,19 +72,27 @@ const LinkIcon = () => (
 export const StoreSwitcher = ({
   idStore,
   variant = 'page',
-  controller
+  controller,
+  temporaryStoreName
 }: {
   idStore: string
   /** 'header': compacto, sin padding y con el menú alineado a la izquierda. */
   variant?: 'page' | 'header'
   controller?: StoreSwitchController
+  temporaryStoreName?: string
 }) => {
-  const own = useStoreSwitch(controller ? '' : idStore)
+  const own = useStoreSwitch(controller || temporaryStoreName ? '' : idStore)
+  const access = useAccess()
   const {
-    current, groups, selectedValue, switching, error, stepUp, googleReady,
+    current, linkedOwnerEmail, groups, selectedValue, switching, error, stepUp, googleReady,
     password, setPassword, onSelect, confirmWithGoogle, confirmWithPassword, cancelStepUp
   } = controller ?? own
   const [open, setOpen] = useState(false)
+  const { data: pendingData } = useQuery<{ myPendingInvitations: MyPendingInvitation[] }>(MY_PENDING_INVITATIONS, {
+    skip: !open || !current || Boolean(temporaryStoreName),
+    fetchPolicy: 'cache-and-network'
+  })
+  const pendingCount = pendingData?.myPendingInvitations.length ?? 0
   const [revealPassword, setRevealPassword] = useState(false)
   // No dejar la contraseña visible para la próxima confirmación.
   useEffect(() => { if (!stepUp) {setRevealPassword(false)} }, [stepUp])
@@ -75,6 +102,7 @@ export const StoreSwitcher = ({
   const optionRefs = useRef<Array<HTMLLIElement | null>>([])
   const listId = useId()
   const labelId = useId()
+  const valueId = useId()
 
   const flat = useMemo(() => groups.flatMap(group => group.options), [groups])
 
@@ -102,7 +130,31 @@ export const StoreSwitcher = ({
     if (open) {optionRefs.current[activeIndex]?.focus()}
   }, [activeIndex, open])
 
-  if (!idStore || !current) {return null}
+  if (!idStore) {return null}
+
+  const wrapperClass = `${styles.wrapper} ${variant === 'header' ? styles.inHeader : ''}`
+  if (temporaryStoreName) {
+    return (
+      <div className={wrapperClass}>
+        <div className={styles.switcher}>
+          <div aria-label='Acceso temporal por código QR' className={`${styles.trigger} ${styles.temporary}`} role='group' title='Acceso temporal por código QR'>
+            <StoreAvatar name={temporaryStoreName} seed={idStore} />
+            <span className={styles.triggerText}>
+              <span className={styles.triggerName}>{temporaryStoreName}</span>
+              <StoreRoleTag description='Acceso temporal por código QR' label='Invitado por QR' />
+            </span>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  if (!current) {return null}
+
+  const isOwner = access.ready ? access.isOwner : current.isOwner
+  const activeRole = roleHint(isOwner, access.ready ? access.roleName : current.roleName)
+  const accessDescription = isOwner
+    ? `Tu cuenta es propietaria de ${current.storeName}.`
+    : `Tu cuenta entra a ${current.storeName} con el rol ${activeRole}.`
 
   const openMenu = (index?: number) => {
     if (switching) {return}
@@ -148,7 +200,7 @@ export const StoreSwitcher = ({
   }
 
   return (
-    <div className={`${styles.wrapper} ${variant === 'header' ? styles.inHeader : ''}`}>
+    <div className={wrapperClass}>
       <div className={styles.switcher} ref={rootRef}>
         <span className={styles.label} id={labelId}>Comercio</span>
         <button
@@ -156,7 +208,7 @@ export const StoreSwitcher = ({
           aria-controls={open ? listId : undefined}
           aria-expanded={open}
           aria-haspopup='listbox'
-          aria-labelledby={`${labelId} store-switcher-value`}
+          aria-labelledby={`${labelId} ${valueId}`}
           className={styles.trigger}
           disabled={switching}
           ref={triggerRef}
@@ -165,9 +217,11 @@ export const StoreSwitcher = ({
           onKeyDown={onTriggerKeyDown}
         >
           <StoreAvatar name={current.storeName} seed={current.idStore} />
-          <span className={styles.triggerText} id='store-switcher-value'>
+          <span className={styles.triggerText} id={valueId}>
             <span className={styles.triggerName}>{current.storeName}</span>
-            <span className={styles.triggerHint}>{switching ? 'Cambiando…' : roleHint(current.isOwner)}</span>
+            {switching
+              ? <span className={styles.triggerHint}>Cambiando…</span>
+              : <StoreRoleTag description={accessDescription} label={activeRole} />}
           </span>
           <Chevron open={open} />
         </button>
@@ -175,6 +229,7 @@ export const StoreSwitcher = ({
         {open && (
           <ul
             aria-activedescendant={`${listId}-${activeIndex}`}
+            aria-describedby={`${listId}-access`}
             aria-labelledby={labelId}
             className={styles.menu}
             id={listId}
@@ -182,6 +237,13 @@ export const StoreSwitcher = ({
             tabIndex={-1}
             onKeyDown={onListKeyDown}
           >
+            <li className={styles.roleSummary} id={`${listId}-access`} role='presentation'>
+              <strong>Acceso actual</strong>
+              <span>{accessDescription}</span>
+              {!isOwner && linkedOwnerEmail && (
+                <span>Para entrar como propietario, selecciona <strong>{current.storeName}</strong> bajo <strong>{linkedOwnerEmail}</strong>.</span>
+              )}
+            </li>
             {groups.map(group => (
               <li key={group.label} role='presentation'>
                 <ul aria-label={group.label} className={styles.group} role='group'>
@@ -189,6 +251,7 @@ export const StoreSwitcher = ({
                   {group.options.map(option => {
                     const index = flat.indexOf(option)
                     const selected = option.value === selectedValue
+                    const invitations = option.value === INVITATIONS_OPTION
                     const storeId = option.value.split('|').pop() ?? option.value
                     return (
                       <li
@@ -208,12 +271,13 @@ export const StoreSwitcher = ({
                         onMouseEnter={() => setActiveIndex(index)}
                       >
                         {option.kind === 'action'
-                          ? <span aria-hidden='true' className={styles.actionIcon}><LinkIcon /></span>
+                          ? <span aria-hidden='true' className={styles.actionIcon}>{invitations ? <Icon color='currentColor' icon='IconEmail' size={16} /> : <LinkIcon />}</span>
                           : <StoreAvatar name={option.label} seed={storeId} />}
                         <span className={styles.optionText}>
                           <span className={styles.optionName}>{option.label}</span>
-                          {option.hint && <span className={styles.optionHint}>{option.hint}</span>}
+                          {option.hint && <span className={styles.optionHint}>{selected ? activeRole : option.hint}</span>}
                         </span>
+                        {invitations && pendingCount > 0 && <StatusTag hideIcon label={pendingCount} size='sm' tone='pending' />}
                         {selected && <Check />}
                       </li>
                     )

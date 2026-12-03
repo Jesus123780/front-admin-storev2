@@ -171,6 +171,12 @@
   width: min(44rem, calc(100vw - 2 * var(--spacing-lg)));
 }
 
+.invite_modal[role='dialog'] {
+  max-width: calc(100vw - 24px);
+  min-width: 0;
+  width: 48rem;
+}
+
 .activity_modal {
   box-sizing: border-box;
   max-width: 100%;
@@ -314,9 +320,22 @@
 }
 
 .channel_options {
+  align-items: start;
   display: grid;
   gap: var(--spacing-md);
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.channel_unavailable .channel_option {
+  width: 100%;
+}
+
+.channel_status {
+  margin-inline-start: auto;
+}
+
+.channel_unavailable .channel_note {
+  margin: var(--spacing-sm) 0 0;
 }
 
 .channel_option,
@@ -439,14 +458,14 @@
 
 /* ImageQRCode stretches its SVG to the container: fixed frame. */
 .qr_frame {
+  aspect-ratio: 1;
   background-color: var(--color-base-white);
   border: var(--border-width-xs) solid var(--color-neutral-gray-light);
   border-radius: var(--border-radius-xs);
-  box-sizing: content-box;
-  height: 168px;
+  box-sizing: border-box;
   overflow: hidden;
-  padding: var(--spacing-sm);
-  width: 168px;
+  max-width: 100%;
+  width: 224px;
 }
 
 .qr_frame > * {
@@ -459,6 +478,17 @@
   flex-direction: column;
   gap: var(--spacing-sm);
   min-width: 0;
+}
+
+.qr_toggle {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  color: var(--color-primary-red);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
 }
 
 .qr_steps ol {

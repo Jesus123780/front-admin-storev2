@@ -95,6 +95,13 @@ export const linkAccountWithGoogle = async (idToken: string): Promise<LinkedAcco
   return linked
 }
 
+/** Completes a broker transaction bound to the authenticated linking account. */
+export const completeBrokerAccountLink = async (transactionId: string, assertion: string): Promise<LinkedAccount> => {
+  const linked = await request<LinkedAccount>('/identity/complete', { method: 'POST', body: { transactionId, assertion } })
+  notifyLinkedAccountsChanged()
+  return linked
+}
+
 export const linkAccountWithPassword = async (email: string, password: string): Promise<LinkedAccount> => {
   const linked = await request<LinkedAccount>('/links/password', { method: 'POST', body: { email, password } })
   notifyLinkedAccountsChanged()
@@ -120,3 +127,7 @@ export interface SwitchProof {
  */
 export const switchToLinkedAccount = async (userId: string, idStore?: string, proof: SwitchProof = {}): Promise<SessionResponseData> =>
   await request<SessionResponseData>('/switch', { method: 'POST', body: { userId, idStore, ...proof } })
+
+/** Completes a broker transaction whose target account and store were bound by the local backend. */
+export const completeBrokerAccountSwitch = async (transactionId: string, assertion: string): Promise<SessionResponseData> =>
+  await request<SessionResponseData>('/identity/complete', { method: 'POST', body: { transactionId, assertion } })

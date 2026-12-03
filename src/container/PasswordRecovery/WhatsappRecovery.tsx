@@ -120,6 +120,7 @@ const NoticeBox = ({ notice }: { notice: Notice }) => (
 export const WhatsappRecovery = ({ next }: { next: string | null }) => {
   const [step, setStep] = useState<Step>('identify')
   const [email, setEmail] = useState('')
+  const [emailInvalid, setEmailInvalid] = useState(false)
   const [phone, setPhone] = useState('')
   const [challenge, setChallenge] = useState('')
   const [destination, setDestination] = useState({ phone: '', store: '', minutes: null as number | null, sendsLeft: null as number | null, attemptsLeft: 5 })
@@ -158,8 +159,12 @@ export const WhatsappRecovery = ({ next }: { next: string | null }) => {
 
   const sendCode = async () => {
     if (loading) {return}
-    if (!EMAIL_PATTERN.test(email.trim())) {
+    if (!email.trim()) {
       setNotice({ tone: 'error', title: 'Revisa el correo', body: 'Ingresa el correo con el que activaste tu acceso.' })
+      return
+    }
+    if (emailInvalid || !EMAIL_PATTERN.test(email.trim())) {
+      setNotice(null)
       return
     }
     if (!phoneValid) {
@@ -252,12 +257,17 @@ export const WhatsappRecovery = ({ next }: { next: string | null }) => {
         <form className={styles.form} noValidate onSubmit={event => { event.preventDefault(); void sendCode() }}>
           <InputHooks
             autoComplete='email'
+            email
             marginBottom='none'
             name='email'
             title='Correo electrónico'
             type='email'
             value={email}
-            onChange={event => setEmail(event.target.value)}
+            onChange={(event, hasError) => {
+              if (event.target.value !== email) {setNotice(null)}
+              setEmail(event.target.value)
+              setEmailInvalid(hasError === true)
+            }}
           />
           <div className={local.phone_field}>
             <label htmlFor='recovery-phone'>Tu número de WhatsApp</label>

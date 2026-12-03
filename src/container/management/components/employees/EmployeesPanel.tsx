@@ -18,7 +18,8 @@ import {
   Section,
   StatusTag,
   Table,
-  Text
+  Text,
+  Tooltip
 } from 'pkg-components'
 import {
   useContext, useEffect, useMemo, useRef, useState
@@ -254,16 +255,16 @@ export const EmployeesPanel = ({ roles }: Props) => {
     const who = employee.name ?? employee.email ?? 'empleado'
     const unlock = viewerIsOwner && activeLocks(employee, now).length > 0
       ? (
-        <button
-          aria-label={`Desbloquear acceso: ${who}`}
-          className={styles.icon_action}
-          key='unlock'
-          title='Desbloquear acceso (reinicia sus reintentos)'
-          type='button'
-          onClick={() => setConfirm({ kind: 'unlock', employee })}
-        >
-          <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconFingerPrint' size={18} />
-        </button>
+        <Tooltip key='unlock' text='Desbloquear acceso (reinicia sus reintentos)' position='top' hover>
+          <button
+            aria-label={`Desbloquear acceso: ${who}`}
+            className={styles.icon_action}
+            type='button'
+            onClick={() => setConfirm({ kind: 'unlock', employee })}
+          >
+            <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconFingerPrint' size={18} />
+          </button>
+        </Tooltip>
       )
       : null
 
@@ -278,20 +279,20 @@ export const EmployeesPanel = ({ roles }: Props) => {
       onClick: () => void,
       tone: 'default' | 'danger' = 'default'
     ) => (
-      <button
-        aria-label={`${label}: ${who}`}
-        className={`${styles.icon_action} ${tone === 'danger' ? styles.icon_action_danger : ''}`}
-        key={key}
-        title={label}
-        type='button'
-        onClick={onClick}
-      >
-        <Icon
-          color={getGlobalStyle(tone === 'danger' ? '--color-icons-error' : '--color-icons-gray')}
-          icon={icon}
-          size={18}
-        />
-      </button>
+      <Tooltip key={key} text={label} position='top' hover>
+        <button
+          aria-label={`${label}: ${who}`}
+          className={`${styles.icon_action} ${tone === 'danger' ? styles.icon_action_danger : ''}`}
+          type='button'
+          onClick={onClick}
+        >
+          <Icon
+            color={getGlobalStyle(tone === 'danger' ? '--color-icons-error' : '--color-icons-gray')}
+            icon={icon}
+            size={18}
+          />
+        </button>
+      </Tooltip>
     )
 
     return (

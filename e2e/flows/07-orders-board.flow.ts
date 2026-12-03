@@ -126,7 +126,7 @@ test.describe.serial('Pedidos V2 — tablero, tabla y detalle', () => {
     const goToStore = async (storeName: string) => {
       if ((await storeSwitcher.current(page).textContent())?.includes(storeName)) { return }
       await storeSwitcher.open(page)
-      await storeSwitcher.group(page, 'Esta cuenta').getByRole('option', { name: new RegExp(storeName) }).click()
+      await storeSwitcher.group(page, 'Cuenta actual').getByRole('option', { name: new RegExp(storeName) }).click()
       await page.waitForLoadState('load')
       await expect(storeSwitcher.current(page)).toContainText(storeName)
     }

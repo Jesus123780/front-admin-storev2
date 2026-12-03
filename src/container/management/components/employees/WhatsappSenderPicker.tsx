@@ -44,12 +44,20 @@ export const WhatsappSenderPicker = ({
     sendNotification: (payload: { title: string, description: string, backgroundColor: string }) => void
   }
   const [linking, setLinking] = useState<SenderScope | null>(null)
+  const [plainQr, setPlainQr] = useState(false)
 
   const { mine, store, loading, refetch } = useWhatsappSenders({ pollIntervalMs: linking ? 3000 : 0 })
   const actions = useWhatsappSessionActions()
 
   const canUseStore = can('whatsapp', 'read')
   const canManageStore = can('whatsapp', 'update')
+
+  // A session can already be waiting for a scan when the picker opens.
+  useEffect(() => {
+    if (linking) {return}
+    if (mine?.qr && mine.canManage && !mine.ready) {setLinking('USER')}
+    else if (canManageStore && store?.qr && store.canManage && !store.ready) {setLinking('STORE')}
+  }, [linking, mine, store, canManageStore])
 
   // Stop polling once the session being linked is ready.
   useEffect(() => {
@@ -172,7 +180,16 @@ export const WhatsappSenderPicker = ({
         {session?.qr && session.canManage && !ready && (
           <div className={styles.qr_panel}>
             <div className={styles.qr_frame} aria-label='Código QR para vincular WhatsApp' role='img'>
-              <ImageQRCode size={168} value={session.qr} />
+              <ImageQRCode
+                withImage={!plainQr}
+                excavateImage={false}
+                imageSize={30}
+                innerImg='/whatsapp-qr.svg'
+                level={plainQr ? 'Q' : 'H'}
+                marginSize={4}
+                size={224}
+                value={session.qr}
+              />
             </div>
             <div className={styles.qr_steps}>
               <span className={styles.sender_title}>Vincula tu WhatsApp</span>
@@ -182,6 +199,9 @@ export const WhatsappSenderPicker = ({
                 <li>Toca <strong>Vincular un dispositivo</strong> y escanea este código.</li>
               </ol>
               <span className={styles.muted}>El código se renueva solo; esta ventana se actualiza al conectar.</span>
+              <button className={styles.qr_toggle} type='button' onClick={() => setPlainQr(value => !value)}>
+                {plainQr ? 'Mostrar QR con ícono' : 'Mostrar QR sin ícono'}
+              </button>
             </div>
           </div>
         )}

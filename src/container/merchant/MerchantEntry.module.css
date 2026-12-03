@@ -22,6 +22,15 @@
   width: 100%;
 }
 
+.managedPage {
+  align-items: flex-start;
+  min-height: 0;
+}
+
+.managedPage .card {
+  max-width: 38rem;
+}
+
 .header {
   display: flex;
   flex-direction: column;
@@ -83,6 +92,15 @@
   font-size: var(--font-size-sm);
   margin: var(--spacing-none);
   text-align: center;
+}
+
+.success {
+  background-color: var(--color-feedback-success-light);
+  border-radius: var(--border-radius-xs);
+  color: var(--color-feedback-success-dark);
+  font-size: var(--font-size-sm);
+  margin: 0;
+  padding: var(--spacing-md);
 }
 
 .divider {

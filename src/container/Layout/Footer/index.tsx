@@ -1,44 +1,136 @@
+
 'use client'
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Icon, Text } from 'pkg-components'
 
+import {
+  formatNavigationBadge,
+  getActiveNavigationItem,
+  getNavigationItems,
+  normalizePathname
+} from './helpers'
 import styles from './styles.module.css'
+import type { FooterProps } from './types'
 
-const navLinks = [
-  { href: '/dashboard', icon: 'home', label: 'Inicio' },
-  { href: '/configuration', icon: 'IconConfig', label: 'Ajustes' },
-  { href: '/configuration/profile', icon: 'IconUser', label: 'Perfil' }
-]
-
-export const Footer = () => {
+/**
+ * Responsive bottom navigation for mobile and tablet.
+ *
+ * The current pathname is the single source of truth
+ * for the selected navigation item.
+ */
+export const Footer = ({
+  showDashboard = true,
+  showSettings = true,
+  showProfile = true,
+  items,
+  className
+}: FooterProps) => {
   const pathname = usePathname() ?? ''
-  // Most specific match wins: /configuration/profile → Perfil, other
-  // /configuration/* → Ajustes.
-  const activeHref = navLinks
-    .map(({ href }) => href)
-    .filter(href => pathname === href || pathname.startsWith(`${href}/`))
-    .sort((a, b) => b.length - a.length)[0]
+
+  const navigationItems = (
+    items ??
+    getNavigationItems({
+      showDashboard,
+      showSettings,
+      showProfile
+    })
+  ).filter(item => item.visible !== false)
+
+  const activeItem = getActiveNavigationItem(
+    pathname,
+    navigationItems
+  )
+
+  const footerClassName = [
+    styles.footer,
+    className
+  ].filter(Boolean).join(' ')
+
+  if (navigationItems.length === 0) {
+    return null
+  }
 
   return (
-    <nav aria-label='Navegación principal' className={styles.footer}>
-      {navLinks.map(({ href, icon, label }) => {
-        const active = href === activeHref
-        return (
-          <Link
-            aria-current={active ? 'page' : undefined}
-            className={`${styles.anchor} ${active ? styles.active : ''}`}
-            href={href}
-            key={href}
-          >
-            <Icon icon={icon} size={20} />
-            <Text>
-              {label}
-            </Text>
-          </Link>
-        )
-      })}
+    <nav
+      aria-label='Navegación principal móvil'
+      className={footerClassName}
+    >
+      <ul className={styles.navigation}>
+        {navigationItems.map(item => {
+          const {
+            href,
+            icon,
+            label,
+            badge
+          } = item
+
+          const active = href === activeItem?.href
+
+          const exact = Boolean(pathname) &&
+            normalizePathname(pathname) ===
+            normalizePathname(href)
+
+          const badgeLabel = formatNavigationBadge(
+            badge
+          )
+
+          return (
+            <li
+              className={styles.navigation_item}
+              key={href}
+            >
+              <Link
+                aria-current={
+                  active
+                    ? exact
+                      ? 'page'
+                      : 'location'
+                    : undefined
+                }
+                aria-label={
+                  badgeLabel
+                    ? `${label}, ${badgeLabel} notificaciones`
+                    : undefined
+                }
+                className={styles.anchor}
+                data-active={active}
+                href={href}
+              >
+                <span
+                  aria-hidden='true'
+                  className={styles.icon_container}
+                >
+                  <Icon
+                    color='currentColor'
+                    icon={icon}
+                    size={22}
+                  />
+
+                  {badgeLabel && (
+                    <span className={styles.badge}>
+                      {badgeLabel}
+                    </span>
+                  )}
+                </span>
+
+                <Text
+                  align='center'
+                  as='span'
+                  className={styles.label}
+                  customColor='currentColor'
+                  font='semibold'
+                  size='xs'
+                  weight={600}
+                >
+                  {label}
+                </Text>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
     </nav>
   )
 }

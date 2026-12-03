@@ -43,6 +43,7 @@ const HIDDEN_ROUTES: ReadonlyArray<(path: string, query: URLSearchParams) => boo
 /** Labels for path segments that are not menu entries. */
 const SEGMENT_LABELS: Record<string, string> = {
   account: 'Cuenta',
+  invitations: 'Invitaciones pendientes',
   links: 'Cuentas vinculadas',
   configuration: 'Tienda',
   profile: 'Mi perfil',

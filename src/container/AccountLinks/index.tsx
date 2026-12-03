@@ -9,12 +9,12 @@ import {
 
 import {
   fetchLinkedAccounts,
-  linkAccountWithGoogle,
+  completeBrokerAccountLink,
   linkAccountWithPassword,
   type LinkedAccount,
   unlinkAccount
 } from '../../utils/session/accountLinks'
-import { GoogleIdTokenError, requestGoogleIdToken } from '../../utils/session/googleIdToken'
+import { requestAccountLinkIdentity } from '../../utils/session/identityBroker'
 import { useHideBreadcrumbs } from '../../context/BreadcrumbContext'
 import styles from './styles.module.css'
 
@@ -39,7 +39,7 @@ const message = (cause: unknown, fallback: string): string =>
  * account (Google or its password); a password change on either account
  * cancels the link.
  */
-export const AccountLinks = ({ googleReady }: { googleReady: boolean }) => {
+export const AccountLinks = () => {
   // Hero layout with its own centered title: the page header would repeat it.
   useHideBreadcrumbs()
   const [accounts, setAccounts] = useState<LinkedAccount[]>([])
@@ -72,13 +72,10 @@ export const AccountLinks = ({ googleReady }: { googleReady: boolean }) => {
   const withGoogle = () => {
     if (busy) {return}
     setError(null); setNotice(null); setBusy('google')
-    // requestGoogleIdToken opens the popup synchronously inside this click.
-    requestGoogleIdToken()
-      .then(async idToken => { await done(await linkAccountWithGoogle(idToken)) })
+    requestAccountLinkIdentity()
+      .then(async result => { await done(await completeBrokerAccountLink(result.transactionId, result.assertion)) })
       .catch(cause => {
-        if (!(cause instanceof GoogleIdTokenError && cause.cancelled)) {
-          setError(message(cause, 'No fue posible vincular la cuenta.'))
-        }
+        setError(message(cause, 'No fue posible vincular la cuenta.'))
       })
       .finally(() => setBusy(null))
   }
@@ -229,7 +226,7 @@ export const AccountLinks = ({ googleReady }: { googleReady: boolean }) => {
 
           <button
             className={styles.googleButton}
-            disabled={!googleReady || Boolean(busy)}
+            disabled={process.env.NEXT_PUBLIC_AUTH_BROKER_ENABLED !== 'true' || Boolean(busy)}
             aria-busy={busy === 'google'}
             type='button'
             onClick={withGoogle}

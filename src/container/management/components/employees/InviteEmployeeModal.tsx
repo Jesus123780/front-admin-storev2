@@ -13,6 +13,7 @@ import {
   InputHooks,
   NewSelect,
   PhoneInput,
+  StatusTag,
   Text
 } from 'pkg-components'
 import {
@@ -27,8 +28,6 @@ import {
 import styles from './styles.module.css'
 import { type SenderScope, WhatsappSenderPicker } from './WhatsappSenderPicker'
 
-type Channel = 'EMAIL' | 'WHATSAPP'
-
 interface Props {
   show: boolean
   roles: Role[]
@@ -42,10 +41,9 @@ interface FormState {
   email: string
   phone: string
   idRole: string
-  channel: Channel
 }
 
-const EMPTY: FormState = { name: '', email: '', phone: '', idRole: '', channel: 'EMAIL' }
+const EMPTY: FormState = { name: '', email: '', phone: '', idRole: '' }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
@@ -73,8 +71,7 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
           name: employee.name ?? '',
           email: employee.email ?? '',
           phone: employee.phone ? `+${employee.phone}` : '',
-          idRole: employee.role?.idRole ?? '',
-          channel: employee.lastInvitation?.channel ?? 'EMAIL'
+          idRole: employee.role?.idRole ?? ''
         }
       : EMPTY)
   }, [show, employee])
@@ -91,11 +88,8 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
       if (!EMAIL_PATTERN.test(form.email.trim())) {next.email = 'Ingresa un correo válido.'}
       if (!form.idRole) {next.idRole = 'Selecciona un rol.'}
     }
-    if (form.phone && !phoneValid) {next.phone = 'Revisa el número de WhatsApp.'}
-    if (form.channel === 'WHATSAPP') {
-      if (!form.phone || !phoneValid) {next.phone = 'Ingresa un número de WhatsApp válido.'}
-      if (!sender) {next.sender = 'Selecciona un WhatsApp conectado.'}
-    }
+    if (!form.phone || !phoneValid) {next.phone = 'Ingresa un número de WhatsApp válido.'}
+    if (!sender) {next.sender = 'Selecciona un WhatsApp conectado.'}
     setErrors(next)
     return Object.keys(next).length === 0
   }
@@ -108,8 +102,8 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
       const delivery = resend && employee
         ? await resendInvitation(
             employee.eId,
-            form.channel,
-            form.channel === 'WHATSAPP' ? sender : null,
+            'WHATSAPP',
+            sender,
             // Only when it was corrected in the form.
             form.phone && form.phone !== (employee.phone ? `+${employee.phone}` : '') ? form.phone : null
           )
@@ -118,8 +112,8 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
             email: form.email.trim(),
             phone: form.phone.trim() || null,
             idRole: form.idRole,
-            channel: form.channel,
-            sender: form.channel === 'WHATSAPP' ? sender : null
+            channel: 'WHATSAPP',
+            sender
           })).delivery
 
       setResult(delivery)
@@ -137,8 +131,6 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
     if (!inviting) {onClose()}
   }
 
-  const phoneRequired = form.channel === 'WHATSAPP'
-
   return (
     <AwesomeModal
       footer={false}
@@ -146,7 +138,7 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
       customHeight='min-content'
       padding='var(--spacing-xl)'
       show={show}
-      size={styles.modal_wide}
+      size={styles.invite_modal}
       title={resend ? 'Reenviar invitación' : 'Invitar empleado'}
       zIndex={getGlobalStyle('--z-index-99999')}
       onCancel={close}
@@ -249,7 +241,7 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
             <div className={styles.field}>
               <label className={styles.field_label} htmlFor='invite-phone'>
                 WhatsApp del empleado
-                {phoneRequired && <span className={styles.required}> *</span>}
+                <span className={styles.required}> *</span>
               </label>
               <PhoneInput
                 allowCountrySelection
@@ -259,7 +251,7 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
                 name='phone'
                 outputFormat='international'
                 preferredCountries={['CO', 'MX', 'PE', 'EC', 'VE', 'US']}
-                required={phoneRequired}
+                required
                 showSearch
                 value={form.phone}
                 onChangeDetails={details => {
@@ -267,41 +259,32 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
                   update('phone', details.internationalNumber)
                 }}
               />
-              {errors.phone
-                ? <small className={styles.field_error} role='alert'>{errors.phone}</small>
-                : !phoneRequired && <small className={styles.muted}>Opcional. Necesario para invitar por WhatsApp.</small>}
+              {errors.phone && <small className={styles.field_error} role='alert'>{errors.phone}</small>}
             </div>
           </div>
 
           <fieldset className={styles.channel_group}>
             <legend>Enviar invitación por</legend>
             <div className={styles.channel_options}>
-              {(['EMAIL', 'WHATSAPP'] as Channel[]).map(channel => (
-                <button
-                  aria-pressed={form.channel === channel}
-                  className={[styles.channel_option, form.channel === channel ? styles.channel_selected : ''].filter(Boolean).join(' ')}
-                  disabled={inviting}
-                  key={channel}
-                  type='button'
-                  onClick={() => update('channel', channel)}
-                >
-                  <Icon
-                    color={getGlobalStyle(form.channel === channel ? '--color-icons-primary' : '--color-icons-gray')}
-                    icon={channel === 'EMAIL' ? 'IconEmail' : 'IconWhatsApp'}
-                    size={20}
-                  />
-                  {CHANNEL_LABEL[channel]}
+              <button aria-pressed='true' className={`${styles.channel_option} ${styles.channel_selected}`} disabled={inviting} type='button'>
+                <Icon color={getGlobalStyle('--color-icons-primary')} icon='IconWhatsApp' size={20} />
+                {CHANNEL_LABEL.WHATSAPP}
+              </button>
+              <div className={styles.channel_unavailable}>
+                <button aria-describedby='invite-email-unavailable' className={styles.channel_option} disabled type='button'>
+                  <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconEmail' size={20} />
+                  {CHANNEL_LABEL.EMAIL}
+                  <StatusTag className={styles.channel_status} label='Deshabilitado' size='sm' tone='review' />
                 </button>
-              ))}
+                <p className={`${styles.muted} ${styles.channel_note}`} id='invite-email-unavailable'>El envío por correo electrónico aún no está habilitado.</p>
+              </div>
             </div>
           </fieldset>
 
-          {form.channel === 'WHATSAPP' && (
-            <div>
-              <WhatsappSenderPicker disabled={inviting} value={sender} onChange={setSender} />
-              {errors.sender && <small className={styles.field_error} role='alert'>{errors.sender}</small>}
-            </div>
-          )}
+          <div>
+            <WhatsappSenderPicker disabled={inviting} value={sender} onChange={setSender} />
+            {errors.sender && <small className={styles.field_error} role='alert'>{errors.sender}</small>}
+          </div>
 
           <div className={styles.form_actions}>
             <Button disabled={inviting} type='button' onClick={close}>Cancelar</Button>

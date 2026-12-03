@@ -1,10 +1,10 @@
 import { MockedProvider, type MockedResponse } from '@apollo/client/testing'
 import {
- fireEvent, render, screen, waitFor
+ fireEvent, render, screen, waitFor, within
 } from '@testing-library/react'
 import React from 'react'
 
-import { ACCEPT_MY_INVITATION, MY_PENDING_INVITATIONS } from '../../utils/access/storeQueries'
+import { ACCEPT_MY_INVITATION, MY_PENDING_INVITATIONS, MY_STORES } from '../../utils/access/storeQueries'
 
 const handleSession = jest.fn()
 
@@ -45,9 +45,9 @@ jest.mock('../../utils/session/navigate', () => ({ navigateTo: (path: string) =>
 
 beforeEach(() => jest.clearAllMocks())
 
-const renderEntry = (mocks: MockedResponse[]) => render(
+const renderEntry = (mocks: MockedResponse[], manage = false) => render(
   <MockedProvider addTypename={false} mocks={mocks}>
-    <MerchantEntry userToken={{}} />
+    <MerchantEntry manage={manage} userToken={{}} />
   </MockedProvider>
 )
 
@@ -102,5 +102,41 @@ describe('MerchantEntry (/merchant)', () => {
 
     expect(await screen.findByText('onboarding-crear-comercio')).toBeInTheDocument()
     expect(assign).not.toHaveBeenCalled()
+  })
+})
+
+describe('Invitaciones dentro de un comercio', () => {
+  it('acepta una invitación y mantiene las otras en pantalla sin cambiar de comercio', async () => {
+    const other = { ...invitation, idStore: 'store-b', storeName: 'Tienda Norte', roleName: 'GERENTE' }
+    renderEntry([
+      listMock([invitation, other]),
+      {
+        request: { query: ACCEPT_MY_INVITATION, variables: { idStore: 'store-a', eId: 'emp-1' } },
+        result: { data: { acceptMyInvitation: { success: true, idStore: 'store-a', storeName: 'Remo comidas' } } }
+      },
+      { request: { query: MY_STORES }, result: { data: { myStores: [] } } }
+    ], true)
+
+    const list = await screen.findByRole('list', { name: 'Invitaciones pendientes' })
+    const [first, second] = within(list).getAllByRole('listitem')
+    expect(first).toHaveTextContent(/Remo comidasRol: CAJERO · Vence/)
+    expect(second).toHaveTextContent(/Tienda NorteRol: GERENTE · Vence/)
+    fireEvent.click(within(first).getByRole('button', { name: 'Unirme' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Ya tienes acceso a Remo comidas.')
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(list).getByText('Tienda Norte')).toBeInTheDocument()
+    expect(handleSession).not.toHaveBeenCalled()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('distingue una lista vacía de una consulta fallida', async () => {
+    const empty = renderEntry([listMock([])], true)
+    expect(await screen.findByText(/^No tienes invitaciones pendientes\./)).toBeInTheDocument()
+    empty.unmount()
+
+    renderEntry([{ request: { query: MY_PENDING_INVITATIONS }, error: new Error('Network') }], true)
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar tus invitaciones.')
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeEnabled()
   })
 })

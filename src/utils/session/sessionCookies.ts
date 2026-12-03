@@ -57,6 +57,16 @@ export const writeSessionCookie = (name: string, value: string, maxAgeSeconds?: 
   Cookies.set(name, value, { ...options, domain: domain || options.domain })
 }
 
+/** Clear store selection across the host-only and domain cookie variants. */
+export const clearStoreCookies = (): void => {
+  const host = window.location.hostname
+  for (const name of ['restaurant', 'merchant']) {
+    for (const domain of ['', `; domain=${host}`, `; domain=.${host}`]) {
+      document.cookie = `${name}=; Max-Age=0; path=/${domain}`
+    }
+  }
+}
+
 /** Extends the lifetime of the session cookies that exist (sliding session). */
 export const extendSessionCookies = (maxAgeSeconds?: number): void => {
   for (const name of SLIDING_SESSION_COOKIES()) {

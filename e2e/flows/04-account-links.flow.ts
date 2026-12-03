@@ -13,7 +13,7 @@ test('una empleada vincula su otra cuenta (dueña) y cambia a su comercio desde 
   await expect(page.getByRole('heading', { name: 'Cuentas vinculadas' })).toBeVisible()
   await page.locator('input[name="link-email"]').fill(seed.ownerB.email)
   await page.locator('input[name="link-password"]').fill(seed.password)
-  await page.getByRole('button', { name: 'Vincular con correo y contraseña' }).click()
+  await page.getByRole('button', { name: 'Vincular cuenta', exact: true }).click()
   await expect(page.getByText(`Cuenta ${seed.ownerB.email} vinculada`)).toBeVisible()
   await expect(page.getByText(/vence el/)).toBeVisible()
 
@@ -28,5 +28,5 @@ test('una empleada vincula su otra cuenta (dueña) y cambia a su comercio desde 
   await page.waitForURL(/\/dashboard/)
   await expect(storeSwitcher.current(page)).toContainText(seed.ownerB.storeName)
   await storeSwitcher.open(page)
-  await expect(storeSwitcher.group(page, 'Esta cuenta').getByRole('option', { name: new RegExp(seed.ownerB.storeName) })).toBeVisible()
+  await expect(storeSwitcher.group(page, 'Cuenta actual').getByRole('option', { name: new RegExp(seed.ownerB.storeName) })).toBeVisible()
 })

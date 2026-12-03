@@ -1,11 +1,10 @@
-import { ClientJS } from 'clientjs'
-
 import { sha256 } from './sha256'
 
 const toHex = (bytes: Uint8Array): string =>
   Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('')
 
 export const getDeviceId = async () => {
+  const { ClientJS } = await import('clientjs')
   const client = new ClientJS()
   const fingerprint = String(client.getFingerprint())
   const data = new TextEncoder().encode(fingerprint)

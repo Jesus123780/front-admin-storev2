@@ -338,6 +338,23 @@
   box-sizing: border-box;
 }
 
+.retry_message {
+  background-color: var(--color-primary-red-bg);
+  border-radius: var(--border-radius-xs);
+  color: var(--color-primary-red-dark);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-md);
+  padding: var(--spacing-md);
+}
+
+.retry_message p {
+  margin: 0;
+}
+
+.retry_message strong {
+  font-variant-numeric: tabular-nums;
+}
+
 .configuration_message {
   width: 100%;
 

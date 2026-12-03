@@ -7,6 +7,7 @@ export const MY_STORES = gql`
       idStore
       storeName
       isOwner
+      roleName
     }
   }
 `
@@ -39,6 +40,7 @@ export interface MyStoreItem {
   idStore: string
   storeName: string
   isOwner: boolean
+  roleName?: string | null
 }
 
 export interface MyPendingInvitation {

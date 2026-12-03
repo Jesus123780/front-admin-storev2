@@ -9,19 +9,9 @@ import {
  type ReactNode, useEffect, useState 
 } from 'react'
 
-import { useSetSession } from '../../utils/session/useSetSession'
-
-/** useSetSession skips empty values, so stale store cookies are removed explicitly. */
-const clearStoreCookies = (): void => {
-  const host = window.location.hostname
-  for (const name of ['restaurant', 'merchant']) {
-    for (const domain of ['', `; domain=${host}`, `; domain=.${host}`]) {
-      document.cookie = `${name}=; Max-Age=0; path=/${domain}`
-    }
-  }
-}
-
 import { revokeSession } from '../../utils/access/revokeSession'
+import { clearStoreCookies } from '../../utils/session/sessionCookies'
+import { useSetSession } from '../../utils/session/useSetSession'
 import styles from './AccessGuard.module.css'
 
 /**

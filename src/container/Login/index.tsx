@@ -3,7 +3,7 @@
 
 import Link from 'next/link'
 import {
- fetchJson, useLoading, useRegisterDeviceUser 
+ fetchJson, useLoading, useRegisterDeviceUser
 } from 'npm-pkg-hook'
 import {
   Button,
@@ -15,6 +15,7 @@ import {
 import React, {
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState
 } from 'react'
@@ -190,7 +191,23 @@ export const Login: React.FC<LoginProps> = () => {
 
   const [googleCodePending, setGoogleCodePending] =
     useState(false)
+  const [retryDeadline, setRetryDeadline] = useState<number | null>(null)
+  const [retrySeconds, setRetrySeconds] = useState(0)
   const isLoading = loading || electronAuthPending || googleCodePending
+  const googleDisabled = isLoading || !AUTH_BROKER_ENABLED || retrySeconds > 0
+
+  useEffect(() => {
+    if (retryDeadline === null) {return}
+
+    const updateRemaining = () => {
+      const remaining = Math.max(0, Math.ceil((retryDeadline - Date.now()) / 1000))
+      setRetrySeconds(remaining)
+      if (remaining === 0) {setRetryDeadline(null)}
+    }
+    updateRemaining()
+    const timer = window.setInterval(updateRemaining, 1000)
+    return () => window.clearInterval(timer)
+  }, [retryDeadline])
 
   /**
    * Displays a consistent authentication error.
@@ -363,7 +380,7 @@ export const Login: React.FC<LoginProps> = () => {
 
   /** Starts OIDC centrally and returns the credential only through a message/POST body. */
   const handleCentralGoogleLogin = (): void => {
-    if (isLoading || loginInProgressRef.current) {return}
+    if (googleDisabled || loginInProgressRef.current) {return}
     const authWindow = isElectron ? null : window.open('about:blank', '_blank')
     if (!isElectron && !authWindow) {
       notifyLoginError(new Error('Permite las ventanas emergentes para continuar con Google.'))
@@ -378,45 +395,39 @@ export const Login: React.FC<LoginProps> = () => {
       if (!backend) {throw new Error('Backend URL is not configured')}
       const ipc = isElectron ? getElectronIpcRenderer() : undefined
       let desktopCallback: { callbackUrl?: string, callbackSecret?: string } = {}
-      let desktopResult: Promise<{ transactionId: string, assertion: string } | null> | undefined
       if (isElectron) {
         if (!ipc || typeof ipc.invoke !== 'function' || typeof ipc.on !== 'function' || typeof ipc.removeListener !== 'function') {
           throw new Error('No se pudo preparar el retorno seguro al escritorio.')
         }
         desktopCallback = await ipc.invoke('auth-broker:prepare') as typeof desktopCallback
-        desktopResult = new Promise((resolve) => {
-          const timeout = setTimeout(() => {
-            ipc.removeListener('auth-broker:result', listener)
-            resolve(null)
-          }, 540_000)
-          const listener: ElectronListener = (_event, payload) => {
-            clearTimeout(timeout)
-            ipc.removeListener('auth-broker:result', listener)
-            const result = payload as { transactionId?: unknown, assertion?: unknown, status?: unknown } | undefined
-            if (result?.status !== 'success' || typeof result.transactionId !== 'string' || typeof result.assertion !== 'string') {
-              resolve(null)
-              return
-            }
-            resolve({ transactionId: result.transactionId, assertion: result.assertion })
-          }
-          ipc.on('auth-broker:result', listener)
-        })
       }
       const next = safeNextPath()
       const invitationToken = next?.startsWith('/invitation/')
         ? decodeURIComponent(next.slice('/invitation/'.length))
         : null
+      const deviceId = await getDeviceId()
+      if (!deviceId) {throw new Error('No pudimos identificar este dispositivo. Inténtalo nuevamente.')}
       const startResponse = await fetch(`${backend}${AUTH_ENDPOINT}/identity/start`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          deviceId,
           ...(invitationToken ? { purpose: 'INVITATION', invitationToken } : { purpose: 'LOGIN' }),
           ...desktopCallback
         }),
         credentials: 'include', cache: 'no-store'
       })
       const start = await startResponse.json().catch(() => ({})) as {
-        success?: boolean, error?: string,
+        success?: boolean, error?: string, retryAfterSeconds?: number,
         data?: { transactionId?: string, authorizationUrl?: string }
+      }
+      if (startResponse.status === 429) {
+        const retryAfter = start.retryAfterSeconds ?? Number(startResponse.headers.get('Retry-After'))
+        if (Number.isFinite(retryAfter) && retryAfter > 0) {
+          setRetrySeconds(Math.ceil(retryAfter))
+          setRetryDeadline(Date.now() + retryAfter * 1000)
+          authWindow?.close()
+          return
+        }
       }
       const transactionId = start.data?.transactionId
       const authorizationUrl = start.data?.authorizationUrl
@@ -425,9 +436,31 @@ export const Login: React.FC<LoginProps> = () => {
       }
       const result = isElectron
         ? await (async () => {
-            if (!ipc || !desktopResult) {return null}
-            await ipc.invoke('auth-broker:open', authorizationUrl)
-            return await desktopResult
+            if (!ipc) {return null}
+            return await new Promise<{ transactionId: string, assertion: string } | null>((resolve, reject) => {
+              const cleanup = () => {
+                clearTimeout(timeout)
+                ipc.removeListener('auth-broker:result', listener)
+              }
+              const timeout = setTimeout(() => {
+                cleanup()
+                resolve(null)
+              }, 540_000)
+              const listener: ElectronListener = (_event, payload) => {
+                cleanup()
+                const result = payload as { transactionId?: unknown, assertion?: unknown, status?: unknown } | undefined
+                if (result?.status !== 'success' || typeof result.transactionId !== 'string' || typeof result.assertion !== 'string') {
+                  resolve(null)
+                  return
+                }
+                resolve({ transactionId: result.transactionId, assertion: result.assertion })
+              }
+              ipc.on('auth-broker:result', listener)
+              void ipc.invoke('auth-broker:open', authorizationUrl).catch(error => {
+                cleanup()
+                reject(error)
+              })
+            })
           })()
         : await new Promise<{ transactionId: string, assertion: string } | null>((resolve) => {
             if (!authWindow) {resolve(null); return}
@@ -537,7 +570,7 @@ return (
             {isElectron ? (
               <Button
                 border='none'
-                disabled={isLoading || !AUTH_BROKER_ENABLED}
+                disabled={googleDisabled}
                 styles={LOGIN_BUTTON_STYLES}
                 onClick={handleCentralGoogleLogin}
                 type='button'
@@ -566,7 +599,7 @@ return (
             ) : (
                   <Button
                     color='black'
-                    disabled={isLoading || !AUTH_BROKER_ENABLED}
+                    disabled={googleDisabled}
                     styles={LOGIN_BUTTON_STYLES}
                     onClick={() => {
                       if (
@@ -602,6 +635,15 @@ return (
                   </Button>
             )}
           </div>
+
+          {retrySeconds > 0 && (
+            <div className={styles.retry_message}>
+              <p role='alert'>Demasiados intentos. Espera antes de volver a iniciar sesión con Google.</p>
+              <p>Tiempo restante <strong aria-label='Tiempo restante' role='timer'>
+                {Math.floor(retrySeconds / 60)}:{String(retrySeconds % 60).padStart(2, '0')}
+              </strong></p>
+            </div>
+          )}
 
           {/* Employees activated by invitation */}
           <Link

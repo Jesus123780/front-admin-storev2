@@ -1,43 +1,309 @@
 .footer {
-  position: fixed;
-  bottom: 0;
-  height: 60px;
+  /* Local component tokens */
+  --footer-height: var(--mobile-footer-height, 4.25rem);
+  --footer-background: var(--color-base-white);
+  --footer-color: var(--color-text-gray-light);
+  --footer-active-color: var(--color-text-primary);
+  --footer-active-text: var(--color-text-black);
+  --footer-active-background: var(--color-background-primary-light);
+  --footer-hover-background: var(--color-neutral-gray-light);
+
+  --footer-icon-width: 3.5rem;
+  --footer-icon-height: 1.875rem;
+  --footer-touch-target: 2.75rem;
+
   display: none;
-  left: 0;
-  margin: auto;
-  right: 0;
+
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+
   width: 100%;
-  box-shadow: var(--box-shadow-2xs);
-  z-index: 9999;
-  justify-content: space-between;
-  grid-area: foot;
-  background-color: var(--color-base-white);
+
+  height: calc(var(--footer-height) + env(safe-area-inset-bottom, 0px));
+
+  box-sizing: border-box;
+
+  padding-block-start: var(--spacing-sm);
+
+  padding-block-end: calc(var(--spacing-sm) + env(safe-area-inset-bottom, 0px));
+
+  padding-inline-start: max(var(--spacing-md), env(safe-area-inset-left, 0px));
+
+  padding-inline-end: max(var(--spacing-md), env(safe-area-inset-right, 0px));
+
+  background-color: var(--footer-background);
+
+  border-top: 1px solid var(--color-neutral-gray-silver);
+
+  z-index: var(--z-index-40);
 }
 
-/* Se muestra solo en pantallas pequeñas */
-@media (max-width: 960px) {
-  .footer {
-    display: flex;
+/* ==========================================
+   Navigation structure
+   ========================================== */
+
+.navigation {
+  display: grid;
+
+  grid-auto-flow: column;
+
+  grid-auto-columns: minmax(0, 1fr);
+
+  align-items: stretch;
+
+  gap: var(--spacing-sm);
+
+  width: 100%;
+  height: 100%;
+
+  padding: 0;
+  margin: 0;
+
+  list-style: none;
+}
+
+.navigation_item {
+  display: flex;
+
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ==========================================
+   Navigation link
+   ========================================== */
+
+.anchor {
+  display: flex;
+
+  flex: 1;
+
+  flex-direction: column;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: var(--spacing-xs);
+
+  min-width: 0;
+
+  min-height: var(--footer-touch-target);
+
+  padding-inline: var(--spacing-sm);
+
+  box-sizing: border-box;
+
+  border-radius: var(--border-radius-md);
+
+  color: var(--footer-color);
+
+  text-decoration: none;
+  text-align: center;
+
+  cursor: pointer;
+
+  -webkit-tap-highlight-color: transparent;
+
+  transition:
+    color 160ms ease,
+    background-color 160ms ease;
+}
+
+/* ==========================================
+   Icon container
+   ========================================== */
+
+.icon_container {
+  position: relative;
+
+  display: grid;
+
+  place-items: center;
+
+  flex-shrink: 0;
+
+  width: min(var(--footer-icon-width), 100%);
+
+  height: var(--footer-icon-height);
+
+  border-radius: var(--border-radius-full);
+
+  color: inherit;
+
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    transform 160ms ease;
+}
+
+.icon_container svg {
+  display: block;
+
+  flex-shrink: 0;
+
+  pointer-events: none;
+}
+
+/* ==========================================
+   Navigation label
+   ========================================== */
+
+.label {
+  display: block;
+
+  max-width: 100%;
+
+  min-width: 0;
+
+  text-align: center;
+
+  overflow: hidden;
+
+  text-overflow: ellipsis;
+
+  white-space: nowrap;
+}
+
+/* ==========================================
+   Active navigation
+   ========================================== */
+
+.anchor[data-active="true"] {
+  color: var(--footer-active-text);
+}
+
+.anchor[data-active="true"] .icon_container {
+  background-color: var(--footer-active-background);
+
+  color: var(--footer-active-color);
+}
+
+/* ==========================================
+   Notification badge
+   ========================================== */
+
+.badge {
+  position: absolute;
+
+  top: 0;
+
+  inset-inline-end: 0;
+
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  min-width: 1rem;
+  min-height: 1rem;
+
+  padding-inline: var(--spacing-sm);
+
+  box-sizing: border-box;
+
+  border: 1px solid var(--footer-background);
+
+  border-radius: var(--border-radius-full);
+
+  background-color: var(--color-background-primary);
+
+  color: var(--color-text-white);
+
+  font-size: var(--font-size-2xs);
+
+  font-weight: var(--font-weight-semibold);
+
+  font-variant-numeric: tabular-nums;
+
+  line-height: 1;
+
+  white-space: nowrap;
+}
+
+/* ==========================================
+   Desktop pointer interactions
+   ========================================== */
+
+@media (hover: hover) and (pointer: fine) {
+  .anchor:hover .icon_container {
+    background-color: var(--footer-hover-background);
+  }
+
+  .anchor[data-active="true"]:hover .icon_container {
+    background-color: var(--footer-active-background);
   }
 }
 
-.anchor {
-  padding: 0 0.625rem;
-  width: 24%;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  color: var(--color-text-gray-light);
-  font-weight: 300;
-  font-size: 0.75rem;
-  line-height: 0.875rem;
+/* ==========================================
+   Keyboard accessibility
+   ========================================== */
+
+.anchor:focus-visible {
+  outline: 2px solid var(--footer-active-color);
+
+  outline-offset: -2px;
 }
 
-/* Estilo cuando el link está activo */
-.active {
-  border-top: 2px solid var(--primary-color);
+/* ==========================================
+   Touch interactions
+   ========================================== */
+
+.anchor:active .icon_container {
+  transform: scale(0.94);
 }
 
-.active svg {
-  fill: red !important;
+/* ==========================================
+   Mobile and tablet
+   ========================================== */
+
+@media (max-width: 960px) {
+  .footer {
+    display: block;
+  }
+}
+
+/* ==========================================
+   Reduced motion
+   ========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .anchor,
+  .icon_container {
+    transition: none;
+  }
+
+  .anchor:active .icon_container {
+    transform: none;
+  }
+}
+
+/* ==========================================
+   High contrast accessibility
+   ========================================== */
+
+@media (forced-colors: active) {
+  .footer {
+    border-top: 1px solid CanvasText;
+  }
+
+  .anchor[data-active="true"] .icon_container {
+    outline: 2px solid Highlight;
+
+    color: Highlight;
+  }
+
+  .anchor:focus-visible {
+    outline-color: Highlight;
+  }
+}
+
+/* ==========================================
+   Print
+   ========================================== */
+
+@media print {
+  .footer {
+    display: none;
+  }
 }
