@@ -11,6 +11,19 @@ import { startLanGateway } from './lanGateway'
 const host = '127.0.0.1'
 const portOf = (server: Server): number => (server.address() as AddressInfo).port
 
+const requestDocument = async (url: string): Promise<{ status: number, body: string }> =>
+  await new Promise((resolve, reject) => {
+    get(url, { headers: {
+      'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document'
+    } }, res => {
+      res.setEncoding('utf8')
+      let body = ''
+      res.on('data', chunk => { body += chunk })
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body }))
+      res.on('error', reject)
+    }).on('error', reject)
+  })
+
 it('serves invite pages, auth, GraphQL and its socket through one dynamic LAN origin', async () => {
   const frontend = createServer((req, res) => {
     res.end(req.url)
@@ -43,6 +56,11 @@ it('serves invite pages, auth, GraphQL and its socket through one dynamic LAN or
       }).on('error', reject)
     })
     expect(invitation).toBe('/access/test.token')
+    const login = await requestDocument(gateway.url + '/login/password')
+    expect(login.status).toBe(200)
+    expect(login.body).toBe('/login/password')
+    const privatePage = await requestDocument(gateway.url + '/dashboard')
+    expect(privatePage.status).toBe(403)
     const config = await fetch(gateway.url + '/api/runtime/config.js')
     expect(await config.text()).toContain(`"backendUrl":"${gateway.url}"`)
     const auth = await fetch(gateway.url + '/api/auth/refresh', { method: 'POST', headers: {

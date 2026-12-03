@@ -2,9 +2,8 @@ import { OAuth2Client } from 'google-auth-library'
 import { NextResponse } from 'next/server'
 
 const CLIENT_ID = process.env.NEXT_PUBLIC_CLIENT_ID_LOGIN_GOOGLE
-// Server-only secret. NEXT_PUBLIC_* is inlined into the browser bundle, so the
-// old variable is read only as a transitional fallback.
-const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET ?? process.env.NEXT_PUBLIC_SECRET_CLIENT_ID_LOGIN_GOOGLE
+// Keep the OAuth client secret server-only. Never fall back to NEXT_PUBLIC_*.
+const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET
 const REDIRECT_URI = 'http://localhost:5173/oauth/callback'
 
 export async function GET(req: Request) {

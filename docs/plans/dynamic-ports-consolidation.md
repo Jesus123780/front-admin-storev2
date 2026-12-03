@@ -1,5 +1,7 @@
 # Consolidación de `fix/dynamic-ports`: arranque, cierre, Google Desktop e impresión
 
+> **Nota de vigencia (2026-12-02):** la sección de Google Desktop de este plan quedó reemplazada por el servicio independiente `auth-broker-service`. El login activo usa el callback HTTPS central; no configures ni empaquetes credenciales OAuth Desktop. Las decisiones sobre puertos, runtime LAN, cierre e impresión siguen como referencia histórica.
+
 Rama: `fix/dynamic-ports` (`front-admin-storev2`, `front-back-server`; `pkg-hook` sin cambios en esta vuelta).
 Complementa `docs/plans/dynamic-ports.md` (fase 1). Fecha: 2026-12-02. Sin commits.
 

@@ -15,7 +15,6 @@ import {
 import React, {
   useCallback,
   useContext,
-  useEffect,
   useRef,
   useState
 } from 'react'
@@ -27,17 +26,12 @@ import pkg from '../../../package.json'
 import { Context } from '../../context/Context'
 import { backendBaseUrl } from '../../utils/network/backendUrl'
 import { buildSessionCookies, type SessionResponseData } from '../../utils/session/buildSessionCookies'
-import { GoogleIdTokenError, requestGoogleIdToken } from '../../utils/session/googleIdToken'
 import { safeNextPath, withNext } from '../../utils/session/nextPath'
 import { useSetSession } from '../../utils/session/useSetSession'
 import styles from './styles.module.css'
 
 const AUTH_ENDPOINT = '/api/auth'
-const ELECTRON_AUTH_TIMEOUT_MS = 180_000
-
-const GOOGLE_CLIENT_ID =
-  process.env.NEXT_PUBLIC_CLIENT_ID_LOGIN_GOOGLE || ''
-
+const AUTH_BROKER_ENABLED = process.env.NEXT_PUBLIC_AUTH_BROKER_ENABLED === 'true'
 
 const TERMS_URL = process.env.NEXT_PUBLIC_TERMS_URL
 const PRIVACY_URL = process.env.NEXT_PUBLIC_PRIVACY_URL
@@ -71,9 +65,9 @@ interface LoginApiData {
   store?: LoginApiStore
 }
 
-/** Verifiable credential sent to the backend (never client-decoded claims). */
+/** Signed broker assertion; Google ID tokens and decoded client claims stay out of the renderer. */
 type LoginCredential =
-  | { kind: 'google', idToken: string }
+  | { kind: 'broker', transactionId: string, assertion: string }
   | { kind: 'dev' }
 
 interface LoginApiResponse {
@@ -85,61 +79,16 @@ interface LoginApiResponse {
   data?: LoginApiData
 }
 
-interface GoogleCredentialResponse {
-  credential?: string
-}
-
-interface GoogleIdentityApi {
-  initialize: (config: {
-    client_id: string
-    callback: (response: GoogleCredentialResponse) => void
-    auto_select: boolean
-  }) => void
-  prompt: () => void
-  cancel?: () => void
-}
-
-interface GoogleIdentityGlobal {
-  accounts?: {
-    id?: GoogleIdentityApi
-  }
-}
-
-interface ElectronUserInfo {
-  name?: string
-  email?: string
-  sub?: string
-  picture?: string
-}
-
-interface ElectronAuthPayload {
-  /** Google ID token, verified again by the backend. */
-  id_token?: string
-  /**
-   * Single-use code (desktop flow): exchanged for the verified ID token with
-   * `google-auth:redeem`, so the token is never broadcast as an event.
-   */
-  handoff?: string
-  user_info?: ElectronUserInfo
-}
-
-/** Payload of 'google-auth-error': category and a generic, non-sensitive message. */
-interface ElectronAuthErrorPayload {
-  code?: string
-  message?: string
-}
-
 interface ElectronIpcRenderer {
   invoke: (
     channel: string,
     ...args: unknown[]
   ) => Promise<unknown>
-
-  subscribe: (
-    channel: string,
-    listener: (payload: unknown) => void
-  ) => () => void
+  on: (channel: string, listener: ElectronListener) => void
+  removeListener: (channel: string, listener: ElectronListener) => void
 }
+
+interface ElectronListener { (event: unknown, payload?: unknown): void }
 
 /**
  * Returns a user-friendly error message.
@@ -213,32 +162,12 @@ const getElectronIpcRenderer = ():
 }
 
 /**
- * Returns the Google Identity Services API when available.
- */
-const getGoogleIdentityApi = ():
-  | GoogleIdentityApi
-  | undefined => {
-  if (typeof window === 'undefined') {
-    return undefined
-  }
-
-  const googleWindow = window as unknown as {
-    google?: GoogleIdentityGlobal
-  }
-
-  return googleWindow.google?.accounts?.id
-}
-
-/**
  * Login component for web and Electron applications.
  *
  * Session validation and expired-session cleanup are centralized
  * in the global Auth component.
  */
-export const Login: React.FC<LoginProps> = ({
-  googleLoaded = false,
-  enableGoogleOneTap = true
-}) => {
+export const Login: React.FC<LoginProps> = () => {
   const [handleRegisterDeviceUser] = useRegisterDeviceUser()
 
   const {
@@ -259,22 +188,9 @@ export const Login: React.FC<LoginProps> = ({
 
   const loginInProgressRef = useRef(false)
 
-  const electronAuthTimeoutRef =
-    useRef<ReturnType<typeof setTimeout> | null>(null)
-
   const [googleCodePending, setGoogleCodePending] =
     useState(false)
   const isLoading = loading || electronAuthPending || googleCodePending
-
-  /**
-   * Clears the Electron authentication timeout.
-   */
-  const clearElectronAuthTimeout = useCallback(() => {
-    if (electronAuthTimeoutRef.current !== null) {
-      clearTimeout(electronAuthTimeoutRef.current)
-      electronAuthTimeoutRef.current = null
-    }
-  }, [])
 
   /**
    * Displays a consistent authentication error.
@@ -311,10 +227,6 @@ export const Login: React.FC<LoginProps> = ({
         throw new Error('Backend URL is not configured')
       }
 
-      if (credential.kind === 'google' && !credential.idToken) {
-        throw new Error('Google no devolvió una credencial válida.')
-      }
-
       const deviceId = await getDeviceId()
 
       if (!deviceId) {
@@ -323,29 +235,37 @@ export const Login: React.FC<LoginProps> = ({
         )
       }
 
-      // SECURITY: only a Google ID token (verified by the backend) proves
-      // the identity; profile data decoded in the browser is never sent.
-      const endpoint = credential.kind === 'google'
-        ? `${AUTH_ENDPOINT}/google`
+      // SECURITY: the backend verifies the broker's signed, transaction-bound
+      // assertion. The browser never sends profile claims or a Google token.
+      const endpoint = credential.kind === 'broker'
+        ? `${AUTH_ENDPOINT}/identity/complete`
         : `${AUTH_ENDPOINT}/dev`
 
       // Dev login: the backend uses DEV_LOGIN_EMAIL, or this email as fallback.
       const devEmail = process.env.NEXT_PUBLIC_DEV_LOGIN_EMAIL?.trim()
-      const body = credential.kind === 'google'
-        ? { idToken: credential.idToken }
+      const body = credential.kind === 'broker'
+        ? { transactionId: credential.transactionId, assertion: credential.assertion }
         : (devEmail ? { email: devEmail } : {})
 
-      const requestLogin = await fetchJson(
-        `${BACKEND_URL}${endpoint}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(body),
-          credentials: 'include'
-        }
-      ) as LoginApiResponse
+      const requestLogin = credential.kind === 'broker'
+        ? await (async () => {
+            const response = await fetch(`${BACKEND_URL}${endpoint}`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body), credentials: 'include', cache: 'no-store'
+            })
+            const result = await response.json().catch(() => ({})) as LoginApiResponse
+            if (!response.ok) {throw new Error(result.error || 'No fue posible completar la autenticación.')}
+            return result
+          })()
+        : await fetchJson(
+          `${BACKEND_URL}${endpoint}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            credentials: 'include'
+          }
+        ) as LoginApiResponse
 
       const successfulResponse =
         requestLogin?.success === true ||
@@ -421,7 +341,6 @@ export const Login: React.FC<LoginProps> = ({
 
       loginInProgressRef.current = true
 
-      clearElectronAuthTimeout()
       setElectronAuthPending(false)
 
       try {
@@ -436,282 +355,116 @@ export const Login: React.FC<LoginProps> = ({
       }
     },
     [
-      clearElectronAuthTimeout,
       doLoginFlow,
       notifyLoginError,
       wrap
     ]
   )
 
-  /**
-   * Validates a Google Identity Services credential response.
-   */
-  const handleGoogleCredential = useCallback(
-    async (
-      response: GoogleCredentialResponse
-    ): Promise<void> => {
-      try {
-        if (!response?.credential) {
-          throw new Error(
-            'Google no devolvió una credencial válida.'
-          )
+  /** Starts OIDC centrally and returns the credential only through a message/POST body. */
+  const handleCentralGoogleLogin = (): void => {
+    if (isLoading || loginInProgressRef.current) {return}
+    const authWindow = isElectron ? null : window.open('about:blank', '_blank')
+    if (!isElectron && !authWindow) {
+      notifyLoginError(new Error('Permite las ventanas emergentes para continuar con Google.'))
+      return
+    }
+    loginInProgressRef.current = true
+    setElectronAuthPending(isElectron)
+    setGoogleCodePending(!isElectron)
+    sendNotification({ title: 'Iniciando sesión', description: 'Completa la autenticación en Google.', backgroundColor: 'warning' })
+    const run = async (): Promise<void> => {
+      const backend = backendBaseUrl()
+      if (!backend) {throw new Error('Backend URL is not configured')}
+      const ipc = isElectron ? getElectronIpcRenderer() : undefined
+      let desktopCallback: { callbackUrl?: string, callbackSecret?: string } = {}
+      let desktopResult: Promise<{ transactionId: string, assertion: string } | null> | undefined
+      if (isElectron) {
+        if (!ipc || typeof ipc.invoke !== 'function' || typeof ipc.on !== 'function' || typeof ipc.removeListener !== 'function') {
+          throw new Error('No se pudo preparar el retorno seguro al escritorio.')
         }
-
-        await responseGoogle({
-          kind: 'google',
-          idToken: response.credential
+        desktopCallback = await ipc.invoke('auth-broker:prepare') as typeof desktopCallback
+        desktopResult = new Promise((resolve) => {
+          const timeout = setTimeout(() => {
+            ipc.removeListener('auth-broker:result', listener)
+            resolve(null)
+          }, 540_000)
+          const listener: ElectronListener = (_event, payload) => {
+            clearTimeout(timeout)
+            ipc.removeListener('auth-broker:result', listener)
+            const result = payload as { transactionId?: unknown, assertion?: unknown, status?: unknown } | undefined
+            if (result?.status !== 'success' || typeof result.transactionId !== 'string' || typeof result.assertion !== 'string') {
+              resolve(null)
+              return
+            }
+            resolve({ transactionId: result.transactionId, assertion: result.assertion })
+          }
+          ipc.on('auth-broker:result', listener)
         })
-      } catch (error) {
-        notifyLoginError(error)
       }
-    },
-    [
-      notifyLoginError,
-      responseGoogle
-    ]
-  )
-
-  /**
-   * Initiates Google authentication in Electron.
-   */
-  const handleElectronGoogleLogin = useCallback(
-    async (): Promise<void> => {
-      if (
-        isLoading ||
-        loginInProgressRef.current
-      ) {
-        return
+      const next = safeNextPath()
+      const invitationToken = next?.startsWith('/invitation/')
+        ? decodeURIComponent(next.slice('/invitation/'.length))
+        : null
+      const startResponse = await fetch(`${backend}${AUTH_ENDPOINT}/identity/start`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(invitationToken ? { purpose: 'INVITATION', invitationToken } : { purpose: 'LOGIN' }),
+          ...desktopCallback
+        }),
+        credentials: 'include', cache: 'no-store'
+      })
+      const start = await startResponse.json().catch(() => ({})) as {
+        success?: boolean, error?: string,
+        data?: { transactionId?: string, authorizationUrl?: string }
       }
-
-      const ipcRenderer = getElectronIpcRenderer()
-
-      if (
-        !ipcRenderer ||
-        typeof ipcRenderer.invoke !== 'function'
-      ) {
-        notifyLoginError(
-          new Error(
-            'No se pudo iniciar la autenticación en esta aplicación.'
-          )
-        )
-
-        return
+      const transactionId = start.data?.transactionId
+      const authorizationUrl = start.data?.authorizationUrl
+      if (!startResponse.ok || !transactionId || !authorizationUrl) {
+        throw new Error(start.error || 'No fue posible iniciar la autenticación segura.')
       }
-
-      clearElectronAuthTimeout()
-      setElectronAuthPending(true)
-
-      setAlertBox({
-        message:
-          'Abre el navegador, selecciona tu cuenta de Google y completa la autenticación.'
-      })
-
-      sendNotification({
-        title: 'Iniciando sesión',
-        description:
-          'Completa el proceso de autenticación en el navegador.',
-        backgroundColor: 'warning'
-      })
-
-      electronAuthTimeoutRef.current = setTimeout(() => {
-        electronAuthTimeoutRef.current = null
-        setElectronAuthPending(false)
-
-        const message =
-          'La autenticación tardó demasiado. Inténtalo nuevamente.'
-
-        setAlertBox({
-          message,
-          color: 'error'
-        })
-
-        sendNotification({
-          title: 'Tiempo de espera agotado',
-          description: message,
-          backgroundColor: 'warning'
-        })
-      }, ELECTRON_AUTH_TIMEOUT_MS)
-
-      try {
-        await ipcRenderer.invoke('start-google-auth')
-      } catch (error) {
-        clearElectronAuthTimeout()
-        setElectronAuthPending(false)
-        notifyLoginError(error)
-      }
-    },
-    [
-      clearElectronAuthTimeout,
-      isLoading,
-      notifyLoginError,
-      sendNotification,
-      setAlertBox
-    ]
-  )
-
-  /**
-   * Registers Electron authentication listeners and removes them
-   * when the component unmounts.
-   */
-  useEffect(() => {
-    if (!isElectron) {
-      return
-    }
-
-    const ipcRenderer = getElectronIpcRenderer()
-
-    if (
-      !ipcRenderer ||
-      typeof ipcRenderer.subscribe !== 'function'
-    ) {
-      return
-    }
-
-    const resetElectronAuthentication = (): void => {
-      clearElectronAuthTimeout()
-      setElectronAuthPending(false)
-    }
-
-    const successListener = (payload: unknown): void => {
-      const eventData = payload as
-        | ElectronAuthPayload
-        | undefined
-
-      const redeem = async (): Promise<string | undefined> => {
-        if (eventData?.id_token) {return eventData.id_token}
-        if (!eventData?.handoff || typeof ipcRenderer.invoke !== 'function') {return undefined}
-        const token: unknown = await ipcRenderer
-          .invoke('google-auth:redeem', eventData.handoff)
-          .catch(() => null)
-        return typeof token === 'string' && token ? token : undefined
-      }
-
-      void redeem().then((idToken) => {
-        if (!idToken) {
-          resetElectronAuthentication()
-          notifyLoginError(
-            new Error(
-              'La autenticación no devolvió una credencial válida de Google.'
-            )
-          )
-          return
-        }
-
-        void responseGoogle({ kind: 'google', idToken })
-      })
-    }
-
-    const errorListener = (payload: unknown): void => {
-      resetElectronAuthentication()
-
-      const detail = payload as ElectronAuthErrorPayload | undefined
-
-      notifyLoginError(
-        new Error(
-          typeof detail?.message === 'string' && detail.message
-            ? detail.message
-            : 'No se pudo completar el inicio de sesión con Google.'
-        )
-      )
-    }
-
-    const cancelledListener = (): void => {
-      resetElectronAuthentication()
-
-      sendNotification({
-        title: 'Inicio de sesión cancelado',
-        description:
-          'Puedes volver a intentarlo cuando quieras.',
-        backgroundColor: 'warning'
-      })
-    }
-
-    const unsubscribeSuccess = ipcRenderer.subscribe('google-auth-success', successListener)
-    const unsubscribeError = ipcRenderer.subscribe('google-auth-error', errorListener)
-    const unsubscribeCancelled = ipcRenderer.subscribe('google-auth-cancelled', cancelledListener)
-
-    return () => {
-      unsubscribeSuccess()
-      unsubscribeError()
-      unsubscribeCancelled()
-    }
-  }, [
-    clearElectronAuthTimeout,
-    isElectron,
-    notifyLoginError,
-    responseGoogle,
-    sendNotification
-  ])
-
-  useEffect(() => clearElectronAuthTimeout, [clearElectronAuthTimeout])
-
-  /**
-   * Initializes the optional Google One Tap flow.
-   */
-  useEffect(() => {
-    if (
-      isElectron ||
-      !enableGoogleOneTap ||
-      !googleLoaded ||
-      !GOOGLE_CLIENT_ID
-    ) {
-      return
-    }
-
-    const googleIdentity = getGoogleIdentityApi()
-
-    if (!googleIdentity) {
-      return
-    }
-
-    googleIdentity.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      callback: (response) => {
-        void handleGoogleCredential(response)
-      },
-      auto_select: false
-    })
-
-    googleIdentity.prompt()
-
-    return () => {
-      googleIdentity.cancel?.()
-    }
-  }, [
-    enableGoogleOneTap,
-    googleLoaded,
-    handleGoogleCredential,
-    isElectron
-  ])
-
-  /**
-   * Web Google login keeping the custom button.
-   *
-   * requestGoogleIdToken opens the Google popup (authorization-code flow) and
-   * /api/google_auth exchanges the code server side for the Google ID token
-   * that the backend verifies. Called synchronously inside the click handler
-   * so popup blockers allow it.
-   */
-  const handleWebGoogleLogin = (): void => {
-    requestGoogleIdToken()
-      .then(async idToken => {
-        setGoogleCodePending(false)
-        await responseGoogle({ kind: 'google', idToken })
-      })
-      .catch(error => {
-        setGoogleCodePending(false)
-        if (error instanceof GoogleIdTokenError && error.cancelled) {
-          sendNotification({
-            title: 'Inicio de sesión cancelado',
-            description: 'Puedes volver a intentarlo cuando quieras.',
-            backgroundColor: 'warning'
+      const result = isElectron
+        ? await (async () => {
+            if (!ipc || !desktopResult) {return null}
+            await ipc.invoke('auth-broker:open', authorizationUrl)
+            return await desktopResult
+          })()
+        : await new Promise<{ transactionId: string, assertion: string } | null>((resolve) => {
+            if (!authWindow) {resolve(null); return}
+            const brokerOrigin = new URL(authorizationUrl).origin
+            const timeout = setTimeout(() => {
+              window.removeEventListener('message', listener)
+              resolve(null)
+            }, 540_000)
+            const listener = (event: MessageEvent<unknown>): void => {
+              if (event.origin !== brokerOrigin || event.source !== authWindow) {return}
+              const payload = event.data as { type?: unknown, transactionId?: unknown, status?: unknown, assertion?: unknown }
+              if (payload?.type !== 'auth-broker-result' || payload.transactionId !== transactionId) {return}
+              clearTimeout(timeout)
+              window.removeEventListener('message', listener)
+              authWindow.close()
+              if (payload.status !== 'success' || typeof payload.assertion !== 'string') {resolve(null); return}
+              resolve({ transactionId, assertion: payload.assertion })
+            }
+            window.addEventListener('message', listener)
+            authWindow.location.replace(authorizationUrl)
           })
-          return
-        }
-        notifyLoginError(error)
-      })
-    setGoogleCodePending(true)
+      if (!result) {throw new Error('La autenticación fue cancelada o venció. Inténtalo nuevamente.')}
+      loginInProgressRef.current = false
+      await responseGoogle({ kind: 'broker', transactionId: result.transactionId, assertion: result.assertion })
+    }
+    void run().catch(error => {
+      authWindow?.close()
+      notifyLoginError(error)
+    }).finally(() => {
+      loginInProgressRef.current = false
+      setElectronAuthPending(false)
+      setGoogleCodePending(false)
+    })
   }
+
+  /** Web and desktop use the same central OIDC transaction. */
+  const handleWebGoogleLogin = (): void => handleCentralGoogleLogin()
 
   /**
    * Development-only quick login using mock credentials.
@@ -767,6 +520,12 @@ return (
           ¿Cómo deseas continuar?
         </h2>
 
+        {!AUTH_BROKER_ENABLED && (
+          <p className={styles.configuration_message} role='status'>
+            El inicio de sesión con Google está temporalmente deshabilitado.
+          </p>
+        )}
+
         <div className={styles.login_actions}>
           {/* Google authentication */}
           <div
@@ -778,11 +537,9 @@ return (
             {isElectron ? (
               <Button
                 border='none'
-                disabled={isLoading}
+                disabled={isLoading || !AUTH_BROKER_ENABLED}
                 styles={LOGIN_BUTTON_STYLES}
-                onClick={() => {
-                  void handleElectronGoogleLogin()
-                }}
+                onClick={handleCentralGoogleLogin}
                 type='button'
               >
                 <span className={styles.button_content}>
@@ -809,16 +566,11 @@ return (
             ) : (
                   <Button
                     color='black'
-                    disabled={
-                      !googleLoaded ||
-                      isLoading ||
-                      !GOOGLE_CLIENT_ID
-                    }
+                    disabled={isLoading || !AUTH_BROKER_ENABLED}
                     styles={LOGIN_BUTTON_STYLES}
                     onClick={() => {
                       if (
-                        isLoading ||
-                        !GOOGLE_CLIENT_ID
+                        isLoading
                       ) {
                         return
                       }
@@ -865,15 +617,6 @@ return (
           </Link>
 
           {/* Configuration error */}
-          {!GOOGLE_CLIENT_ID && !isElectron && (
-            <p
-              className={styles.configuration_message}
-              role='alert'
-            >
-              El inicio de sesión con Google no está configurado.
-              Contacta al administrador.
-            </p>
-          )}
 
           {/* Electron authentication status */}
           {electronAuthPending && (

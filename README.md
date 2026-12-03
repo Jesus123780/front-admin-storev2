@@ -225,7 +225,7 @@ El mismo comando sirve en macOS (arm64/x64) y en Windows x64; genera para el sis
 - El backend se busca en `../front-back-server` (o `POS_BACKEND_REPO=/ruta`).
 - No hay compilación cruzada: el `.exe` se genera en Windows y el binario de Mac en un Mac (sqlite3 es nativo).
 - En macOS, sin certificado, la app queda sin firmar (prueba local). Con `CSC_LINK` configurado, electron-builder firma.
-- Las variables de Google Desktop se toman del entorno o del `.env` al compilar (ver `.env.example`).
+- El inicio de sesión con Google usa el servicio HTTPS de identidad configurado en `AUTH_BROKER_URL`; Electron abre esa autorización en el navegador del sistema y no incorpora credenciales de Google en el ejecutable. El broker devuelve una aserción RS256 breve, no el ID token de Google; el backend local verifica la firma, el nonce y la transacción antes de emitir sesión. Para empaquetar Electron, `AUTH_BROKER_SIGNING_PUBLIC_KEY` debe estar disponible al compilar; tsup incluye solo la clave pública. Activa `NEXT_PUBLIC_AUTH_BROKER_ENABLED=true` en el build y `AUTH_BROKER_ENABLED=true` en Vercel y el backend solo cuando el broker esté configurado; contraseña y QR siguen disponibles sin Internet.
 
 Los pasos manuales equivalentes están en las secciones siguientes.
 
@@ -254,7 +254,7 @@ PORT=0 PRINT_MANAGER_PORT=0 POS_ORCHESTRATED=1 POS_BIND_HOST=127.0.0.1 ./dist/fr
 ```bash
 cd ../front-admin-storev2
 npm run next:build
-npm run electron:compile   # tsup; inyecta GOOGLE_DESKTOP_CLIENT_ID / _TOKEN_PARAMETER del entorno o .env
+npm run electron:compile   # tsup; no incorpora credenciales OAuth de Google
 npm run backend:copy       # copia ../front-back-server/dist → ./front-back-server/ (ignorado por git)
 test -x front-back-server/front-back-server-mac-arm64
 ```

@@ -1,20 +1,25 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createServer, type Server } from 'node:http'
+import {
+ existsSync, readFileSync, writeFileSync 
+} from 'node:fs'
 import { join } from 'node:path'
 
 import { is } from '@electron-toolkit/utils'
 import dotenv from 'dotenv'
 import {
- app,
- BrowserWindow,
- dialog,
- ipcMain,
- Menu,
- MenuItem
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  MenuItem,
+  safeStorage,
+  shell
 } from 'electron'
 
 import { attachRealtimeHub } from '../../src/server/realtime/realtimeHub'
 import { readRuntimeConfig } from '../../src/server/runtime/runtimeConfig'
-import { startGoogleAuth, takeDesktopGoogleIdentity } from './auth'
 import { logEvent } from './runtime/log'
 import { type RuntimeEndpoints, ServiceOrchestrator } from './runtime/serviceOrchestrator'
 import { ServiceRegistry } from './runtime/serviceRegistry'
@@ -27,6 +32,8 @@ import { backendExecutable } from './services/startBackend'
 
 dotenv.config()
 
+declare const __AUTH_BROKER_SIGNING_PUBLIC_KEY__: string
+
 let mainWindow: BrowserWindow | null = null
 let lanSettingsFile: string | undefined
 let whatsapp: DesktopWhatsapp | undefined
@@ -35,6 +42,17 @@ let endpoints: RuntimeEndpoints | undefined
 /** Set by before-quit: no reloads or new work once shutdown started. */
 let shuttingDown = false
 const reloaders = new WeakMap<BrowserWindow, WindowReloader>()
+let authCallbackServer: Server | null = null
+let authCallbackTimer: NodeJS.Timeout | null = null
+
+const closeAuthCallback = (): void => {
+  if (authCallbackTimer) {clearTimeout(authCallbackTimer); authCallbackTimer = null}
+  if (authCallbackServer) {
+    const server = authCallbackServer
+    authCallbackServer = null
+    server.close()
+  }
+}
 
 /**
  * Loads the page; an ERR_ABORTED means another navigation replaced this one
@@ -51,6 +69,38 @@ const loadPage = async (window: BrowserWindow, url: string): Promise<void> => {
 
 /** Dev: Next runs from `npm run dev` (POS_DEV_URL overrides the default port). */
 const devUrl = (): string => process.env.POS_DEV_URL || 'http://localhost:3000'
+
+const installationId = (dataDir: string): string => {
+  const file = join(dataDir, 'installation-id')
+  try {
+    const value = readFileSync(file, 'utf8').trim()
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {return value}
+  } catch { /* first launch */ }
+  const value = randomUUID()
+  writeFileSync(file, value, { mode: 0o600 })
+  return value
+}
+
+const installationSecret = (dataDir: string): string | undefined => {
+  const file = join(dataDir, 'identity-installation-secret')
+  if (!safeStorage.isEncryptionAvailable()) return undefined
+  try {
+    return safeStorage.decryptString(readFileSync(file))
+  } catch {
+    if (existsSync(file)) {
+      logEvent('identity', 'installation_secret_unavailable')
+      return undefined
+    }
+    const secret = randomBytes(48).toString('base64url')
+    try {
+      writeFileSync(file, safeStorage.encryptString(secret), { mode: 0o600 })
+      return secret
+    } catch {
+      logEvent('identity', 'installation_secret_unavailable')
+      return undefined
+    }
+  }
+}
 
 const frontendPort = (url: string): number => Number(new URL(url).port) || 80
 
@@ -107,7 +157,10 @@ const startServices = async (): Promise<void> => {
   if (is.dev || orchestrator) {return}
   const resources = join(process.resourcesPath, 'whatsapp-service')
   const dataDir = app.getPath('userData')
-  if (existsSync(join(resources, 'browser.json'))) {
+  const persistentInstallationId = installationId(dataDir)
+  const persistentInstallationSecret = installationSecret(dataDir)
+  process.env.POS_INSTALLATION_ID = persistentInstallationId
+  if (process.env.POS_WHATSAPP_ENABLED !== '0' && existsSync(join(resources, 'browser.json'))) {
     whatsapp = new DesktopWhatsapp(resources, join(dataDir, 'whatsapp-service'))
   }
   lanSettingsFile = join(dataDir, 'lan-settings.json')
@@ -124,6 +177,11 @@ const startServices = async (): Promise<void> => {
     backendExecutable: backendExecutable(),
     baseEnv: {
       ...process.env,
+      AUTH_BROKER_URL: process.env.AUTH_BROKER_URL || 'https://auth-broker-service.vercel.app',
+      AUTH_BROKER_ENABLED: process.env.AUTH_BROKER_ENABLED ?? 'true',
+      AUTH_BROKER_SIGNING_PUBLIC_KEY: process.env.AUTH_BROKER_SIGNING_PUBLIC_KEY || __AUTH_BROKER_SIGNING_PUBLIC_KEY__,
+      POS_INSTALLATION_ID: persistentInstallationId,
+      POS_INSTALLATION_SECRET: persistentInstallationSecret,
       POS_LAN_ENABLED: process.env.POS_LAN_ENABLED ?? (storedLanEnabled ? '1' : '0')
     },
     runtimeEnv: process.env,
@@ -211,13 +269,6 @@ if (!primaryInstance) {
     event.returnValue = readRuntimeConfig(process.env)
   })
 
-  // One-time handoff of the Desktop Google identity to the page that started it.
-  ipcMain.handle('google-auth:redeem', (event, code: unknown) => {
-    const url = event.senderFrame?.url
-    if (!url) {return null}
-    return takeDesktopGoogleIdentity(code, new URL(url).origin, event.sender) ?? null
-  })
-
   app.whenReady().then(async () => {
     try {
       await startServices()
@@ -229,19 +280,93 @@ if (!primaryInstance) {
       console.log('Electron app started on port:', portApp)
       console.log('App version:', app.getVersion())
 
-      ipcMain.handle('start-google-auth', async () => {
-        const focusedWindow = BrowserWindow.getFocusedWindow()
-        if (!focusedWindow) {return}
-        await startGoogleAuth(focusedWindow)
+      ipcMain.handle('auth-broker:prepare', async (event) => {
+        const senderUrl = event.senderFrame?.url
+        const senderWindow = BrowserWindow.fromWebContents(event.sender)
+        if (!senderUrl || !senderWindow || senderWindow.isDestroyed()) {
+          throw new Error('No se pudo validar la solicitud de autenticación.')
+        }
+        const origin = new URL(senderUrl).origin
+        const trustedOrigins = [endpoints?.frontendUrl, endpoints?.lanUrl]
+          .filter((value): value is string => Boolean(value))
+          .map(value => new URL(value).origin)
+        if (!trustedOrigins.includes(origin) && !(is.dev && new URL(devUrl()).origin === origin)) {
+          throw new Error('Origen de autenticación no permitido.')
+        }
+        closeAuthCallback()
+        const callbackSecret = randomBytes(48).toString('base64url')
+        const secretBytes = Buffer.from(callbackSecret)
+        const server = createServer((request, response) => {
+          if (request.method !== 'POST' || request.url !== '/auth-broker-callback' ||
+              !request.headers['content-type']?.startsWith('application/x-www-form-urlencoded')) {
+            response.writeHead(404).end()
+            return
+          }
+          let body = ''
+          request.setEncoding('utf8')
+          request.on('data', (chunk: string) => {
+            body += chunk
+            if (body.length > 16_384) {request.destroy()}
+          })
+          request.on('end', () => {
+            const form = new URLSearchParams(body)
+            const suppliedSecret = Buffer.from(form.get('callbackSecret') ?? '')
+            const secretMatches = suppliedSecret.length === secretBytes.length && timingSafeEqual(secretBytes, suppliedSecret)
+            const transactionId = form.get('transactionId') ?? ''
+            const status = form.get('status') ?? ''
+            const assertion = form.get('assertion') ?? ''
+            if (!secretMatches || !/^[0-9a-f-]{36}$/i.test(transactionId) ||
+                !['success', 'cancelled', 'failed'].includes(status) ||
+                (status === 'success' && (!/^[-A-Za-z0-9._]+$/.test(assertion) || assertion.length > 8192))) {
+              response.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end('Invalid authentication handoff')
+              return
+            }
+            response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+              .end('<!doctype html><meta charset="utf-8"><p>Autenticación recibida. Regresa a la aplicación.</p>')
+            event.sender.send('auth-broker:result', { transactionId, status, ...(status === 'success' ? { assertion } : {}) })
+            closeAuthCallback()
+          })
+        })
+        await new Promise<void>((resolve, reject) => {
+          server.once('error', reject)
+          server.listen(0, '127.0.0.1', () => {
+            server.removeListener('error', reject)
+            resolve()
+          })
+        })
+        authCallbackServer = server
+        authCallbackTimer = setTimeout(closeAuthCallback, 540_000)
+        const address = server.address()
+        if (!address || typeof address === 'string') {closeAuthCallback(); throw new Error('No se pudo abrir el retorno local de autenticación.')}
+        return { callbackUrl: `http://127.0.0.1:${address.port}/auth-broker-callback`, callbackSecret }
+      })
+
+      // Only open the configured central authorization page in the system browser.
+      ipcMain.handle('auth-broker:open', async (event, rawUrl: unknown) => {
+        const senderUrl = event.senderFrame?.url
+        const senderWindow = BrowserWindow.fromWebContents(event.sender)
+        if (!senderUrl || !senderWindow || senderWindow.isDestroyed() || typeof rawUrl !== 'string') {
+          throw new Error('No se pudo validar la solicitud de autenticación.')
+        }
+        const origin = new URL(senderUrl).origin
+        const isRuntimeOrigin = [endpoints?.frontendUrl, endpoints?.lanUrl]
+          .some(value => value && new URL(value).origin === origin)
+        const isDevelopmentOrigin = is.dev && new URL(devUrl()).origin === origin
+        if (!isRuntimeOrigin && !isDevelopmentOrigin) {
+          throw new Error('Origen de autenticación no permitido.')
+        }
+        const authOrigin = new URL(process.env.AUTH_BROKER_URL || 'https://auth-broker-service.vercel.app').origin
+        const target = new URL(rawUrl)
+        if (target.protocol !== 'https:' || target.origin !== authOrigin || !/^\/authorize\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(target.pathname) || !target.searchParams.has('state') || target.searchParams.size !== 1 || target.searchParams.get('state')!.length > 4096 || target.hash) {
+          throw new Error('Dirección de autenticación no permitida.')
+        }
+        await shell.openExternal(target.toString())
       })
 
       // Read-only, non-secret view of the effective endpoints.
       ipcMain.handle('runtime:get-endpoints', () => endpoints ?? null)
 
       ipcMain.on('ping', () => console.log('pong'))
-      ipcMain.on('google-auth-success', (_event, userData) => {
-        console.log('Datos del usuario autenticado:', userData)
-      })
 
       app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) {
@@ -262,6 +387,7 @@ if (!primaryInstance) {
   app.on('before-quit', (event) => {
     if (shuttingDown) {return}
     shuttingDown = true
+    closeAuthCallback()
     if (!orchestrator) {return}
     event.preventDefault()
     void Promise.allSettled([orchestrator.stop(), whatsapp?.stop()]).finally(() => app.quit())

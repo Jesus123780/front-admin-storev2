@@ -34,7 +34,10 @@ export async function startLanGateway(options: GatewayOptions): Promise<{
 }> {
   const allowed = (req: IncomingMessage): boolean => {
     const publicNavigation = req.method === 'GET' && req.headers['sec-fetch-mode'] === 'navigate' &&
-      req.headers['sec-fetch-dest'] === 'document' && /^\/(?:access|invitation|reset-password)\//.test(requestPath(req))
+      req.headers['sec-fetch-dest'] === 'document' && (
+        /^\/(?:access|invitation|reset-password)\//.test(requestPath(req)) ||
+        /^\/login(?:\/(?:password|qr))?\/?$/i.test(requestPath(req))
+      )
     return req.headers.host === `${options.address}:${port}` &&
       (req.headers.origin === undefined || req.headers.origin === `http://${req.headers.host}`) &&
       (req.headers['sec-fetch-site'] !== 'cross-site' || publicNavigation)
@@ -52,6 +55,7 @@ export async function startLanGateway(options: GatewayOptions): Promise<{
       if (headers.origin) {headers.origin = `http://localhost:${options.frontendPort}`}
       headers['x-pos-lan-key'] = options.proxyKey
       headers['x-pos-lan-ip'] = req.socket.remoteAddress
+      headers['x-pos-lan-origin'] = `http://${req.headers.host}`
     }
     return request({ hostname: LOOPBACK, port: target, path: req.url, method: req.method, headers, agent: false })
   }

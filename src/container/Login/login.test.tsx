@@ -4,21 +4,23 @@ import {
     screen,
     waitFor
 } from '@testing-library/react'
-import { fetchJson } from 'npm-pkg-hook'
 import React from 'react'
 
-import { Login } from './index'
+let Login: typeof import('./index').Login
+
+beforeAll(() => {
+    process.env.NEXT_PUBLIC_AUTH_BROKER_ENABLED = 'true'
+    Login = require('./index').Login as typeof import('./index').Login
+})
 
 // Mocks
+const mockSetSession = jest.fn()
 jest.mock('next/navigation', () => ({
     useRouter: () => ({ push: jest.fn() }),
 }))
 
 // pkg-components se resuelve por su fuente (fuera de este proyecto). Lo
-// mockeamos para aislar el componente Login de su librería de UI y para
-// controlar el flujo de Google: el `GoogleLogin` mock expone un botón que,
-// al pulsarse, invoca `onSuccess` con un `profileObj` válido, reproduciendo
-// el camino real handleWebGoogleSuccess → responseGoogle → doLoginFlow.
+// mockeamos para aislar el login de la librería de UI.
 jest.mock('pkg-components', () => {
     const React = require('react')
     return {
@@ -78,11 +80,15 @@ jest.mock('npm-pkg-hook', () => ({
         onClickLogout: jest.fn(),
     }),
     useRegisterDeviceUser: () => [jest.fn()],
-    useSetSession: () => [jest.fn()],
+    useSetSession: () => [mockSetSession],
 }))
 
 jest.mock('../../../apollo/getDeviceId', () => ({
     getDeviceId: jest.fn(() => Promise.resolve('device-123')),
+}))
+
+jest.mock('../../utils/session/useSetSession', () => ({
+    useSetSession: () => [mockSetSession]
 }))
 
 jest.mock('../../utils', () => ({
@@ -179,23 +185,79 @@ describe('Login', () => {
     })
 
 
-    it('calls the login flow when the Google sign-in succeeds', async () => {
-        (fetchJson as jest.Mock).mockResolvedValueOnce({
-            success: true,
-            data: {
-                user: { id: '1' },
-                token: 'token',
-                store: { idStore: 'store1' },
-                refreshToken: 'refresh'
-            },
-            message: 'OK'
+    it('starts central OIDC and completes the session through the local backend', async () => {
+        const replace = jest.fn()
+        const close = jest.fn()
+        const popup = { location: { replace }, close }
+        window.open = jest.fn(() => popup as unknown as Window)
+        replace.mockImplementation(() => {
+            // The broker returns the short-lived signed assertion via
+            // postMessage; it no longer exposes a polling/browserState API.
+            queueMicrotask(() => {
+                const event = new MessageEvent('message', {
+                    origin: 'https://auth-broker-service.vercel.app',
+                    data: {
+                        type: 'auth-broker-result',
+                        transactionId: 'a5c2f9f0-a645-4ed3-9c7b-42c386901cf9',
+                        status: 'success',
+                        assertion: 'signed-broker-assertion'
+                    }
+                })
+                Object.defineProperty(event, 'source', { value: popup })
+                window.dispatchEvent(event)
+            })
         })
-
+        const fetchMock = jest.fn()
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+        Object.defineProperty(globalThis, 'fetch', {
+            configurable: true, writable: true, value: fetchMock
+        })
+        fetchMock
+            .mockResolvedValueOnce({
+                ok: true,
+                status: 201,
+                json: async () => ({
+                    success: true,
+                    data: {
+                        transactionId: 'a5c2f9f0-a645-4ed3-9c7b-42c386901cf9',
+                        authorizationUrl: 'https://auth-broker-service.vercel.app/authorize/a5c2f9f0-a645-4ed3-9c7b-42c386901cf9?state=sealed-state'
+                    }
+                })
+            } as Response)
+            .mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    success: true,
+                    data: {
+                        user: { id: '1' }, token: 'local-session-token',
+                        store: { idStore: 'store1' }
+                    }
+                })
+            } as Response)
         renderLogin()
-   
+
+        fireEvent.click(screen.getByRole('button', { name: 'Continuar con Google' }))
+
+        await waitFor(() => expect(replace).toHaveBeenCalledWith(
+            'https://auth-broker-service.vercel.app/authorize/a5c2f9f0-a645-4ed3-9c7b-42c386901cf9?state=sealed-state'
+        ))
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+        await waitFor(() => expect(mockSetSession).toHaveBeenCalledWith(expect.objectContaining({
+            cookies: expect.arrayContaining([expect.objectContaining({ name: 'session', value: 'local-session-token' })])
+        })))
+        expect(fetchMock).toHaveBeenNthCalledWith(1, 'http://localhost/api/auth/identity/start', expect.objectContaining({
+            method: 'POST', credentials: 'include',
+            body: JSON.stringify({ purpose: 'LOGIN' })
+        }))
+        expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://localhost/api/auth/identity/complete', expect.objectContaining({
+            method: 'POST', credentials: 'include',
+            body: JSON.stringify({ transactionId: 'a5c2f9f0-a645-4ed3-9c7b-42c386901cf9', assertion: 'signed-broker-assertion' })
+        }))
+        consoleError.mockRestore()
     })
 
-    it('renders GoogleLogin when not electron', () => {
+    it('renders the Google sign-in button in the web app', () => {
         renderLogin({ isElectron: false })
 
         expect(screen.getByText('Continuar con Google')).toBeInTheDocument()
