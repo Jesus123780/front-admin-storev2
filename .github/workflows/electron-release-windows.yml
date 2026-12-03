@@ -83,6 +83,8 @@ jobs:
 
       # Conservamos el workaround que ya permitio compilar Next.js.
       - name: Build Next.js standalone on C drive
+        env:
+          NEXT_PUBLIC_AUTH_BROKER_ENABLED: 'true'
         run: |
           $source = $env:GITHUB_WORKSPACE
           $mirror = "C:\venty-ci-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
@@ -228,6 +230,8 @@ jobs:
           Write-Host "Backend generado: $target ($($exe.Length) bytes)"
 
       - name: Compile Electron
+        env:
+          AUTH_BROKER_SIGNING_PUBLIC_KEY: ${{ vars.AUTH_BROKER_SIGNING_PUBLIC_KEY }}
         run: |
           npm run electron:compile
           if ($LASTEXITCODE -ne 0) { throw 'Fallo compilacion de Electron' }
