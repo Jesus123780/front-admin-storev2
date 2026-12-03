@@ -136,12 +136,16 @@ jobs:
           test -s "../front-back-server/front-back-server-mac-${MAC_ARCH}"
 
       - name: Build Next.js
+        env:
+          NEXT_PUBLIC_AUTH_BROKER_ENABLED: 'true'
         run: |
           set -euo pipefail
           npm run next:build
           test -f .next/standalone/server.js
 
       - name: Compile Electron
+        env:
+          AUTH_BROKER_SIGNING_PUBLIC_KEY: ${{ vars.AUTH_BROKER_SIGNING_PUBLIC_KEY }}
         run: |
           set -euo pipefail
           npm run electron:compile
