@@ -1,5 +1,5 @@
 # R1.04 (DEP/ARC-8): instalación reproducible y una sola versión de exact-cart-totals.
-# Fallará hasta publicar exact-cart-totals@16.0.0 en el registro (R1.02/R1.03).
+# exact-cart-totals@16.0.0 se instala desde el artefacto fijado en vendor/.
 name: Deps integrity
 on:
   push:
