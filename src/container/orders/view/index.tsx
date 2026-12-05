@@ -1,6 +1,7 @@
 'use client'
 
 import { useApolloClient } from '@apollo/client'
+import { useSearchParams } from 'next/navigation'
 import {
   useFinancialPaymentMethods,
   useGetSale,
@@ -56,6 +57,7 @@ import { OrdersSummary } from './components/OrdersSummary'
 import { OrdersToolbar } from './components/OrdersToolbar'
 import { useBoardMoves } from './hooks/useBoardMoves'
 import { useSaleDetail } from './hooks/useSaleDetail'
+import { useSaleParamSync } from './hooks/useSaleParamSync'
 import {
   buildOrderBoard,
   columnIdOf,
@@ -97,6 +99,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
   const statusQuery = useOrderStatusTypes()
   const statuses = useMemo(() => normalizeStatusTypes(statusQuery.data), [statusQuery.data])
   const { handleQuery, getParams } = useManageQueryParams()
+  const searchParams = useSearchParams()
   const routeCodeParam: string | null = query === EOrderQueryParams.CODE
     ? getParams({ param: EOrderQueryParams.CODE }) || null
     : null
@@ -306,6 +309,10 @@ export function OrdersView ({ query }: OrdersViewProps) {
     window.addEventListener('popstate', syncFromHistory)
     return () => window.removeEventListener('popstate', syncFromHistory)
   }, [openSale, hideSale, routeCodeParam])
+
+  // In-app navigation to ?sale= while the board is open (e.g. "Ver venta" from a WhatsApp notice).
+  const saleParam = searchParams?.get('sale')?.trim() || null
+  useSaleParamSync(saleParam, detail.code, detail.open, openSale)
 
   // ------------------------------------------------------------------- actions
   const printOrder = useCallback(async (code: string) => {

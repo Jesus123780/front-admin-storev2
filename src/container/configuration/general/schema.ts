@@ -17,6 +17,7 @@ export const STORE_SETTINGS_DEFAULTS: SettingsValues = {
   taxDefaultCode: null,
   deliveryTaxable: true,
   requireClientOnSale: false,
+  whatsappSaleNotice: false,
   // D-12: mismo default que el back (DEFAULT_MAX_DISCOUNT_PERCENT).
   maxDiscountPercent: 10,
   suggestedTipPercent: 0,
@@ -97,7 +98,14 @@ export const STORE_SETTINGS_SECTIONS: SettingsSectionSchema[] = [
     fields: [
       { key: 'maxDiscountPercent', label: 'Descuento máximo permitido', description: 'Tope para los descuentos de quien no tiene permiso para aprobar descuentos (Ventas · Aprobar); las cortesías también exigen ese permiso.', type: 'number', min: 0, max: 100, suffix: '%' },
       { key: 'suggestedTipPercent', label: 'Propina sugerida', type: 'number', min: 0, max: 30, suffix: '%' },
-      { key: 'requireClientOnSale', label: 'Exigir cliente en cada venta', type: 'toggle' }
+      { key: 'requireClientOnSale', label: 'Exigir cliente en cada venta', type: 'toggle' },
+      {
+        key: 'whatsappSaleNotice',
+        label: 'Avisar cada venta por WhatsApp',
+        description: 'Envía el número y el total de cada venta al WhatsApp del comercio. Solo se envía si está vinculado y conectado.',
+        descriptionLink: { href: '/whatsapp', label: 'Vincular WhatsApp' },
+        type: 'toggle'
+      }
     ]
   },
   // Versión estática (sin catálogo): la página la reemplaza con buildTaxSection(...).

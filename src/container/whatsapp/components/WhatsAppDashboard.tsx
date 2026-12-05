@@ -1,129 +1,210 @@
 'use client'
 
-import { useQueryClient } from '@tanstack/react-query'
 import {
-  isReadyStatus,
-  isSessionEstablishedStatus,
-  statusHasSession,
-  useRefreshWhatsApp,
-  useSendWhatsAppMessage,
-  useWhatsAppMessageStats,
-  useWhatsAppQR,
-  useWhatsAppStatus,
-  whatsappKeys
+  isWhatsappSessionInProgress,
+  MAX_WHATSAPP_CAPTION_LENGTH,
+  MAX_WHATSAPP_TEXT_LENGTH,
+  useStore,
+  useStoreWhatsappMessaging,
+  useWhatsappSenders,
+  useWhatsappSessionActions,
+  whatsappImageProblem,
+  type WhatsappSender
 } from 'npm-pkg-hook'
 import {
+ ActionList,
+ ActionListItem,
  Button,
- Column,
  getGlobalStyle,
  Icon,
- Image,
+ ImageQRCode,
  PhoneInput,
  StatusTag,
- Text
+ Text,
+ WhatsAppComposer
 } from 'pkg-components'
 import {
-  type FormEvent, 
-  useContext, 
-  useEffect, 
-  useRef, 
+  type FormEvent,
+  useContext,
+  useEffect,
+  useRef,
   useState
 } from 'react'
 
+import { useAccess } from '@/context/AccessContext'
 import { Context } from '@/context/Context'
+import {
+ isForbiddenError, sessionStatusView, whatsappSessionAction
+} from '@/utils/whatsapp/sessionStatus'
 
 import styles from './styles.module.css'
 import campaignStyles from './whatsapp-campaign.module.css'
 import WhatsAppCampaignStepper from './WhatsAppCampaignStepper'
+import WhatsAppContactImport from './WhatsAppContactImport'
+import WhatsAppRecipientPicker from './WhatsAppRecipientPicker'
 
 type MessagingMode = 'individual' | 'campaign'
 
-function normalizeStatus(value?: string): string {
+type SendFeedback = { tone: 'success' | 'error', text: string }
 
-  return value?.trim().toLowerCase() ?? 'unknown'
+/** While a session starts or waits for its QR, poll as a fallback to the realtime channel. */
+const PROGRESS_POLL_MS = 3000
 
+/** Without a live realtime channel, poll so a dropped session and new counters still show up. */
+const FALLBACK_POLL_MS = 15000
+
+const errorText = (error: unknown, fallback: string): string => {
+  const graphQLErrors = (error as { graphQLErrors?: Array<{ message?: string }> })?.graphQLErrors
+  return graphQLErrors?.[0]?.message ?? (error instanceof Error ? error.message : fallback)
 }
 
+/** Message for a send that did not succeed; UNCONFIRMED warns against resending. */
+const sendFailureText = (code: string | null, message: string): string =>
+  code === 'UNCONFIRMED' ? `${message} No lo reenvíes hasta verificar en WhatsApp.` : message
+
+/**
+ * WhatsApp console of the active store: the same session the rest of the
+ * POS uses ("WhatsApp del comercio"), through the backend (permissions per
+ * store, QR only for managers, realtime updates).
+ */
 export default function WhatsAppDashboard() {
-
-  const queryClient = useQueryClient()
-
-  const refreshWhatsApp = useRefreshWhatsApp()
-
-  const lastSessionEstablished = useRef(false)
 
   const context = useContext(Context)
 
   const sendNotification = context?.sendNotification
 
+  const { can } = useAccess()
+
+  // UI permission to manage the store's WhatsApp (link, QR, retry, unlink, send).
+  const canManageStoreWhatsapp = can('whatsapp', 'update')
+  const canCreateClients = can('clients', 'create')
+  const [importingContacts, setImportingContacts] = useState(false)
+
+  const [activeStore] = useStore()
+
+  const storeId: string | null = activeStore?.idStore ?? null
+
   const [phone, setPhone] = useState('')
+  /** Name of the recipient picked from clients/contacts; cleared when the number is typed. */
+  const [recipientName, setRecipientName] = useState<string | null>(null)
+  const [pickingRecipient, setPickingRecipient] = useState(false)
   const [message, setMessage] = useState('')
+  const [image, setImage] = useState<File | null>(null)
 
   const [messagingMode, setMessagingMode] = useState<MessagingMode>('individual')
 
-  const statusQuery = useWhatsAppStatus()
+  const [inProgress, setInProgress] = useState(false)
 
-  const status = statusQuery.data
+  // Realtime channel state reported by the previous render of useWhatsappSenders.
+  const [realtimeLive, setRealtimeLive] = useState(false)
 
-  const currentStatus = normalizeStatus(status?.status)
+  const { store, loading, error: sendersError, refetch, realtime } = useWhatsappSenders({
+    storeId,
+    skip: !storeId,
+    pollIntervalMs: inProgress ? PROGRESS_POLL_MS : realtimeLive ? 0 : FALLBACK_POLL_MS
+  })
 
-  // El backend exige client.isReady() para enviar; authenticated no es suficiente.
+  const sender: WhatsappSender | null = store
 
-  const isReady =
+  useEffect(() => { setInProgress(isWhatsappSessionInProgress(sender)) }, [sender])
 
-    status?.connected === true || currentStatus === 'ready' || currentStatus === 'connected'
+  useEffect(() => { setRealtimeLive(realtime === 'live') }, [realtime])
 
-  const isAuthenticated = currentStatus === 'authenticated'
+  const actions = useWhatsappSessionActions()
 
-  const hasSession = isReady || isAuthenticated
+  const messaging = useStoreWhatsappMessaging()
 
-  const qrQuery = useWhatsAppQR({ enabled: !hasSession })
+  const [refreshing, setRefreshing] = useState(false)
 
-  const sendMutation = useSendWhatsAppMessage()
+  const [confirmingUnlink, setConfirmingUnlink] = useState(false)
 
-  const qrSrc = qrQuery.data?.dataUrl
+  const [sendFeedback, setSendFeedback] = useState<SendFeedback | null>(null)
 
-  const messageStatsQuery = useWhatsAppMessageStats({ sendNotification })
+  const isReady = sender?.ready === true
 
-  const messageStats = messageStatsQuery.data
+  const isAuthenticated = sender?.phase === 'authenticated' || (!sender?.phase && sender?.status === 'authenticated')
 
-  const statusTone = isReady
+  const canManage = canManageStoreWhatsapp && sender?.canManage === true
 
-    ? styles.statusConnected
+  // Without a row we only know it is unlinked when the query answered without error.
+  const senderUnknown = !sender && (loading || Boolean(sendersError))
 
-    : statusQuery.isError
+  const noSenderLabel = sendersError ? 'Estado no disponible' : loading ? 'Verificando…' : 'Sin vincular'
 
-      ? styles.statusError
+  // Link (no row) needs the UI permission; retry also the backend's canManage.
+  const canAct = sender ? canManage : canManageStoreWhatsapp && !senderUnknown
 
-      : statusQuery.isPending || isAuthenticated
+  const phaseView = sessionStatusView(sender ? { phase: sender.phase, status: sender.status, failureKind: sender.failureKind, health: sender.health } : null)
+
+  // No row yet: the store's WhatsApp was never linked from this POS.
+  const sessionAction = sender ? whatsappSessionAction({ phase: sender.phase, status: sender.status }) : 'link'
+
+  const showsQr = Boolean(sender?.qr) && canManage
+
+  const canUnlink = canManage && Boolean(sender) && (sender?.linked === true || isReady)
+
+  // Older services do not report counters (null): shown as unavailable, never as 0.
+  const incomingStat = typeof sender?.incomingMessages === 'number' ? sender.incomingMessages : null
+
+  const outgoingStat = typeof sender?.outgoingMessages === 'number' ? sender.outgoingMessages : null
+
+  const totalStat = incomingStat !== null && outgoingStat !== null ? incomingStat + outgoingStat : null
+
+  // Notifies new activity, never on the first reading of a session (store or session change resets it).
+  const lastStats = useRef<{ senderId: string, incoming: number, outgoing: number } | null>(null)
+
+  const senderId = sender?.id ?? null
+
+  useEffect(() => {
+    if (senderId === null || incomingStat === null || outgoingStat === null) { return }
+    const next = { senderId, incoming: incomingStat, outgoing: outgoingStat }
+    const previous = lastStats.current
+    lastStats.current = next
+    if (previous?.senderId !== next.senderId) { return }
+    const incoming = next.incoming - previous.incoming
+    const outgoing = next.outgoing - previous.outgoing
+    if (incoming > 0) { sendNotification?.({ title: incoming === 1 ? 'Nuevo mensaje entrante' : `${incoming} nuevos mensajes entrantes`, description: 'WhatsApp del comercio', backgroundColor: 'success' }) }
+    if (outgoing > 0) { sendNotification?.({ title: outgoing === 1 ? 'Nuevo mensaje saliente' : `${outgoing} nuevos mensajes salientes`, description: 'WhatsApp del comercio', backgroundColor: 'success' }) }
+  }, [senderId, incomingStat, outgoingStat, sendNotification])
+
+  const statusPending = loading && !sender
+
+  const statusTone = sendersError
+
+    ? styles.statusError
+
+    : isReady
+
+      ? styles.statusConnected
+
+      : statusPending || inProgress
 
         ? styles.statusPending
 
         : styles.statusDisconnected
 
-  const statusLabel = statusQuery.isPending
+  const statusLabel = statusPending
 
     ? 'Verificando conexión'
 
-    : statusQuery.isError
+    : sendersError
 
       ? 'Servidor no disponible'
 
-      : isReady
+      : !sender
 
-        ? 'WhatsApp listo para enviar'
+        ? 'WhatsApp del comercio sin vincular'
 
-        : isAuthenticated
+        : isReady
 
-          ? 'Autenticado · preparando sesión'
+          ? 'WhatsApp listo para enviar'
 
-          : currentStatus === 'qr_pending'
+          : phaseView.label
 
-            ? 'Esperando escaneo QR'
-
-            : `Estado: ${status?.status ?? 'Desconectado'}`
-
-  const canSend = isReady && !sendMutation.isPending && Boolean(phone.trim()) && Boolean(message.trim())
+  // With an image the text is its caption: optional, and WhatsApp allows fewer characters.
+  const messageLimit = image ? MAX_WHATSAPP_CAPTION_LENGTH : MAX_WHATSAPP_TEXT_LENGTH
+  const hasContent = Boolean(message.trim()) || image !== null
+  const canSend = isReady && !messaging.sendingMessage && Boolean(phone.trim()) && hasContent && message.length <= messageLimit
 
   async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
 
@@ -133,539 +214,311 @@ export default function WhatsAppDashboard() {
 
     const normalizedMessage = message.trim()
 
-    if (!normalizedPhone || !normalizedMessage || !isReady) { return }
+    if (!normalizedPhone || !(normalizedMessage || image) || normalizedMessage.length > messageLimit || !isReady) { return }
 
     try {
 
-      // El backend espera exactamente { phone, message }.
+      const result = await messaging.sendMessage(normalizedPhone, normalizedMessage, image)
 
-      await sendMutation.mutateAsync({ phone: normalizedPhone, message: normalizedMessage })
+      if (result.success) {
 
-      setMessage('')
+        setMessage('')
+        setImage(null)
 
-    } catch {
+        setSendFeedback({ tone: 'success', text: result.message })
 
-      sendNotification({
+        return
+      }
 
-        title: 'Error',
+      setSendFeedback({ tone: 'error', text: sendFailureText(result.code, result.message) })
+    } catch (error) {
 
-        description: 'Ocurrió un error',
-
-        backgroundColor: 'error'
-
+      // Transport error: the backend may have sent it; do not claim it was not sent.
+      setSendFeedback({
+        tone: 'error',
+        text: isForbiddenError(error)
+          ? 'No tienes permiso para enviar desde el WhatsApp del comercio.'
+          : `${errorText(error, 'No se pudo confirmar el envío.')} Verifica en WhatsApp antes de reenviarlo.`
       })
-
     }
-
   }
-
-  // Sincroniza un estado terminal informado por /qr con la caché compartida.
-
-  // Este efecto vive en el componente, no dentro del paquete de hooks.
-
-  useEffect(() => {
-
-    const qrStatus = normalizeStatus(qrQuery.data?.status)
-
-    if (!isSessionEstablishedStatus(qrStatus)) { return }
-
-    const currentStatus = queryClient.getQueryData(
-
-      whatsappKeys.status(),
-
-    )
-
-    const qrUpdatedAt = queryClient.getQueryState(whatsappKeys.qr())?.dataUpdatedAt ?? 0
-
-    const statusUpdatedAt = queryClient.getQueryState(whatsappKeys.status())?.dataUpdatedAt ?? 0
-
-    // Una respuesta de estado posterior que confirma desconexión prevalece.
-
-    if (currentStatus && !statusHasSession(currentStatus) && statusUpdatedAt > qrUpdatedAt) {
-
-      return
-
-    }
-
-    queryClient.setQueryData(whatsappKeys.status(), (previous) => {
-
-      // Nunca degradar una sesión lista a authenticated.
-
-      if (isReadyStatus(previous?.status) && !isReadyStatus(qrStatus)) {
-
-        return previous
-
-      }
-
-      const connected = isReadyStatus(qrStatus)
-
-      if (previous?.status === qrStatus && previous.connected === connected) {
-
-        return previous
-
-      }
-
-      return {
-
-        ...(previous ?? {}),
-
-        status: qrStatus,
-
-        connected,
-
-      }
-
-    })
-
-  }, [queryClient, qrQuery.data?.status, qrQuery.dataUpdatedAt])
-
-  // Si una sesión ya establecida pasa a desconectada, limpia el QR terminal
-
-  // para permitir un nuevo ciclo de vinculación.
-
-  useEffect(() => {
-
-    const currentStatus = statusQuery.data
-
-    const statusUpdatedAt = queryClient.getQueryState(whatsappKeys.status())?.dataUpdatedAt ?? 0
-
-    const qrUpdatedAt = queryClient.getQueryState(whatsappKeys.qr())?.dataUpdatedAt ?? 0
-
-    const qrStatus = qrQuery.data?.status
-
-    const qrIsTerminal = isSessionEstablishedStatus(qrStatus)
-
-    const sessionIsEstablished = statusHasSession(currentStatus)
-
-    if (
-
-      lastSessionEstablished.current &&
-
-      currentStatus &&
-
-      !sessionIsEstablished &&
-
-      statusUpdatedAt > qrUpdatedAt &&
-
-      qrIsTerminal
-
-    ) {
-
-      queryClient.setQueryData(whatsappKeys.qr(), (previous) => {
-
-        if (!previous || !isSessionEstablishedStatus(previous.status)) { return previous }
-
-        return {
-
-          ...previous,
-
-          status: normalizeStatus(currentStatus.status),
-
-          qr: undefined,
-
-          dataUrl: undefined,
-
-          message: 'La sesión se desconectó. Solicitando un nuevo código QR.',
-
-        }
-
-      })
-
-      lastSessionEstablished.current = false
-
-      return
-
-    }
-
-    if (sessionIsEstablished || (qrIsTerminal && (!currentStatus || statusUpdatedAt <= qrUpdatedAt))) {
-
-      lastSessionEstablished.current = true
-
-    }
-
-  }, [
-
-    queryClient,
-
-    statusQuery.data?.status,
-
-    statusQuery.data?.connected,
-
-    statusQuery.dataUpdatedAt,
-
-    qrQuery.data?.status,
-
-    qrQuery.dataUpdatedAt,
-
-  ])
 
   async function handleRefresh() {
 
-    await refreshWhatsApp()
+    setRefreshing(true)
 
+    try { await refetch() } finally { setRefreshing(false) }
+  }
+
+  // The real state arrives with the refetch; nothing is assumed here.
+  async function handleSessionAction() {
+
+    try {
+
+      if (sessionAction === 'retry' && sender) {
+
+        await actions.reconnect(sender.id)
+      } else {
+
+        await actions.link('STORE')
+      }
+    } catch (error) {
+
+      sendNotification?.({ title: 'No se pudo iniciar WhatsApp', description: errorText(error, 'Inténtalo de nuevo.'), backgroundColor: 'error' })
+    }
+  }
+
+  async function handleUnlink() {
+
+    if (!sender) { return }
+
+    try {
+
+      const updated = await actions.disconnect(sender.id)
+
+      setConfirmingUnlink(false)
+
+      sendNotification?.({ title: 'WhatsApp desvinculado', description: updated.notice ?? 'Se eliminaron las credenciales de este equipo.', backgroundColor: updated.notice ? 'warning' : 'success' })
+    } catch (error) {
+
+      sendNotification?.({ title: 'No se pudo desvincular', description: errorText(error, 'Revisa Dispositivos vinculados en tu teléfono.'), backgroundColor: 'error' })
+    }
   }
 
   return (
-
     <main className={styles.dashboardShell}>
-
-      <aside className={styles.sidebar}>
-
-        <a href="#overview" className={styles.brand} aria-label="WhatsApp Console, inicio">
-
-          <span className={styles.brandMark}>
-
-            <Icon icon='IconWhatsApp' />
-
-          </span>
-
-          <Column>
-
-            <Text as='h2' weight='900'><strong>WhatsApp</strong></Text>
-
-            <Text as='h3' weight='thin' size='sm'>CONSOLE</Text>
-
-          </Column>
-
-        </a>
-
-        <div className={styles.workspace}>
-
-          <span className={styles.workspaceAvatar}><Icon icon="IconShield" size={20} /></span>
-
-          <Column>
-
-            <Text weight='extrabold'>Mi espacio</Text>
-
-            <Text>Panel de mensajería</Text>
-
-          </Column>
-
-          <span className={styles.workspaceChevron} aria-hidden="true">
-
-            <Icon icon='IconArrowBottom' size={15} />
-
-          </span>
-
-        </div>
-
-        <nav className={styles.navigation} aria-label="Navegación principal">
-
-          <span className={styles.navSectionTitle}>GENERAL</span>
-
-          <a href="#connection" className={styles.navItem}><Icon icon="IconLink" size={19} /><span>Conexión</span><span className={`${styles.navIndicator} ${isReady ? styles.navIndicatorConnected : ''}`} /></a>
-
-          <a href="#send" className={styles.navItem}><Icon icon="IconWhatsApp" size={19} /><span>Enviar mensaje</span></a>
-
-        </nav>
-
-        <div className={styles.sidebarBottom}>
-
-          <div className={styles.sidebarHelp}>
-
-            <span className={styles.helpIcon}><Icon icon="IconWhatsApp" size={20} /></span>
-
-            <strong>Conecta tu cuenta</strong>
-
-            <p>Vincula WhatsApp y envía mensajes desde tu aplicación.</p>
-
-            <a href="#connection" className={styles.helpLink}>Ver conexión <Icon icon="IconArrowRight" size={15} color={getGlobalStyle('--color-icons-black')} /></a>
-
-          </div>
-
-          <div className={styles.sidebarFooter}><span className={styles.footerDot} /><span>Panel de mensajería</span></div>
-
-        </div>
-
-      </aside>
-
       <div className={styles.mainContent}>
-
-        <header className={styles.topbar}>
-
-          <div className={`${styles.statusPill} ${statusTone}`} aria-live="polite"><span className={styles.statusDot} />{statusLabel}</div>
-
-        </header>
-
         <div className={styles.pageContent}>
-
-          <section id="overview" className={styles.hero}>
-
-            <div>
-
-              <Text>
-
-              </Text>
-
-              CENTRO DE MENSAJERÍA
-
-              <h1>Tu WhatsApp, conectado.</h1>
-
-              <p>Gestiona tu conexión y envía mensajes desde un solo lugar.</p>
-
+          <header id="overview" className={styles.hero}>
+            <div className={styles.heroTitle}>
+              <span className={styles.heroIcon}><Icon icon="IconWhatsApp" size={22} /></span>
+              <div>
+                <h1>Centro de mensajería</h1>
+                <p>Conexión, mensajes y campañas de WhatsApp.</p>
+              </div>
             </div>
-
-            <button type="button" className={styles.refreshButton} onClick={() => void handleRefresh()} disabled={statusQuery.isFetching || qrQuery.isFetching}>
-
-              <span className={statusQuery.isFetching || qrQuery.isFetching ? styles.spinningIcon : ''}><Icon icon="IconReload" size={17} /></span>
-
-              Actualizar estado
-
-            </button>
-
-          </section>
-
-          <section className={styles.overviewCards} aria-label="Resumen de estado">
-
+            <div className={styles.heroActions}>
+              <div className={`${styles.statusPill} ${statusTone}`} aria-live="polite">
+                <span className={styles.statusDot} />{statusLabel}
+              </div>
+              <button type="button" className={styles.refreshButton} onClick={() => void handleRefresh()} disabled={refreshing}>
+                <span className={refreshing ? styles.spinningIcon : ''}><Icon icon="IconReload" size={16} /></span>
+                {refreshing ? 'Actualizando…' : 'Actualizar'}
+              </button>
+            </div>
+          </header>
+          <section className={styles.overviewCards} aria-label="Estado y estadísticas de WhatsApp">
             <article className={styles.overviewCard}>
-
-              <div className={styles.overviewCardTop}><span className={styles.overviewIconGreen}><Icon icon="IconLink" size={20} /></span><span className={styles.overviewCardLabel}>SESIÓN</span></div>
-
-              <strong className={styles.overviewValue}>{statusQuery.isPending ? 'Verificando...' : isReady ? 'Lista' : isAuthenticated ? 'Autenticada' : 'Desconectada'}</strong>
-
-              <span className={styles.overviewDescription}>Estado informado por el backend</span>
-
+              <div className={styles.overviewCardTop}><span className={styles.overviewIconGreen}><Icon icon="IconLink" size={16} /></span><span className={styles.overviewCardLabel}>SESIÓN</span></div>
+              <strong className={styles.overviewValue}>{statusPending ? 'Verificando...' : isReady ? 'Lista' : sender ? phaseView.label : noSenderLabel}</strong>
+              <span className={styles.overviewDescription}>WhatsApp del comercio</span>
             </article>
-
             <article className={styles.overviewCard}>
-
-              <div className={styles.overviewCardTop}><span className={styles.overviewIconPurple}><Icon icon="IconStar" size={20} color={getGlobalStyle('--color-text-crispy-mint-green')} /></span><span className={styles.overviewCardLabel}>MENSAJERÍA</span></div>
-
+              <div className={styles.overviewCardTop}><span className={styles.overviewIconPurple}><Icon icon="IconStar" size={16} color={getGlobalStyle('--color-text-crispy-mint-green')} /></span><span className={styles.overviewCardLabel}>MENSAJERÍA</span></div>
               <strong className={styles.overviewValue}>{isReady ? 'Disponible' : 'En espera'}</strong>
-
-              <span className={styles.overviewDescription}>El backend debe informar `ready` para enviar</span>
-
+              <span className={styles.overviewDescription}>Disponibilidad de envío</span>
+            </article>
+            <article className={styles.overviewCard}>
+              <div className={styles.overviewCardTop}><span className={styles.overviewIconBlue}><Icon icon="IconShield" size={16} color={getGlobalStyle('--color-text-crispy-mint-green')} /></span><span className={styles.overviewCardLabel}>API</span></div>
+              <strong className={styles.overviewValue}>{sendersError ? 'Sin respuesta' : statusPending ? 'Consultando...' : 'Responde'}</strong>
+              <span className={styles.overviewDescription}>Respuesta del servicio</span>
             </article>
 
             <article className={styles.overviewCard}>
-
-              <div className={styles.overviewCardTop}><span className={styles.overviewIconBlue}><Icon icon="IconShield" size={20} color={getGlobalStyle('--color-text-crispy-mint-green')} /></span><span className={styles.overviewCardLabel}>API</span></div>
-
-              <strong className={styles.overviewValue}>{statusQuery.isError ? 'Sin respuesta' : statusQuery.isPending ? 'Consultando...' : 'Responde'}</strong>
-
-              <span className={styles.overviewDescription}>Consulta de `/api/status`</span>
-
+              <div className={styles.overviewCardTop}><span className={styles.overviewIconGreen}><Icon icon="IconArrowBottom" size={16} color={getGlobalStyle('--color-text-crispy-mint-green')} /></span><span className={styles.overviewCardLabel}>ENTRANTES</span></div>
+              <strong className={styles.overviewValue}>{statusPending ? '...' : incomingStat ?? 'No disponible'}</strong>
+              <span className={styles.overviewDescription}>Desde el inicio del servicio</span>
             </article>
-
-          </section>
-
-          <section className={styles.overviewCards} aria-label="Estadísticas de mensajes en tiempo real">
-
             <article className={styles.overviewCard}>
-
-              <div className={styles.overviewCardTop}><span className={styles.overviewIconGreen}><Icon icon="IconArrowBottom" size={20} color={getGlobalStyle('--color-text-crispy-mint-green')} /></span><span className={styles.overviewCardLabel}>ENTRANTES</span></div>
-
-              <strong className={styles.overviewValue}>{messageStatsQuery.isPending ? '...' : (messageStats?.incoming ?? 0)}</strong>
-
-              <span className={styles.overviewDescription}>Promedio mensajes recibidos</span>
-
+              <div className={styles.overviewCardTop}><span className={styles.overviewIconPurple}><Icon icon="IconSendMessageV2" size={16} color={getGlobalStyle('--color-text-crispy-mint-green')} /></span><span className={styles.overviewCardLabel}>SALIENTES</span></div>
+              <strong className={styles.overviewValue}>{statusPending ? '...' : outgoingStat ?? 'No disponible'}</strong>
+              <span className={styles.overviewDescription}>Desde el inicio del servicio</span>
             </article>
-
             <article className={styles.overviewCard}>
-
-              <div className={styles.overviewCardTop}><span className={styles.overviewIconPurple}><Icon icon="IconSendMessageV2" size={30} color={getGlobalStyle('--color-text-crispy-mint-green')} /></span><span className={styles.overviewCardLabel}>SALIENTES</span></div>
-
-              <strong className={styles.overviewValue}>{messageStatsQuery.isPending ? '...' : (messageStats?.outgoing ?? 0)}</strong>
-
-              <span className={styles.overviewDescription}>Promedio mensajes enviados</span>
-
-            </article>
-
-            <article className={styles.overviewCard}>
-
               <div className={styles.overviewCardTop}><span className={styles.overviewIconBlue}><Icon icon="IconActivity" size={20} /></span><span className={styles.overviewCardLabel}>TOTAL</span></div>
-
-              <strong className={styles.overviewValue}>{messageStatsQuery.isPending ? '...' : (messageStats?.total ?? 0)}</strong>
-
-              <span className={styles.overviewDescription}>Actividad registrada en esta sesión</span>
-
+              <strong className={styles.overviewValue}>{statusPending ? '...' : totalStat ?? 'No disponible'}</strong>
+              <span className={styles.overviewDescription}>En este equipo</span>
             </article>
-
           </section>
-
           <div className={styles.contentGrid}>
-
             <section id="connection" className={`${styles.card} ${styles.connectionCard}`}>
-
               <div className={styles.cardHeader}>
-
-                <div><div className={styles.cardEyebrow}>CUENTA</div><h2>Conexión de WhatsApp</h2><p>Escanea el código QR para vincular tu cuenta.</p></div>
-
-                <StatusTag label={isReady ? 'Lista' : isAuthenticated ? 'Preparando' : 'Pendiente'} size='sm' tone={isReady ? 'success' : isAuthenticated ? 'progress' : 'pending'} />
-
+                <div><div className={styles.cardEyebrow}>WHATSAPP DEL COMERCIO</div><h2>Conexión de WhatsApp</h2><p>{sender?.phone ? `Número vinculado: +${sender.phone}` : 'Vincula el número del comercio escaneando un código QR.'}</p></div>
+                <StatusTag label={sender ? phaseView.label : noSenderLabel} size='sm' tone={sender ? phaseView.tone : 'expired'} />
               </div>
-
-              {statusQuery.isError && <div className={styles.inlineError} role="alert"><span className={styles.alertSymbol}>!</span><div><strong>No se pudo consultar el estado</strong><p>{statusQuery.error instanceof Error ? statusQuery.error.message : 'Comprueba que el backend esté activo.'}</p></div></div>}
-
+              {sendersError && <div className={styles.inlineError} role="alert"><span className={styles.alertSymbol}>!</span><div><strong>No se pudo consultar el estado</strong><p>{errorText(sendersError, 'Comprueba que el backend esté activo.')}</p></div></div>}
+              {sender?.notice && <div className={styles.inlineError} role="status"><span className={styles.alertSymbol}>!</span><div><strong>Aviso</strong><p>{sender.notice}</p></div></div>}
               {isReady ? (
-
-                <div className={styles.connectedPanel}>
-
-                  <div className={styles.connectedIcon}><Icon icon="IconWhatsApp" size={30} /></div>
-
-                  <span className={styles.connectedLabel}>WHATSAPP LISTO</span>
-
-                  <Text size='lg' align='center' as='h3' weight='900'>¡Tu WhatsApp está listo!</Text>
-
-                  <p>El backend informa que la sesión está en estado `ready`. Ya puedes enviar mensajes.</p>
-
-                </div>
-
-              ) : isAuthenticated ? (
-
-                <div className={styles.connectedPanel}>
-
-                  <div className={styles.connectedIcon}><Icon icon="refresh" size={30} /></div><span className={styles.connectedLabel}>AUTENTICACIÓN COMPLETADA</span><h3>Preparando la sesión</h3>
-
-                  <p>WhatsApp está autenticado, pero el backend todavía no informa `ready`. El envío se habilitará cuando el cliente esté listo.</p>
-
-                </div>
-
-              ) : (
-
-                <>
-
-                  <div className={styles.qrInstructions}><span className={styles.qrStepNumber}>01</span><div><h3>Escanea tu código QR</h3><p>Abre WhatsApp en tu teléfono y entra a Dispositivos vinculados para asociar tu cuenta.</p></div></div>
-
-                  <div className={styles.qrStage}>
-
-                    {qrQuery.isPending ? (
-
-                      <div className={styles.qrPlaceholder}><span className={styles.spinner} /><strong>Preparando código QR</strong><span>Esperando respuesta del servidor...</span></div>
-
-                    ) : qrQuery.isError ? (
-
-                      <div className={styles.qrPlaceholder}><span className={styles.qrErrorIcon}>!</span><strong>No se pudo obtener el QR</strong><span>{qrQuery.error instanceof Error ? qrQuery.error.message : 'Intenta consultar nuevamente el código.'}</span><button type="button" onClick={() => void qrQuery.refetch()} className={styles.refreshButton}><Icon icon="refresh" size={16} /> Reintentar</button></div>
-
-                    ) : qrSrc ? (
-
-                      <div className={styles.qrImageWrapper}><Image className={styles.qrImage} src={qrSrc} alt="Código QR para vincular WhatsApp" /><span className={styles.qrImageCaption}>Escanea con tu teléfono</span></div>
-
-                    ) : (
-
-                      <div className={styles.qrPlaceholder}><span className={styles.qrEmptyIcon}><Icon icon="message" size={27} /></span><strong>QR todavía no disponible</strong><span>{qrQuery.data?.message ?? 'El backend aún no ha recibido un código QR.'}</span><button type="button" onClick={() => void qrQuery.refetch()} className={styles.refreshButton}><Icon icon="refresh" size={16} /> Consultar QR</button></div>
-
-                    )}
-
+                <div className={`${styles.connectedPanel} ${styles.connectedPanelReady}`}>
+                  <div className={styles.connectedIcon}><Icon icon="IconWhatsApp" size={24} /></div>
+                  <div className={styles.connectedDetails}>
+                    <Text as='h3' weight='900'>WhatsApp listo para enviar</Text>
+                    <p>Sesión compartida con facturas, invitaciones y recuperaciones de acceso.</p>
                   </div>
-
-                  <div className={styles.qrTip}><Icon icon="IconShield" size={17} /><p>No compartas este código. Permite vincular una sesión de WhatsApp a tu dispositivo.</p></div>
-
+                </div>
+              ) : showsQr && sender?.qr ? (
+                <>
+                  <div className={styles.qrInstructions}><span className={styles.qrStepNumber}>01</span><div><h3>Escanea tu código QR</h3><p>Abre WhatsApp en el teléfono del comercio y entra a Dispositivos vinculados.</p></div></div>
+                  <div className={styles.qrStage}>
+                    <div className={styles.qrImageWrapper} role="img" aria-label="Código QR para vincular WhatsApp"><ImageQRCode value={sender.qr} size={180} /><span className={styles.qrImageCaption}>Escanea con tu teléfono</span></div>
+                  </div>
+                  <div className={styles.qrTip}><Icon icon="IconShield" size={17} /><p>No compartas este código. Permite vincular el WhatsApp del comercio a este equipo.</p></div>
                 </>
-
+              ) : (
+                <div className={styles.connectedPanel} aria-live="polite">
+                  <div className={styles.connectedIcon}><Icon icon="IconWhatsApp" size={30} /></div>
+                  <span className={styles.connectedLabel}>{(sender ? phaseView.label : noSenderLabel).toUpperCase()}</span>
+                  {sender ? phaseView.hint && <p>{phaseView.hint}</p> : !senderUnknown && <p>El WhatsApp del comercio todavía no está vinculado en este equipo.</p>}
+                  {!canAct && !senderUnknown && <p>Solo quien administra WhatsApp del comercio puede vincularlo o ver su código QR.</p>}
+                  {canAct ? sessionAction && (
+                    <Button type="button" primary onClick={() => void handleSessionAction()} loading={actions.loading} disabled={actions.loading || statusPending}>
+                      {sessionAction === 'retry' ? 'Reintentar ahora' : 'Vincular WhatsApp'}
+                    </Button>
+                  ) : null}
+                </div>
               )}
-
+              {canUnlink && confirmingUnlink ? (
+                <div className={styles.unlinkConfirm} role="alertdialog" aria-labelledby="whatsapp-unlink-title" aria-describedby="whatsapp-unlink-description">
+                  <strong id="whatsapp-unlink-title">¿Desvincular el WhatsApp del comercio?</strong>
+                  <p id="whatsapp-unlink-description">Se cerrará la sesión y se borrarán las credenciales de este equipo. Facturas e invitaciones dejarán de enviarse desde este número hasta que lo vincules de nuevo.</p>
+                  <div className={styles.unlinkConfirmButtons}>
+                    <Button type="button" onClick={() => setConfirmingUnlink(false)} disabled={actions.loading}>Cancelar</Button>
+                    <Button type="button" primary onClick={() => void handleUnlink()} loading={actions.loading} disabled={actions.loading}>Confirmar desvinculación</Button>
+                  </div>
+                </div>
+              ) : (canUnlink || (isReady && canManage && canCreateClients)) && (
+                <div className={styles.sessionActions}>
+                  <ActionList label="Acciones del WhatsApp del comercio" title="Acciones">
+                    {isReady && canManage && canCreateClients && (
+                      <ActionListItem
+                        icon="IconPlusUser"
+                        label="Importar contactos como clientes"
+                        description="Tú eliges cuáles; los que ya son clientes no cambian."
+                        onClick={() => setImportingContacts(true)}
+                      />
+                    )}
+                    {canUnlink && (
+                      <ActionListItem
+                        icon="IconLogout"
+                        tone="danger"
+                        label="Desvincular WhatsApp"
+                        description="Cierra la sesión en este equipo."
+                        onClick={() => setConfirmingUnlink(true)}
+                      />
+                    )}
+                  </ActionList>
+                </div>
+              )}
             </section>
-
             <section id="send" className={`${styles.card} ${styles.messageCard}`}>
-
               <div className={styles.cardHeader}>
-
-                <div><div className={styles.cardEyebrow}>MENSAJERÍA</div><h2>{messagingMode === 'individual' ? 'Enviar mensaje' : 'Campaña masiva por Excel'}</h2><p>{messagingMode === 'individual' ? 'Redacta un mensaje y envíalo a un número de WhatsApp.' : 'Carga un Excel con tus destinatarios, revisa los números y crea una campaña.'}</p></div>
-
+                <div><div className={styles.cardEyebrow}>MENSAJERÍA</div><h2>{messagingMode === 'individual' ? 'Enviar mensaje' : 'Campaña masiva'}</h2><p>{messagingMode === 'individual' ? 'Redacta un mensaje y envíalo a un número de WhatsApp.' : 'Elige clientes y contactos o carga un Excel, y crea una campaña.'}</p></div>
                 <span className={styles.messageHeaderIcon}><Icon icon="IconShield" size={21} /></span>
-
               </div>
-
-              <div className={campaignStyles.modeSelector} role="tablist" aria-label="Tipo de mensajería">
+              <div className={campaignStyles.modeSelector} role="group" aria-label="Tipo de mensajería">
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={messagingMode === 'individual'}
+                  aria-pressed={messagingMode === 'individual'}
                   className={`${campaignStyles.modeButton} ${messagingMode === 'individual' ? campaignStyles.modeButtonActive : ''}`}
-                  onClick={() => setMessagingMode('individual')}
+                  onClick={() => { setMessagingMode('individual'); setSendFeedback(null) }}
                 >
                   Enviar mensaje
                 </button>
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={messagingMode === 'campaign'}
+                  aria-pressed={messagingMode === 'campaign'}
                   className={`${campaignStyles.modeButton} ${messagingMode === 'campaign' ? campaignStyles.modeButtonActive : ''}`}
-                  onClick={() => setMessagingMode('campaign')}
+                  onClick={() => { setMessagingMode('campaign'); setSendFeedback(null) }}
                 >
-                  Campaña masiva por Excel
+                  Campaña masiva
                 </button>
               </div>
-
               {messagingMode === 'individual' ? (
                 <>
               <div className={styles.formConnectionNotice}><span className={`${styles.statusDot} ${isReady ? styles.connectedNoticeDot : styles.disconnectedNoticeDot}`} /><span>{isReady ? 'Sesión lista para enviar mensajes' : isAuthenticated ? 'Autenticado; esperando que WhatsApp esté listo' : 'Conecta WhatsApp para habilitar el envío'}</span></div>
-
               <form className={styles.form} onSubmit={handleSendMessage}>
-
                 <div className={styles.field}>
-
+                  <div className={styles.recipientRow}>
+                    <span className={styles.recipientLabel}>{recipientName ? <>Para: <strong>{recipientName}</strong></> : 'Destinatario'}</span>
+                    {canManage && (
+                      <button type="button" className={styles.recipientPick} onClick={() => setPickingRecipient(true)}>
+                        Elegir de clientes o contactos
+                      </button>
+                    )}
+                  </div>
                   <PhoneInput
+
+                    value={phone}
 
                     name='whatsapp-phone'
 
                     required={true}
 
+                    // With the dial code: the service would otherwise assume Colombia for 10 digits.
+                    outputFormat='international'
+
+                    // The service only delivers to Colombian mobiles (57 + 10 digits).
+                    defaultCountry='CO'
+
+                    allowCountrySelection={false}
+
                     onChange={(value) => {
 
-                      const event = {
+                      setSendFeedback(null)
 
-                        target: {
+                      if (value !== phone) {setRecipientName(null)}
 
-                          name: 'storePhone',
-
-                          value
-
-                        }
-
-                      }
-
-                      return setPhone(event.target.value)
-
+                      setPhone(value)
                     }}
 
                   />
-
-                  <span id="whatsapp-phone-help" className={styles.fieldHint}>Incluye el código de país. Ejemplo para Colombia: 573001234567.</span>
-
+                  <span id="whatsapp-phone-help" className={styles.fieldHint}>Celulares de Colombia: 10 dígitos, con indicativo +57.</span>
                 </div>
-
                 <div className={styles.field}>
-
-                  <div className={styles.labelRow}><label htmlFor="whatsapp-message">Mensaje<span className={styles.requiredMark}>*</span></label><span className={styles.characterCount}>{message.length} caracteres</span></div>
-
-                  <textarea id="whatsapp-message" name="message" value={message} onChange={(event) => setMessage(event.target.value)} placeholder="¡Hola! ¿Cómo estás? 👋" rows={6} required />
-
+                  <WhatsAppComposer
+                    id="whatsapp-message"
+                    label={image ? 'Pie de foto (opcional)' : 'Mensaje'}
+                    required={!image}
+                    value={message}
+                    maxLength={messageLimit}
+                    placeholder="¡Hola! ¿Cómo estás? 👋"
+                    onChange={(value) => { setSendFeedback(null); setMessage(value) }}
+                    image={image}
+                    onImageChange={(file) => { setSendFeedback(null); setImage(file) }}
+                    validateImage={whatsappImageProblem}
+                    imageHint="Imagen opcional: JPG, PNG o WebP, máx. 5 MB. Con imagen, el texto es el pie de foto (máx. 1024 caracteres)."
+                  />
                 </div>
-
-                {sendMutation.isSuccess && <div className={styles.successNotice} role="status" aria-live="polite"><span className={styles.feedbackIcon}><Icon icon="IconMiniCheck" size={17} /></span><span>{sendMutation.data?.message ?? 'El backend aceptó la solicitud de envío.'}</span></div>}
-
-                {sendMutation.isError && <div className={styles.errorNotice} role="alert" aria-live="assertive"><span className={styles.feedbackIcon}>!</span><span>{sendMutation.error instanceof Error ? sendMutation.error.message : 'No se pudo enviar el mensaje.'}</span></div>}
-
-                {!isReady && <p className={styles.disabledHint}><Icon icon="IconShield" size={16} />{isAuthenticated ? 'Espera a que el backend informe el estado ready.' : 'Conecta tu cuenta mediante el código QR para habilitar el envío.'}</p>}
-
-                <Button type="submit" primary disabled={!canSend} loading={sendMutation.isPending}>
+                {sendFeedback?.tone === 'success' && <div className={styles.successNotice} role="status" aria-live="polite"><span className={styles.feedbackIcon}><Icon icon="IconMiniCheck" size={17} /></span><span>{sendFeedback.text}</span></div>}
+                {sendFeedback?.tone === 'error' && <div className={styles.errorNotice} role="alert" aria-live="assertive"><span className={styles.feedbackIcon}>!</span><span>{sendFeedback.text}</span></div>}
+                {!isReady && <p className={styles.disabledHint}><Icon icon="IconShield" size={16} />{isAuthenticated ? 'Sincronizando con el teléfono; el envío se habilitará al terminar.' : 'Conecta el WhatsApp del comercio para habilitar el envío.'}</p>}
+                {isReady && !canManage && <p className={styles.disabledHint}><Icon icon="IconShield" size={16} />Necesitas permiso para administrar WhatsApp del comercio para enviar desde este panel.</p>}
+                <Button type="submit" primary disabled={!canSend || !canManage} loading={messaging.sendingMessage}>
 
                  Enviar mensaje
-
                 </Button>
-
                 <div className={styles.formFooter}><Icon icon="IconShield" size={15} /><span>El resultado indica lo que confirmó el backend, no la lectura del destinatario.</span></div>
-
               </form>
                 </>
               ) : (
-                <WhatsAppCampaignStepper isReady={isReady} />
+                <WhatsAppCampaignStepper isReady={isReady && canManage} sendCampaign={messaging.sendCampaign} sending={messaging.sendingCampaign} />
               )}
-
             </section>
-
           </div>
-
-          <footer className={styles.pageFooter}><span><span className={styles.footerDot} />Panel de WhatsApp</span><span>Conexión y mensajería en un solo lugar</span></footer>
-
         </div>
-
       </div>
-
+      <WhatsAppContactImport open={importingContacts} onClose={() => setImportingContacts(false)} />
+      <WhatsAppRecipientPicker
+        open={pickingRecipient}
+        onClose={() => setPickingRecipient(false)}
+        mode="single"
+        onConfirm={([recipient]) => {
+          if (!recipient?.phone) {return}
+          setSendFeedback(null)
+          setPhone(recipient.phone)
+          setRecipientName(recipient.name ?? recipient.displayPhone)
+        }}
+      />
     </main>
-
   )
-
 }

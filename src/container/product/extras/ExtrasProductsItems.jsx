@@ -61,6 +61,7 @@ export const ExtrasProductsItems = ({
     handleAddOptional,
     handleIncrementExtra,
     handleDecrementExtra,
+    handleSetExtraQuantity,
     handleRemoveExtra
   } = props || {
     handleAddOptional: () => { return },
@@ -109,6 +110,7 @@ export const ExtrasProductsItems = ({
         editing={editing}
         handleDecrementExtra={handleDecrementExtra}
         handleIncrementExtra={handleIncrementExtra}
+        handleSetExtraQuantity={handleSetExtraQuantity}
         handleRemoveExtra={handleRemoveExtra}
         {...propsExtra}
         renderImage={(extra) => extraImages.renderSavedImage(extra, !editing)}

@@ -44,9 +44,11 @@ export const ROUTE_VIEWS: readonly RouteRule[] = [
   { prefix: '/configuration/notifications', views: ['orders', 'whatsapp'] },
   { prefix: '/configuration', views: [], public: true, exact: true },
   { prefix: '/configuration', views: ['settings'], writeAction: 'update' },
+  { prefix: '/rewards', views: ['settings'] },
   { prefix: '/merchant', views: ['settings'], writeAction: 'update' },
   { prefix: '/schedules', views: ['schedules'], writeAction: 'update' },
   { prefix: '/whatsapp', views: ['whatsapp'], writeAction: 'update' },
+  { prefix: '/management/employees', views: ['employees'] },
   { prefix: '/management', views: ['roles', 'employees'] },
   { prefix: '/tables', views: ['tables'] },
   { prefix: '/dashboard', views: ['dashboard'] }

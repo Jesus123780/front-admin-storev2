@@ -13,6 +13,7 @@ import {
 export type PermissionAction = 'read' | 'create' | 'update' | 'delete' | 'approve' | 'cancel' | 'export' | 'read_all'
 
 interface AccessValue {
+  storeId: string | null
   loading: boolean
   ready: boolean
   isOwner: boolean
@@ -29,6 +30,7 @@ interface AccessValue {
 }
 
 const DENY: AccessValue = {
+  storeId: null,
   loading: true,
   ready: false,
   isOwner: false,
@@ -56,6 +58,7 @@ export const AccessProvider = ({
   const { operations } = useRbacPermissionCatalog({ skip: !storeId || !access })
 
   const value = useMemo<AccessValue>(() => ({
+    storeId: storeId && access?.idStore === storeId ? storeId : null,
     loading: Boolean(storeId) && loading && !access,
     ready: Boolean(access),
     isOwner: Boolean(access?.isOwner),

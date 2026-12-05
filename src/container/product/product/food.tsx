@@ -34,7 +34,7 @@ import React, {
 import { ExtrasProductsItems } from '../../../container/producto/extras/ExtrasProductsItems'
 import { Context } from '../../../context/Context'
 import { filterKeyObject } from '../../../utils'
-import { Categories } from '../../Categories'
+import { Categories } from '../../categories'
 import FormProduct from './Form'
 import { productSchema } from './schema/producSchema'
 import { HeaderSteps } from './Steps'

@@ -13,6 +13,8 @@ describe('buildSaleOverview', () => {
       links: [
         { label: 'Gestionar caja', href: '/finance/cash' },
         { label: 'Ventas del día', href: '/sales/daily' },
+        { label: 'Ventas del mes', href: '/sales/monthly' },
+        { label: 'Productos', href: '/products' },
         { label: 'Salón', href: '/tables' }
       ]
     })

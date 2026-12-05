@@ -42,6 +42,12 @@ const Configuration = () => {
               icon: 'IconConfig',
               href: '/configuration/general',
               badge: 'Solo propietario'
+            }, {
+              title: 'Perfil fiscal',
+              description: 'Régimen tributario, responsable de IVA y de impuesto al consumo, franquicia.',
+              icon: 'IconSales',
+              href: '/configuration/legal',
+              badge: 'Solo propietario'
             }]
           : []),
         ...(can('settings')
@@ -58,6 +64,14 @@ const Configuration = () => {
               description: 'Impresoras de tickets de esta caja: estado, papel, prueba y asignación.',
               icon: 'IconPrint',
               href: '/configuration/printers'
+            }]
+          : []),
+        ...(can('settings')
+          ? [{
+              title: 'Recompensas',
+              description: 'Consulta retos, experiencia y canjes de tu comercio.',
+              icon: 'IconGoal',
+              href: '/rewards'
             }]
           : []),
         ...(can('schedules')

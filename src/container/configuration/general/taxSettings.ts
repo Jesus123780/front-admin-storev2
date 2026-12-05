@@ -83,7 +83,7 @@ export interface MerchantActivity {
   name: string | null
 }
 
-export const MERCHANT_PROFILE_HREF = '/merchant'
+export const MERCHANT_PROFILE_HREF = '/configuration/legal'
 
 const ACTIVITY_LABELS: Record<string, string> = {
   [TAX_ACTIVITY.RESTAURANT]: 'Restaurante/bar — INC 8%',
@@ -124,17 +124,20 @@ export const buildTaxSection = ({
   categories = [],
   activity = null,
   regime = null,
+  vatResponsible = null,
   merchant = null
 }: {
   categories?: TaxCategory[]
   /** `taxActivity` configurado (null = usa la del perfil legal). */
   activity?: string | null
   regime?: string | null
+  /** C1: responsable de IVA efectivo del perfil fiscal. */
+  vatResponsible?: boolean | null
   merchant?: MerchantActivity | null
 } = {}): SettingsSectionSchema => {
   // Actividad efectiva: la elegida aquí o la derivada del CIIU.
   const effective = activity ?? merchant?.activity ?? null
-  const suggested = suggestedTaxCodeFor(effective, regime)
+  const suggested = suggestedTaxCodeFor(effective, regime, vatResponsible)
   const suggestedLabel = categories.find(item => item.code === suggested)?.label ?? suggested
   const ciiu = merchant ? [merchant.code, merchant.name].filter(Boolean).join(' – ') : ''
   const merchantLabel = merchant?.activity ? ACTIVITY_LABELS[merchant.activity] ?? merchant.activity : ''
@@ -144,7 +147,7 @@ export const buildTaxSection = ({
     id: TAX_SECTION_ID,
     title: 'Impuestos',
     // Régimen del perfil legal: solo lectura (se edita en los datos del negocio).
-    description: `Régimen: ${describeRegime(regime)}.`,
+    description: `Régimen: ${describeRegime(regime, vatResponsible)}.`,
     descriptionLink: { href: MERCHANT_PROFILE_HREF, label: 'Cambiar en el perfil legal' },
     icon: 'IconSales',
     fields: [
@@ -213,6 +216,7 @@ export const buildTaxSection = ({
  * @param values valores actuales.
  * @param categories catálogo fiscal.
  * @param regime régimen del perfil legal (la sugerida depende de él).
+ * @param vatResponsible responsable de IVA efectivo del perfil fiscal (C1).
  * @returns pares [clave, valor] a guardar, en orden; vacío si nada cambia.
  */
 export const taxSettingChanges = (
@@ -220,7 +224,8 @@ export const taxSettingChanges = (
   value: SettingsValue,
   values: SettingsValues,
   categories: TaxCategory[],
-  regime?: string | null
+  regime?: string | null,
+  vatResponsible?: boolean | null
 ): Array<[string, SettingsValue]> => {
   // Sin cambio real (p. ej. evento `change` re-emitido al hidratar): no se guarda nada.
   const normalized = key === 'taxActivity' && value === '' ? null : value
@@ -231,7 +236,7 @@ export const taxSettingChanges = (
   if (key !== 'taxActivity' || typeof value !== 'string') {return changes}
   const allowed = filterCategoriesByActivity(categories, value).map(item => item.code)
   const current = values.taxDefaultCode
-  const suggested = suggestedTaxCodeFor(value, regime)
+  const suggested = suggestedTaxCodeFor(value, regime, vatResponsible)
   if ((typeof current !== 'string' || !allowed.includes(current)) && suggested) {
     changes.push(['taxDefaultCode', suggested])
   }

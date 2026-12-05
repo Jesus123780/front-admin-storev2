@@ -1,0 +1,358 @@
+import {
+ act, fireEvent, render, screen
+} from '@testing-library/react'
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
+
+import WhatsAppDashboard from './WhatsAppDashboard'
+
+type Sender = Record<string, unknown>
+let mockStore: Sender | null = null
+let mockLoading = false
+let mockError: unknown
+let mockRealtime = 'live'
+let mockCanUpdate = true
+let mockCanCreateClients = true
+const mockLink = jest.fn()
+const mockReconnect = jest.fn()
+const mockDisconnect = jest.fn()
+const mockSendMessage = jest.fn()
+const mockSendNotification = jest.fn()
+const mockSendersArgs: Array<Record<string, unknown>> = []
+const mockStepperProps: Array<Record<string, unknown>> = []
+const ANA = { id: 'c1', name: 'Ana Pérez', displayPhone: '3001112233', phone: '+573001112233', sendable: true, saved: null }
+let mockPicked: unknown = ANA
+
+jest.mock('npm-pkg-hook', () => ({
+  MAX_WHATSAPP_CAPTION_LENGTH: 1024,
+  MAX_WHATSAPP_TEXT_LENGTH: 4096,
+  whatsappImageProblem: () => null,
+  useStore: () => [{ idStore: 'store-a' }],
+  useWhatsappSenders: (args: Record<string, unknown>) => {
+    mockSendersArgs.push(args)
+    return { store: mockStore, mine: null, senders: [], loading: mockLoading, error: mockError, refetch: jest.fn(), realtime: mockRealtime }
+  },
+  useWhatsappSessionActions: () => ({ link: mockLink, reconnect: mockReconnect, disconnect: mockDisconnect, loading: false }),
+  useStoreWhatsappMessaging: () => ({ sendMessage: mockSendMessage, sendCampaign: jest.fn(), sendingMessage: false, sendingCampaign: false }),
+  isWhatsappSessionInProgress: (s: Sender | null) => Boolean(s && ['queued', 'starting', 'qr_required', 'authenticated', 'reconnecting'].includes(String(s.phase)))
+}))
+jest.mock('pkg-components', () => ({
+  Button: ({ children, onClick, disabled, type }: ButtonHTMLAttributes<HTMLButtonElement>) => <button disabled={disabled} type={type} onClick={onClick}>{children}</button>,
+  Column: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  getGlobalStyle: () => '',
+  ActionList: ({ children, label }: { children: ReactNode, label: string }) => <section aria-label={label}>{children}</section>,
+  ActionListItem: ({ label, description, onClick }: { label: string, description?: string, onClick: () => void }) => <button type='button' onClick={onClick} title={description}>{label}</button>,
+  Icon: () => null,
+  ImageQRCode: ({ value }: { value: string }) => <span data-testid='qr'>{value}</span>,
+  // Emulates InputPhone: 'international' adds the selected country's dial code (+57 here).
+  PhoneInput: ({ onChange, outputFormat, defaultCountry, allowCountrySelection }: { onChange: (value: string) => void, outputFormat?: string, defaultCountry?: string, allowCountrySelection?: boolean }) =>
+    <input aria-label='Teléfono' data-country={defaultCountry} data-country-selectable={String(allowCountrySelection ?? true)} onChange={(event) => onChange(outputFormat === 'international' ? `+57${event.target.value}` : event.target.value)} />,
+  StatusTag: ({ label }: { label: string }) => <span>{label}</span>,
+  Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+  WhatsAppComposer: ({ id, label, value, onChange, placeholder, maxLength, onImageChange }: { id: string, label: string, value: string, onChange: (value: string) => void, placeholder?: string, maxLength: number, onImageChange?: (file: File | null) => void }) => (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <textarea id={id} placeholder={placeholder} value={value} data-max={maxLength} onChange={(event) => onChange(event.target.value)} />
+      <input type='file' data-testid={`${id}-file`} onChange={(event) => onImageChange?.(event.target.files?.[0] ?? null)} />
+    </div>
+  )
+}))
+jest.mock('./WhatsAppRecipientPicker', () => function MockRecipientPicker({ open, onConfirm, onClose }: { open: boolean, onConfirm: (r: unknown[]) => void, onClose: () => void }) {
+  return open ? <div role='dialog' aria-label='Elegir destinatario'><button type='button' onClick={() => { onConfirm([mockPicked]); onClose() }}>Elegir destinatario</button></div> : null
+})
+jest.mock('./WhatsAppContactImport', () => function MockContactImport({ open }: { open: boolean }) { return open ? <div role='dialog' aria-label='Importar contactos' /> : null })
+jest.mock('./WhatsAppCampaignStepper', () => (props: Record<string, unknown>) => { mockStepperProps.push(props); return null })
+jest.mock('@/context/AccessContext', () => ({
+  useAccess: () => ({ can: (view: string, action: string) => (view === 'clients' && action === 'create' ? mockCanCreateClients : view === 'whatsapp' && (action !== 'update' || mockCanUpdate)) })
+}))
+jest.mock('@/context/Context', () => ({
+  Context: jest.requireActual('react').createContext({ sendNotification: (...args: unknown[]) => mockSendNotification(...args) })
+}))
+
+const sender = (patch: Sender): Sender => ({
+  id: 's1', scope: 'STORE', label: 'WhatsApp del comercio', phone: '573014548087', status: 'ready', ready: true,
+  qr: null, canManage: true, lastStatusAt: null, phase: 'ready', linked: true, qrGeneration: null,
+  reauthRequired: false, nextRetryAt: null, notice: null, incomingMessages: 0, outgoingMessages: 0, ...patch
+})
+
+beforeEach(() => {
+  jest.clearAllMocks()
+  mockSendersArgs.length = 0
+  mockStepperProps.length = 0
+  mockStore = null
+  mockLoading = false
+  mockError = undefined
+  mockRealtime = 'live'
+  mockCanUpdate = true
+  mockCanCreateClients = true
+  mockPicked = ANA
+})
+
+it('usa la sesión del comercio activo: si ya está conectada, el panel la muestra lista', () => {
+  mockStore = sender({})
+  render(<WhatsAppDashboard />)
+  expect(mockSendersArgs.at(-1)).toMatchObject({ storeId: 'store-a', skip: false })
+  expect(screen.getAllByText('WhatsApp listo para enviar').length).toBeGreaterThan(0)
+  expect(screen.queryByTestId('qr')).toBeNull()
+  expect(mockLink).not.toHaveBeenCalled()
+})
+
+it('sin sesión del comercio: ofrece vincular (inicia la sesión del comercio)', () => {
+  render(<WhatsAppDashboard />)
+  fireEvent.click(screen.getByText('Vincular WhatsApp'))
+  expect(mockLink).toHaveBeenCalledWith('STORE')
+})
+
+it('reconectando: muestra la fase y reintenta sobre la misma sesión', () => {
+  mockStore = sender({ status: 'connecting', ready: false, phase: 'reconnecting' })
+  render(<WhatsAppDashboard />)
+  expect(screen.getAllByText('Reconectando…').length).toBeGreaterThan(0)
+  fireEvent.click(screen.getByText('Reintentar ahora'))
+  expect(mockReconnect).toHaveBeenCalledWith('s1')
+  expect(mockSendersArgs.at(-1)).toMatchObject({ pollIntervalMs: 3000 })
+})
+
+it('esperando escaneo: muestra el QR solo a quien administra la sesión', () => {
+  mockStore = sender({ status: 'qr_pending', ready: false, phase: 'qr_required', qr: 'QR-DATA', linked: false })
+  const { unmount } = render(<WhatsAppDashboard />)
+  expect(screen.getByTestId('qr').textContent).toBe('QR-DATA')
+  unmount()
+  mockStore = sender({ status: 'qr_pending', ready: false, phase: 'qr_required', qr: null, canManage: false, linked: false })
+  render(<WhatsAppDashboard />)
+  expect(screen.queryByTestId('qr')).toBeNull()
+  expect(screen.queryByText('Vincular WhatsApp')).toBeNull()
+})
+
+it('desvincular pide confirmación y usa la sesión del comercio', async () => {
+  mockStore = sender({})
+  mockDisconnect.mockResolvedValue(sender({ notice: null }))
+  render(<WhatsAppDashboard />)
+  fireEvent.click(screen.getByText('Desvincular WhatsApp'))
+  expect(mockDisconnect).not.toHaveBeenCalled()
+  await act(async () => { fireEvent.click(screen.getByText('Confirmar desvinculación')) })
+  expect(mockDisconnect).toHaveBeenCalledWith('s1')
+})
+
+it('envío: muestra el resultado real; UNCONFIRMED advierte no reenviar', async () => {
+  mockStore = sender({})
+  mockSendMessage.mockResolvedValue({ success: false, code: 'UNCONFIRMED', message: 'No se pudo confirmar el envío.' })
+  render(<WhatsAppDashboard />)
+  fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '3001112233' } })
+  fireEvent.change(screen.getByPlaceholderText('¡Hola! ¿Cómo estás? 👋'), { target: { value: 'hola' } })
+  await act(async () => { fireEvent.click(screen.getByText('Enviar mensaje', { selector: 'button[type="submit"]' })) })
+  // International value (with dial code): the service must not assume Colombia.
+  expect(mockSendMessage).toHaveBeenCalledWith('+573001112233', 'hola', null)
+  expect(screen.getByRole('alert').textContent).toContain('No lo reenvíes hasta verificar en WhatsApp.')
+  // Editing the recipient clears the previous result.
+  fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '3001112234' } })
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+const submitMessage = async () => {
+  fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '3001112233' } })
+  fireEvent.change(screen.getByPlaceholderText('¡Hola! ¿Cómo estás? 👋'), { target: { value: 'hola' } })
+  await act(async () => { fireEvent.click(screen.getByText('Enviar mensaje', { selector: 'button[type="submit"]' })) })
+}
+
+it('envío con error de transporte: pide verificar; FORBIDDEN informa falta de permiso', async () => {
+  mockStore = sender({})
+  mockSendMessage.mockRejectedValueOnce(new Error('Network error'))
+  render(<WhatsAppDashboard />)
+  await submitMessage()
+  expect(screen.getByRole('alert').textContent).toBe('!Network error Verifica en WhatsApp antes de reenviarlo.')
+  mockSendMessage.mockRejectedValueOnce({ graphQLErrors: [{ message: 'Forbidden', extensions: { code: 'FORBIDDEN' } }] })
+  await act(async () => { fireEvent.click(screen.getByText('Enviar mensaje', { selector: 'button[type="submit"]' })) })
+  expect(screen.getByRole('alert').textContent).toBe('!No tienes permiso para enviar desde el WhatsApp del comercio.')
+})
+
+it('campañas: se habilitan solo con la sesión lista y permiso de administrar', () => {
+  mockStore = sender({ canManage: false })
+  render(<WhatsAppDashboard />)
+  fireEvent.click(screen.getByText('Campaña masiva', { selector: 'button' }))
+  expect(mockStepperProps.at(-1)).toMatchObject({ isReady: false })
+})
+
+it('sin permiso whatsapp:update y sin fila: no ofrece vincular', () => {
+  mockCanUpdate = false
+  render(<WhatsAppDashboard />)
+  expect(screen.queryByText('Vincular WhatsApp')).toBeNull()
+  expect(screen.getByText('Solo quien administra WhatsApp del comercio puede vincularlo o ver su código QR.')).toBeTruthy()
+})
+
+it('sin permiso whatsapp:update en fase error: no ofrece reintentar ni desvincular', () => {
+  mockCanUpdate = false
+  mockStore = sender({ status: 'error', ready: false, phase: 'error' })
+  render(<WhatsAppDashboard />)
+  expect(screen.queryByText('Reintentar ahora')).toBeNull()
+  expect(screen.queryByText('Desvincular WhatsApp')).toBeNull()
+})
+
+it('canManage:false o sin permiso de UI: no muestra el QR aunque el backend lo envíe', () => {
+  mockStore = sender({ status: 'qr_pending', ready: false, phase: 'qr_required', qr: 'X', canManage: false, linked: false })
+  const { unmount } = render(<WhatsAppDashboard />)
+  expect(screen.queryByTestId('qr')).toBeNull()
+  unmount()
+  mockCanUpdate = false
+  mockStore = sender({ status: 'qr_pending', ready: false, phase: 'qr_required', qr: 'X', canManage: true, linked: false })
+  render(<WhatsAppDashboard />)
+  expect(screen.queryByTestId('qr')).toBeNull()
+})
+
+it('error del backend sin fila: no muestra "Sin vincular" ni ofrece vincular', () => {
+  mockError = new Error('Servidor caído')
+  render(<WhatsAppDashboard />)
+  expect(screen.queryByText('Sin vincular')).toBeNull()
+  expect(screen.queryByText('SIN VINCULAR')).toBeNull()
+  expect(screen.queryByText('Vincular WhatsApp')).toBeNull()
+  expect(screen.getByText('No se pudo consultar el estado')).toBeTruthy()
+})
+
+it('cargando sin fila: no muestra "Sin vincular" ni ofrece vincular', () => {
+  mockLoading = true
+  render(<WhatsAppDashboard />)
+  expect(screen.queryByText('Sin vincular')).toBeNull()
+  expect(screen.queryByText('Vincular WhatsApp')).toBeNull()
+})
+
+it('sesión lista sin canal en vivo: consulta periódicamente; en vivo no', () => {
+  mockStore = sender({})
+  mockRealtime = 'reconnecting'
+  const { rerender } = render(<WhatsAppDashboard />)
+  expect(mockSendersArgs.at(-1)).toMatchObject({ pollIntervalMs: 15000 })
+  mockRealtime = 'live'
+  rerender(<WhatsAppDashboard />)
+  expect(mockSendersArgs.at(-1)).toMatchObject({ pollIntervalMs: 0 })
+})
+
+it('contadores no informados (servicio antiguo): "No disponible", no 0', () => {
+  mockStore = sender({ incomingMessages: null, outgoingMessages: null })
+  render(<WhatsAppDashboard />)
+  expect(screen.getAllByText('No disponible')).toHaveLength(3)
+})
+
+it('cambio de sesión/comercio: la primera lectura de la nueva no notifica', () => {
+  mockStore = sender({ id: 's1', incomingMessages: 1, outgoingMessages: 0 })
+  const { rerender } = render(<WhatsAppDashboard />)
+  mockStore = sender({ id: 's2', incomingMessages: 40, outgoingMessages: 30 })
+  rerender(<WhatsAppDashboard />)
+  expect(mockSendNotification).not.toHaveBeenCalled()
+  mockStore = sender({ id: 's2', incomingMessages: 41, outgoingMessages: 30 })
+  rerender(<WhatsAppDashboard />)
+  expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Nuevo mensaje entrante' }))
+})
+
+it('teléfono: solo Colombia (el servicio no entrega a otros países) y la ayuda no promete otros', () => {
+  mockStore = sender({})
+  render(<WhatsAppDashboard />)
+  const input = screen.getByLabelText('Teléfono')
+  expect(input.getAttribute('data-country')).toBe('CO')
+  expect(input.getAttribute('data-country-selectable')).toBe('false')
+  expect(screen.getByText(/Celulares de Colombia/)).toBeTruthy()
+})
+
+it('contador que baja (reinicio del servicio): no notifica y toma nueva base; luego notifica solo el delta', () => {
+  mockStore = sender({ incomingMessages: 10, outgoingMessages: 8 })
+  const { rerender } = render(<WhatsAppDashboard />)
+  mockStore = sender({ incomingMessages: 0, outgoingMessages: 0 })
+  rerender(<WhatsAppDashboard />)
+  expect(mockSendNotification).not.toHaveBeenCalled()
+  mockStore = sender({ incomingMessages: 2, outgoingMessages: 1 })
+  rerender(<WhatsAppDashboard />)
+  expect(mockSendNotification).toHaveBeenCalledTimes(2)
+  expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: '2 nuevos mensajes entrantes' }))
+  expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Nuevo mensaje saliente' }))
+})
+
+it('actividad nueva de mensajes notifica; la primera lectura no', () => {
+  mockStore = sender({ incomingMessages: 1, outgoingMessages: 0 })
+  const { rerender } = render(<WhatsAppDashboard />)
+  expect(mockSendNotification).not.toHaveBeenCalled()
+  mockStore = sender({ incomingMessages: 3, outgoingMessages: 0 })
+  rerender(<WhatsAppDashboard />)
+  expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: '2 nuevos mensajes entrantes' }))
+})
+
+it('envía una imagen sin texto: el texto pasa a pie de foto (máx. 1024) y se limpia al confirmar', async () => {
+  mockStore = sender({})
+  mockSendMessage.mockResolvedValue({ success: true, code: null, message: 'Mensaje enviado.' })
+  render(<WhatsAppDashboard />)
+  fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '3001112233' } })
+  const textarea = screen.getByPlaceholderText('¡Hola! ¿Cómo estás? 👋')
+  expect(textarea.getAttribute('data-max')).toBe('4096')
+  const submit = screen.getByText('Enviar mensaje', { selector: 'button[type="submit"]' })
+  expect((submit as HTMLButtonElement).disabled).toBe(true)
+  const image = new File(['x'], 'promo.png', { type: 'image/png' })
+  fireEvent.change(screen.getByTestId('whatsapp-message-file'), { target: { files: [image] } })
+  expect(textarea.getAttribute('data-max')).toBe('1024')
+  expect(screen.getByText('Pie de foto (opcional)')).toBeTruthy()
+  expect((submit as HTMLButtonElement).disabled).toBe(false)
+  await act(async () => { fireEvent.click(submit) })
+  expect(mockSendMessage).toHaveBeenCalledWith('+573001112233', '', image)
+  expect(screen.getByText('Mensaje')).toBeTruthy()
+})
+
+it('con imagen, un texto de más de 1024 caracteres no se puede enviar', () => {
+  mockStore = sender({})
+  render(<WhatsAppDashboard />)
+  fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '3001112233' } })
+  fireEvent.change(screen.getByPlaceholderText('¡Hola! ¿Cómo estás? 👋'), { target: { value: 'x'.repeat(1025) } })
+  const submit = screen.getByText('Enviar mensaje', { selector: 'button[type="submit"]' }) as HTMLButtonElement
+  expect(submit.disabled).toBe(false)
+  fireEvent.change(screen.getByTestId('whatsapp-message-file'), { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } })
+  expect(submit.disabled).toBe(true)
+})
+
+it('importar contactos: solo con la sesión lista, gestión de WhatsApp y permiso para crear clientes', () => {
+  mockStore = sender({})
+  const { unmount } = render(<WhatsAppDashboard />)
+  fireEvent.click(screen.getByText('Importar contactos como clientes'))
+  expect(screen.getByRole('dialog', { name: 'Importar contactos' })).toBeTruthy()
+  unmount()
+
+  mockCanCreateClients = false
+  const withoutClients = render(<WhatsAppDashboard />)
+  expect(screen.queryByText('Importar contactos como clientes')).toBeNull()
+  withoutClients.unmount()
+
+  mockCanCreateClients = true
+  mockStore = sender({ status: 'connecting', ready: false, phase: 'reconnecting' })
+  const notReady = render(<WhatsAppDashboard />)
+  expect(screen.queryByText('Importar contactos como clientes')).toBeNull()
+  notReady.unmount()
+
+  mockStore = sender({ canManage: false })
+  render(<WhatsAppDashboard />)
+  expect(screen.queryByText('Importar contactos como clientes')).toBeNull()
+})
+
+it('elegir destinatario de clientes o contactos llena el número y muestra el nombre; escribir otro lo quita', async () => {
+  mockStore = sender({})
+  render(<WhatsAppDashboard />)
+  fireEvent.click(screen.getByText('Elegir de clientes o contactos'))
+  fireEvent.click(screen.getByText('Elegir destinatario'))
+  expect(screen.getByText('Ana Pérez')).toBeTruthy()
+  fireEvent.change(screen.getByPlaceholderText('¡Hola! ¿Cómo estás? 👋'), { target: { value: 'Hola' } })
+  await act(async () => { fireEvent.click(screen.getByText('Enviar mensaje', { selector: 'button[type="submit"]' })) })
+  expect(mockSendMessage).toHaveBeenCalledWith('+573001112233', 'Hola', null)
+  fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '3009990000' } })
+  expect(screen.queryByText('Ana Pérez')).toBeNull()
+})
+
+it('un destinatario sin número enviable no cambia el teléfono ni el nombre elegidos', () => {
+  mockStore = sender({})
+  render(<WhatsAppDashboard />)
+  fireEvent.click(screen.getByText('Elegir de clientes o contactos'))
+  fireEvent.click(screen.getByText('Elegir destinatario'))
+  const phone = (screen.getByLabelText('Teléfono') as HTMLInputElement).value
+  mockPicked = { id: 'c2', name: 'Bruno', displayPhone: '+15551234567', phone: null, sendable: false, saved: null }
+  fireEvent.click(screen.getByText('Elegir de clientes o contactos'))
+  fireEvent.click(screen.getByText('Elegir destinatario'))
+  expect(screen.getByText('Ana Pérez')).toBeTruthy()
+  expect(screen.queryByText('Bruno')).toBeNull()
+  expect((screen.getByLabelText('Teléfono') as HTMLInputElement).value).toBe(phone)
+})
+
+it('sin permiso para administrar el WhatsApp del comercio no ofrece elegir destinatarios', () => {
+  mockStore = sender({ canManage: false })
+  render(<WhatsAppDashboard />)
+  expect(screen.queryByText('Elegir de clientes o contactos')).toBeNull()
+})

@@ -1,7 +1,9 @@
 'use client';
+
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
-    type CashRegister, type CashSession, type FinancialKind, useApproveCashClose, useBeginCashClose, useCashContext, useCashCount, useCashMovements, useCashReconciliation, useCashRegisters, useCashSessions, useCashUnlinkedSales, useCloseCashSession, useCurrentCashSession, useFinancialPaymentMethods, useOpenCashSession, usePreviousCashFloat, useRecordCashMovement, useRecordDeliveryCashPayout, useRecountCashClose, useReverseCashMovement, useSaveCashRegister, useSetPaymentFinancialKind, useStore
+    type CashRegister, type CashSession, type FinancialKind, useApproveCashClose, useBeginCashClose, useCashContext, useCashCount, useCashMovements, useCashRealtime, useCashReconciliation, useCashRegisters, useCashSessions, useCashUnlinkedSales, useCloseCashSession, useCurrentCashSession, useFinancialPaymentMethods, useOpenCashSession, usePreviousCashFloat, useRecordCashMovement, useRecordDeliveryCashPayout, useRecountCashClose, useReverseCashMovement, useSaveCashRegister, useSetPaymentFinancialKind, useStore
 } from 'npm-pkg-hook';
 import {
     CashDenominationCounter, CashVarianceSummary, countCashMinor, emptyCashCount, formatCashMinor, Icon, StatusTag, type StatusTone, Text
@@ -10,12 +12,15 @@ import React, {
     useContext, useEffect, useRef, useState
 } from 'react';
 
+import { newIdempotencyKey } from '@/utils/session/idempotencyKey'
+
 import { Context } from '../../../context/Context';
 import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard';
 import type { OpeningSource } from './cash-opening-validation';
 import {
     assertCashMutationResult, type CashOperationName, describeCashError
 } from './cash-operation-result';
+import { registerAvailabilityLabel } from './cash-register-availability';
 import { CashOpeningWizard } from './CashOpeningWizard';
 import { CashPaymentSetup } from './CashPaymentSetup';
 import styles from './styles.module.css';
@@ -26,7 +31,6 @@ const money = (minor: string | null | undefined) => {
     const s = minor.padStart(3, '0');
     return `${s.slice(0, -2)}.${s.slice(-2)}`;
 };
-const key = () => crypto.randomUUID();
 const CLEAN_FORM = JSON.stringify(['0', '', '', '', '', '']);
 const kindName: Record<FinancialKind, string> = { CASH: 'Efectivo', CARD: 'Tarjeta', BANK_TRANSFER: 'Transferencia', DIGITAL_WALLET: 'Billetera digital', OTHER: 'Otro', UNKNOWN: 'Sin clasificar' };
 const statusName: Record<string, string> = { OPEN: 'Abierta', CLOSING: 'En cierre', PENDING_APPROVAL: 'Pendiente de aprobación', CLOSED: 'Cerrada' };
@@ -34,30 +38,49 @@ const statusTone: Record<string, StatusTone> = { OPEN: 'progress', CLOSING: 'rev
 const SessionStatus = ({ status }: { status: string }) => <StatusTag label={statusName[status] ?? status} size='sm' tone={statusTone[status] ?? 'expired'} />;
 /** R7.02: conceptos permitidos para un pago a proveedor (back: SUPPLIER_PAYMENT_CONCEPTS). */
 const supplierPaymentClass: Record<string, string> = { OPERATING_EXPENSES: 'Gasto (5195 Gastos operativos)', SUPPLIER_ADVANCES: 'Anticipo a proveedor (1330)' };
-const moveName: Record<string, string> = { MANUAL_IN: 'Entrada adicional', MANUAL_OUT: 'Retiro', EXPENSE: 'Gasto menor', SUPPLIER_PAYMENT: 'Pago a proveedor', CASH_DROP: 'Traslado a custodia', DELIVERY_PAYOUT: 'Liquidación de domiciliario', SALE_CASH: 'Cobro de venta', CLOSING_TRANSFER: 'Traslado al cierre', REVERSAL: 'Contramovimiento' };
+const moveName: Record<string, string> = { MANUAL_IN: 'Entrada adicional', MANUAL_OUT: 'Retiro', EXPENSE: 'Gasto menor', SUPPLIER_PAYMENT: 'Pago a proveedor', TIP_PAYOUT: 'Pago de propinas', CASH_DROP: 'Traslado a custodia', DELIVERY_PAYOUT: 'Liquidación de domiciliario', SALE_CASH: 'Cobro de venta', CLOSING_TRANSFER: 'Traslado al cierre', REVERSAL: 'Contramovimiento' };
 type Tab = 'operation' | 'registers' | 'history' | 'methods';
 export default function CashManagementPage() { const [store] = useStore(); return store?.idStore ? <CashManagementContent key={store.idStore} storeId={store.idStore} /> : <main className={styles.page}>Selecciona un comercio.</main>; }
 function CashManagementContent({ storeId }: {
     storeId: string;
 }) {
     const { sendNotification } = useContext(Context);
+    const searchParams = useSearchParams();
+    const linkedSessionId = searchParams?.get('sessionId');
+    const linkedTab = searchParams?.get('tab');
     const ctx = useCashContext(), response = ctx.data?.cashManagementContext, access = response?.storeId === storeId ? response : undefined;
     const enabled = access?.enabled === true && access.canRead;
     const registers = useCashRegisters(enabled), history = useCashSessions(enabled && access?.canAudit === true), methods = useFinancialPaymentMethods(enabled, false);
     const [tab, setTab] = useState<Tab>('operation'), [selectedPaymentIds, setSelectedPaymentIds] = useState<string[]>([]), [registerId, setRegisterId] = useState(''), [historyId, setHistoryId] = useState(''), [after, setAfter] = useState(0);
     const selected = registers.data?.getCashRegisters.find(x => x.id === registerId);
+    const [live, setLive] = useState(false);
     const sessionQuery = useCurrentCashSession(registerId, enabled), s = sessionQuery.data?.getCurrentCashSession?.registerId === registerId ? sessionQuery.data.getCurrentCashSession : null;
-    const previousFloat = usePreviousCashFloat(registerId, enabled && !s);
+    const previousFloat = usePreviousCashFloat(registerId, enabled && selected?.availability === 'AVAILABLE' && !s);
     const prevFloat = previousFloat.data?.getPreviousCashFloat;
     const reportId = tab === 'history' ? historyId : s?.id ?? '';
     const auditAllowed = enabled && access?.canAudit === true && !!reportId && !(s?.id === reportId && s.openedBy === access.actorId && s.blindCountRequired && !s.closingCountId);
     const report = useCashReconciliation(reportId, auditAllowed), moves = useCashMovements(reportId, auditAllowed, after), unlinked = useCashUnlinkedSales(reportId, auditAllowed);
+    useCashRealtime(storeId, enabled, event => {
+        if (event.actorId !== access?.actorId) { return; }
+        if (event.kind === 'READY') { setLive(true); }
+        if (event.kind === 'READY' || event.topics.includes('SESSION') || event.topics.includes('CATALOG')) {
+            void Promise.allSettled([
+                registers.refetch(),
+                ...(registerId ? [sessionQuery.refetch()] : []),
+                ...(access.canAudit ? [history.refetch()] : [])
+            ]);
+        }
+        if (event.topics.includes('CATALOG')) { void methods.refetch().catch(() => undefined); }
+    }, () => setLive(false));
     const [saveRegister] = useSaveCashRegister(), [open] = useOpenCashSession(), [record] = useRecordCashMovement(), [payout] = useRecordDeliveryCashPayout(), [reverse] = useReverseCashMovement(), [begin] = useBeginCashClose(), [submitCount] = useCashCount(), [recount] = useRecountCashClose(), [approve] = useApproveCashClose(), [close] = useCloseCashSession(), [setKind] = useSetPaymentFinancialKind();
     useEffect(() => {
-        if (new URLSearchParams(window.location.search).get('tab') === 'methods') {
-            setTab('methods');
+        if (access?.canManage && (linkedTab === 'methods' || linkedTab === 'registers')) { setTab(linkedTab); }
+        if (access?.canAudit && linkedTab === 'history') {
+            setTab('history');
+            setHistoryId(linkedSessionId ?? '');
+            setAfter(0);
         }
-    }, []);
+    }, [access?.canManage, access?.canAudit, linkedTab, linkedSessionId]);
     const [editing, setEditing] = useState<CashRegister | null>(null), [form, setForm] = useState({ code: '', name: '', defaultFloat: '150000.00', minimumFloat: '0.00', closingTolerance: '1000.00', blindCountRequired: true, active: true });
     const [counts, setCounts] = useState(emptyCashCount), [source, setSource] = useState<OpeningSource>('TREASURY'), [previous, setPrevious] = useState(''), [reference, setReference] = useState(''), [notes, setNotes] = useState(''), [amount, setAmount] = useState(''), [deliveryReference, setDeliveryReference] = useState(''), [payoutConfirmed, setPayoutConfirmed] = useState(false), [movementType, setMovementType] = useState('MANUAL_IN'), [supplierClass, setSupplierClass] = useState(''), [retain, setRetain] = useState('150000.00'), [destination, setDestination] = useState(''), [transferConfirmed, setTransferConfirmed] = useState(false), [action, setAction] = useState<'move' | 'count' | 'recount' | ''>(''), [zeroConfirmed, setZeroConfirmed] = useState(false), [selfConfirmed, setSelfConfirmed] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''),
         [notice, setNotice] = useState('');
@@ -108,7 +131,7 @@ function CashManagementContent({ storeId }: {
             sendNotification({ title: 'Verifica la operación', description: message, backgroundColor: 'warning' });
             return false;
         }
-        const previousAttempt = attempt.current ?? { operation, signature, id: key() };
+        const previousAttempt = attempt.current ?? { operation, signature, id: newIdempotencyKey() };
         attempt.current = previousAttempt;
         running.current = true;
         setBusy(true);
@@ -163,6 +186,9 @@ function CashManagementContent({ storeId }: {
             // Si la red se interrumpe y el resultado es incierto, conservamos
             // la clave idempotente para evitar dobles aperturas o movimientos.
             if (failure.knownRejection) { attempt.current = null; }
+            if (failure.code === 'REGISTER_IN_USE') {
+                void Promise.allSettled([registers.refetch(), sessionQuery.refetch()]);
+            }
             return false;
         }
         finally {
@@ -191,6 +217,12 @@ function CashManagementContent({ storeId }: {
     const pending = report.data?.getCashSessionReconciliation?.session.id === reportId
         ? report.data.getCashSessionReconciliation : undefined;
     const actorOwn = !!s && s.openedBy === access?.actorId;
+    const canOpenSelected = selected?.active && selected.availability === 'AVAILABLE' && !s &&
+        access?.canOpen;
+    const otherOperator = s ? !actorOwn : selected?.availability === 'OCCUPIED';
+    const otherAvailable = registers.data?.getCashRegisters.some(register =>
+        register.active && register.id !== registerId && (register.availability === 'AVAILABLE' || register.availability === 'OWN_SHIFT')
+    );
     const accountable = tab === 'history' ? pending?.session : s;
     const countForm = (phase: 'INTERMEDIATE' | 'CLOSING', session: CashSession, isRecount = false) => {
         const zero = String(countCashMinor(counts)) === '0';
@@ -225,6 +257,11 @@ function CashManagementContent({ storeId }: {
                 <Text as='p' color='gray'>
                     Control de efectivo, arqueos y turnos de operación.
                 </Text>
+                <small role='status'>{!live ? 'Sin conexión en tiempo real' : registers.error || sessionQuery.error ? 'Conexión activa · datos pendientes de actualizar' : 'Sincronización en tiempo real activa'}</small>
+                <button type='button' className={styles.secondary} disabled={busy}
+                    onClick={() => { void Promise.allSettled([registers.refetch(), methods.refetch(), ...(registerId ? [sessionQuery.refetch()] : []), ...(access.canAudit ? [history.refetch()] : []), ...(selected?.availability === 'AVAILABLE' && !s ? [previousFloat.refetch()] : [])]); }}>
+                    Actualizar cajas
+                </button>
             </div>
             <Link href='/orders/reconciliation'>
                 Conciliación de ventas <Icon icon='IconArrowUpRight' size={20} />
@@ -243,11 +280,16 @@ function CashManagementContent({ storeId }: {
             const v = { payId, financialKind };
             void run('method', v, () => setKind({ variables: v }));
         }} />}
-        {tab === 'operation' && <><section className={styles.card}><label>Selecciona una caja física<select value={registerId} onChange={e => { if (confirmLeave()) { choose(e.target.value); } }} disabled={busy}><option value=''>Selecciona…</option>{registers.data?.getCashRegisters.filter(r => r.active).map(r => <option key={r.id} value={r.id}>{r.name} · {r.code}</option>)}</select></label>{s && <div className={styles.statusLine}><SessionStatus status={s.status} /><span>Turno {s.businessDate} · {s.id.slice(0, 8)}</span><span>{actorOwn ? 'Tu sesión' : 'Sesión de otro operador'}</span></div>}</section>
-            {selected && !s && !sessionQuery.loading && access?.canOpen && (<CashOpeningWizard key={selected.id} register={selected} counts={counts} onCountsChange={setCounts} methods={methods.data?.getFinancialPaymentMethods ?? []} selectedPaymentIds={selectedPaymentIds} onSelectedPaymentChange={setSelectedPaymentIds} canClassify={Boolean(access.canManage)} onClassify={(payId, financialKind) => {
+        {tab === 'operation' && <><section className={styles.card}><label>Selecciona una caja física<select value={registerId} onChange={e => { if (confirmLeave()) { choose(e.target.value); } }} disabled={busy}><option value=''>Selecciona…</option>{registers.data?.getCashRegisters.filter(r => r.active).map(r => <option key={r.id} value={r.id}>{r.name} · {r.code} · {registerAvailabilityLabel(r)}</option>)}</select></label>{s && <div className={styles.statusLine}><SessionStatus status={s.status} /><span>Turno {s.businessDate} · {s.id.slice(0, 8)}</span><span>{actorOwn ? 'Tu sesión' : 'Sesión de otro operador'}</span></div>}{otherOperator && <p role='status'>
+              Esta caja física tiene un turno de otro operador.
+              {' '}{otherAvailable ? 'Selecciona una caja libre o tu propio turno.' : 'No hay otra caja activa libre.'}
+              {!otherAvailable && access?.canManage && <> <button type='button' className={styles.secondary} disabled={busy}
+                onClick={() => { if (confirmLeave()) { loadRegister(null); setTab('registers'); } }}>Configurar otra caja</button></>}
+            </p>}</section>
+            {selected && canOpenSelected && access && (<CashOpeningWizard key={selected.id} register={selected} counts={counts} onCountsChange={setCounts} methods={methods.data?.getFinancialPaymentMethods ?? []} selectedPaymentIds={selectedPaymentIds} onSelectedPaymentChange={setSelectedPaymentIds} canClassify={Boolean(access.canManage)} onClassify={(payId, financialKind) => {
                 const variables = { payId, financialKind };
                 void run('method', variables, () => setKind({ variables }));
-            }} onManageMethods={() => { setTab('methods'); setError(''); setNotice(''); }} methodsReady={!methods.loading && !methods.error && Boolean(methods.data)} source={effectiveSource} onSourceChange={setSource} previousSessionId={prevFloat?.id ?? (previous || null)} previousRetainedMinor={prevFloat?.retainedMinor ?? null} previousReady={!previousFloat.loading && !previousFloat.error && previousFloat.data !== undefined} forcePrevious={previousRequired} reference={reference} onReferenceChange={setReference} notes={notes} onNotesChange={setNotes} disabled={!access.canOpen || Boolean(methods.error) || Boolean(previousFloat.error)} submitting={busy} serverError={error} onValidationError={openingValidationError} onSubmit={() => run('open', openingInput, requestKey => open({
+            }} onManageMethods={() => { setTab('methods'); setError(''); setNotice(''); }} methodsReady={!methods.loading && !methods.error && Boolean(methods.data)} source={effectiveSource} onSourceChange={setSource} previousSessionId={prevFloat?.id ?? (previous || null)} previousRetainedMinor={prevFloat?.retainedMinor ?? null} previousReady={!previousFloat.loading && !previousFloat.error && previousFloat.data !== undefined} forcePrevious={previousRequired} reference={reference} onReferenceChange={setReference} notes={notes} onNotesChange={setNotes} disabled={!access.canOpen || registers.loading || Boolean(registers.error) || sessionQuery.loading || Boolean(sessionQuery.error) || Boolean(methods.error) || Boolean(previousFloat.error)} submitting={busy} serverError={error} onValidationError={openingValidationError} onSubmit={() => run('open', openingInput, requestKey => open({
                 variables: {
                     input: { ...openingInput, idempotencyKey: requestKey }
                 }
@@ -261,7 +303,7 @@ function CashManagementContent({ storeId }: {
                 setSelfConfirmed(false);
                 const v = { sessionId: s.id, version: s.version };
                 void run('begin', v, () => begin({ variables: v }));
-            }}>Iniciar cierre</button></>}</div>{action === 'move' && <section className={styles.card}><h2>Registrar movimiento real</h2><label>Tipo<select value={movementType} onChange={e => setMovementType(e.target.value)}>{Object.entries(moveName).filter(([k]) => ['MANUAL_IN', 'MANUAL_OUT', 'EXPENSE', 'SUPPLIER_PAYMENT', 'CASH_DROP', 'DELIVERY_PAYOUT'].includes(k)).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>{movementType === 'DELIVERY_PAYOUT' && <><label>Referencia de venta<input value={deliveryReference} onChange={e => setDeliveryReference(e.target.value)} /></label><label className={styles.check}><input type='checkbox' checked={payoutConfirmed} onChange={e => setPayoutConfirmed(e.target.checked)} />Confirmo que entregué el efectivo al proveedor.</label></>}{movementType === 'SUPPLIER_PAYMENT' && <label>Clasificación contable<select aria-label='Clasificación contable' value={supplierClass} onChange={e => setSupplierClass(e.target.value)}><option value=''>Selecciona…</option>{Object.entries(supplierPaymentClass).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>}<label>Importe COP<input inputMode='decimal' placeholder='50000.00' value={amount} onChange={e => setAmount(e.target.value)} /></label><label>Motivo<textarea value={notes} onChange={e => setNotes(e.target.value)} /></label><label>Destino / soporte<input value={reference} onChange={e => setReference(e.target.value)} /></label><button disabled={busy} onClick={() => {
+            }}>Iniciar cierre</button></>}</div>{action === 'move' && <section className={styles.card}><h2>Registrar movimiento real</h2><label>Tipo<select value={movementType} onChange={e => setMovementType(e.target.value)}>{Object.entries(moveName).filter(([k]) => ['MANUAL_IN', 'MANUAL_OUT', 'EXPENSE', 'SUPPLIER_PAYMENT', 'TIP_PAYOUT', 'CASH_DROP', 'DELIVERY_PAYOUT'].includes(k)).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>{movementType === 'DELIVERY_PAYOUT' && <><label>Referencia de venta<input value={deliveryReference} onChange={e => setDeliveryReference(e.target.value)} /></label><label className={styles.check}><input type='checkbox' checked={payoutConfirmed} onChange={e => setPayoutConfirmed(e.target.checked)} />Confirmo que entregué el efectivo al proveedor.</label></>}{movementType === 'TIP_PAYOUT' && <p className={styles.mutedText}>Entrega a los trabajadores propinas ya cobradas. Sale de caja y reduce Propinas por pagar (2380); no es un gasto. No puede superar las propinas pendientes de pago. Indica en soporte la planilla o los trabajadores.</p>}{movementType === 'SUPPLIER_PAYMENT' && <label>Clasificación contable<select aria-label='Clasificación contable' value={supplierClass} onChange={e => setSupplierClass(e.target.value)}><option value=''>Selecciona…</option>{Object.entries(supplierPaymentClass).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>}<label>Importe COP<input inputMode='decimal' placeholder='50000.00' value={amount} onChange={e => setAmount(e.target.value)} /></label><label>Motivo<textarea value={notes} onChange={e => setNotes(e.target.value)} /></label><label>Destino / soporte<input value={reference} onChange={e => setReference(e.target.value)} /></label><button disabled={busy} onClick={() => {
                 if (movementType === 'DELIVERY_PAYOUT') {
                     const v = { sessionId: s.id, saleReference: deliveryReference, amount, reason: notes, reference, confirmed: payoutConfirmed };
                     void run('payout', v, id => payout({ variables: { input: { ...v, idempotencyKey: id } } }));
@@ -275,7 +317,7 @@ function CashManagementContent({ storeId }: {
             }}>Registrar movimiento</button></section>}{action === 'count' && countForm('INTERMEDIATE', s)}</>}
             {s?.status === 'CLOSING' && !s.closingCountId && actorOwn && access?.canClose && countForm('CLOSING', s)}
             {s?.closingCountId && s.status !== 'CLOSED' && action === 'recount' && actorOwn && countForm('CLOSING', s, true)}
-            {s?.closingCountId && s.status !== 'CLOSED' && action !== 'recount' && <section className={styles.card}><h2>Verificación y cierre</h2>{actorOwn && access?.canClose && !s.approvedBy && <button type='button' className={styles.secondary} disabled={busy} onClick={() => { setCounts(emptyCashCount()); setZeroConfirmed(false); setNotes(''); setAction('recount'); }}>Volver a contar efectivo</button>}<CashVarianceSummary expected={s.expectedAtCountMinor} counted={s.countAtCloseMinor} variance={s.varianceMinor} />{s.status === 'PENDING_APPROVAL' ? <><p>{actorOwn && access?.allowSelfApproval ? 'Modo local de operador único: aprueba únicamente una diferencia real y documentada.' : 'La diferencia supera la tolerancia. Requiere un supervisor distinto del operador.'}</p>{access?.canApprove && (!actorOwn || access.allowSelfApproval) && <>{actorOwn && <label className={styles.check}><input type='checkbox' checked={selfConfirmed} onChange={e => setSelfConfirmed(e.target.checked)} />Confirmo que apruebo mi propio arqueo en modo local de operador único.</label>}<label>Justificación<textarea value={notes} onChange={e => setNotes(e.target.value)} /></label><button disabled={busy || !notes.trim() || (actorOwn && !selfConfirmed)} onClick={() => { const v = { sessionId: s.id, version: s.version, reason: notes, confirmSelfApproval: actorOwn && selfConfirmed }; void run('approve', v, () => approve({ variables: { input: v } })); }}>Aprobar diferencia</button></>}</> : actorOwn && access?.canClose && <><label>Base retenida (COP)<input inputMode='decimal' value={retain} onChange={e => setRetain(e.target.value)} /></label><p>Excedente físico a trasladar: <strong>{distribution ? formatCashMinor(distribution.transfer) : 'Base inválida'}</strong></p><label>Destino de excedente<input value={destination} onChange={e => setDestination(e.target.value)} /></label><label>Justificación<textarea value={notes} onChange={e => setNotes(e.target.value)} /></label><label className={styles.check}><input type='checkbox' checked={transferConfirmed} onChange={e => setTransferConfirmed(e.target.checked)} />Confirmo el traslado físico del excedente (si existe).</label><button disabled={busy || !distribution || (distribution.transfer !== '0' && (!destination.trim() || !transferConfirmed)) || (s.varianceMinor !== '0' && !notes.trim() && !s.reason)} onClick={() => { const v = { sessionId: s.id, version: s.version, retained: retain, destination, reason: notes, confirmedTransfer: transferConfirmed }; void run('finalize', v, id => close({ variables: { input: { ...v, idempotencyKey: id } } })); }}>Cerrar caja definitivamente</button></>}</section>}
+            {s?.closingCountId && s.status !== 'CLOSED' && action !== 'recount' && <section className={styles.card}><h2>Verificación y cierre</h2>{actorOwn && access?.canClose && !s.approvedBy && <button type='button' className={styles.secondary} disabled={busy} onClick={() => { setCounts(emptyCashCount()); setZeroConfirmed(false); setNotes(''); setAction('recount'); }}>Volver a contar efectivo</button>}<CashVarianceSummary expected={s.expectedAtCountMinor} counted={s.countAtCloseMinor} variance={s.varianceMinor} />{s.status === 'PENDING_APPROVAL' ? <><p>{actorOwn && access?.isSuperAdmin ? 'Como dueño puedes aprobar tu propio arqueo: justifica la diferencia.' : actorOwn && access?.allowSelfApproval ? 'Modo local de operador único: aprueba únicamente una diferencia real y documentada.' : 'La diferencia supera la tolerancia. Requiere un supervisor distinto del operador.'}</p>{access?.canApprove && (!actorOwn || access.allowSelfApproval || access.isSuperAdmin) && <>{actorOwn && !access.isSuperAdmin && <label className={styles.check}><input type='checkbox' checked={selfConfirmed} onChange={e => setSelfConfirmed(e.target.checked)} />Confirmo que apruebo mi propio arqueo en modo local de operador único.</label>}<label>Justificación<textarea value={notes} onChange={e => setNotes(e.target.value)} /></label><button disabled={busy || !notes.trim() || (actorOwn && !access.isSuperAdmin && !selfConfirmed)} onClick={() => { const v = { sessionId: s.id, version: s.version, reason: notes, confirmSelfApproval: actorOwn && selfConfirmed }; void run('approve', v, () => approve({ variables: { input: v } })); }}>Aprobar diferencia</button></>}</> : actorOwn && access?.canClose && <><label>Base retenida (COP)<input inputMode='decimal' value={retain} onChange={e => setRetain(e.target.value)} /></label><p>Excedente físico a trasladar: <strong>{distribution ? formatCashMinor(distribution.transfer) : 'Base inválida'}</strong></p><label>Destino de excedente<input value={destination} onChange={e => setDestination(e.target.value)} /></label><label>Justificación<textarea value={notes} onChange={e => setNotes(e.target.value)} /></label><label className={styles.check}><input type='checkbox' checked={transferConfirmed} onChange={e => setTransferConfirmed(e.target.checked)} />Confirmo el traslado físico del excedente (si existe).</label><button disabled={busy || !distribution || (distribution.transfer !== '0' && (!destination.trim() || !transferConfirmed)) || (s.varianceMinor !== '0' && !notes.trim() && !s.reason)} onClick={() => { const v = { sessionId: s.id, version: s.version, retained: retain, destination, reason: notes, confirmedTransfer: transferConfirmed }; void run('finalize', v, id => close({ variables: { input: { ...v, idempotencyKey: id } } })); }}>Cerrar caja definitivamente</button></>}</section>}
         </>}
         {tab === 'history' && <section className={styles.card}><h2>Sesiones registradas</h2><div className={styles.history}>{history.data?.getCashSessions.map(row => <button className={styles.listButton} key={row.id} onClick={() => { setHistoryId(row.id); setAfter(0); }}><span>{row.businessDate} <SessionStatus status={row.status} /><small>{row.id}</small></span><strong>{formatCashMinor(row.countAtCloseMinor)}</strong></button>)}</div></section>}
         {access?.canAudit && accountable && pending && <section className={styles.card}><h2>Conciliación del turno</h2><div className={styles.metrics}><div><small>Saldo esperado reconstruido</small><strong>{formatCashMinor(pending.reconstructedMinor)}</strong></div><div><small>Diferencia de proyección</small><strong>{formatCashMinor(pending.projectionDriftMinor)}</strong></div><div><small>Base inicial</small><strong>{formatCashMinor(accountable.openingMinor)}</strong></div></div>{accountable.closingCountId && <CashVarianceSummary expected={accountable.expectedAtCountMinor} counted={accountable.countAtCloseMinor} variance={accountable.varianceMinor} />}<p>{pending.issues.length ? pending.issues.join(' · ') : 'Proyección y secuencia verificadas.'}</p>{pending.physicalRetainedMinor != null && <p>Efectivo retenido real: {formatCashMinor(pending.physicalRetainedMinor)}. El saldo reconstruido es teórico; no sustituye el efectivo contado.</p>}<h3>Historial de arqueos</h3>{pending.countsHistory?.map(c => <div key={c.id} className={styles.method}><span>{c.phase} · intento {c.attemptNumber} · {c.superseded ? 'Sustituido por reconteo' : c.selected ? 'Seleccionado' : 'Histórico'}<small>{c.notes}</small></span><strong>{formatCashMinor(c.countedMinor)}</strong></div>)}<h3>Ventas sin evidencia de pago en el intervalo del turno</h3>{unlinked.loading && !unlinked.data ? <p>Consultando evidencia…</p> : unlinked.error ? <p role='alert'>{unlinked.error.message}</p> : unlinked.data?.getCashUnlinkedSales?.sessionId === reportId && <><p>{unlinked.data.getCashUnlinkedSales.count} candidatas · {formatCashMinor(unlinked.data.getCashUnlinkedSales.knownPayableMinor)} de importe conocido. La fecha no prueba pertenencia a esta caja ni recepción de dinero.</p>{unlinked.data.getCashUnlinkedSales.candidates.map(row => <div className={styles.method} key={row.saleId}><a href={`/orders/${encodeURIComponent(row.reference)}`}>{row.reference} · {row.paymentName ?? 'Sin medio'}</a><strong>{formatCashMinor(row.payableMinor)}</strong></div>)}</>}<h3>Cobros registrados por medio</h3><p>{pending.confirmedPayments} pagos confirmados por operador · Registro en caja: {pending.paymentPostingVerification}</p>{pending.byPayment.map(p => <div className={styles.method} key={p.kind}><span>{kindName[p.kind]} · {p.count}</span><strong>{formatCashMinor(p.settledMinor)}</strong></div>)}{pending.roundingMinor != null && pending.roundingMinor !== '0' && <div className={styles.method}><span>Redondeo de efectivo neto (cuenta 5395)<small>Absorbido al cobrar (negativo) menos lo revertido en devoluciones del turno. Las ventas quedan por su total.</small></span><strong>{formatCashMinor(pending.roundingMinor)}</strong></div>}<h3>Movimientos por naturaleza</h3>{pending.byType.map(r => <div className={styles.method} key={r.type}><span>{moveName[r.type] ?? r.type}</span><strong>{formatCashMinor(r.amountMinor)}</strong></div>)}<h3>Últimos movimientos (página de 100)</h3><div className={styles.tableWrap}><table><thead><tr><th>Secuencia</th><th>Movimiento</th><th>Importe</th><th>Referencia</th><th>Corrección</th></tr></thead><tbody>{moves.data?.getCashMovements.map(m => <tr key={m.id}><td>{m.sequence}</td><td>{moveName[m.type] ?? m.type}{m.accountingConcept && <small>{supplierPaymentClass[m.accountingConcept] ?? m.accountingConcept}</small>}<small>{m.reason}</small></td><td>{m.direction === 'OUT' ? '− ' : ''}{formatCashMinor(m.amountMinor)}</td><td>{m.reference ?? '—'}</td><td>{tab === 'operation' && s?.status === 'OPEN' && actorOwn && access.canMove && ['MANUAL_IN', 'MANUAL_OUT', 'EXPENSE', 'SUPPLIER_PAYMENT', 'CASH_DROP'].includes(m.type) && <button className={styles.secondary} disabled={busy} onClick={() => {

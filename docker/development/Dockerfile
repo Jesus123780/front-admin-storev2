@@ -12,6 +12,7 @@ RUN wget "https://releases.hashicorp.com/consul-template/${CONSUL_TEMPLATE_VERSI
 RUN tar zxfv consul-template_${CONSUL_TEMPLATE_VERSION}_linux_amd64.tgz
 RUN rm -f consul-template_${CONSUL_TEMPLATE_VERSION}_linux_amd64.tgz
 COPY package.json ./
+COPY vendor/ ./vendor/
 RUN npm install --legacy-peer-deps
 # RUN npm install -g npm 
 # RUN npm install
@@ -37,6 +38,7 @@ ENV NODE_ENV=production
 ENV PORT=3000
 WORKDIR 
 COPY --from=build /build/package*.json ./
+COPY --from=build /build/vendor/ ./vendor/
 COPY --from=build /build/.next ./.next
 COPY --from=build /build/public ./public
 # RUN npm install -g npm 

@@ -115,10 +115,10 @@ describe('configuración fiscal de la tienda', () => {
     expect(merchantActivityOf({ ...profile, activity: 'RETAIL_IVA', activitySource: 'CONFIG' })?.activity).toBe('RESTAURANT_INC')
 
     const section = buildTaxSection({ categories: CATALOG, activity: null, regime: 'RESPONSABLE_IVA', merchant })
-    expect(section.descriptionLink).toEqual({ href: '/merchant', label: 'Cambiar en el perfil legal' })
+    expect(section.descriptionLink).toEqual({ href: '/configuration/legal', label: 'Cambiar en el perfil legal' })
     const activityField = section.fields.find(field => field.key === 'taxActivity')
     expect(activityField?.description).toBe('Según tu actividad económica: 5611 – Expendio a la mesa de comidas preparadas. Elige otra solo para sobrescribirla.')
-    expect(activityField?.descriptionLink?.href).toBe('/merchant')
+    expect(activityField?.descriptionLink?.href).toBe('/configuration/legal')
     expect(activityField?.placeholder).toBeUndefined()
     expect(activityField?.options?.[0]).toEqual({ label: 'Usar la del perfil legal (Restaurante/bar — INC 8%)', value: '' })
     // La categoría por defecto usa la actividad derivada.

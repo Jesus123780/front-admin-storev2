@@ -1,28 +1,28 @@
 'use client'
 
-import { accessLink } from '../src/utils/access/accessLink'
-import { backendBaseUrl } from '../src/utils/network/backendUrl'
-import { resolveBackendUrl } from '../src/utils/network/resolveBackendUrl'
 import type { ApolloClient as ApolloClientType, NormalizedCacheObject } from '@apollo/client'
 import {
   ApolloClient,
   ApolloLink,
-  Observable,
   fromPromise,
+  Observable,
   split
 } from '@apollo/client'
 import { onError } from '@apollo/client/link/error'
 import { GraphQLWsLink } from '@apollo/client/link/subscriptions'
 import { getMainDefinition } from '@apollo/client/utilities'
 import { createUploadLink } from 'apollo-upload-client'
-import { createClient } from 'graphql-ws'
 import { print } from 'graphql'
+import { createClient } from 'graphql-ws'
 import {
   Cookies,
   SERVICES
 } from 'npm-pkg-hook'
 import { useMemo } from 'react'
 
+import { accessLink } from '../src/utils/access/accessLink'
+import { backendBaseUrl } from '../src/utils/network/backendUrl'
+import { resolveBackendUrl } from '../src/utils/network/resolveBackendUrl'
 import { cache } from './cache'
 import { removeDoubleQuotes } from './helpers'
 import { deepEqual, isPlainObject } from './helpers/apollo-client.helpers'
@@ -213,9 +213,9 @@ const cashSocketBase = (): string =>
 
 /** Normalize either an HTTP base URL or an explicit WebSocket endpoint. */
 function socketUrl(raw?: string): string | undefined {
-  if (!raw) return undefined
+  if (!raw) {return undefined}
   const base = resolveBackendUrl(raw).replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:').replace(/\/+$/, '')
-  if (!/^wss?:\/\//i.test(base)) return undefined
+  if (!/^wss?:\/\//i.test(base)) {return undefined}
   return base.endsWith('/graphql') ? base : `${base}/graphql`
 }
 
@@ -224,7 +224,7 @@ function socketUrl(raw?: string): string | undefined {
  * after this client is created and the backend port changes on restarts.
  */
 function createWsLink(raw: () => string | undefined, label: string) {
-  if (typeof window === 'undefined') return null
+  if (typeof window === 'undefined') {return null}
   return new GraphQLWsLink(createClient({
     url: () => {
       const url = socketUrl(raw())
@@ -273,7 +273,7 @@ function unavailableWs(label: string): ApolloLink {
 }
 
 /** Decode only for client-side scope checks, never for authorization. */
-function cashTokenClaims(authorization: string): {sub?: string; exp?: number} {
+function readSessionClaims(authorization: string): {sub?: string; exp?: number} {
   try {
     const part = authorization.split(' ')[1].split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
     return JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, '=')))
@@ -290,14 +290,14 @@ function createCashWsLink() {
     let monitor: ReturnType<typeof setInterval> | undefined
     void (async () => {
       let headers = buildAuthHeaders()
-      if (headers.restaurant !== operation.variables.storeId) throw new Error('Cash tenant changed')
-      const claims = cashTokenClaims(headers.authorization)
+      if (headers.restaurant !== operation.variables.storeId) {throw new Error('Cash tenant changed')}
+      const claims = readSessionClaims(headers.authorization)
       if (claims.exp && claims.exp * 1000 <= Date.now() + 30000) {
         await refreshSession()
         headers = buildAuthHeaders()
       }
-      if (disposed) return
-      if (headers.restaurant !== operation.variables.storeId || !cashTokenClaims(headers.authorization).sub) throw new Error('Cash auth scope missing')
+      if (disposed) {return}
+      if (headers.restaurant !== operation.variables.storeId || !readSessionClaims(headers.authorization).sub) {throw new Error('Cash auth scope missing')}
       const client = createClient({ url, lazy: true, retryAttempts: 0, connectionParams: () => headers, connectionAckWaitTimeout: 10000 })
       const unsubscribe = client.subscribe({ query: print(operation.query), variables: operation.variables, operationName: operation.operationName }, {
         next: result => observer.next(result as any), error: error => observer.error(error), complete: () => observer.complete()
@@ -307,10 +307,10 @@ function createCashWsLink() {
       // No HTTP polling: compare in-memory credentials only. Restart stream on rotation/logout.
       monitor = setInterval(() => {
         const current = buildAuthHeaders()
-        if (current.authorization !== headers.authorization || current.restaurant !== headers.restaurant) observer.error(new Error('Cash credentials changed'))
+        if (current.authorization !== headers.authorization || current.restaurant !== headers.restaurant) {observer.error(new Error('Cash credentials changed'))}
       }, 1000)
-    })().catch(error => { if (!disposed) observer.error(error) })
-    return () => { disposed = true; if (monitor) clearInterval(monitor); stop?.() }
+    })().catch(error => { if (!disposed) {observer.error(error)} })
+    return () => { disposed = true; if (monitor) {clearInterval(monitor);} stop?.() }
   }))
 }
 
@@ -326,12 +326,22 @@ function createApolloClient() {
   const cashWsLink = createCashWsLink()
 
   const httpLink = new ApolloLink((operation, forward) => {
-    const { clientName: service, cashScope } = operation.getContext()
+    const { clientName: service, cashScope, rewardsScope, rewardsActor, headers: operationHeaders } = operation.getContext()
     if (cashScope) {
       const headers = buildAuthHeaders()
-      if (headers.restaurant !== cashScope.storeId || cashTokenClaims(headers.authorization).sub !== cashScope.actorId) {
+      if (headers.restaurant !== cashScope.storeId || readSessionClaims(headers.authorization).sub !== cashScope.actorId) {
         return new Observable(observer => { observer.error(new Error('Cash auth scope changed')) })
       }
+    }
+    if (rewardsScope) {
+      const headers = buildAuthHeaders()
+      const actor = readSessionClaims(headers.authorization).sub
+      const authorization = operationHeaders?.authorization ?? headers.authorization
+      if (headers.restaurant !== rewardsScope || !actor || readSessionClaims(authorization).sub !== actor ||
+        (rewardsActor && rewardsActor !== actor)) {
+        return new Observable(observer => { observer.error(new Error('REWARDS_SESSION_CHANGED')) })
+      }
+      operation.setContext({ rewardsActor: actor, headers: { ...operationHeaders, ...headers, authorization } })
     }
     const link = createHttpLink(service)
     return link.request(operation, forward)

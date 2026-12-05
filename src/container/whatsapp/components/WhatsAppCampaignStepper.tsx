@@ -1,22 +1,32 @@
 'use client'
 
 import {
-  createCleanCampaignFile,
+  type CampaignExcelPreview,
   downloadWhatsAppTemplate,
+  MAX_WHATSAPP_CAPTION_LENGTH,
+  MAX_WHATSAPP_RECIPIENTS,
+  MAX_WHATSAPP_TEXT_LENGTH,
   parseCampaignExcel,
-  useUploadWhatsAppCampaign
+  type WhatsappCampaignResult,
+  whatsappImageProblem,
+  type WhatsappRecipient
 } from 'npm-pkg-hook'
+import { Icon, WhatsAppComposer } from 'pkg-components'
 import {
  type ChangeEvent, type FormEvent,useContext, useRef, useState 
 } from 'react'
 
 import { Context } from '@/context/Context'
+import { isForbiddenError } from '@/utils/whatsapp/sessionStatus'
 
 import styles from './whatsapp-campaign.module.css'
-import { Icon } from 'pkg-components'
+import WhatsAppRecipientPicker from './WhatsAppRecipientPicker'
 
 interface WhatsAppCampaignStepperProps {
   isReady: boolean
+  /** Creates the campaign from the store's WhatsApp (numbers already validated here). */
+  sendCampaign: (phones: string[], message: string, name?: string, image?: File | null) => Promise<WhatsappCampaignResult>
+  sending: boolean
 }
 
 type Notice = {
@@ -30,19 +40,29 @@ function getErrorMessage(error: unknown): string {
   return 'Ocurrió un error inesperado. Inténtalo nuevamente.'
 }
 
-export default function WhatsAppCampaignStepper({ isReady }: WhatsAppCampaignStepperProps) {
+export default function WhatsAppCampaignStepper({ isReady, sendCampaign, sending }: WhatsAppCampaignStepperProps) {
   const context = useContext(Context)
   const sendNotification = context?.sendNotification
-  const uploadCampaignMutation = useUploadWhatsAppCampaign()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const [step, setStep] = useState<0 | 1>(0)
   const [campaignName, setCampaignName] = useState('')
   const [message, setMessage] = useState('')
+  const [image, setImage] = useState<File | null>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [preview, setPreview] = useState<null>(null)
+  const [preview, setPreview] = useState<CampaignExcelPreview | null>(null)
   const [readingFile, setReadingFile] = useState(false)
   const [successMessage, setSuccessMessage] = useState('')
+  const [recipientSource, setRecipientSource] = useState<'excel' | 'picked'>('picked')
+  const [picked, setPicked] = useState<WhatsappRecipient[]>([])
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const excelReady = Boolean(selectedFile && preview && preview.numbers.length > 0 && preview.invalidRows.length === 0)
+  const recipientsReady = recipientSource === 'excel' ? excelReady : picked.length > 0
+  // Picked recipients carry their sendable number (+57…); the backend validates and dedupes again.
+  const numbers = recipientSource === 'excel' ? (preview?.numbers ?? []) : picked.flatMap(recipient => recipient.phone ? [recipient.phone] : [])
+  // With an image the text is its caption: optional, and WhatsApp allows fewer characters.
+  const messageLimit = image ? MAX_WHATSAPP_CAPTION_LENGTH : MAX_WHATSAPP_TEXT_LENGTH
+  const hasContent = Boolean(message.trim()) || image !== null
 
   const notify = (notice: Notice) => {
     sendNotification?.(notice)
@@ -52,11 +72,12 @@ export default function WhatsAppCampaignStepper({ isReady }: WhatsAppCampaignSte
     setStep(0)
     setCampaignName('')
     setMessage('')
+    setImage(null)
     setSelectedFile(null)
     setPreview(null)
     setReadingFile(false)
     setSuccessMessage('')
-    uploadCampaignMutation.reset()
+    setPicked([])
     if (fileInputRef.current) {fileInputRef.current.value = ''}
   }
 
@@ -102,6 +123,14 @@ export default function WhatsAppCampaignStepper({ isReady }: WhatsAppCampaignSte
   }
 
   const handleNext = () => {
+    if (recipientSource === 'picked') {
+      if (picked.length === 0) {
+        notify({ title: 'Sin destinatarios', description: 'Elige al menos un cliente o contacto.', backgroundColor: 'error' })
+        return
+      }
+      setStep(1)
+      return
+    }
     if (!selectedFile || !preview) {
       notify({
         title: 'Archivo requerido',
@@ -144,38 +173,39 @@ export default function WhatsAppCampaignStepper({ isReady }: WhatsAppCampaignSte
       return
     }
 
-    if (!preview || !selectedFile || preview.numbers.length === 0 || preview.invalidRows.length > 0) {
+    if (!recipientsReady) {
       setStep(0)
-      notify({
-        title: 'Excel inválido',
-        description: 'Carga y valida un archivo Excel con teléfonos válidos.',
-        backgroundColor: 'error',
-      })
+      notify(recipientSource === 'excel'
+        ? { title: 'Excel inválido', description: 'Carga y valida un archivo Excel con teléfonos válidos.', backgroundColor: 'error' }
+        : { title: 'Sin destinatarios', description: 'Elige al menos un cliente o contacto.', backgroundColor: 'error' })
       return
     }
 
-    if (!campaignName.trim() || !message.trim()) {
+    if (!campaignName.trim() || !hasContent || message.length > messageLimit) {
       notify({
         title: 'Faltan datos',
-        description: 'Completa el nombre de la campaña y el mensaje.',
+        description: `Completa el nombre de la campaña y el mensaje (máx. ${messageLimit} caracteres) o adjunta una imagen.`,
         backgroundColor: 'error',
       })
       return
     }
 
     try {
-      // Se genera una versión limpia para quitar duplicados y normalizar los teléfonos.
-      const cleanFile = createCleanCampaignFile(preview.numbers)
-      const response = await uploadCampaignMutation.mutateAsync({
-        file: cleanFile,
-        campaignName: campaignName.trim(),
-        message: message.trim(),
-      })
+      // Los números ya vienen validados y sin duplicados desde la vista previa.
+      const response = await sendCampaign(numbers, message.trim(), campaignName.trim(), image)
 
-      const recipientCount = typeof response.totalRecipients === 'number'
-        ? response.totalRecipients
-        : preview.numbers.length
-      const resultMessage = response.message ?? `El backend aceptó la campaña para ${recipientCount} destinatario(s).`
+      if (!response.success) {
+        notify({
+          title: 'No se pudo crear la campaña',
+          description: response.code === 'UNCONFIRMED'
+            ? `${response.message} No la repitas hasta verificar los mensajes enviados.`
+            : response.message,
+          backgroundColor: 'error',
+        })
+        return
+      }
+
+      const resultMessage = response.message
 
       setSuccessMessage(resultMessage)
       notify({
@@ -184,19 +214,34 @@ export default function WhatsAppCampaignStepper({ isReady }: WhatsAppCampaignSte
         backgroundColor: 'success',
       })
     } catch (error) {
-      notify({
-        title: 'No se pudo crear la campaña',
-        description: getErrorMessage(error),
-        backgroundColor: 'error',
-      })
+      // Transport error: the backend may have created it; do not claim it was not created.
+      notify(isForbiddenError(error)
+        ? {
+          title: 'No se pudo crear la campaña',
+          description: 'No tienes permiso para crear campañas desde el WhatsApp del comercio.',
+          backgroundColor: 'error',
+        }
+        : {
+          title: 'No se pudo confirmar la campaña',
+          description: `${getErrorMessage(error)} Verifica los mensajes enviados antes de repetirla.`,
+          backgroundColor: 'error',
+        })
     }
   }
 
-  const isBusy = readingFile || uploadCampaignMutation.isPending
-  const validRecipientCount = preview?.numbers.length ?? 0
+  const isBusy = readingFile || sending
+  const validRecipientCount = numbers.length
 
   return (
     <div className={styles.campaignContainer}>
+      <WhatsAppRecipientPicker
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        mode="multiple"
+        initial={picked}
+        maxSelected={MAX_WHATSAPP_RECIPIENTS}
+        onConfirm={(recipients) => { setPicked(recipients); setSuccessMessage('') }}
+      />
       <div className={`${styles.sessionNotice} ${isReady ? styles.sessionNoticeReady : ''}`} role="status" aria-live="polite">
         <span className={styles.sessionNoticeDot} />
         <span>{isReady ? 'Sesión lista para enviar mensajes' : 'Conecta WhatsApp para habilitar la creación de campañas'}</span>
@@ -205,7 +250,7 @@ export default function WhatsAppCampaignStepper({ isReady }: WhatsAppCampaignSte
       <div className={styles.stepper} aria-label="Pasos para crear una campaña">
         <div className={`${styles.step} ${step === 0 ? styles.stepActive : styles.stepComplete}`}>
           <span className={styles.stepNumber}>{step === 0 ? '1' : <Icon icon='IconMiniCheck' size={15} />}</span>
-          <span>Subir archivo Excel</span>
+          <span>Elegir destinatarios</span>
         </div>
         <div className={`${styles.step} ${step === 1 ? styles.stepActive : ''}`}>
           <span className={styles.stepNumber}>2</span>
@@ -216,10 +261,48 @@ export default function WhatsAppCampaignStepper({ isReady }: WhatsAppCampaignSte
       {step === 0 ? (
         <div className={styles.uploadStep}>
           <div className={styles.stepIntro}>
-            <h3>Sube tu lista de destinatarios</h3>
-            <p>Importa los números desde Excel, revisa la validación y después define el mensaje que recibirán.</p>
+            <h3>¿A quién le escribes?</h3>
+            <p>Elige clientes o contactos de WhatsApp, o importa los números desde Excel. Después defines el mensaje.</p>
           </div>
 
+          <div className={styles.modeSelector} role="group" aria-label="Origen de los destinatarios">
+            {([['picked', 'Clientes y contactos'], ['excel', 'Archivo Excel']] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={recipientSource === id}
+                className={`${styles.modeButton} ${recipientSource === id ? styles.modeButtonActive : ''}`}
+                onClick={() => setRecipientSource(id)}
+                disabled={isBusy}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {recipientSource === 'picked' ? (
+            <section className={styles.dropzone} aria-live="polite">
+              <span className={styles.fileIcon} aria-hidden="true">{picked.length > 0 ? picked.length : '+'}</span>
+              <strong>{picked.length > 0 ? `${picked.length} destinatarios elegidos` : 'Clientes y contactos de WhatsApp'}</strong>
+              {picked.length > 0 ? (
+                <p>
+                  {picked.slice(0, 4).map(recipient => recipient.name ?? recipient.displayPhone).join(', ')}
+                  {picked.length > 4 ? ` y ${picked.length - 4} más` : ''}
+                </p>
+              ) : (
+                <p>Busca por nombre o número y marca a quién enviar. Máximo {MAX_WHATSAPP_RECIPIENTS} por campaña.</p>
+              )}
+              <button className={styles.secondaryButton} type="button" onClick={() => setPickerOpen(true)} disabled={isBusy}>
+                {picked.length > 0 ? 'Editar destinatarios' : 'Elegir destinatarios'}
+              </button>
+              {picked.length > 0 && (
+                <button className={styles.textButton} type="button" onClick={() => setPicked([])} disabled={isBusy}>
+                  Quitar todos
+                </button>
+              )}
+            </section>
+          ) : (
+          <>
           <div className={styles.dropzone}>
             <span className={styles.fileIcon} aria-hidden="true">XLS</span>
             <strong>Archivo de destinatarios</strong>
@@ -277,10 +360,12 @@ export default function WhatsAppCampaignStepper({ isReady }: WhatsAppCampaignSte
               )}
             </section>
           )}
+          </>
+          )}
 
           {!isReady && (
             <p className={styles.disabledHint} role="status">
-              WhatsApp aún no está listo. Puedes preparar el Excel, pero necesitarás conectar la sesión para crear la campaña.
+              WhatsApp aún no está listo. Puedes preparar los destinatarios, pero necesitarás conectar la sesión para crear la campaña.
             </p>
           )}
 
@@ -289,7 +374,7 @@ export default function WhatsAppCampaignStepper({ isReady }: WhatsAppCampaignSte
               className={styles.primaryButton}
               type="button"
               onClick={handleNext}
-              disabled={isBusy || !preview || preview.numbers.length === 0 || preview.invalidRows.length > 0}
+              disabled={isBusy || !recipientsReady}
             >
               Siguiente: configurar campaña <span aria-hidden="true">→</span>
             </button>
@@ -326,40 +411,38 @@ export default function WhatsAppCampaignStepper({ isReady }: WhatsAppCampaignSte
                 />
               </label>
 
-              <label className={styles.field}>
-                <span className={styles.labelRow}>
-                  <span>Mensaje <b aria-hidden="true">*</b></span>
-                  <span className={styles.characterCount}>{message.length} caracteres</span>
-                </span>
-                <textarea
+              <div className={styles.field}>
+                <WhatsAppComposer
+                  id="whatsapp-campaign-message"
+                  label={image ? 'Pie de foto (opcional)' : 'Mensaje'}
+                  required={!image}
                   value={message}
-                  onChange={(event) => setMessage(event.target.value)}
+                  maxLength={messageLimit}
                   placeholder="¡Hola! Tenemos novedades para ti…"
-                  rows={6}
-                  required
+                  onChange={setMessage}
                   disabled={isBusy}
+                  image={image}
+                  onImageChange={setImage}
+                  validateImage={whatsappImageProblem}
+                  imageHint="Imagen opcional para todos los contactos: JPG, PNG o WebP, máx. 5 MB. Con imagen, el texto es el pie de foto (máx. 1024 caracteres)."
                 />
-              </label>
+              </div>
 
               <div className={styles.campaignSummary}>
                 <div><span>Campaña</span><strong>{campaignName.trim() || 'Sin nombre'}</strong></div>
                 <div><span>Destinatarios</span><strong>{validRecipientCount}</strong></div>
                 <div><span>Archivo</span><strong>{selectedFile?.name ?? 'Sin archivo'}</strong></div>
+                <div><span>Imagen</span><strong>{image?.name ?? 'Sin imagen'}</strong></div>
               </div>
 
-              {!isReady && <p className={styles.disabledHint}>Conecta WhatsApp y espera el estado “ready” para crear la campaña.</p>}
-              {uploadCampaignMutation.isError && (
-                <div className={styles.validationErrors} role="alert">
-                  {getErrorMessage(uploadCampaignMutation.error)}
-                </div>
-              )}
+              {!isReady && <p className={styles.disabledHint}>Conecta el WhatsApp del comercio (y ten permiso para administrarlo) para crear la campaña.</p>}
 
               <div className={styles.stepActions}>
                 <button className={styles.secondaryButton} type="button" onClick={() => setStep(0)} disabled={isBusy}>
                   ← Volver al Excel
                 </button>
-                <button className={styles.primaryButton} type="submit" disabled={!isReady || isBusy || !campaignName.trim() || !message.trim()}>
-                  {uploadCampaignMutation.isPending ? 'Creando campaña…' : 'Crear campaña'}
+                <button className={styles.primaryButton} type="submit" disabled={!isReady || isBusy || !campaignName.trim() || !hasContent || message.length > messageLimit}>
+                  {sending ? 'Creando campaña…' : 'Crear campaña'}
                 </button>
               </div>
             </>

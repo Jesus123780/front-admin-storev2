@@ -38,23 +38,10 @@ export const SENDER_LABEL: Record<string, string> = {
   SYSTEM: BRAND_NAME
 }
 
-export const SESSION_STATUS_TONE: Record<string, StatusTone> = {
-  ready: 'success',
-  qr_pending: 'pending',
-  authenticated: 'progress',
-  connecting: 'progress',
-  disconnected: 'expired',
-  unavailable: 'failed'
-}
-
-export const SESSION_STATUS_LABEL: Record<string, string> = {
-  ready: 'Conectado',
-  qr_pending: 'Esperando escaneo',
-  authenticated: 'Conectando…',
-  connecting: 'Conectando…',
-  disconnected: 'Desconectado',
-  unavailable: 'Servicio no disponible'
-}
+// Shared with the WhatsApp dashboard; kept here as re-exports for existing imports.
+export {
+  SESSION_PHASE_VIEW, SESSION_STATUS_LABEL, SESSION_STATUS_TONE, sessionStatusView
+} from '@/utils/whatsapp/sessionStatus'
 
 export const errorMessage = (error: unknown, fallback = 'No fue posible completar la operación.'): string => {
   const graphQLErrors = (error as { graphQLErrors?: Array<{ message?: string }> })?.graphQLErrors

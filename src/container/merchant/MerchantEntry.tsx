@@ -1,8 +1,6 @@
 'use client'
 
-import {
-  type Reference, type StoreObject, useMutation, useQuery
-} from '@apollo/client'
+import { useMutation, useQuery } from '@apollo/client'
 import { getDateFormatter } from 'npm-pkg-hook'
 import { Button, Loading } from 'pkg-components'
 import React, { useState } from 'react'
@@ -14,6 +12,7 @@ import {
   MY_PENDING_INVITATIONS,
   MY_STORES,
   type MyPendingInvitation,
+  type MyPendingInvitationsPage,
   storeCookies
 } from '../../utils/access/storeQueries'
 import { navigateTo } from '../../utils/session/navigate'
@@ -49,15 +48,17 @@ export const MerchantEntry = ({ userToken, manage = false }: {
   const [acceptingKey, setAcceptingKey] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [joinedStore, setJoinedStore] = useState<string | null>(null)
+  const [page, setPage] = useState(0)
 
-  const { data, error: loadError, loading, refetch } = useQuery<{ myPendingInvitations: MyPendingInvitation[] }>(
+  const { data, error: loadError, loading, refetch } = useQuery<{ myPendingInvitations: MyPendingInvitationsPage }>(
     MY_PENDING_INVITATIONS,
     // Errors (old backend, no session) simply fall back to store creation.
-    { fetchPolicy: 'network-only', errorPolicy: 'all', skip: creating }
+    { variables: { page, max: 20 }, fetchPolicy: 'network-only', errorPolicy: 'all', skip: creating }
   )
   const [acceptMyInvitation] = useMutation(ACCEPT_MY_INVITATION)
 
-  const invitations = data?.myPendingInvitations ?? []
+  const invitations = data?.myPendingInvitations.items ?? []
+  const nextPage = data?.myPendingInvitations.nextPage ?? null
 
   const accept = async (invitation: MyPendingInvitation): Promise<void> => {
     if (acceptingKey) {return}
@@ -68,26 +69,14 @@ export const MerchantEntry = ({ userToken, manage = false }: {
     try {
       const result = await acceptMyInvitation({
         variables: { idStore: invitation.idStore, eId: invitation.eId },
-        ...(manage && {
-          refetchQueries: [{ query: MY_STORES }],
-          update: (cache, response) => {
-            if (response.data?.acceptMyInvitation?.success !== true) {return}
-            cache.modify({
-              fields: {
-                myPendingInvitations(existing: ReadonlyArray<Reference | StoreObject>, { readField }) {
-                  return existing.filter(item =>
-                    readField('idStore', item) !== invitation.idStore || readField('eId', item) !== invitation.eId
-                  )
-                }
-              }
-            })
-          }
-        })
+        ...(manage && { refetchQueries: [{ query: MY_STORES }] })
       })
       if (result.data?.acceptMyInvitation?.success !== true) {throw new Error('No fue posible aceptar la invitación.')}
       if (manage) {
         setJoinedStore(invitation.storeName)
         setAcceptingKey(null)
+        setPage(0)
+        await refetch({ page: 0, max: 20 })
         return
       }
       const idStore = String(result.data?.acceptMyInvitation?.idStore ?? invitation.idStore)
@@ -100,7 +89,7 @@ export const MerchantEntry = ({ userToken, manage = false }: {
     }
   }
 
-  if (!manage && (creating || (!loading && invitations.length === 0))) {
+  if (!manage && (creating || (!loading && page === 0 && invitations.length === 0 && nextPage === null))) {
     return <Restaurant userToken={userToken} />
   }
 
@@ -159,7 +148,18 @@ export const MerchantEntry = ({ userToken, manage = false }: {
             <Button type='button' onClick={() => { void refetch().catch(() => undefined) }}>Reintentar</Button>
           </>
         )}
-        {manage && !loadError && invitations.length === 0 && (
+        {!loadError && invitations.length === 0 && nextPage !== null && (
+          <p className={styles.hint}>Hay más invitaciones por revisar. Continúa a la siguiente página.</p>
+        )}
+
+        {!loadError && (page > 0 || nextPage !== null) && (
+          <div className={styles.actions}>
+            {page > 0 && <Button disabled={loading} type='button' onClick={() => setPage(value => Math.max(0, value - 1))}>Anterior</Button>}
+            {nextPage !== null && <Button disabled={loading} type='button' onClick={() => setPage(nextPage)}>Cargar más invitaciones</Button>}
+          </div>
+        )}
+
+        {manage && !loadError && invitations.length === 0 && nextPage === null && (
           <p className={styles.hint}>No tienes invitaciones pendientes. Si te invitaron por WhatsApp, puedes abrir el enlace del mensaje.</p>
         )}
 

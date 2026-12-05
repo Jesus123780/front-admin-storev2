@@ -14,6 +14,7 @@ import {
 } from 'npm-pkg-hook'
 import {
   Barcode,
+  EmptyData,
   getGlobalStyle,
   Icon,
   MiniCardProduct,
@@ -1051,19 +1052,27 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
 
         {!loading && visibleProducts.length === 0 && (
           <div className={styles.empty} aria-live='polite'>
-            <Text align='center' as='p' customSize='0.9375rem' weight={600}>
-              {loadFailed ? 'No se pudieron cargar los productos' : hasFilters ? 'Sin resultados' : isDisabledView ? 'No hay productos eliminados' : 'Aún no tienes productos'}
-            </Text>
-            <Text align='center' as='p' color='gray-dark' customSize='0.8125rem'>
-              {loadFailed
-                ? 'Revisa tu conexión e inténtalo de nuevo.'
-                : hasFilters
-                  ? 'Ningún producto coincide con los filtros.'
-                  : isDisabledView ? 'Los productos que elimines aparecerán aquí.' : 'Crea tu primer producto para verlo aquí.'}
-            </Text>
-            {hasFilters && !loadFailed && (
-              <button className={styles.link_button} type='button' onClick={clearFilters}>Limpiar filtros</button>
-            )}
+            {loadFailed
+              ? (
+                <>
+                  <Text align='center' as='p' customSize='0.9375rem' weight={600}>No se pudieron cargar los productos</Text>
+                  <Text align='center' as='p' color='gray-dark' customSize='0.8125rem'>Revisa tu conexión e inténtalo de nuevo.</Text>
+                </>
+                )
+              : (
+                <EmptyData
+                  variant={hasFilters ? 'surprised' : 'empty'}
+                  height={260}
+                  width={260}
+                  title={hasFilters ? 'Sin resultados' : isDisabledView ? 'No hay productos eliminados' : 'Aún no tienes productos'}
+                  description={hasFilters
+                    ? 'Ningún producto coincide con los filtros.'
+                    : isDisabledView ? 'Los productos que elimines aparecerán aquí.' : 'Crea tu primer producto para verlo aquí.'}
+                  showAction={hasFilters}
+                  actionLabel='Limpiar filtros'
+                  onClick={clearFilters}
+                />
+                )}
           </div>
         )}
       </div>

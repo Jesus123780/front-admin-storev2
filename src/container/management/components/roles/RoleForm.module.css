@@ -161,32 +161,6 @@
   outline-offset: calc(-1 * var(--border-width-lg));
 }
 
-@media (max-width: 40rem) {
-  .role_modal[role='dialog'] {
-    max-height: calc(100dvh - var(--spacing-xl));
-    width: 100%;
-  }
-
-  .container_form,
-  .bottom_actions {
-    padding-inline: var(--spacing-lg);
-  }
-
-  .form_grid {
-    gap: var(--spacing-sm);
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .form_actions {
-    margin-left: 0;
-    width: 100%;
-  }
-
-  .form_actions > * {
-    flex: 1 1 0;
-  }
-}
-
 /* ---------- Identity card ---------- */
 
 .identity_card {
@@ -247,13 +221,152 @@
   white-space: nowrap;
 }
 
-@media (max-width: 40rem) {
+@media (max-width: 64rem) {
+  .role_modal[role='dialog'] {
+    --role-dialog-height: calc(100dvh - 2 * var(--spacing-xl));
+    max-height: var(--role-dialog-height);
+    min-height: var(--role-dialog-height);
+    min-width: 0;
+    width: min(56rem, calc(100% - 2 * var(--spacing-xl)));
+  }
+
+  .role_modal[role='dialog'] > :first-child {
+    border-block-end: var(--border-width-xs) solid var(--color-neutral-gray-light);
+    padding: var(--spacing-md) var(--spacing-2xl);
+  }
+
+  .role_modal[role='dialog'] > :first-child > button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .role_modal[role='dialog'] > :last-child {
+    overflow: hidden;
+  }
+
+  .role_form {
+    flex: 1 1 auto;
+  }
+
+  .container_form {
+    flex: 1 1 auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: var(--spacing-lg);
+    scrollbar-gutter: stable;
+  }
+
+  .container_form::-webkit-scrollbar {
+    width: var(--spacing-lg);
+  }
+
+  .container_form::-webkit-scrollbar-track {
+    background: var(--color-background-gray-light);
+  }
+
+  .container_form::-webkit-scrollbar-thumb {
+    background: var(--color-neutral-gray-dark);
+    background-clip: padding-box;
+    border: var(--spacing-xs) solid transparent;
+    border-radius: var(--border-radius-full);
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    .container_form {
+      scrollbar-color: var(--color-neutral-gray-dark) var(--color-background-gray-light);
+      scrollbar-width: thin;
+    }
+  }
+
   .identity_card {
-    gap: var(--spacing-md);
+    background: none;
+    border: 0;
+    flex: none;
+    padding: 0;
+  }
+
+  .identity_card:not([data-editing]) .identity_head,
+  .role_avatar {
+    display: none;
+  }
+
+  .identity_head .identity_name,
+  .identity_head .meta_text:not([data-updated]) {
+    display: none;
+  }
+
+  .form_grid {
+    gap: var(--spacing-lg);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .form_grid > :first-child,
+  .field > :first-child {
+    margin-block-start: 0;
+  }
+
+  .form_grid :is(input, textarea) {
+    display: block;
+    font-size: max(1rem, var(--font-size-md));
+    line-height: var(--line-height-md);
+    margin: 0;
     padding: var(--spacing-lg);
   }
 
-  .role_avatar {
-    display: none;
+  .form_grid textarea {
+    max-height: calc(4lh + 2 * var(--spacing-lg));
+    min-height: 2.75rem;
+  }
+
+  .form_grid [data-empty] + button {
+    top: var(--spacing-lg) !important;
+    font-size: var(--font-size-md);
+  }
+
+  .form_grid input:focus-visible,
+  .form_grid textarea:focus-visible {
+    outline: var(--border-width-lg) solid var(--color-secondary-blue);
+    outline-offset: -2px;
+  }
+
+  .bottom_actions {
+    gap: var(--spacing-sm) var(--spacing-lg);
+    padding-block-end: max(var(--spacing-md), env(safe-area-inset-bottom));
+  }
+
+  .form_actions > button {
+    min-height: 2.75rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .role_modal[role='dialog'] {
+    --role-dialog-height: 100dvh;
+    border-radius: 0;
+    width: 100%;
+  }
+
+  .role_modal[role='dialog'] > :first-child {
+    padding-block-start: max(var(--spacing-sm), env(safe-area-inset-top));
+    padding-inline: var(--spacing-lg);
+  }
+
+  .container_form,
+  .bottom_actions {
+    padding-inline: var(--spacing-lg);
+  }
+
+  .form_grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form_actions {
+    margin-inline-start: 0;
+    width: 100%;
+  }
+
+  .form_actions > * {
+    flex: 1 1 0;
   }
 }

@@ -95,6 +95,9 @@ export const ElectronUpdateModal = () => {
 
   const [dismissed, setDismissed] = useState(false)
 
+  // Los errores no abren el modal al cargar la app: solo se muestra el botón discreto.
+  const [errorRequested, setErrorRequested] = useState(false)
+
   const [previewStatus, setPreviewStatus] =
     useState<VisibleStatus | null>(null)
 
@@ -138,7 +141,8 @@ export const ElectronUpdateModal = () => {
   const open =
     isElectron &&
     isVisibleEvent &&
-    !dismissed
+    !dismissed &&
+    (status !== 'error' || errorRequested)
 
   useEffect(() => {
     if (
@@ -162,7 +166,13 @@ export const ElectronUpdateModal = () => {
   }, [open])
 
   const handleDismiss = (): void => {
+    setErrorRequested(false)
     setDismissed(true)
+  }
+
+  const handleReopen = (): void => {
+    setErrorRequested(true)
+    setDismissed(false)
   }
 
   const progressValue = isPreview
@@ -363,11 +373,11 @@ export const ElectronUpdateModal = () => {
         </p>
       </dialog>
 
-      {isElectron && isVisibleEvent && dismissed && (
+      {isElectron && isVisibleEvent && !open && (
         <button
           type="button"
           className={styles.reopen}
-          onClick={() => setDismissed(false)}
+          onClick={handleReopen}
         >
           {status === 'downloaded'
             ? 'Actualización lista · Instalar'

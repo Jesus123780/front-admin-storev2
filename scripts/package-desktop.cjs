@@ -6,6 +6,10 @@
  *   npm run package:desktop            # instaladores del SO actual (.dmg/.zip en macOS, NSIS en Windows)
  *   npm run package:desktop -- --dir   # solo la carpeta de la app (prueba rápida, sin instalador)
  *   npm run package:desktop -- --skip-backend   # reutiliza el binario ya copiado en ./front-back-server
+ *   npm run package:desktop -- --publish        # publica en GitHub Releases (lo usa release:win)
+ *
+ * El microservicio de WhatsApp (dist/whatsapp-service) se reconstruye SIEMPRE
+ * desde ../ms-whatsapp-notifications: nunca se publica un staging anterior.
  *
  * Construye para el sistema y la arquitectura de la máquina donde se ejecuta:
  * el backend usa sqlite3 (nativo), así que el binario de Windows se genera en
@@ -26,6 +30,7 @@ const whatsappNodeVersion = '22.23.5'
 const args = new Set(process.argv.slice(2))
 const dirOnly = args.has('--dir')
 const skipBackend = args.has('--skip-backend')
+const publish = args.has('--publish')
 
 const platform = process.platform
 const arch = process.arch
@@ -55,6 +60,7 @@ const fail = (message) => {
   process.exit(1)
 }
 
+if (publish && dirOnly) {fail('--publish no es compatible con --dir.')}
 if (!target) {fail(`Plataforma no soportada: ${platform}/${arch}. Ejecuta el comando en macOS (arm64/x64) o Windows x64.`)}
 
 const run = (title, command, commandArgs, cwd = root, env = {}) => {
@@ -98,8 +104,12 @@ const packageWhatsapp = () => {
       PUPPETEER_SKIP_DOWNLOAD: 'true'
     })
   }
+  // Clean compile: a stale dist/ in the service repo must not leak into the installer.
+  fs.rmSync(path.join(whatsappRepo, 'dist'), { recursive: true, force: true })
   run('WhatsApp: compilar', 'npm', ['run', 'build'], whatsappRepo)
 
+  // The stage is regenerated from scratch (no artifacts of a previous version).
+  fs.rmSync(whatsappStage, { recursive: true, force: true })
   fs.mkdirSync(whatsappStage, { recursive: true })
   const runtimeStage = fs.mkdtempSync(path.join(root, 'dist', 'whatsapp-node-'))
   const nodeName = platform === 'win32' ? 'node.exe' : 'node'
@@ -178,7 +188,7 @@ run('Electron: compilar main/preload (tsup)', 'npm', ['run', 'electron:compile']
 run(
   'Electron Builder',
   'npx',
-  ['electron-builder', ...target.builder, '--publish', 'never'],
+  ['electron-builder', ...target.builder, '--publish', publish ? 'always' : 'never'],
   root,
   // Sin certificado: build de prueba sin firmar (la firma/notarización es aparte).
   platform === 'darwin' && !process.env.CSC_LINK ? { CSC_IDENTITY_AUTO_DISCOVERY: 'false' } : {}

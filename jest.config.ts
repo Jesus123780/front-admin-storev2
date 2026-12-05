@@ -1,5 +1,13 @@
+import fs from 'fs'
 import { Config } from 'jest';
 import path from 'path'
+
+// TAX-3.7: misma copia de exact-cart-totals que npm-pkg-hook (16.x). npm la anida solo si la
+// versión de nivel superior difiere; si la deduplica, ambas son la misma copia.
+const nestedCartTotals = path.resolve(__dirname, 'node_modules/npm-pkg-hook/node_modules/exact-cart-totals/dist/index.cjs')
+const cartTotals = fs.existsSync(nestedCartTotals)
+  ? nestedCartTotals
+  : path.resolve(__dirname, 'node_modules/exact-cart-totals/dist/index.cjs')
 
 const config: Config = {
   preset: 'ts-jest/presets/js-with-ts-esm',
@@ -13,8 +21,7 @@ const config: Config = {
 
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
-    // TAX-3.7: misma copia de exact-cart-totals que npm-pkg-hook (16.x).
-    '^exact-cart-totals$': path.resolve(__dirname, 'node_modules/npm-pkg-hook/node_modules/exact-cart-totals/dist/index.cjs'),
+    '^exact-cart-totals$': cartTotals,
     '\\.(css|scss|sass)$': 'identity-obj-proxy',
     '^swiper/css.*$': 'identity-obj-proxy',
 

@@ -15,14 +15,30 @@ jest.mock('pkg-components', () => ({
   Button: ({ children, onClick, type = 'button', disabled, loading }: { children: React.ReactNode, onClick?: () => void, type?: 'button' | 'submit', disabled?: boolean, loading?: boolean }) =>
     <button disabled={disabled || loading} type={type} onClick={onClick}>{children}</button>,
   InputHooks: ({ title, value, onChange, type }: { title: string, value: string, type?: string, onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }) =>
-    <label>{title}<input type={type ?? 'text'} value={value} onChange={onChange} /></label>
+    <label>{title}<input type={type ?? 'text'} value={value} onChange={onChange} /></label>,
+  NewSelect: <T,>({ options, value, getOptionValue, getOptionLabel, ariaLabel, disabled, onValueChange }: {
+    options: T[]
+    value: string
+    getOptionValue: (option: T) => string
+    getOptionLabel: (option: T) => string
+    ariaLabel: string
+    disabled?: boolean
+    onValueChange: (value: string) => void
+  }) => (
+    <select aria-label={ariaLabel} disabled={disabled} value={value} onChange={e => onValueChange(e.target.value)}>
+      <option value=''>—</option>
+      {options.map(option => <option key={getOptionValue(option)} value={getOptionValue(option)}>{getOptionLabel(option)}</option>)}
+    </select>
+  )
 }))
 
 // eslint-disable-next-line import/first
-import { TRANSFER_CANDIDATES, TRANSFER_STORE_OWNERSHIP, TransferOwnership } from './TransferOwnership'
+import {
+  googleGISDoesNotSupportHost, TRANSFER_CANDIDATES, TRANSFER_STORE_OWNERSHIP, TransferOwnership
+} from './TransferOwnership'
 
 const candidates: MockedResponse = {
-  request: { query: TRANSFER_CANDIDATES },
+  request: { query: TRANSFER_CANDIDATES, variables: { search: '' } },
   result: {
     data: {
       employees: {
@@ -57,7 +73,7 @@ const fill = async (options: { keep?: string } = {}) => {
   const [targetSelect, keepSelect] = await screen.findAllByRole('combobox')
   await waitFor(() => expect(screen.getByRole('option', { name: /Ana/ })).toBeInTheDocument())
   fireEvent.change(targetSelect, { target: { value: 'e-ana' } })
-  if (options.keep) fireEvent.change(keepSelect, { target: { value: options.keep } })
+  if (options.keep) {fireEvent.change(keepSelect, { target: { value: options.keep } })}
   fireEvent.change(screen.getByLabelText('Escribe "Remo comidas" para confirmar'), { target: { value: 'remo comidas' } })
   fireEvent.change(screen.getByLabelText('Tu contraseña (para confirmar que eres tú)'), { target: { value: 'secreta123' } })
 }
@@ -65,6 +81,14 @@ const fill = async (options: { keep?: string } = {}) => {
 beforeEach(() => jest.clearAllMocks())
 
 describe('TransferOwnership', () => {
+  it('reserva Google GIS para dominios autorizables y deja la contraseña disponible en LAN', () => {
+    expect(googleGISDoesNotSupportHost('192.168.40.3')).toBe(true)
+    expect(googleGISDoesNotSupportHost('pos.local')).toBe(true)
+    expect(googleGISDoesNotSupportHost('pos-lan')).toBe(true)
+    expect(googleGISDoesNotSupportHost('localhost')).toBe(false)
+    expect(googleGISDoesNotSupportHost('pos.example.com')).toBe(false)
+  })
+
   it('lista solo empleados que no son el dueño y roles activos que no son SUPERADMIN', async () => {
     renderTransfer([candidates])
     await waitFor(() => expect(screen.getByRole('option', { name: /Ana/ })).toBeInTheDocument())

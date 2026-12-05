@@ -10,6 +10,7 @@ const DEVICE_FIELDS = gql`
     model
     state
     reasons
+    pendingJobs
     isSystemDefault
     isConfiguredDefault
     eligible

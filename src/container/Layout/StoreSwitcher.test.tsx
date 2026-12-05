@@ -4,7 +4,9 @@ import {
 } from '@testing-library/react'
 import React from 'react'
 
-import { MY_PENDING_INVITATIONS, MY_STORES, type MyPendingInvitation } from '../../utils/access/storeQueries'
+import {
+  MY_PENDING_INVITATIONS, MY_STORES, type MyPendingInvitation
+} from '../../utils/access/storeQueries'
 
 const handleSession = jest.fn()
 const navigate = jest.fn()
@@ -16,7 +18,7 @@ const requestBrokerIdentity = jest.fn()
 jest.mock('../../utils/session/useSetSession', () => ({ useSetSession: () => [handleSession] }))
 jest.mock('npm-pkg-hook', () => ({ useSetSession: () => [handleSession], encryptSession: () => 'enc' }))
 jest.mock('pkg-components', () => ({
-  Icon: () => null,
+  Icon: ({ icon }: { icon: string }) => <span data-testid={icon} />,
   StatusTag: ({ label, tone }: { label: React.ReactNode, tone: string }) => <span data-tone={tone}>{label}</span>
 }))
 jest.mock('../../utils/session/navigate', () => ({ navigateTo: (path: string) => navigate(path) }))
@@ -36,16 +38,16 @@ jest.mock('../../utils/session/identityBroker', () => ({ requestAccountSwitchIde
 // eslint-disable-next-line import/first
 import { StoreSwitcher } from './StoreSwitcher'
 
-const renderSwitcher = (isOwner = false, roleName: string | null = null, invitations: MyPendingInvitation[] = []) => render(
+const renderSwitcher = (isOwner = false, roleName: string | null = null, invitations: MyPendingInvitation[] = [], variant: 'page' | 'header' = 'page') => render(
   <MockedProvider addTypename={false} mocks={[{
     request: { query: MY_STORES },
     result: { data: { myStores: [{ idStore: 'remo', storeName: 'Remo comidas', isOwner, roleName }] } }
   }, {
-    request: { query: MY_PENDING_INVITATIONS },
-    result: { data: { myPendingInvitations: invitations } },
+    request: { query: MY_PENDING_INVITATIONS, variables: { page: 0, max: 20 } },
+    result: { data: { myPendingInvitations: { items: invitations, nextPage: null } } },
     maxUsageCount: Infinity
   }]}>
-    <StoreSwitcher idStore='remo' />
+    <StoreSwitcher idStore='remo' variant={variant} />
   </MockedProvider>
 )
 
@@ -70,14 +72,77 @@ beforeEach(() => {
 })
 
 describe('StoreSwitcher', () => {
+  it.each([320, 375, 430, 768, 1024, 1440])('mantiene el menú dentro del viewport a %ipx', async width => {
+    const originalWidth = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+    try {
+      fetchLinked.mockResolvedValue([])
+      renderSwitcher(false, null, [], 'header')
+
+      const trigger = await screen.findByRole('button', { name: /Comercio/ })
+      trigger.getBoundingClientRect = () => ({
+        x: width - 70,
+        y: 16,
+        width: 60,
+        height: 44,
+        top: 16,
+        right: width - 10,
+        bottom: 60,
+        left: width - 70,
+        toJSON: () => ({})
+      })
+      fireEvent.click(trigger)
+
+      const menu = await screen.findByRole('listbox')
+      await waitFor(() => expect(menu.style.position).toBe('fixed'))
+      const left = Number.parseFloat(menu.style.left)
+      const menuWidth = Number.parseFloat(menu.style.width)
+      expect(left).toBeGreaterThanOrEqual(12)
+      expect(left + menuWidth).toBeLessThanOrEqual(width - 12)
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth })
+    }
+  })
+
+  it('abre el menú hacia arriba cuando falta espacio y limita su altura', async () => {
+    const originalHeight = window.innerHeight
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 280 })
+    try {
+      fetchLinked.mockResolvedValue([])
+      renderSwitcher(false, null, [], 'header')
+      const trigger = await screen.findByRole('button', { name: /Comercio/ })
+      trigger.getBoundingClientRect = () => ({
+        x: 40,
+        y: 220,
+        width: 200,
+        height: 44,
+        top: 220,
+        right: 240,
+        bottom: 264,
+        left: 40,
+        toJSON: () => ({})
+      })
+      fireEvent.click(trigger)
+
+      const menu = await screen.findByRole('listbox')
+      await waitFor(() => expect(menu.style.position).toBe('fixed'))
+      expect(menu.style.top).toBe('12px')
+      expect(menu.style.maxHeight).toBe('200px')
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight })
+    }
+  })
+
   it('muestra el comercio activo y su rol, y se maneja con teclado', async () => {
     fetchLinked.mockResolvedValue([])
     renderSwitcher()
 
     const trigger = await screen.findByRole('button', { name: /Comercio/ })
     expect(trigger).toHaveTextContent('Remo comidas')
-    expect(trigger).toHaveTextContent('Empleado')
-    expect(within(trigger).getByText('Empleado').closest('[data-tone]')).toHaveAttribute('data-tone', 'success')
+    expect(trigger).toHaveTextContent('Rol: Empleado')
+    expect(within(trigger).getByText('Rol: Empleado').closest('[data-tone]')).toHaveAttribute('data-tone', 'success')
+    expect(within(trigger).getByTestId('IconUser')).toBeInTheDocument()
+    expect(within(trigger).queryByTestId('IconShield')).not.toBeInTheDocument()
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
 
     fireEvent.keyDown(trigger, { key: 'ArrowDown' })
@@ -99,9 +164,10 @@ describe('StoreSwitcher', () => {
       </MockedProvider>
     )
 
-    const access = screen.getByRole('group', { name: 'Acceso temporal por código QR' })
+    const access = screen.getByRole('group', { name: /acceso temporal por código QR/i })
     expect(access).toHaveTextContent('Remo comidas')
     expect(access).toHaveTextContent('Invitado por QR')
+    expect(within(access).getByTestId('IconUser')).toBeInTheDocument()
     expect(within(access).queryByRole('button')).not.toBeInTheDocument()
     expect(fetchLinked).not.toHaveBeenCalled()
   })
@@ -111,7 +177,8 @@ describe('StoreSwitcher', () => {
     renderSwitcher(true, 'SUPERADMIN')
 
     const trigger = await screen.findByRole('button', { name: /Comercio/ })
-    expect(trigger).toHaveTextContent('Propietario')
+    expect(trigger).toHaveTextContent('SUPERADMIN')
+    expect(within(trigger).getByTestId('IconShield')).toBeInTheDocument()
     expect(within(await openMenu()).getByText('Tu cuenta es propietaria de Remo comidas.')).toBeInTheDocument()
   })
 
@@ -149,19 +216,47 @@ describe('StoreSwitcher', () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 
+  it.each([
+    { currentOwner: false, linkedOwner: true, currentLabel: 'Rol: Cajero', linkedLabel: 'SUPERADMIN' },
+    { currentOwner: true, linkedOwner: false, currentLabel: 'SUPERADMIN', linkedLabel: 'Rol: Supervisor' },
+    { currentOwner: false, linkedOwner: false, currentLabel: 'Rol: Cajero', linkedLabel: 'Rol: Supervisor' }
+  ])('muestra el icono de $currentLabel y $linkedLabel según cada cuenta', async ({
+    currentOwner, linkedOwner, currentLabel, linkedLabel
+  }) => {
+    fetchLinked.mockResolvedValue([{
+      userId: 'linked-account',
+      email: 'vinculada@example.test',
+      stores: [{ idStore: 'remo', storeName: 'Remo comidas', isOwner: linkedOwner, roleName: 'Supervisor' }]
+    }])
+    renderSwitcher(currentOwner, 'Cajero', [], 'header')
+
+    const list = await openMenu()
+    const currentGroup = within(list).getByRole('group', { name: 'Cuenta actual' })
+    const linkedGroup = await within(list).findByRole('group', { name: 'vinculada@example.test' })
+    const currentOption = within(currentGroup).getByRole('option', { name: `Remo comidas ${currentLabel}` })
+    const linkedOption = within(linkedGroup).getByRole('option', { name: `Remo comidas ${linkedLabel}` })
+
+    for (const [option, owner] of [[currentOption, currentOwner], [linkedOption, linkedOwner]] as const) {
+      expect(within(option).getByTestId(owner ? 'IconShield' : 'IconUser')).toBeInTheDocument()
+      expect(within(option).queryByTestId(owner ? 'IconUser' : 'IconShield')).not.toBeInTheDocument()
+    }
+    expect(currentOption).toHaveAttribute('aria-selected', 'true')
+    expect(linkedOption).toHaveAttribute('aria-selected', 'false')
+  })
+
   it('siendo empleado muestra los comercios de la cuenta vinculada y cambia a esa cuenta', async () => {
     fetchLinked.mockResolvedValue([{ userId: 'owner-acc', name: 'Yo', email: 'yo@gmail.com', stores: [{ idStore: 'remo', storeName: 'Remo comidas', isOwner: true }] }])
     switchTo.mockResolvedValue({ user: { id: 'owner-acc' }, token: 'jwt-owner', store: { idStore: 'remo' } })
     renderSwitcher(false, 'Cajero')
 
     const trigger = await screen.findByRole('button', { name: /Comercio/ })
-    expect(trigger).toHaveTextContent('Cajero')
+    expect(trigger).toHaveTextContent('Rol: Cajero')
     const list = await openMenu()
     expect(within(list).getByText('Tu cuenta entra a Remo comidas con el rol Cajero.')).toBeInTheDocument()
     expect(within(list).getByText(/Para entrar como propietario/)).toHaveTextContent('selecciona Remo comidas bajo yo@gmail.com.')
     const linkedAccount = within(list).getByRole('group', { name: 'yo@gmail.com' })
     await act(async () => {
-      fireEvent.click(within(linkedAccount).getByRole('option', { name: /Remo comidas Propietario/ }))
+      fireEvent.click(within(linkedAccount).getByRole('option', { name: /Remo comidas SUPERADMIN/ }))
     })
 
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/dashboard'))

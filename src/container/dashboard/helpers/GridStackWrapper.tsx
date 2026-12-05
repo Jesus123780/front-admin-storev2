@@ -1,7 +1,7 @@
 'use client';
 
 import {
- useCreateDashboardComponent, useDeleteDashboardComponent, useUpdateDashboardComponent 
+ useCreateDashboardComponent, useDeleteDashboardComponent, useUpdateDashboardComponent
 } from 'npm-pkg-hook';
 import {
     Button,
@@ -25,26 +25,13 @@ import React, {
     useState,
 } from 'react';
 
-import { Categories } from '@/container/categories';
-import { ChatStatistic } from '@/container/ChatStatistic';
-import { Clients } from '@/container/clients';
-import { Devices } from '@/container/Devices';
-import { SalesByCategoryChart } from '@/container/inventory/dashboard/components/SalesByCategoryChart';
-import { DishStore } from '@/container/main/components/main.dishStore';
-import { Goal } from '@/container/main/components/main.goal';
-import { QrCode } from '@/container/main/components/main.qr';
-import { SalesDay } from '@/container/main/components/main.salesDay';
-import { Reports } from '@/container/reports';
-import { ScheduleTimings } from '@/container/schedule';
-import { TableSeating } from '@/container/seating';
-import { TeamStore } from '@/container/TeamStore';
-import WhatsAppDashboard from '@/container/whatsapp/components/WhatsAppDashboard';
 import { Context } from '@/context/Context';
 
 import { useAccess } from '../../../context/AccessContext'
 import { Loading } from '../components';
 import { useComponents } from '../context';
 import { AddComponentModal } from './AddComponentModal';
+import { COMPONENT_MAP } from './widgetCatalog';
 
 interface GridStackLayoutItem {
     i: string;
@@ -66,22 +53,8 @@ interface UpdatePayloadItem {
 
 type GridCoordinates = UpdatePayloadItem['coordinates'];
 
-export const COMPONENT_MAP: Record<string, React.ComponentType<Record<string, unknown>>> = {
-    DishStore,
-    Goal,
-    QrCode,
-    SalesDay,
-    ChatStatistic,
-    TeamStore,
-    WhatsAppDashboard,
-    Devices,
-    Categories,
-    Clients: Clients as React.ComponentType<Record<string, unknown>>,
-    Reports: Reports as React.ComponentType<Record<string, unknown>>,
-    ScheduleTimings: ScheduleTimings as React.ComponentType<Record<string, unknown>>,
-    TableSeating: TableSeating as React.ComponentType<Record<string, unknown>>,
-    SalesByCategory: SalesByCategoryChart as React.ComponentType<Record<string, unknown>>,
-};
+const GRID_MARGIN: [number, number] = [10, 10];
+const GRID_PADDING: [number, number] = [0, 10];
 
 interface ControlledGridProps {
     items: {
@@ -232,32 +205,26 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
     }, [items]);
 
     const handleLayoutChange = (newLayout: GridStackLayoutItem[]): void => {
-        console.log({ newLayout })
         if (!editMode || skipUpdate) {
-            const mapped = localLayout.map((item) => {
-                const found = newLayout.find((l) => l.i === item.id);
-                if (!found) { return item; }
+            setLocalLayout((previous) => {
+                let changed = false;
+                const mapped = previous.map((item) => {
+                    const found = newLayout.find((node) => node.i === item.id);
+                    if (!found || (item.x === found.x && item.y === found.y && item.w === found.w && item.h === found.h)) {
+                        return item;
+                    }
+                    changed = true;
 
-                const coords = {
-                    x: found.x,
-                    y: found.y,
-                    w: found.w,
-                    h: found.h,
-                };
-
-                const componentKey = item.componentKey ?? item.key ?? item.title ?? undefined;
-
-                return {
-                    ...item,
-                    x: found.x,
-                    y: found.y,
-                    w: found.w,
-                    h: found.h,
-                    component: createComponentPayload(componentKey, coords, item.id),
-                };
+                    const coords = { x: found.x, y: found.y, w: found.w, h: found.h };
+                    const componentKey = item.componentKey ?? item.key ?? item.title;
+                    return {
+                        ...item,
+                        ...coords,
+                        component: createComponentPayload(componentKey, coords, item.id),
+                    };
+                });
+                return changed ? mapped : previous;
             });
-
-            setLocalLayout(mapped);
             return;
         }
 
@@ -517,8 +484,8 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
                 cols={15}
                 radio={8}
                 rowHeight={40}
-                margin={[10, 10]}
-                containerPadding={[0, 10]}
+                margin={GRID_MARGIN}
+                containerPadding={GRID_PADDING}
                 componentMap={componentMap as GridItem['component']}
                 onLayoutChange={handleLayoutChange}
                 snapEnabled

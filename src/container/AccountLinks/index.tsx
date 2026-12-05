@@ -7,15 +7,15 @@ import {
  type FormEvent, useCallback, useEffect, useState 
 } from 'react'
 
+import { useHideBreadcrumbs } from '../../context/BreadcrumbContext'
 import {
-  fetchLinkedAccounts,
   completeBrokerAccountLink,
+  fetchLinkedAccounts,
   linkAccountWithPassword,
   type LinkedAccount,
   unlinkAccount
 } from '../../utils/session/accountLinks'
 import { requestAccountLinkIdentity } from '../../utils/session/identityBroker'
-import { useHideBreadcrumbs } from '../../context/BreadcrumbContext'
 import styles from './styles.module.css'
 
 const BRAND = getGlobalStyle('--color-primary-red')

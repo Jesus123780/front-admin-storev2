@@ -74,7 +74,15 @@ const check = async (getWindow: GetWindow): Promise<void> => {
  * Los handlers se registran también en desarrollo para que Next.js pueda
  * consultar el estado sin errores; no habrá descargas sin app empaquetada.
  */
-export const initializeAutoUpdater = (getWindow: GetWindow): void => {
+export const initializeAutoUpdater = (
+  getWindow: GetWindow,
+  /**
+   * Orderly stop of the local services before the installer runs: the
+   * installer replaces resources/ (Chromium, Node) and must not find them in
+   * use, and WhatsApp browsers must release their profiles first.
+   */
+  beforeInstall?: () => Promise<void>
+): void => {
   if (initialized) { return }
   initialized = true
 
@@ -94,13 +102,22 @@ export const initializeAutoUpdater = (getWindow: GetWindow): void => {
     await check(getWindow)
   })
 
-  ipcMain.handle(CHANNELS.INSTALL, (event) => {
+  let installing = false
+  ipcMain.handle(CHANNELS.INSTALL, async (event) => {
     assertTrustedSender(event, getWindow)
 
     if (!app.isPackaged || !downloaded) {
       throw new Error('No hay una actualización descargada para instalar')
     }
+    if (installing) { return }
+    installing = true
 
+    try {
+      await beforeInstall?.()
+    } catch (error: unknown) {
+      // The update still installs; the services' own stop timeouts already bounded this.
+      log.error('[updater] Cierre previo incompleto', formatError(error))
+    }
     autoUpdater.quitAndInstall(false, true)
   })
 

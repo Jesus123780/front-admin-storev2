@@ -14,14 +14,17 @@ export const MY_STORES = gql`
 
 /** Invitations for the account's verified email (no link needed). */
 export const MY_PENDING_INVITATIONS = gql`
-  query myPendingInvitations {
-    myPendingInvitations {
-      idStore
-      eId
-      storeName
-      roleName
-      employeeName
-      expiresAt
+  query myPendingInvitations($page: Int!, $max: Int!) {
+    myPendingInvitations: myPendingInvitationsPage(page: $page, max: $max) {
+      nextPage
+      items {
+        idStore
+        eId
+        storeName
+        roleName
+        employeeName
+        expiresAt
+      }
     }
   }
 `
@@ -50,6 +53,11 @@ export interface MyPendingInvitation {
   roleName: string
   employeeName: string
   expiresAt: string
+}
+
+export interface MyPendingInvitationsPage {
+  items: MyPendingInvitation[]
+  nextPage: number | null
 }
 
 /** Cookies that select the active store (read by the backend per request). */

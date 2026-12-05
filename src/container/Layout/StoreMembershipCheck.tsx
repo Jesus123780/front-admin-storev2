@@ -30,17 +30,26 @@ export const StoreMembershipCheck = ({
 }) => {
   const router = useRouter()
   const [handleSession] = useSetSession()
-  const { access, loading } = useMyAccess({ skip: !idStore })
-  const denied = Boolean(idStore) && !loading && !access
-  const { stores, loading: storesLoading } = useMyStores({ skip: !denied })
-  const { status, loading: statusLoading } = useMyAccessStatus({ skip: !denied })
+  const { access, loading, error: accessError, refetch: refetchAccess } = useMyAccess({ skip: !idStore })
+  const accessUnverified = Boolean(idStore) && !loading && !access && accessError !== undefined
+  const denied = Boolean(idStore) && !loading && !access && !accessUnverified
+  const { stores, loading: storesLoading, error: storesError, refetch: refetchStores } = useMyStores({ skip: !denied })
+  const { status, loading: statusLoading, error: statusError, refetch: refetchStatus } = useMyAccessStatus({ skip: !denied })
   const [switching, setSwitching] = useState(false)
 
   // Lost access to this store (suspended/removed). With other stores (e.g. their
   // own store) the person picks one; only without alternatives the session ends.
-  const revoked = denied && (status === 'SUSPENDED' || status === 'REVOKED')
+  const revoked = denied && statusError === undefined && (status === 'SUSPENDED' || status === 'REVOKED')
   const otherStores = stores.filter(store => store.idStore !== idStore)
-  const mustLogout = revoked && !storesLoading && otherStores.length === 0
+  const mustLogout = revoked && !storesLoading && storesError === undefined && otherStores.length === 0
+
+  const retryAccessCheck = () => {
+    if (accessUnverified) {
+      void refetchAccess()
+      return
+    }
+    void Promise.allSettled([refetchStores(), refetchStatus()])
+  }
 
   useEffect(() => {
     if (!mustLogout) {return}
@@ -61,12 +70,24 @@ export const StoreMembershipCheck = ({
   }
 
   useEffect(() => {
-    if (!denied || revoked || statusLoading || storesLoading || stores.length > 0 || switching) {return}
+    if (!denied || revoked || statusLoading || storesLoading || statusError !== undefined || storesError !== undefined || stores.length > 0 || switching) {return}
 
     setSwitching(true)
     clearStoreCookies()
     router.replace('/merchant')
-  }, [denied, revoked, router, statusLoading, stores.length, storesLoading, switching])
+  }, [denied, revoked, router, statusError, statusLoading, stores.length, storesError, storesLoading, switching])
+
+  if (accessUnverified || (denied && (storesError !== undefined || statusError !== undefined))) {
+    return (
+      <section className={styles.denied} role='alert'>
+        <Text as='h2' font='bold' size='xl'>No pudimos verificar tu acceso</Text>
+        <p className={styles.muted}>Tu sesión y la tienda seleccionada siguen guardadas. Comprueba la conexión e inténtalo de nuevo.</p>
+        <Button disabled={loading || storesLoading || statusLoading} primary type='button' onClick={retryAccessCheck}>
+          Reintentar verificación
+        </Button>
+      </section>
+    )
+  }
 
   if (!denied) {return <>{children}</>}
 

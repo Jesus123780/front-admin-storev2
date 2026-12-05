@@ -41,6 +41,7 @@ jest.mock('pkg-components', () => ({
     return <button disabled={disabled} onClick={onClick} type='button'>{children}</button>
   },
   StatusTag: ({ label }: { label: string }) => <span>{label}</span>,
+  EmptyData: ({ title, description }: { title?: string, description?: string }) => <div><p>{title}</p><p>{description}</p></div>,
   SettingsPanel: ({ badge, onChange, onReset, readOnly, values, status }: { badge?: string, onChange: (k: string, v: unknown) => void, onReset?: (k: string[]) => void, readOnly?: boolean, values: Record<string, unknown>, status?: Record<string, string | undefined> }) => (
     <section aria-label={badge ?? 'asignaciones'} data-readonly={readOnly}>
       <output>{JSON.stringify(values)}</output>
@@ -61,7 +62,7 @@ beforeEach(() => {
   queryError = undefined
   overview = {
     available: true, port: 8000, defaultPrinter: null, effectivePrinter: 'Xprinter', message: null, driverErrors: [], roles: [],
-    devices: [dev('Xprinter', { isSystemDefault: true }), dev('Cocina', { state: 'stopped', reasons: ['paused'] }), dev('Office', { protocol: 'office', eligible: false, listed: false })]
+    devices: [dev('Xprinter', { isSystemDefault: true }), dev('Cocina', { state: 'stopped', reasons: ['paused'], pendingJobs: 10 }), dev('Office', { protocol: 'office', eligible: false, listed: false })]
   }
 })
 
@@ -71,6 +72,7 @@ describe('PrintersSettings', () => {
     expect(screen.getByRole('button', { name: 'Configurar Xprinter' })).toBeInTheDocument()
     expect(screen.getByText('Se usa por defecto')).toBeInTheDocument()
     expect(screen.getByText('En pausa')).toBeInTheDocument()
+    expect(screen.getByText('10 trabajos pendientes en la cola')).toBeInTheDocument()
     expect(screen.getByText('Cola en pausa en el sistema')).toBeInTheDocument()
     expect(screen.getByText('Office')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Xprinter' })).toBeInTheDocument()
@@ -92,7 +94,7 @@ describe('PrintersSettings', () => {
     mutations.PrintTestTicket = jest.fn(async () => ({ data: { printTestTicket: { success: false, code: 'PRINTER_STOPPED', message: 'x', uncertain: false } } }))
     render(<PrintersSettings />)
     fireEvent.click(screen.getAllByRole('button', { name: 'Imprimir prueba' })[1])
-    await waitFor(() => expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'La prueba no se imprimió', backgroundColor: 'error' })))
+    await waitFor(() => expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Cola de impresión en pausa', description: expect.stringMatching(/Impresoras y escáneres.*Revisa los trabajos pendientes.*Reanudar/), backgroundColor: 'error' })))
   })
   it('without settings:update the panels are read-only and test print is disabled', () => {
     canEdit = false

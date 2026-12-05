@@ -11,6 +11,7 @@ import {
   getGlobalStyle,
   Icon,
   InputHooks,
+  isEmail,
   NewSelect,
   PhoneInput,
   StatusTag,
@@ -31,9 +32,10 @@ import { type SenderScope, WhatsappSenderPicker } from './WhatsappSenderPicker'
 interface Props {
   show: boolean
   roles: Role[]
-  /** When present the modal resends the invitation of this employee. */
+  /** Prefills the existing employee for a resend or a new invitation after revocation. */
   employee?: EmployeeMember | null
   onClose: () => void
+  onCreateRole?: () => void
 }
 
 interface FormState {
@@ -45,10 +47,11 @@ interface FormState {
 
 const EMPTY: FormState = { name: '', email: '', phone: '', idRole: '' }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-
-export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: Props) => {
-  const resend = Boolean(employee)
+export const InviteEmployeeModal = ({ show, roles, employee = null, onClose, onCreateRole }: Props) => {
+  const resend = employee?.status === 'INVITED'
+  const inviteAgain = employee?.status === 'REVOKED'
+  const missingAssignableRoles = !resend && roles.length === 0
+  const title = resend ? 'Reenviar invitación' : inviteAgain ? 'Volver a invitar' : 'Invitar empleado'
   const { sendNotification } = useContext(Context) as unknown as {
     sendNotification: (payload: { title: string, description: string, backgroundColor: string }) => void
   }
@@ -85,8 +88,9 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
     const next: typeof errors = {}
     if (!resend) {
       if (form.name.trim().length < 2) {next.name = 'Ingresa el nombre del empleado.'}
-      if (!EMAIL_PATTERN.test(form.email.trim())) {next.email = 'Ingresa un correo válido.'}
-      if (!form.idRole) {next.idRole = 'Selecciona un rol.'}
+      const email = form.email.trim()
+      if (!email || isEmail(email)) {next.email = 'Ingresa un correo válido.'}
+      if (!roles.some(role => role.idRole === form.idRole)) {next.idRole = 'Selecciona un rol asignable.'}
     }
     if (!form.phone || !phoneValid) {next.phone = 'Ingresa un número de WhatsApp válido.'}
     if (!sender) {next.sender = 'Selecciona un WhatsApp conectado.'}
@@ -96,7 +100,7 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
 
   const handleSubmit = async (event?: FormEvent) => {
     event?.preventDefault()
-    if (inviting || !validate()) {return}
+    if (inviting || missingAssignableRoles || !validate()) {return}
 
     try {
       const delivery = resend && employee
@@ -139,7 +143,7 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
       padding='var(--spacing-xl)'
       show={show}
       size={styles.invite_modal}
-      title={resend ? 'Reenviar invitación' : 'Invitar empleado'}
+      title={title}
       zIndex={getGlobalStyle('--z-index-99999')}
       onCancel={close}
       onHide={close}
@@ -177,8 +181,59 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
             <Button type='button' onClick={close}>Cerrar</Button>
           </div>
         </div>
+      ) : missingAssignableRoles ? (
+        <div className={styles.invite_empty}>
+          <div className={styles.invite_empty_content}>
+            <div className={styles.invite_empty_hero}>
+              <span className={styles.invite_empty_icon} aria-hidden='true'>
+                <Icon color={getGlobalStyle('--color-icons-primary')} icon='IconShield' size={22} />
+              </span>
+              <div className={styles.invite_empty_title}>
+                <StatusTag label='Falta un rol' size='sm' tone='review' />
+                <Text as='h3' font='bold' size='lg'>Primero crea un rol</Text>
+              </div>
+            </div>
+            <p className={styles.invite_empty_lead}>
+              Cada empleado entra con un rol que define qué puede ver y hacer. Por ejemplo, un rol «Cajero» que solo vende y cobra.
+            </p>
+            <ol className={styles.invite_steps} id='invite-role-required'>
+              <li>
+                <span className={styles.invite_step_num} aria-hidden='true'>1</span>
+                {onCreateRole
+                  ? (
+                    <button
+                      type='button'
+                      className={styles.invite_empty_link}
+                      onClick={() => {
+                        close()
+                        onCreateRole()
+                      }}
+                    >
+                      Crear un rol
+                      <Icon color='currentColor' icon='IconLink' size={14} />
+                    </button>
+                  )
+                  : <span>El propietario o un administrador crea un rol</span>}
+              </li>
+              <li>
+                <span className={styles.invite_step_num} aria-hidden='true'>2</span>
+                <span>Vuelve a invitar al empleado y asígnale ese rol</span>
+              </li>
+            </ol>
+            <p className={styles.invite_empty_note}>
+              SUPERADMIN no aparece porque es exclusivo del propietario: tiene acceso total y no se asigna a empleados.
+            </p>
+          </div>
+          <div className={styles.form_actions}>
+            <Button type='button' onClick={close}>Cancelar</Button>
+          </div>
+        </div>
       ) : (
         <form className={styles.invite_form} noValidate onSubmit={event => { void handleSubmit(event) }}>
+          {inviteAgain && (
+            <AlertInfo message='Se generará un enlace nuevo. El enlace revocado sigue inválido.' type='info' />
+          )}
+
           {!resend && (
             <div className={styles.form_grid}>
               <InputHooks
@@ -194,6 +249,8 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
               />
               <InputHooks
                 autoComplete='off'
+                disabled={inviteAgain}
+                email
                 error={Boolean(errors.email)}
                 marginBottom='none'
                 messageError={errors.email}
@@ -215,13 +272,6 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
           )}
 
           <div className={styles.form_grid}>
-            {!resend && roles.length === 0 && (
-              <AlertInfo
-                message='Aún no hay roles asignables. Crea un rol en la pestaña Roles (el SUPERADMIN es exclusivo del propietario).'
-                type='warning'
-              />
-            )}
-
             {!resend && roles.length > 0 && (
               <div>
                 <NewSelect
@@ -288,8 +338,14 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose }: P
 
           <div className={styles.form_actions}>
             <Button disabled={inviting} type='button' onClick={close}>Cancelar</Button>
-            <Button loading={inviting} primary type='submit'>
-              {resend ? 'Reenviar invitación' : 'Enviar invitación'}
+            <Button
+              className={styles.invite_submit}
+              disabled={inviting || missingAssignableRoles}
+              loading={inviting}
+              primary
+              type='submit'
+            >
+              {resend ? 'Reenviar invitación' : inviteAgain ? 'Enviar nueva invitación' : 'Enviar invitación'}
             </Button>
           </div>
         </form>

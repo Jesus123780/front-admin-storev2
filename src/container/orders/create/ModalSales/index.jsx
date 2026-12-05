@@ -22,6 +22,9 @@ export const ModalSales = ({
   setDelivery = noAction, handleChange = noAction, handleSubmit,
   deliverySection, tipSection, cashCheckout, previewInput, onCashReceivedChange, authorizationReference,
   paymentConfirmationSection, recoverySection, pendingRecovery = false,
+  // Oferta de redondeo de efectivo con su botón de aceptar. Un cambio de total en este modal (propina)
+  // anula el consentimiento previo: sin esta sección el cajero quedaba bloqueado.
+  roundingSection, roundingMessage,
   paymentBusy = false, requiredAction, receiptPrintOption, ...rest
 }) => {
   const printZIndex = useModalLayer(Boolean(print))
@@ -58,10 +61,8 @@ export const ModalSales = ({
   }, [previewInput, print])
   const total = cashCheckout?.total ?? totalProductPrice
   const totalValid = cashCheckout?.amountsValid === true && typeof total === 'number' && Number.isFinite(total) && total >= 0
-  // PAY-5 (RT-04-01): sin referencia de autorización no se confirma tarjeta/transferencia (el hook también bloquea).
-  const referenceIssue = authorizationReference?.required ? authorizationReference.issue || '' : ''
-  const canSubmit = Boolean(print && !busy && !pendingRecovery && !referenceIssue && cashCheckout?.canSubmit && preview.ready && typeof handleSubmit === 'function')
-  const blocker = pendingRecovery ? 'Verifica el cobro anterior antes de continuar.' : preview.issue || referenceIssue || requiredAction?.message || cashCheckout?.message || 'Revisa los datos del cobro antes de confirmar.'
+  const canSubmit = Boolean(print && !busy && !pendingRecovery && cashCheckout?.canSubmit && preview.ready && typeof handleSubmit === 'function')
+  const blocker = pendingRecovery ? 'Verifica el cobro anterior antes de continuar.' : preview.issue || requiredAction?.message || cashCheckout?.message || 'Revisa los datos del cobro antes de confirmar.'
   const close = () => { if (!running.current && !closeLocked) { setPrint(false) } }
   const submit = async () => {
     if (!canSubmit || running.current) { return }
@@ -119,12 +120,11 @@ export const ModalSales = ({
               <div className={styles.delivery}>{deliverySection || <p className={styles.hint}>Sin configuración de entrega disponible.</p>}</div>
             </details>
             {tipSection && <section className={styles.card} aria-label='Propina voluntaria'><div className={styles.sectionHeading}><span className={styles.step}>03</span><h3>Propina (voluntaria)</h3></div>{tipSection}</section>}
-            <section className={styles.card} ref={cashRef} tabIndex={-1}><div className={styles.sectionHeading}><span className={styles.step}>{tipSection ? '04' : '03'}</span><h3>Importes del cobro</h3></div>{hasCashFields && cashCheckout.kind === 'cash' && cashCheckout.hasItems && cashCheckout.amountsValid && cashCheckout.total > 0 ? cashFields : (authorizationReference?.required
-              // PAY-5: el back rechaza tarjeta/transferencia sin la referencia del datáfono o de la transferencia.
-              ? <><InputHooks autoComplete='off' name='authorizationReference' required maxLength={100} disabled={busy || pendingRecovery}
-                  onChange={event => authorizationReference.onChange(event.target.value)} placeholder='Referencia de autorización (datáfono / transferencia)'
+            <section className={styles.card} ref={cashRef} tabIndex={-1}><div className={styles.sectionHeading}><span className={styles.step}>{tipSection ? '04' : '03'}</span><h3>Importes del cobro</h3></div>{hasCashFields && cashCheckout.kind === 'cash' && cashCheckout.hasItems && cashCheckout.amountsValid && cashCheckout.total > 0 ? cashFields : (authorizationReference?.visible
+              // PAY-5: referencia del datáfono o de la transferencia; opcional (no toda transferencia la trae).
+              ? <InputHooks autoComplete='off' name='authorizationReference' maxLength={100} disabled={busy || pendingRecovery}
+                  onChange={event => authorizationReference.onChange(event.target.value)} placeholder='Referencia de autorización (opcional)'
                   title='Referencia de autorización' value={authorizationReference.value} />
-              {referenceIssue && <p className={styles.hint} role='alert'>{referenceIssue}</p>}</>
               : <p className={styles.hint}>{resolvedKind === 'non-cash' ? 'No requiere efectivo ni vuelto.' : 'Revisa los importes en el checkout.'}</p>)}</section>
             {receiptPrintOption && <section className={styles.card} aria-label='Impresión del comprobante'>
               <div className={styles.receiptOption}>
@@ -151,7 +151,8 @@ export const ModalSales = ({
           <div className={styles.footerAmount}><span>Total a cobrar en POS</span><strong>{totalValid ? numberFormat(total) : '—'}</strong></div>
           <div className={styles.footerControls}>
             {paymentConfirmationSection && <div className={styles.confirmation} ref={confirmationRef} tabIndex={-1}>{paymentConfirmationSection}</div>}
-            {!canSubmit && !busy && <div className={styles.blocker} role='status'><span>{blocker}</span>{actionLabel && <button type='button' onClick={focusPending}>{actionLabel}</button>}</div>}
+            {roundingSection && !busy && <div className={styles.rounding}>{roundingSection}</div>}
+            {!canSubmit && !busy && !(roundingSection && blocker === roundingMessage) && <div className={styles.blocker} role='status'><span>{blocker}</span>{actionLabel && <button type='button' onClick={focusPending}>{actionLabel}</button>}</div>}
             {error && <p role='alert' className={styles.error}>{error}</p>}
             <div className={styles.actions}><button type='button' className={styles.secondary} disabled={closeLocked} onClick={close}>Volver</button><button type='button' className={styles.primary} disabled={!canSubmit} onClick={() => void submit()}>{busy ? 'Procesando…' : 'Confirmar venta'}</button></div>
           </div>

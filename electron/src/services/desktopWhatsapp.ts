@@ -1,4 +1,6 @@
-import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
+import {
+ type ChildProcessWithoutNullStreams, spawn, spawnSync 
+} from 'node:child_process'
 import {
  randomBytes, randomUUID, timingSafeEqual 
 } from 'node:crypto'
@@ -14,9 +16,17 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { WebSocket, WebSocketServer } from 'ws'
 
 import { logEvent } from '../runtime/log'
+import { RotatingLog } from '../runtime/rotatingLog'
 
 const PATH = '/api/desktop-whatsapp'
+/** Internal session events (backend only, token required). */
+const EVENTS_PATH = `${PATH}/api/v1/sessions/events`
 const HOST = '127.0.0.1'
+/**
+ * Time the service gets to close every browser and release the profiles
+ * before it is killed (each browser has its own 5 s close timeout, in parallel).
+ */
+const STOP_TIMEOUT_MS = 15_000
 const DASHBOARD_ENDPOINTS = new Set([
   'GET /api/status', 'GET /api/qr', 'GET /api/messages/stats',
   'POST /api/send', 'POST /api/campaign'
@@ -40,11 +50,20 @@ export class DesktopWhatsapp {
   private worker?: Promise<void>
   private port?: number
   private child?: ChildProcessWithoutNullStreams
+  private readonly serviceLog: RotatingLog
 
   constructor (
     private readonly resources: string,
     private readonly dataDir: string
-  ) {}
+  ) {
+    this.serviceLog = new RotatingLog(join(dataDir, 'logs', 'service.log'))
+  }
+
+  private authorized (req: IncomingMessage): boolean {
+    const supplied = req.headers['x-api-key']
+    return typeof supplied === 'string' && Buffer.byteLength(supplied) === this.token.length &&
+      timingSafeEqual(Buffer.from(supplied), Buffer.from(this.token))
+  }
 
   backendEnv(frontendPort: number): NodeJS.ProcessEnv {
     return {
@@ -65,7 +84,7 @@ export class DesktopWhatsapp {
     if (this.child) {
       const child = this.child
       child.stdin.end()
-      const kill = setTimeout(() => child.kill('SIGKILL'), 8_000)
+      const kill = setTimeout(() => this.killTree(child), STOP_TIMEOUT_MS)
       try {
         await this.worker
       } finally {
@@ -80,11 +99,8 @@ export class DesktopWhatsapp {
     const url = req.url ?? ''
     if (!url.startsWith(`${PATH}/`)) {return false}
     const path = url.slice(PATH.length)
-    const supplied = req.headers['x-api-key']
-    const internal = path.startsWith('/api/v1/sessions/')
-    const backendAuthorized = typeof supplied === 'string' && Buffer.byteLength(supplied) === this.token.length &&
-      timingSafeEqual(Buffer.from(supplied), Buffer.from(this.token))
-    if (!onLoopback(req) || (internal && !backendAuthorized)) {
+    const internal = path.startsWith('/api/v1/sessions')
+    if (!onLoopback(req) || (internal && !this.authorized(req))) {
       res.writeHead(403).end()
       return true
     }
@@ -125,15 +141,36 @@ export class DesktopWhatsapp {
     return true
   }
 
-  handleUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): boolean => {
-    if (req.url !== PATH) {return false}
+  /**
+   * The computer woke up: lets the service reconcile its sessions right away.
+   * Best effort: the service also notices sleeps by itself.
+   */
+  notifyResume (): void {
     const port = this.port
-    if (!port || !onLoopback(req) || this.lifetime.signal.aborted) {
+    if (!port || this.lifetime.signal.aborted) {return}
+    const req = request({
+      host: HOST, port, path: '/api/v1/system/resume', method: 'POST', agent: false, timeout: 5000,
+      headers: { 'x-api-key': this.token, 'content-length': '0' }
+    }, (response) => {
+      response.resume()
+      logEvent('whatsapp', 'resume_notified', { status: response.statusCode })
+    })
+    req.on('timeout', () => req.destroy(new Error('timeout')))
+    req.on('error', (error) => logEvent('whatsapp', 'resume_notify_failed', { error: error.message }))
+    req.end()
+  }
+
+  handleUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): boolean => {
+    const events = req.url === EVENTS_PATH
+    if (req.url !== PATH && !events) {return false}
+    const port = this.port
+    // Session events are for the backend only: the token is required, not just loopback.
+    if (!port || this.lifetime.signal.aborted || (events ? !this.authorized(req) : !onLoopback(req))) {
       socket.destroy()
       return true
     }
     this.sockets.handleUpgrade(req, socket, head, (client) => {
-      const upstream = new WebSocket(`ws://${HOST}:${port}`, {
+      const upstream = new WebSocket(`ws://${HOST}:${port}${events ? '/api/v1/sessions/events' : ''}`, {
         headers: { 'x-api-key': this.token },
         handshakeTimeout: 5000
       })
@@ -181,6 +218,8 @@ export class DesktopWhatsapp {
           HTTP_PORT: '0',
           HTTP_BIND_HOST: HOST,
           POS_WHATSAPP_BOOT_ID: bootId,
+          // Explicit, absolute data location (credentials, cache, SQLite): never the install folder.
+          WHATSAPP_DATA_DIR: this.dataDir,
           INTERNAL_API_KEY: this.token,
           PUPPETEER_EXECUTABLE_PATH: join(this.resources, browser.executable)
         },
@@ -190,7 +229,8 @@ export class DesktopWhatsapp {
     )
     this.child = child
     child.stdin.on('error', () => undefined)
-    child.stderr.resume()
+    const errors = createInterface({ input: child.stderr })
+    errors.on('line', (line) => { this.serviceLog.write(line) })
     const output = createInterface({ input: child.stdout })
     let ready = false
     const timeout = setTimeout(() => {
@@ -198,6 +238,8 @@ export class DesktopWhatsapp {
       child.kill('SIGKILL')
     }, 30_000)
     output.on('line', (line) => {
+      // Service logs are sanitized at the source (no QR, tokens or message bodies).
+      this.serviceLog.write(line)
       if (ready || this.lifetime.signal.aborted || !line.startsWith('{')) {return}
       try {
         const result = JSON.parse(line) as { instance?: string, port?: number }
@@ -223,8 +265,24 @@ export class DesktopWhatsapp {
     } finally {
       clearTimeout(timeout)
       output.close()
+      errors.close()
       this.child = undefined
       this.port = undefined
     }
+  }
+
+  /**
+   * Last resort after STOP_TIMEOUT_MS. On Windows the whole tree is killed
+   * (Chromium is a child of the service there); on POSIX Chromium runs in its
+   * own process group and the service releases stale profile locks itself.
+   */
+  private killTree (child: ChildProcessWithoutNullStreams): void {
+    logEvent('whatsapp', 'stop_timeout', { servicePid: child.pid })
+    if (process.platform === 'win32' && child.pid) {
+      const result = spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
+      if (result.status === 0) {return}
+      logEvent('whatsapp', 'kill_tree_failed', { servicePid: child.pid, exitStatus: result.status })
+    }
+    child.kill('SIGKILL')
   }
 }

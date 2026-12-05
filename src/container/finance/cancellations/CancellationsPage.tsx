@@ -1,218 +1,174 @@
 'use client'
 
 import {
-  type CancellationDisposition,
-  type CancelUnpaidOrderInput,
-  type ConfirmExternalSaleCancellationInput,
-  formatCancellationMinorCOP,
-  type RequestCancellationManualReviewInput,
-  type RequestFullSaleCancellationInput,
-  type SaleCancellationView,
-  useCashContext,
-  useCashRegisters,
-  useCurrentCashSession,
-  useSaleCancellation,
-  useSaleCancellationLedger,
-  useStore,
-  type WithdrawPendingSaleCancellationInput
+  type CancellationDisposition, type RefundDisposition, type SaleCancellationView,
+  useCashContext, useSaleCancellation, useSaleRefundLines, useSaleRefunds, useStore
 } from 'npm-pkg-hook'
-import { getDateFormatter, QUOTE_SALE_REFUND_CASH, type RefundCashQuote } from 'npm-pkg-hook'
-import { useApolloClient } from '@apollo/client'
-import { Button, Text } from 'pkg-components'
 import {
-  type FormEvent,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState
+  AlertInfo, formatNumber, InputHooks, NewSelect, ProcessStepper, RefundProductList, SearchBar, StatusTag, Stepper
+} from 'pkg-components'
+import {
+  useCallback, useContext, useEffect, useMemo, useRef, useState
 } from 'react'
+
+import { newIdempotencyKey } from '@/utils/session/idempotencyKey'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
-import styles from './CancellationsPage.module.css'
+import { cashName, RefundCashPicker } from '../refunds/RefundCashPicker'
+import { RefundFailureAlert } from '../refunds/RefundFailureAlert'
+import {
+ buildSteps, effectiveSelection, NO_RESTOCK_DISPOSITION, reconcileCash 
+} from '../refunds/refundFlow'
+import { formatMinor } from '../refunds/refundMoney'
+import styles from '../refunds/Refunds.module.css'
+import { useRefundCashOptions } from '../refunds/useRefundCashOptions'
+import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard'
+import {
+  attemptFingerprint, type CancellationAttempt, isStoredAttempt, needsReconciliation, observations, retainedCharges, statusOf
+} from './cancellationFlow'
+import { CancellationFollowUpPanel } from './CancellationFollowUpPanel'
+import { CancellationFollowUps } from './CancellationFollowUps'
+import { CancellationLedger } from './CancellationLedger'
+import local from './CancellationsPage.module.css'
+import {
+ cancellationHero, type CancellationQuote, CancellationSummary 
+} from './CancellationSummary'
 
-type Tab = 'operation' | 'ledger'
-
-type Attempt =
-  | { action: 'requestFull'; reference: string; input: RequestFullSaleCancellationInput }
-  | { action: 'confirmExternal'; reference: string; input: ConfirmExternalSaleCancellationInput }
-  | { action: 'withdrawPending'; reference: string; input: WithdrawPendingSaleCancellationInput }
-  | { action: 'cancelUnpaid'; reference: string; input: CancelUnpaidOrderInput }
-  | { action: 'requestManualReview'; reference: string; input: RequestCancellationManualReviewInput }
-
-const STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
-  NOT_CONCLUDED: { label: 'Pedido sin concluir', tone: 'neutral' },
-  RECONCILIATION_REQUIRED: { label: 'Requiere conciliación', tone: 'danger' },
-  UNSUPPORTED_PAYMENT: { label: 'Medio de pago no compatible', tone: 'danger' },
-  CHARGES_REQUIRE_MANUAL_RECONCILIATION: { label: 'Cargos por conciliar', tone: 'danger' },
-  PENDING_OTHER_REFUND: { label: 'Otra devolución pendiente', tone: 'warning' },
-  ELIGIBLE: { label: 'Apta para cancelación', tone: 'success' },
-  PENDING_EXTERNAL: { label: 'Devolución externa pendiente', tone: 'warning' },
-  FINANCIALLY_CANCELLED: { label: 'Cancelada financieramente', tone: 'success' },
-  ALREADY_REFUNDED: { label: 'Ya reembolsada', tone: 'success' },
-  PENDING_WITHDRAWN: { label: 'Solicitud retirada', tone: 'neutral' },
-  ORDER_REJECTED: { label: 'Pedido rechazado', tone: 'neutral' }
-}
-
-const ISSUE_NAMES: Record<string, string> = {
-  CANCELLATION_FULL_SETTLEMENT_AUDIT_FAILED: 'La conciliación de reembolsos no está completa.',
-  CANCELLATION_READ_SNAPSHOT_INCONSISTENT: 'Existen diferencias entre los saldos y los movimientos.',
-  CANCELLATION_REFUND_LINK_PENDING: 'Pendiente de enlazar la operación con el reembolso.',
-  CANCELLATION_CHARGES_REQUIRE_MANUAL_RECONCILIATION: 'El cobro incluye conceptos que requieren revisión manual.',
-  PROVIDER_SETTLEMENT_UNVERIFIED: 'El proveedor de pagos no ha verificado la devolución.',
-  CANCELLATION_OPERATION_RECOVERY_REQUIRED: 'La operación necesita recuperación y verificación.',
-  CANCELLATION_OPERATION_NEEDS_REVIEW: 'La operación requiere revisión manual.',
-  CANCELLATION_OPERATION_PREPARED: 'La operación fue preparada y todavía no está conciliada.'
-}
-
-const DISPOSITION_OPTIONS: Array<{ value: CancellationDisposition; label: string }> = [
-  { value: 'RESTOCK', label: 'Volver al inventario' },
-  { value: 'DAMAGED', label: 'Producto dañado / no reintegrar' },
-  { value: 'NO_STOCK', label: 'Sin movimiento de inventario' }
+const REASON_MAX = 970
+const DETAILS_MAX = 3000
+const SECTIONS = ['Gestionar venta', 'Pendientes', 'Conciliación'] as const
+type Section = 0 | 1 | 2
+const DISPOSITIONS: ReadonlyArray<{ value: CancellationDisposition, label: string }> = [
+  { value: 'RESTOCK', label: 'A inventario' },
+  { value: 'DAMAGED', label: 'Dañado' },
+  { value: 'NO_STOCK', label: 'Sin stock gestionado' }
 ]
-
-function bogotaToday(): string {
-  return getDateFormatter().toLocalYMD(new Date())
+const CONDITIONS: Array<{ value: CancellationDisposition, label: string }> = [
+  { value: 'RESTOCK', label: 'Reintegrar al inventario' },
+  { value: 'DAMAGED', label: 'Dañados / no reintegrar' },
+  { value: 'NO_STOCK', label: 'Sin inventario gestionado' }
+]
+const isDisposition = (value: string): value is CancellationDisposition => DISPOSITIONS.some(option => option.value === value)
+const PAYMENT_LABELS: Readonly<Record<string, string>> = {
+  CASH: 'Efectivo', CARD: 'Tarjeta', BANK_TRANSFER: 'Transferencia', DIGITAL_WALLET: 'Billetera digital', OTHER: 'Otro medio'
+}
+/** Medio real del cobro: se distingue «sin cobro» y «varios cobros» de un medio desconocido. */
+const paymentLabel = (kind: string | null, confirmed: number | null): string => {
+  if (kind !== null) {return PAYMENT_LABELS[kind] ?? kind}
+  if (confirmed === 0) {return 'Sin cobro confirmado'}
+  if (confirmed !== null && confirmed > 1) {return `${confirmed} cobros`}
+  return 'Medio sin clasificar'
 }
 
-function shiftDate(iso: string, days: number): string {
-  const value = new Date(`${iso}T00:00:00.000Z`)
-  value.setUTCDate(value.getUTCDate() + days)
-  return value.toISOString().slice(0, 10)
-}
-
-function validRange(from: string, to: string): boolean {
-  const a = Date.parse(`${from}T00:00:00.000Z`)
-  const b = Date.parse(`${to}T00:00:00.000Z`)
-  return /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) &&
-    Number.isFinite(a) && Number.isFinite(b) &&
-    new Date(a).toISOString().slice(0, 10) === from &&
-    new Date(b).toISOString().slice(0, 10) === to &&
-    b >= a && (b - a) / 86400000 < 31
-}
-
-function showMoney(raw: string | null | undefined): string {
-  return formatCancellationMinorCOP(raw)
-}
-
-function readableDate(value: string | null | undefined): string {
-  return getDateFormatter().formatDateTime(value, { fallback: '—' })
-}
-
-function attemptFingerprint(value: Attempt): string {
-  const { idempotencyKey: _idempotencyKey, ...rest } = value.input
-  return JSON.stringify({ action: value.action, reference: value.reference, input: rest })
-}
-
-function isStoredAttempt(raw: unknown): raw is Attempt {
-  if (!raw || typeof raw !== 'object') {return false}
-  const value = raw as { action?: unknown; reference?: unknown; input?: { idempotencyKey?: unknown } }
-  return typeof value.reference === 'string' && value.reference.length > 0 &&
-    typeof value.input === 'object' && value.input !== null &&
-    typeof value.input.idempotencyKey === 'string' &&
-    value.input.idempotencyKey.length > 0 &&
-    ['requestFull', 'confirmExternal', 'withdrawPending', 'cancelUnpaid', 'requestManualReview']
-      .includes(String(value.action))
-}
-
-function StateBadge({ value }: { value: string }) {
-  const entry = STATUS[value] ?? { label: value.replaceAll('_', ' '), tone: 'neutral' as const }
-  return <span className={styles.badge} data-tone={entry.tone}>{entry.label}</span>
-}
-
-function Flag({ ok, label }: { ok: boolean | null; label: string }) {
-  return <span className={styles.flag} data-state={ok === null ? 'unknown' : ok ? 'ok' : 'check'}>
-    <span aria-hidden='true'>{ok === null ? '·' : ok ? '✓' : '!'}</span>{label}
-  </span>
-}
-
-function MoneyItem({ label, amount, help }: {
-  label: string
-  amount: string | null | undefined
-  help?: string
-}) {
-  return <div className={styles.moneyItem}>
-    <Text as='span' className={styles.muted}>{label}</Text>
-    <Text as='strong' className={styles.moneyValue}>{showMoney(amount)}</Text>
-    {help && <Text as='span' className={styles.micro}>{help}</Text>}
-  </div>
-}
-
-/** The store key remounts the whole financial workflow when the active tenant changes. */
-export default function CancellationsPage() {
+/** La clave del comercio vuelve a montar todo el flujo financiero al cambiar de tenant. */
+export default function CancellationsPage () {
   const [store] = useStore()
   if (!store?.idStore) {
     return <main className={styles.page}>
-      <section className={styles.empty}><Text as='h1' weight={700} customSize={24}>Cancelaciones de ventas</Text>
-        <Text as='p'>Selecciona un comercio para consultar sus ventas y cancelaciones.</Text></section>
+      <section className={styles.empty} aria-labelledby='cancellation-no-store'>
+        <h1 id='cancellation-no-store' className={styles.cardTitle}>Cancelaciones de ventas</h1>
+        <p className={styles.help}>Selecciona un comercio para consultar sus ventas y cancelaciones.</p>
+      </section>
     </main>
   }
   return <CancellationsWorkspace key={store.idStore} storeId={store.idStore} />
 }
 
-function CancellationsWorkspace({ storeId }: { storeId: string }) {
+function CancellationsWorkspace ({ storeId }: { storeId: string }) {
   const { sendNotification } = useContext(Context)
-  const [tab, setTab] = useState<Tab>('operation')
+  const { canOperation } = useAccess()
+  const [section, setSection] = useState<Section>(0)
   const [inputReference, setInputReference] = useState('')
   const [reference, setReference] = useState('')
   const [reason, setReason] = useState('')
   const [details, setDetails] = useState('')
   const [defaultDisposition, setDefaultDisposition] = useState<CancellationDisposition>('RESTOCK')
   const [dispositions, setDispositions] = useState<Record<string, CancellationDisposition>>({})
-  const [registerId, setRegisterId] = useState('')
+  const [cashSessionId, setCashSessionId] = useState<string | null>(null)
+  const [cashLost, setCashLost] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
-  const [externalReference, setExternalReference] = useState('')
-  const [externalAttested, setExternalAttested] = useState(false)
-  const [withdrawReason, setWithdrawReason] = useState('')
-  const [manualClearConfirmed, setManualClearConfirmed] = useState(false)
-  const [recoveryReason, setRecoveryReason] = useState('')
-  const [recovering, setRecovering] = useState(false)
+  // Confirmación separada y auditable de los cargos que la cancelación conserva (propina/domicilio).
+  const [retainedAcknowledged, setRetainedAcknowledged] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [quote, setQuote] = useState<(CancellationQuote & { key: string }) | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [attempt, setAttempt] = useState<Attempt | null>(null)
-  const attemptRef = useRef<Attempt | null>(null)
+  const [attempt, setAttempt] = useState<CancellationAttempt | null>(null)
+  const [manualClearConfirmed, setManualClearConfirmed] = useState(false)
+  const attemptRef = useRef<CancellationAttempt | null>(null)
   const runningRef = useRef(false)
   const [storageReady, setStorageReady] = useState(false)
   const [storageError, setStorageError] = useState(false)
+  const productsHeading = useRef<HTMLHeadingElement | null>(null)
+  const reasonHeading = useRef<HTMLHeadingElement | null>(null)
+  const cashHeading = useRef<HTMLHeadingElement | null>(null)
+  const summaryHeading = useRef<HTMLHeadingElement | null>(null)
 
-  const [from, setFrom] = useState(() => shiftDate(bogotaToday(), -6))
-  const [to, setTo] = useState(bogotaToday)
-  const [range, setRange] = useState(() => ({ from: shiftDate(bogotaToday(), -6), to: bogotaToday() }))
-  const [ledgerFilter, setLedgerFilter] = useState<'all' | 'verified' | 'unverified'>('all')
-
-  const { data: cashContextData, loading: cashContextLoading, error: cashContextError } = useCashContext()
-  const accessData = cashContextData?.cashManagementContext
+  // Mismas operaciones que autoriza el servidor (refunds:cancel / refunds:approve) y lectura con auditoría de caja.
+  const cashContext = useCashContext()
+  const accessData = cashContext.data?.cashManagementContext
   const access = accessData?.storeId === storeId ? accessData : undefined
   const canAudit = access?.enabled === true && access.canAudit
-  // Same operations the backend authorizes (refunds:cancel / refunds:approve).
-  const { canOperation } = useAccess()
+  const actorId = access?.actorId ?? null
   const canMove = access?.enabled === true && canOperation('withdrawPendingSaleCancellation')
   const canApprove = access?.enabled === true && canOperation('confirmExternalSaleCancellation')
   const canExecuteFull = canMove && canApprove
 
-  const { data: registerData, loading: registersLoading, refetch: refetchRegisters } = useCashRegisters(
-    access?.enabled === true && access.canRead
-  )
-  const registers = useMemo(() => (registerData?.getCashRegisters ?? []).filter(item => item.active), [registerData])
-  const validRegister = registers.some(item => item.id === registerId) ? registerId : ''
-  const { data: sessionData, loading: sessionLoading, refetch: refetchSession } = useCurrentCashSession(
-    validRegister, Boolean(canAudit && validRegister)
-  )
-  const currentSession = sessionData?.getCurrentCashSession
-  const cashSession = currentSession?.registerId === validRegister && currentSession.status === 'OPEN' &&
-    currentSession.openedBy === access?.actorId ? currentSession : null
+  const sale = useSaleCancellation(reference, { enabled: Boolean(canAudit), sendNotification })
+  const view: SaleCancellationView | null = sale.cancellation !== null && sale.cancellation.saleReference === reference ? sale.cancellation : null
+  // La cancelación total es una devolución de «todo lo restante»: mismas líneas, cajas y cotización que Devolución.
+  const refundData = useSaleRefunds(view !== null ? reference : '')
+  const refundLines = useSaleRefundLines(view !== null ? reference : '')
+  const cash = view?.paymentKind === 'CASH'
+  const notes = view !== null ? observations(view) : []
+  const isUnpaid = view !== null && view.cancellationStatus === 'NOT_CONCLUDED' && view.historicalState !== 4
+  const requestable = view !== null && view.canRequest
+  const retained = retainedCharges(view)
 
-  const sale = useSaleCancellation(reference, {
-    enabled: Boolean(canAudit), sendNotification
-  })
-  const cancellation = sale.cancellation
-  const ledger = useSaleCancellationLedger(range.from, range.to, {
-    enabled: Boolean(canAudit && tab === 'ledger'), sendNotification
-  })
+  const lines = refundLines.lines
+  const selection = useMemo(() => effectiveSelection('FULL_REMAINING', lines, {}), [lines])
+  const hasSelection = Object.keys(selection).length > 0
+  // Destino por línea: el elegido; si no, la condición común, o «sin reintegro» si la línea no admite RESTOCK.
+  const lineDispositions = useMemo(() => Object.fromEntries(Object.keys(selection).map(id => {
+    const chosen = dispositions[id] ?? defaultDisposition
+    const blocked = (lines[id]?.disabledDispositions ?? []).includes(chosen)
+    return [id, blocked && dispositions[id] === undefined ? NO_RESTOCK_DISPOSITION : chosen]
+  })) as Record<string, CancellationDisposition>, [selection, dispositions, defaultDisposition, lines])
+  const invalidLines = Object.entries(lineDispositions).filter(([id, value]) => (lines[id]?.disabledDispositions ?? []).includes(value)).map(([id]) => id)
+  const skippedRestock = Object.entries(lineDispositions)
+    .filter(([id, value]) => value !== 'RESTOCK' && !(lines[id]?.disabledDispositions ?? []).includes('RESTOCK')).map(([id]) => id)
+
+  const cashInput = useMemo(() => cash && requestable && hasSelection
+    ? { saleReference: reference, scope: 'FULL_REMAINING' as const, items: null, defaultDisposition }
+    : null, [cash, requestable, hasSelection, reference, defaultDisposition])
+  const cashState = useRefundCashOptions(refundData.cashOptions, cashInput)
+  const selectedCash = cashState.options?.find(option => option.sessionId === cashSessionId) ?? null
+  const noEligibleCash = cashState.options !== null && !cashState.options.some(option => option.eligible)
+
+  useEffect(() => {
+    if (cashState.options === null) {return}
+    const choice = reconcileCash(cashSessionId, cashState.options)
+    if (choice.lost) {setCashLost(true)}
+    if (choice.sessionId !== cashSessionId) {setCashSessionId(choice.sessionId)}
+  }, [cashState.options, cashSessionId])
+
+  // Efectivo exacto a entregar, cotizado por el servidor como en la devolución real.
+  const quoteKey = JSON.stringify({ reference, defaultDisposition, cashSessionId, confirmed: view?.confirmedRefundMinor ?? null })
+  const quoteCash = refundData.quoteCash
+  useEffect(() => {
+    if (!cash || !requestable || cashSessionId === null || reference === '') {setQuote(null); return}
+    let alive = true
+    const timer = setTimeout(() => {
+      quoteCash({ saleReference: reference, scope: 'FULL_REMAINING', items: null, defaultDisposition, cashSessionId })
+        .then(result => { if (alive) {setQuote(result.representable ? { key: quoteKey, amountMinor: result.amountMinor, cashMinor: result.cashMinor } : null)} })
+        .catch(() => { if (alive) {setQuote(null)} })
+    }, 300)
+    return () => { alive = false; clearTimeout(timer) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quoteKey, cash, requestable])
+  const currentQuote = quote !== null && quote.key === quoteKey ? quote : null
 
   const storageKey = `venty:financial-cancellation:attempt:${storeId}`
-
   useEffect(() => {
     try {
       const raw = window.sessionStorage.getItem(storageKey)
@@ -229,16 +185,14 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
     }
   }, [storageKey])
 
-  // Supports deep links from the orders list, for example /finance/cancellations?sale=T-123.
-  // Do not override a retained uncertain attempt for a different sale.
+  // Enlace profundo: /finance/cancellations?sale=T-123. No reemplaza un intento pendiente de otra venta.
   useEffect(() => {
     if (!storageReady) {return}
     const params = new URLSearchParams(window.location.search)
-    const linkedReference = (params.get('sale') ?? params.get('saleReference') ?? '').trim()
-    if (linkedReference && linkedReference.length <= 100 &&
-      (!attemptRef.current || attemptRef.current.reference === linkedReference)) {
-      setInputReference(linkedReference)
-      setReference(linkedReference)
+    const linked = (params.get('sale') ?? params.get('saleReference') ?? '').trim()
+    if (linked && linked.length <= 100 && (!attemptRef.current || attemptRef.current.reference === linked)) {
+      setInputReference(linked)
+      setReference(linked)
     }
   }, [storageReady])
 
@@ -256,55 +210,22 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
     }
   }, [sendNotification, storageKey])
 
-  const selectedLines = useMemo(() => cancellation?.lines.filter(line => line.remainingQuantity > 0) ?? [], [cancellation])
-  const lineDispositions = useMemo(() => selectedLines.map(line => ({
-    shoppingCartId: line.shoppingCartId,
-    disposition: dispositions[line.shoppingCartId] ?? (line.manageStock === false ? 'NO_STOCK' : defaultDisposition)
-  })), [selectedLines, dispositions, defaultDisposition])
+  const working = sale.busy || submitting
+  useFinancialLeaveGuard({ busy: working, dirty: Boolean(reason.trim() || details.trim() || attempt) })
+  const editLocked = working || attempt !== null || !storageReady || storageError
 
-  const saleReady = Boolean(cancellation && cancellation.saleReference === reference &&
-    !sale.loading && !sale.error && canAudit)
-  const isCash = cancellation?.paymentKind === 'CASH'
-  // Efectivo exacto a entregar con la caja elegida, calculado por el servidor como en la devolución real.
-  const apollo = useApolloClient()
-  const [cashQuote, setCashQuote] = useState<RefundCashQuote | null>(null)
-  const quoteSessionId = isCash && cancellation?.canRequest ? cashSession?.id ?? null : null
-  useEffect(() => {
-    setCashQuote(null)
-    if (!quoteSessionId || !reference) return
-    let alive = true
-    apollo.query<{ quoteSaleRefundCash: RefundCashQuote }>({
-      query: QUOTE_SALE_REFUND_CASH, fetchPolicy: 'no-cache',
-      variables: { input: { saleReference: reference, scope: 'FULL_REMAINING', defaultDisposition, cashSessionId: quoteSessionId } }
-    }).then(result => { if (alive) setCashQuote(result.data?.quoteSaleRefundCash ?? null) })
-      .catch(() => { if (alive) setCashQuote(null) })
-    return () => { alive = false }
-  }, [apollo, quoteSessionId, reference, defaultDisposition, cancellation?.confirmedRefundMinor])
-  const isUnpaid = cancellation?.cancellationStatus === 'NOT_CONCLUDED' && cancellation.historicalState !== 4
-  const pendingRefund = cancellation?.latestCancellationRefund?.status === 'PENDING_EXTERNAL'
-    ? cancellation.latestCancellationRefund : null
-  const canRequestFull = Boolean(saleReady && cancellation?.canRequest && canExecuteFull && selectedLines.length &&
-    (!isCash || (cashSession && cashQuote?.representable)) && acknowledged && reason.trim().length > 0 &&
-    !sale.busy && !submitting && storageReady && !storageError && !attempt)
-  // C-01: a paid cancellation stuck before its refund was linked. Any approver may resolve it.
-  const isStuck = Boolean(cancellation?.operationId &&
-    (cancellation.operationPhase === 'RECOVERY_REQUIRED' || cancellation.operationPhase === 'PREPARED'))
-  const canRecover = Boolean(saleReady && isStuck && canApprove && recoveryReason.trim() &&
-    !sale.busy && !submitting && !recovering && !attempt)
-  const canReject = Boolean(saleReady && isUnpaid && canExecuteFull && reason.trim() && acknowledged &&
-    !sale.busy && !submitting && !attempt && storageReady && !storageError)
+  function resetForm () {
+    setAcknowledged(false); setRetainedAcknowledged(false); setReason(''); setDetails(''); setDispositions({})
+  }
 
-  // Every mutating action persists its full payload and UUID BEFORE making a network request.
-  // If the response is lost, the retry reuses the identical payload/key after a reload.
-  const runAttempt = async (requested: Attempt) => {
+  /** Cada acción financiera guarda su payload y su clave ANTES de enviar; si se pierde la respuesta, se reintenta igual. */
+  async function runAttempt (requested: CancellationAttempt) {
     if (runningRef.current || sale.busy || !storageReady || storageError) {return}
     const previous = attemptRef.current
     if (previous && attemptFingerprint(previous) !== attemptFingerprint(requested)) {
-      sendNotification({
-        title: 'Hay una operación por verificar',
-        description: 'No cambies los datos ni generes otro reembolso. Primero reintenta exactamente el mismo intento o concilia su resultado.',
-        backgroundColor: 'warning'
-      })
+      sendNotification({ title: 'Hay una operación por verificar',
+        description: 'No cambies los datos ni generes otro reembolso. Reintenta exactamente el mismo intento o concilia su resultado.',
+        backgroundColor: 'warning' })
       return
     }
     const active = previous ?? requested
@@ -312,8 +233,7 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
       ? canExecuteFull
       : active.action === 'confirmExternal' ? canApprove : canMove
     if (!canAudit || !canPerform) {
-      sendNotification({ title: 'Permiso insuficiente',
-        description: 'Esta operación requiere los permisos financieros correspondientes.', backgroundColor: 'error' })
+      sendNotification({ title: 'Permiso insuficiente', description: 'Esta operación requiere los permisos financieros correspondientes.', backgroundColor: 'error' })
       return
     }
     if (!previous) {
@@ -331,520 +251,319 @@ function CancellationsWorkspace({ storeId }: { storeId: string }) {
     runningRef.current = true
     setSubmitting(true)
     try {
-      let view: SaleCancellationView
+      let result: SaleCancellationView
       switch (active.action) {
-        case 'requestFull': view = await sale.requestFull(active.input); break
-        case 'confirmExternal': view = await sale.confirmExternal(active.input); break
-        case 'withdrawPending': view = await sale.withdrawPending(active.input); break
-        case 'cancelUnpaid': view = await sale.cancelUnpaid(active.input); break
-        case 'requestManualReview': view = await sale.requestManualReview(active.input); break
+        case 'requestFull': result = await sale.requestFull(active.input); break
+        case 'confirmExternal': result = await sale.confirmExternal(active.input); break
+        case 'withdrawPending': result = await sale.withdrawPending(active.input); break
+        case 'cancelUnpaid': result = await sale.cancelUnpaid(active.input); break
+        case 'requestManualReview': result = await sale.requestManualReview(active.input); break
       }
-      if (view.saleReference !== active.reference ||
-        view.operationPhase === 'RECOVERY_REQUIRED' || view.operationPhase === 'PREPARED' ||
-        view.issues.includes('CANCELLATION_REFUND_LINK_PENDING') ||
-        view.issues.includes('CANCELLATION_OPERATION_LINK_FAILED')) {
+      if (needsReconciliation(result, active.reference)) {
         sendNotification({ title: 'Resultado pendiente de conciliación',
           description: 'Se recibió una respuesta, pero no se pudo descartar una operación incompleta. Revisa el estado antes de liberar el intento.',
           backgroundColor: 'warning' })
       } else {
         clearAttempt()
-        setAcknowledged(false)
-        setExternalAttested(false)
-        setReason('')
-        setDetails('')
-        setWithdrawReason('')
-        setExternalReference('')
+        resetForm()
       }
       void sale.refresh().catch(() => undefined)
     } catch {
-      // The hook already calls sendNotification. A rejected promise is NOT proof of rollback.
-      // Keep the exact attempt in sessionStorage for a safe replay.
+      // El hook ya notificó. Un rechazo NO prueba que no se registró: el intento queda guardado.
     } finally {
       runningRef.current = false
       setSubmitting(false)
     }
   }
 
-  const createAttempt = <T extends Attempt>(entry: T): T => entry
-  const newKey = () => crypto.randomUUID()
-
-  function submitSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const next = inputReference.trim()
-    if (!next) {return}
-    if (attempt && next !== attempt.reference) {
-      sendNotification({ title: 'Intento pendiente',
-        description: `Antes de cambiar de venta, verifica el intento pendiente asociado a ${attempt.reference}.`, backgroundColor: 'warning' })
-      return
-    }
-    setReference(next)
-    setDispositions({})
-    setAcknowledged(false)
-    setReason('')
-  }
-
-  function requestFull() {
-    if (!cancellation || !canRequestFull) {return}
-    const input: RequestFullSaleCancellationInput = {
-      saleReference: reference,
-      reason: reason.trim(),
-      idempotencyKey: newKey(),
-      disposition: defaultDisposition,
-      // Every outstanding line is covered, exactly once, as required by the backend.
-      lineDispositions,
-      cashSessionId: isCash ? cashSession!.id : null,
-      expectedCashMinor: isCash ? cashQuote?.cashMinor ?? null : null
-    }
-    void runAttempt(createAttempt({ action: 'requestFull', reference, input }))
-  }
-
-  function cancelUnpaid() {
-    if (!canReject) {return}
-    void runAttempt(createAttempt({ action: 'cancelUnpaid', reference,
-      input: { saleReference: reference, reason: reason.trim(), idempotencyKey: newKey() } }))
-  }
-
-  function confirmExternal() {
-    if (!saleReady || !pendingRefund || !canApprove || !externalAttested || !externalReference.trim()) {return}
-    void runAttempt(createAttempt({ action: 'confirmExternal', reference,
-      input: { refundId: pendingRefund.id, externalReference: externalReference.trim(),
-        externallyVerified: true, idempotencyKey: newKey() } }))
-  }
-
-  function withdrawPending() {
-    if (!saleReady || !pendingRefund || !canMove || !withdrawReason.trim()) {return}
-    void runAttempt(createAttempt({ action: 'withdrawPending', reference,
-      input: { refundId: pendingRefund.id, reason: withdrawReason.trim(), idempotencyKey: newKey() } }))
-  }
-
-  function requestManualReview() {
-    if (!saleReady || !canMove || !cancellation || !reason.trim() || !details.trim()) {return}
-    void runAttempt(createAttempt({ action: 'requestManualReview', reference,
-      input: { saleReference: reference, reason: reason.trim(), details: details.trim(),
-        idempotencyKey: newKey() } }))
-  }
-
-  // Not stored as an Attempt: the server decides (link or discard) under the sale lock and a
-  // repeated call is rejected as not recoverable, so it can never pay twice.
-  async function recoverStuck() {
-    if (!canRecover || !cancellation?.operationId) {return}
-    setRecovering(true)
-    try {
-      await sale.recoverStuck({ operationId: cancellation.operationId, reason: recoveryReason.trim() }, reference)
-      setRecoveryReason('')
-    } catch {
-      // The hook already notified the error.
-    } finally {
-      setRecovering(false)
+  /** Acciones sin dinero (recuperar, conciliar, nota crédito): el servidor las decide con compare-and-set. */
+  async function runSafe (action: () => Promise<unknown>) {
+    if (runningRef.current || sale.busy) {return}
+    runningRef.current = true
+    setSubmitting(true)
+    try { await action() } catch { /* El hook ya notificó el error. */ } finally {
+      runningRef.current = false
+      setSubmitting(false)
       void sale.refresh().catch(() => undefined)
     }
   }
 
-  const retryPrevious = () => { if (attempt) {void runAttempt(attempt)} }
-
-  function submitDates(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!validRange(from, to)) {
-      sendNotification({ title: 'Rango de fechas inválido',
-        description: 'Selecciona fechas válidas y un periodo inclusivo de máximo 31 días.', backgroundColor: 'warning' })
+  function search (next: string) {
+    if (!next) {return}
+    if (attempt && next !== attempt.reference) {
+      sendNotification({ title: 'Intento pendiente',
+        description: `Antes de cambiar de venta, verifica el intento pendiente de ${attempt.reference}.`, backgroundColor: 'warning' })
       return
     }
-    if (range.from === from && range.to === to) {
-      void ledger.refetch().catch(() => undefined)
-    } else {
-      setRange({ from, to })
-    }
+    if (next === reference) {void sale.refresh().catch(() => undefined); return}
+    setReference(next)
+    setCashSessionId(null)
+    setCashLost(false)
+    resetForm()
   }
 
-  const filteredRows = useMemo(() => (ledger.rows ?? []).filter(row =>
-    ledgerFilter === 'all' || (ledgerFilter === 'verified' ? row.accountingVerified : !row.accountingVerified)
-  ), [ledger.rows, ledgerFilter])
+  const missing = [
+    ...(!hasSelection ? ['No hay productos pendientes'] : []),
+    ...(invalidLines.length > 0 ? [`Elige un destino sin reintegro para ${formatNumber(invalidLines.length)} ${invalidLines.length === 1 ? 'producto' : 'productos'}`] : []),
+    ...(reason.trim() === '' ? ['Motivo'] : []),
+    ...(cash && cashSessionId === null ? ['Caja que entrega el efectivo'] : []),
+    ...(cash && cashSessionId !== null && currentQuote === null ? ['Efectivo cotizado por el servidor'] : []),
+    ...(retained !== null && !retainedAcknowledged ? ['Confirmar los cargos que no se devuelven'] : []),
+    ...(!acknowledged ? ['Confirmar la revisión'] : []),
+    ...(attempt !== null ? ['Resolver el intento pendiente'] : [])
+  ]
 
-  return <main className={styles.page}>
-    <header className={styles.header}>
-      <div>
-        <Text as='p' className={styles.lead}>
-          Gestiona cancelaciones completas, devoluciones pendientes y su conciliación sin alterar el historial original de la venta.
-        </Text>
+  function requestFull () {
+    if (view === null || !requestable || !canExecuteFull || missing.length > 0) {return}
+    void runAttempt({
+      action: 'requestFull',
+      reference,
+      cashName: selectedCash !== null ? cashName(selectedCash) : null,
+      input: {
+        saleReference: reference,
+        reason: reason.trim(),
+        idempotencyKey: newIdempotencyKey(),
+        disposition: defaultDisposition,
+        // Cada línea pendiente exactamente una vez, como exige el servidor.
+        lineDispositions: Object.entries(lineDispositions).map(([shoppingCartId, disposition]) => ({ shoppingCartId, disposition })),
+        cashSessionId: cash ? cashSessionId : null,
+        expectedCashMinor: cash ? currentQuote?.cashMinor ?? null : null,
+        // El servidor exige el importe exacto vigente; si cambió, rechaza sin mover dinero.
+        retainedChargesMinor: retained?.totalMinor ?? null
+      }
+    })
+  }
+
+  function cancelUnpaid () {
+    if (!isUnpaid || !canExecuteFull || reason.trim() === '' || !acknowledged) {return}
+    void runAttempt({ action: 'cancelUnpaid', reference, input: { saleReference: reference, reason: reason.trim(), idempotencyKey: newIdempotencyKey() } })
+  }
+
+  function requestManualReview () {
+    if (view === null || !canMove || reason.trim() === '' || details.trim() === '') {return}
+    void runAttempt({ action: 'requestManualReview', reference,
+      input: { saleReference: reference, reason: reason.trim(), details: details.trim(), idempotencyKey: newIdempotencyKey() } })
+  }
+
+  const operationActive = view !== null && view.operationPhase !== null && view.operationPhase !== 'WITHDRAWN'
+  const steps = buildSteps({
+    hasSelection,
+    productsBlocked: invalidLines.length > 0 ? 'Hay productos con un destino no permitido' : null,
+    reasonDone: reason.trim() !== '',
+    cash,
+    cashSessionId,
+    noEligibleCash: cash && noEligibleCash,
+    completed: operationActive
+  })
+  const status = view !== null ? statusOf(view.cancellationStatus) : null
+  const hero = view !== null ? cancellationHero({ view, cash, quote: currentQuote, remainingMinor: refundLines.summary?.remainingRefundableMinor ?? null }) : null
+  const attemptAlert = attempt !== null
+    ? { title: 'Intento financiero pendiente de verificación', type: 'warning' as const, field: null,
+      description: `Venta ${attempt.reference}. El último intento pudo registrarse aunque se perdió la respuesta. No generes otra operación: reintenta exactamente los mismos datos o consulta el estado.`,
+      actions: ['RETRY_SAME_KEY', 'VERIFY'] as Array<'RETRY_SAME_KEY' | 'VERIFY'> }
+    : null
+  const focus = (id: string) => {
+    const target = { products: productsHeading, reason: reasonHeading, cash: cashHeading, review: summaryHeading }[id]
+    target?.current?.focus()
+  }
+
+  const header = <header className={styles.header}>
+    <div className={styles.titleRow}>
+      <h1 className={styles.title}>Cancelación</h1>
+      {view !== null && status !== null && <p className={styles.saleChip} aria-label='Venta seleccionada'>
+        <span className={styles.saleRef}>{view.saleReference}</span>
+        <span aria-hidden='true'>·</span>
+        <span>{paymentLabel(view.paymentKind ?? view.charges?.paymentKind ?? null, view.charges?.confirmedCollections ?? null)}</span>
+        <StatusTag label={status.label} tone={status.tone} size='sm' />
+      </p>}
+    </div>
+    {section === 0 && <div className={styles.search}>
+      <label htmlFor='cancellation-sale-reference' className={styles.srOnly}>Referencia de venta</label>
+      <div className={styles.searchField}>
+        <SearchBar inputId='cancellation-sale-reference' formId='cancellationSaleForm' formAriaLabel='Buscar venta'
+          value={inputReference} placeholder='Referencia de la venta, p. ej. T-52285375' maxLength={100} required
+          disabled={working || !canAudit} width='100%' padding='0'
+          handleChange={value => { setInputReference(value) }} handleSubmit={value => { search(value.trim()) }} />
       </div>
-    </header>
+      <button type='submit' form='cancellationSaleForm' className={styles.secondary} disabled={working || !canAudit}>{view ? 'Cambiar venta' : 'Buscar venta'}</button>
+    </div>}
+  </header>
 
-    <nav className={styles.tabs} aria-label='Secciones de cancelaciones'>
-      <Button type='button' className={styles.tab} aria-current={tab === 'operation' ? 'page' : undefined}
-        onClick={() => setTab('operation')}>Gestionar cancelación</Button>
-      <Button type='button' className={styles.tab} aria-current={tab === 'ledger' ? 'page' : undefined}
-        onClick={() => setTab('ledger')}>Conciliación y auditoría</Button>
-    </nav>
+  return <main className={styles.page} aria-busy={sale.loading || working}>
+    <div className={styles.workspace} data-aside={section === 0 && view !== null ? 'true' : 'false'}>
+      <div className={styles.primaryColumn}>
+        {header}
+        <nav className={local.sections} aria-label='Secciones de cancelaciones'>
+          <Stepper ariaLabel='Secciones de cancelaciones' steps={SECTIONS} active={section} onClick={index => { setSection(index as Section) }} />
+        </nav>
 
-    {cashContextLoading && <section className={styles.notice} role='status'>Consultando permisos financieros…</section>}
-    {cashContextError && <section className={styles.notice} data-tone='danger' role='alert'>No se pudo consultar el acceso a caja: {cashContextError.message}</section>}
-    {!cashContextLoading && !canAudit && !cashContextError && <section className={styles.notice} data-tone='warning' role='alert'>
-      Este comercio u operador no tiene habilitada la consulta de cancelaciones. Solicita permisos de auditoría financiera.
-    </section>}
-    {storageError && <section className={styles.notice} data-tone='danger' role='alert'>
-      No se pudo recuperar el registro local de idempotencia. Se deshabilitaron nuevas operaciones para evitar pagos duplicados.
-    </section>}
+        {cashContext.loading && <p role='status' className={styles.help}>Consultando permisos financieros…</p>}
+        {cashContext.error && <AlertInfo type='error' title='No se pudo consultar el acceso a caja' message={cashContext.error.message} />}
+        {!cashContext.loading && !cashContext.error && !canAudit && <AlertInfo type='warning' title='Sin acceso a cancelaciones'
+          message='Este comercio u operador no tiene habilitada la consulta de cancelaciones. Solicita permisos de auditoría financiera.' />}
+        {storageError && <AlertInfo type='error' title='Operaciones deshabilitadas'
+          message='No se pudo leer el registro local de idempotencia. Se deshabilitaron nuevas operaciones para evitar pagos duplicados.' />}
 
-    {tab === 'operation' ? <>
-      <section className={styles.panel} aria-labelledby='search-title'>
-        <div className={styles.panelHeader}>
-          <div><Text as='h2' customSize={18} weight={700} id='search-title'>Buscar venta</Text>
-            <Text as='p' className={styles.muted}>Ingresa el código de referencia tal como aparece en el comprobante.</Text></div>
-        </div>
-        <form className={styles.searchForm} onSubmit={submitSearch}>
-          <label className={styles.field} htmlFor='cancellation-sale-reference'>
-            <span>Referencia de venta</span>
-            <input id='cancellation-sale-reference' value={inputReference} maxLength={100}
-              placeholder='Ej. T-52285375' autoComplete='off' onChange={event => setInputReference(event.target.value)} required />
-          </label>
-          <Button type='submit' primary disabled={!inputReference.trim() || submitting || sale.busy || !canAudit}>
-            Consultar venta
-          </Button>
-          <Button type='button' disabled={!reference || sale.loading || !canAudit} onClick={() => {
-            void sale.refresh().catch(() => undefined)
-          }}>Actualizar</Button>
-        </form>
-      </section>
+        {section === 1 && <CancellationFollowUps enabled={Boolean(canAudit)}
+          onOpen={next => { setSection(0); setInputReference(next); search(next) }} />}
+        {section === 2 && <CancellationLedger enabled={Boolean(canAudit)} />}
 
-      {attempt && <section className={styles.attemptPanel} role='alert' aria-label='Intento financiero sin verificar'>
-        <div className={styles.attemptHeading}>
-          <Text as='strong'>Intento financiero pendiente de verificación</Text>
-          <span className={styles.attemptId}>Venta {attempt.reference} · {attempt.action}</span>
-        </div>
-        <Text as='p'>El resultado del último intento podría haberse registrado aunque se haya perdido la respuesta. No generes otra operación hasta conciliarlo. Puedes reintentar exactamente los mismos datos con su misma clave.</Text>
-        <div className={styles.buttonRow}>
-          <Button type='button' primary onClick={retryPrevious} disabled={submitting || sale.busy}>Reintentar el mismo intento</Button>
-          <Button type='button' onClick={() => {
-            setInputReference(attempt.reference); setReference(attempt.reference)
-            void sale.refresh().catch(() => undefined)
-          }}>Consultar estado de esa venta</Button>
-        </div>
-        <label className={styles.checkRow}>
-          <input type='checkbox' checked={manualClearConfirmed} onChange={event => setManualClearConfirmed(event.target.checked)} />
-          <span>Ya concilié esta operación con los registros del servidor y confirmo que puedo liberar el bloqueo local.</span>
-        </label>
-        <Button type='button' disabled={!manualClearConfirmed || submitting || sale.busy} onClick={clearAttempt}>
-          Liberar después de conciliar
-        </Button>
-      </section>}
-
-      {reference && sale.loading && <section className={styles.notice} role='status'>Consultando estado, inventario y reembolsos de la venta…</section>}
-      {reference && sale.error && <section className={styles.notice} data-tone='danger' role='alert'>
-        No fue posible verificar la venta: {sale.error.message}
-      </section>}
-
-      {!reference && <section className={styles.empty}>
-        <span className={styles.emptyIcon} aria-hidden='true'>⌕</span>
-        <Text as='h2' customSize={20} weight={700}>Consulta una venta para comenzar</Text>
-        <Text as='p'>Podrás ver su estado financiero, mercancía, movimientos de inventario y operaciones permitidas.</Text>
-      </section>}
-
-      {cancellation && reference && cancellation.saleReference === reference && <>
-        <section className={styles.saleSummary} aria-label='Resumen de cancelación'>
-          <div className={styles.summaryTop}>
-            <div>
-              <Text as='span' className={styles.eyebrow}>VENTA CONSULTADA</Text>
-              <Text as='h2' customSize={23} weight={700}>{cancellation.saleReference}</Text>
-              <Text as='p' className={styles.micro}>Estado comercial: {cancellation.commercialStatus}</Text>
+        {section === 0 && <>
+          {attemptAlert !== null && attempt !== null && <section className={styles.panel} aria-label='Intento financiero sin verificar'>
+            <RefundFailureAlert alert={attemptAlert} role='alert' busy={working} onAction={action => {
+              if (action === 'RETRY_SAME_KEY') {void runAttempt(attempt)}
+              if (action === 'VERIFY') {setInputReference(attempt.reference); setReference(attempt.reference); void sale.refresh().catch(() => undefined)}
+            }} />
+            <label className={local.check}>
+              <input type='checkbox' checked={manualClearConfirmed} onChange={event => { setManualClearConfirmed(event.target.checked) }} />
+              <span>Ya concilié esta operación con los registros del servidor y puedo liberar el bloqueo local.</span>
+            </label>
+            <div className={styles.actions}>
+              <button type='button' className={styles.secondary} disabled={!manualClearConfirmed || working} onClick={clearAttempt}>Liberar después de conciliar</button>
             </div>
-            <StateBadge value={cancellation.cancellationStatus} />
-          </div>
-          <div className={styles.moneyGrid}>
-            <MoneyItem label='Mercancía original' amount={cancellation.originalMerchandiseMinor} />
-            <MoneyItem label='Cobro original' amount={cancellation.originalCollectedMinor}
-              help={cancellation.originalCollectedMinor !== null && cancellation.originalMerchandiseMinor !== null && cancellation.originalCollectedMinor !== cancellation.originalMerchandiseMinor
-                ? 'Efectivo cobrado con redondeo: es lo que se devuelve' : undefined} />
-            <MoneyItem label='Devoluciones confirmadas' amount={cancellation.confirmedRefundMinor} />
-            <MoneyItem label='Devoluciones pendientes' amount={cancellation.pendingRefundMinor} />
-            <MoneyItem label='Mercancía neta' amount={cancellation.verified ? cancellation.effectiveMerchandiseMinor : null}
-              help={cancellation.verified ? 'Conciliada internamente' : 'No verificable todavía'} />
-          </div>
-          <div className={styles.flags}>
-            <Flag ok={cancellation.verified} label='Conciliación interna' />
-            <Flag ok={cancellation.kardexVerified} label='Kardex' />
-            <Flag ok={cancellation.cashVerified} label='Caja / movimientos' />
-            <Flag ok={cancellation.providerVerified} label='Confirmación del proveedor' />
-          </div>
-        </section>
+          </section>}
 
-        <div className={styles.workspace}>
-          <div className={styles.mainColumn}>
-            <section className={styles.panel} aria-labelledby='products-title'>
-              <div className={styles.panelHeader}>
-                <div>
-                  <Text as='h2' id='products-title' customSize={18} weight={700}>Productos e inventario</Text>
-                  <Text as='p' className={styles.muted}>La cancelación total cubre todas las unidades restantes. Indica qué productos vuelven al stock.</Text>
-                </div>
-                <span className={styles.counter}>{selectedLines.length} líneas pendientes</span>
-              </div>
-              <div className={styles.field}>
-                <label htmlFor='default-disposition'>Tratamiento de inventario predeterminado</label>
-                <select id='default-disposition' value={defaultDisposition} disabled={!!attempt || sale.busy || submitting}
-                  onChange={event => { setDefaultDisposition(event.target.value as CancellationDisposition); setAcknowledged(false) }}>
-                  {DISPOSITION_OPTIONS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-                </select>
-              </div>
-              <div className={styles.productList}>
-                {cancellation.lines.length === 0 && <Text as='p' className={styles.muted}>No se encontraron líneas de inventario para esta venta.</Text>}
-                {cancellation.lines.map(line => {
-                  const enabled = line.remainingQuantity > 0
-                  const value = dispositions[line.shoppingCartId] ?? (line.manageStock === false ? 'NO_STOCK' : defaultDisposition)
-                  return <article key={line.shoppingCartId} className={styles.product}>
-                    <div className={styles.productMain}>
-                      <div className={styles.productSymbol} aria-hidden='true'>◫</div>
-                      <div className={styles.productInfo}>
-                        <Text as='strong'>{line.productName}</Text>
-                        <Text as='span' className={styles.micro}>Vendidas: {line.soldQuantity} · Devueltas: {line.returnedQuantity} · Reservadas: {line.reservedQuantity}</Text>
-                        <Text as='span' className={styles.micro}>Restituidas: {line.restockedQuantity} · Stock actual: {line.currentStock ?? 'No disponible'}</Text>
-                        {line.extras.length > 0 && <details className={styles.extras}>
-                          <summary>Ver {line.extras.length} complementos</summary>
-                          {line.extras.map(extra => <div key={extra.catalogId} className={styles.extraItem}>
-                            {extra.name} · {extra.soldQuantity} vendidos · {extra.restockedQuantity} restituidos
-                          </div>)}
-                        </details>}
-                      </div>
-                    </div>
-                    <div className={styles.productControls}>
-                      <Text as='span' className={styles.quantity}>
-                        {enabled ? `${line.remainingQuantity} por devolver` : 'Sin unidades pendientes'}
-                      </Text>
-                      {enabled && <label className={styles.field}>
-                        <span className={styles.micro}>Destino del inventario</span>
-                        <select value={value} disabled={!!attempt || submitting || sale.busy || !canExecuteFull}
-                          onChange={event => {
-                            setDispositions(current => ({ ...current, [line.shoppingCartId]: event.target.value as CancellationDisposition }))
-                            setAcknowledged(false)
-                          }}>
-                          {DISPOSITION_OPTIONS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-                        </select>
-                      </label>}
-                    </div>
-                  </article>
-                })}
-              </div>
-              <Text as='p' className={styles.hint}>Los complementos siguen la disposición de su línea. Si una mercancía está dañada, no la ingreses nuevamente al inventario.</Text>
-            </section>
+          {reference !== '' && sale.loading && view === null && <div className={styles.skeleton} role='status' aria-busy='true'>
+            <span className={styles.srOnly}>Consultando estado, inventario y reembolsos de la venta…</span>
+            <span className={styles.skeletonBlock} aria-hidden='true' />
+            <span className={styles.skeletonBlock} aria-hidden='true' />
+          </div>}
+          {reference !== '' && sale.error && <AlertInfo type='error' title='No fue posible consultar la venta' message={sale.error.message} />}
+          {reference === '' && <section className={styles.empty} aria-labelledby='cancellation-empty-heading'>
+            <h2 id='cancellation-empty-heading' className={styles.cardTitle}>Busca una venta para comenzar</h2>
+            <p className={styles.help}>Verás su estado financiero, los productos, el inventario y las operaciones permitidas.</p>
+          </section>}
 
-            <section className={styles.panel} aria-labelledby='audit-title'>
-              <div className={styles.panelHeader}>
-                <div><Text as='h2' id='audit-title' customSize={18} weight={700}>Verificaciones y trazabilidad</Text>
-                  <Text as='p' className={styles.muted}>Se muestran evidencias del backend, no estimaciones del navegador.</Text></div>
-              </div>
-              <dl className={styles.detailsGrid}>
-                <div><dt>Medio de pago original</dt><dd>{cancellation.paymentKind ?? 'Sin clasificar'}</dd></div>
-                <div><dt>Fase de operación</dt><dd>{cancellation.operationPhase ?? 'Sin operación registrada'}</dd></div>
-                <div><dt>Estado fiscal</dt><dd>{cancellation.fiscalStatus ?? 'Sin registro'}</dd></div>
-                <div><dt>Id. operación</dt><dd className={styles.monospace}>{cancellation.operationId ?? '—'}</dd></div>
-                <div><dt>Cargos excluidos</dt><dd>{showMoney(cancellation.excludedChargesMinor)}</dd></div>
-                <div><dt>Estado histórico</dt><dd>{cancellation.historicalState}</dd></div>
-              </dl>
-              {cancellation.issues.length > 0 ? <div className={styles.issues} role='alert'>
-                <Text as='strong'>Observaciones que requieren atención</Text>
-                <ul>{cancellation.issues.map((issue, index) =>
-                  <li key={`${issue}-${index}`}>{ISSUE_NAMES[issue] ?? issue}</li>)}</ul>
-              </div> : <Text as='p' className={styles.positive}>El servidor no reportó observaciones adicionales para esta proyección.</Text>}
-            </section>
-          </div>
+          {view !== null && <>
+            {requestable && <ProcessStepper steps={steps} ariaLabel='Pasos de la cancelación' onSelect={focus} />}
+            <CancellationFollowUpPanel view={view} actorId={actorId} superAdmin={access?.isSuperAdmin === true} canApprove={canApprove} canMove={canMove} locked={editLocked}
+              onConfirmExternal={input => { void runAttempt({ action: 'confirmExternal', reference, input: { ...input, externallyVerified: true, idempotencyKey: newIdempotencyKey() } }) }}
+              onWithdraw={input => { void runAttempt({ action: 'withdrawPending', reference, input: { ...input, idempotencyKey: newIdempotencyKey() } }) }}
+              onVerifyProvider={input => {
+                if (view.operationId === null) {return}
+                const operationId = view.operationId
+                void runSafe(() => sale.verifyProvider({ operationId, ...input }, reference))
+              }}
+              onRegisterCreditNote={input => {
+                if (view.operationId === null) {return}
+                const operationId = view.operationId
+                void runSafe(() => sale.registerCreditNote({ operationId, ...input }, reference))
+              }}
+              onRecover={recoveryReason => {
+                if (view.operationId === null) {return}
+                const operationId = view.operationId
+                void runSafe(() => sale.recoverStuck({ operationId, reason: recoveryReason }, reference))
+              }} />
 
-          <aside className={styles.sideColumn} aria-label='Acciones de cancelación'>
-            <section className={styles.panel}>
-              <Text as='h2' customSize={18} weight={700}>Ejecutar operación</Text>
-              <Text as='p' className={styles.muted}>Solo se habilitan las acciones compatibles con el estado de la venta y tus permisos.</Text>
-              <label className={styles.field} htmlFor='cancel-reason'>Motivo de la operación</label>
-              <textarea id='cancel-reason' className={styles.textarea} rows={3} maxLength={970}
-                placeholder='Describe el motivo de la cancelación o la revisión'
-                value={reason} disabled={!!attempt || submitting || sale.busy}
-                onChange={event => { setReason(event.target.value); setAcknowledged(false) }} />
-
-              {isCash && cancellation.canRequest && <div className={styles.cashBox}>
-                <Text as='strong'>Devolución en efectivo</Text>
-                <Text as='p' className={styles.micro}>El dinero saldrá de una caja abierta a tu nombre. La operación registrará movimiento de caja y kardex.</Text>
-                <label className={styles.field} htmlFor='cancellation-register'>Caja donde se registrará la salida</label>
-                <select id='cancellation-register' value={validRegister}
-                  onChange={event => { setRegisterId(event.target.value); setAcknowledged(false) }}
-                  disabled={registersLoading || !!attempt || submitting || sale.busy}>
-                  <option value=''>Selecciona una caja</option>
-                  {registers.map(register => <option key={register.id} value={register.id}>
-                    {register.code} · {register.name}
-                  </option>)}
-                </select>
-                {validRegister && <Text as='p' className={styles.micro}>
-                  {sessionLoading ? 'Consultando sesión…' : cashSession
-                    ? `Caja abierta · ${cashSession.businessDate} · turno ${cashSession.id.slice(0, 8)}`
-                    : 'Esta caja no tiene una sesión OPEN válida para el operador autenticado.'}
-                </Text>}
-                {cashSession && <Text as='p' className={styles.micro} role='status'>
-                  {cashQuote
-                    ? `Efectivo a entregar: ${showMoney(cashQuote.cashMinor)}${cashQuote.cashMinor !== cashQuote.amountMinor ? ` (mercancía ${showMoney(cashQuote.amountMinor)}; ajustado al redondeo del cobro y a las denominaciones de la caja)` : ''}`
-                    : 'Calculando el efectivo a entregar…'}
-                </Text>}
-                <div className={styles.buttonRow}>
-                  <Button type='button' disabled={!validRegister || sessionLoading} onClick={() => {
-                    void refetchSession().catch(() => undefined)
-                  }}>Actualizar sesión</Button>
-                  <Button type='button' disabled={registersLoading} onClick={() => {
-                    void refetchRegisters().catch(() => undefined)
-                  }}>Actualizar cajas</Button>
+            <section className={styles.products} aria-labelledby='cancellation-products-heading' aria-busy={refundLines.loading}>
+              <h2 id='cancellation-products-heading' ref={productsHeading} tabIndex={-1} className={styles.cardTitle}>Productos de la venta</h2>
+              {requestable && <div className={styles.scopeBar}>
+                <p className={styles.help}>La cancelación cubre todas las unidades pendientes. Indica qué vuelve al inventario.</p>
+                <div className={styles.condition}>
+                  <NewSelect id='cancellation-default-disposition' title='Condición de los productos' options={CONDITIONS} value={defaultDisposition}
+                    optionName='label' getOptionValue={option => option.value} getOptionLabel={option => option.label} autoSelectDefault={false} disabled={editLocked}
+                    onValueChange={value => { if (typeof value === 'string' && isDisposition(value)) {setDefaultDisposition(value); setDispositions({}); setAcknowledged(false)} }} />
                 </div>
               </div>}
-
-              {(cancellation.canRequest || isUnpaid) && <label className={styles.checkRow}>
-                <input type='checkbox' checked={acknowledged} disabled={!!attempt || sale.busy || submitting}
-                  onChange={event => setAcknowledged(event.target.checked)} />
-                <span>{isCash ? 'Confirmo que revisé los importes y que entregaré físicamente el efectivo indicado.'
-                  : isUnpaid ? 'Confirmo que este pedido no fue cobrado y debe rechazarse.'
-                    : 'Revisé la venta, sus importes, el inventario y el destino de la devolución.'}</span>
-              </label>}
-
-              {cancellation.canRequest && <Button type='button' primary className={styles.fullButton}
-                disabled={!canRequestFull} loading={submitting && sale.pendingAction === 'requestFull'} onClick={requestFull}>
-                {isCash ? 'Registrar cancelación en efectivo' : 'Solicitar cancelación total'}
-              </Button>}
-              {isUnpaid && cancellation.cancellationStatus !== 'ORDER_REJECTED' && <Button type='button' primary
-                className={styles.fullButton} disabled={!canReject} onClick={cancelUnpaid}>
-                Rechazar pedido sin cobro
-              </Button>}
-
-              {!canExecuteFull && (isUnpaid || cancellation.canRequest) && <Text as='p' className={styles.warningText}>
-                Se requieren permisos para mover y aprobar operaciones financieras.
-              </Text>}
-              {!cancellation.canRequest && !isUnpaid && <Text as='p' className={styles.hint}>
-                La venta no puede cancelarse automáticamente en su estado actual. Consulta las observaciones o solicita conciliación manual.
-              </Text>}
+              <RefundProductList
+                products={refundLines.products}
+                lines={lines}
+                selection={requestable ? selection : {}}
+                mode='FULL_REMAINING'
+                disabled={editLocked || !requestable || !canExecuteFull}
+                onChangeQuantity={() => undefined}
+                dispositions={requestable
+                  ? { value: lineDispositions as Record<string, RefundDisposition>, options: DISPOSITIONS, onChange: (id, value) => { if (isDisposition(value)) {setDispositions(previous => ({ ...previous, [id]: value })); setAcknowledged(false)} } }
+                  : undefined}
+                emptyMessage={refundLines.loading ? 'Cargando productos…' : 'Esta venta no tiene productos pendientes.'}
+              />
             </section>
 
-            {pendingRefund && <section className={styles.panel} aria-labelledby='pending-title'>
-              <Text as='h2' id='pending-title' customSize={18} weight={700}>Devolución externa pendiente</Text>
-              <div className={styles.pendingAmount}>{showMoney(pendingRefund.amountMinor)}</div>
-              <Text as='p' className={styles.micro}>ID de devolución: <span className={styles.monospace}>{pendingRefund.id}</span></Text>
-              <Text as='p' className={styles.muted}>No se ha acreditado una confirmación bancaria. Esta sección registra exclusivamente una constancia del operador.</Text>
-              {canApprove && <>
-                <label className={styles.field} htmlFor='external-reference'>Comprobante o referencia externa</label>
-                <input id='external-reference' maxLength={200} placeholder='Identificador real del proveedor'
-                  value={externalReference} disabled={!!attempt || sale.busy || submitting}
-                  onChange={event => { setExternalReference(event.target.value); setExternalAttested(false) }} />
-                <label className={styles.checkRow}>
-                  <input type='checkbox' checked={externalAttested} disabled={!!attempt || sale.busy || submitting}
-                    onChange={event => setExternalAttested(event.target.checked)} />
-                  <span>Consulté el soporte externo y dejo constancia como operador. Entiendo que no es verificación bancaria.</span>
-                </label>
-                <Button type='button' className={styles.fullButton} primary disabled={!saleReady || !externalAttested || !externalReference.trim() || !!attempt || sale.busy || submitting}
-                  onClick={confirmExternal}>Registrar constancia externa</Button>
-              </>}
-              {canMove && <>
-                <div className={styles.subSection}>
-                  <Text as='strong'>Retirar solicitud no pagada</Text>
-                  <Text as='p' className={styles.micro}>No es posible retirar una devolución ya pagada.</Text>
-                  <label className={styles.field} htmlFor='withdraw-reason'>Motivo del retiro</label>
-                  <textarea id='withdraw-reason' className={styles.textarea} maxLength={1000} rows={2}
-                    value={withdrawReason} disabled={!!attempt || sale.busy || submitting}
-                    onChange={event => setWithdrawReason(event.target.value)} />
-                  <Button type='button' className={styles.fullButton} disabled={!saleReady || !withdrawReason.trim() || !!attempt || sale.busy || submitting}
-                    onClick={withdrawPending}>Retirar solicitud pendiente</Button>
-                </div>
-              </>}
-            </section>}
+            {notes.length > 0 && <AlertInfo type='warning' title='Observaciones que requieren atención'
+              message={notes.join(' ')} />}
+          </>}
+        </>}
+      </div>
 
-            {isStuck && <section className={styles.panel} aria-labelledby='recovery-title'>
-              <Text as='h2' id='recovery-title' customSize={18} weight={700}>Cancelación interrumpida</Text>
-              <Text as='p' className={styles.muted}>
-                La cancelación se interrumpió antes de terminar. Si la devolución ya se registró, se enlaza; si no, se descarta sin mover dinero y la venta queda libre para cancelarla de nuevo.
-              </Text>
-              {canApprove ? <>
-                <label className={styles.field} htmlFor='recovery-reason'>Motivo de la recuperación</label>
-                <textarea id='recovery-reason' className={styles.textarea} rows={2} maxLength={970}
-                  placeholder='Por ejemplo: la caja se cerró durante la cancelación'
-                  value={recoveryReason} disabled={sale.busy || submitting || recovering}
-                  onChange={event => setRecoveryReason(event.target.value)} />
-                <Button type='button' primary className={styles.fullButton} disabled={!canRecover}
-                  loading={recovering} onClick={() => { void recoverStuck() }}>Recuperar cancelación</Button>
-              </> : <Text as='p' className={styles.warningText}>
-                Un supervisor con permiso para aprobar debe recuperar esta cancelación.
-              </Text>}
-            </section>}
+      {section === 0 && view !== null && <aside className={styles.aside} aria-label='Resumen y confirmación'>
+        <CancellationSummary view={view} cash={cash} quote={currentQuote} cashOption={selectedCash}
+          remainingMinor={refundLines.summary?.remainingRefundableMinor ?? null} detailsOpen={detailsOpen}
+          onToggleDetails={() => { setDetailsOpen(previous => !previous) }} headingRef={summaryHeading} />
 
-            {canMove && cancellation.operationPhase !== 'NEEDS_REVIEW' && <section className={styles.panel}>
-              <Text as='h2' customSize={18} weight={700}>Conciliación manual</Text>
-              <Text as='p' className={styles.muted}>Registra un caso para revisión sin devolver dinero ni modificar existencias.</Text>
-              <label className={styles.field} htmlFor='cancellation-details'>Detalle para el equipo de conciliación</label>
-              <textarea id='cancellation-details' className={styles.textarea} rows={3} maxLength={3000}
-                value={details} placeholder='Describe el cobro, las evidencias y el problema encontrado'
-                disabled={!!attempt || sale.busy || submitting} onChange={event => setDetails(event.target.value)} />
-              <Button type='button' className={styles.fullButton}
-                disabled={!saleReady || !reason.trim() || !details.trim() || !!attempt || sale.busy || submitting || !storageReady || storageError}
-                onClick={requestManualReview}>Solicitar revisión manual</Button>
-            </section>}
-          </aside>
-        </div>
-      </>}
-    </> : <>
-      <section className={styles.panel} aria-labelledby='ledger-title'>
-        <div className={styles.panelHeader}>
-          <div><Text as='h2' id='ledger-title' customSize={18} weight={700}>Conciliación de cancelaciones</Text>
-            <Text as='p' className={styles.muted}>Solo se incluyen devoluciones confirmadas vinculadas a cancelaciones. Periodos de hasta 31 días, zona horaria Bogotá.</Text></div>
-        </div>
-        <form className={styles.rangeForm} onSubmit={submitDates}>
-          <label className={styles.field}>Desde<input type='date' value={from} onChange={event => setFrom(event.target.value)} required /></label>
-          <label className={styles.field}>Hasta<input type='date' value={to} onChange={event => setTo(event.target.value)} required /></label>
-          <Button type='submit' primary disabled={!canAudit || ledger.loading}>Consultar periodo</Button>
-          <Button type='button' disabled={!canAudit || ledger.loading} onClick={() => {
-            void ledger.refetch().catch(() => undefined)
-          }}>Actualizar</Button>
-        </form>
-        <Text as='p' className={styles.micro}>Periodo consultado: {range.from} al {range.to} · {ledger.ledger?.timezone ?? 'America/Bogota'} · {ledger.ledger?.currency ?? 'COP'}</Text>
-      </section>
-      {ledger.loading && <section className={styles.notice} role='status'>Consultando la conciliación financiera…</section>}
-      {ledger.error && <section className={styles.notice} data-tone='danger' role='alert'>{ledger.error.message}</section>}
-      {ledger.summary && <>
-        <section className={styles.ledgerMetrics} aria-label='Indicadores de conciliación'>
-          <div className={styles.metricCard}>
-            <Text as='span' className={styles.muted}>Total verificado internamente</Text>
-            <Text as='strong' customSize={25}>{showMoney(ledger.summary.confirmedVerifiedMinor)}</Text>
-            <Text as='span' className={styles.micro}>{ledger.summary.confirmedCount} movimientos</Text>
+        {(requestable || isUnpaid || (canMove && !operationActive)) && <section className={styles.panel} aria-labelledby='cancellation-reason-heading'>
+          <h2 id='cancellation-reason-heading' ref={reasonHeading} tabIndex={-1} className={styles.cardTitle}>Motivo</h2>
+          <div className={styles.field}>
+            <InputHooks aria-label='Motivo de la cancelación' as='textarea' name='reason' value={reason} disabled={editLocked} required
+              range={{ min: 0, max: REASON_MAX }} placeholder='Por qué se cancela la venta o se pide revisión'
+              onChange={event => { setReason(event.target.value.slice(0, REASON_MAX)); setAcknowledged(false) }} />
           </div>
-          <div className={styles.metricCard}>
-            <Text as='span' className={styles.muted}>Excluido por falta de verificación</Text>
-            <Text as='strong' customSize={25}>{showMoney(ledger.summary.excludedUnverifiedMinor)}</Text>
-            <Text as='span' className={styles.micro}>{ledger.summary.unverifiedCount} movimientos</Text>
+        </section>}
+
+        {cash && requestable && <RefundCashPicker options={cashState.options} loading={cashState.loading} error={cashState.error}
+          selectedId={cashSessionId} disabled={editLocked} idle={cashInput === null} alertRole='status' headingRef={cashHeading}
+          onSelect={id => { setCashSessionId(id); setCashLost(false); setAcknowledged(false) }} onReload={() => { void cashState.reload() }} />}
+        {cashLost && <AlertInfo type='warning' title='La caja elegida dejó de estar disponible'
+          message='Ya no puede entregar este efectivo. Elige otra caja.' onClose={() => { setCashLost(false) }} closeLabel='Cerrar aviso de caja' />}
+        {requestable && skippedRestock.length > 0 && <p role='status' className={styles.note}>
+          <strong>{formatNumber(skippedRestock.length)} {skippedRestock.length === 1 ? 'producto no volverá' : 'productos no volverán'} al inventario</strong> aunque
+          {skippedRestock.length === 1 ? ' podría reintegrarse' : ' podrían reintegrarse'}, por el destino elegido.
+        </p>}
+
+        {requestable && retained !== null && <div className={`${styles.note} ${styles.retained}`} role='group' aria-labelledby='retained-charges-heading'>
+          <p id='retained-charges-heading'><strong>No se devuelve: {retained.items.map(item => `${item.label} ${formatMinor(item.minor)}`).join(' y ')}</strong></p>
+          <p className={styles.help}>{retained.explanation} Si el cliente debe recibirlos, no canceles aquí: solicita revisión manual.</p>
+          <label className={local.check}>
+            <input type='checkbox' checked={retainedAcknowledged} disabled={editLocked} onChange={event => { setRetainedAcknowledged(event.target.checked) }} />
+            <span>Confirmo que estos cargos se conservan y el cliente recibe solo el valor de la mercancía.</span>
+          </label>
+        </div>}
+
+        {(requestable || isUnpaid) && <label className={local.check}>
+          <input type='checkbox' checked={acknowledged} disabled={editLocked} onChange={event => { setAcknowledged(event.target.checked) }} />
+          <span>{cash ? 'Revisé los importes y entregaré físicamente el efectivo indicado.'
+            : isUnpaid ? 'Confirmo que este pedido no fue cobrado y debe rechazarse.'
+              : 'Revisé la venta, los importes, el inventario y el medio de devolución.'}</span>
+        </label>}
+
+        {canMove && !operationActive && (!requestable || retained !== null) && !isUnpaid && <details className={styles.inline}>
+          <summary>Solicitar revisión manual</summary>
+          <p className={styles.help}>Registra el caso para conciliación sin devolver dinero ni mover inventario.</p>
+          <div className={styles.field}>
+            <InputHooks aria-label='Detalle para conciliación' as='textarea' name='details' value={details} disabled={editLocked} required
+              range={{ min: 0, max: DETAILS_MAX }} placeholder='Cobro, evidencias y problema encontrado'
+              onChange={event => { setDetails(event.target.value.slice(0, DETAILS_MAX)) }} />
           </div>
-        </section>
-        <section className={styles.panel}>
-          <div className={styles.panelHeader}>
-            <div><Text as='h2' customSize={18} weight={700}>Movimientos registrados</Text>
-              <Text as='p' className={styles.muted}>Los movimientos sin conciliación interna no se cuentan como verificados.</Text></div>
-            <label className={styles.field}>Mostrar
-              <select value={ledgerFilter} onChange={event => setLedgerFilter(event.target.value as typeof ledgerFilter)}>
-                <option value='all'>Todos</option>
-                <option value='verified'>Verificados</option>
-                <option value='unverified'>Por revisar</option>
-              </select>
-            </label>
-          </div>
-          <div className={styles.tableViewport}>
-            <table className={styles.table}>
-              <thead><tr><th scope='col'>Referencia</th><th scope='col'>Confirmación</th><th scope='col'>Medio</th>
-                <th scope='col'>Importe</th><th scope='col'>Conciliación</th><th scope='col'>Hallazgos</th></tr></thead>
-              <tbody>
-                {filteredRows.map(row => <tr key={row.refundId}>
-                  <td><strong>{row.saleReference}</strong><span className={styles.micro}>{row.refundId.slice(0, 12)}</span></td>
-                  <td>{readableDate(row.confirmedAt)}</td>
-                  <td>{row.paymentKind}</td>
-                  <td className={styles.monospace}>{showMoney(row.amountMinor)}</td>
-                  <td><span className={styles.badge} data-tone={row.accountingVerified ? 'success' : 'danger'}>
-                    {row.accountingVerified ? 'Conciliada internamente' : 'Requiere revisión'}
-                  </span><span className={styles.micro}>Proveedor: {row.providerVerified ? 'verificado' : 'sin verificar'}</span></td>
-                  <td>{row.issues.length ? <details className={styles.ledgerIssues}>
-                    <summary>{row.issues.length} observaciones</summary>
-                    <ul>{row.issues.map((issue, index) => <li key={`${issue}-${index}`}>{ISSUE_NAMES[issue] ?? issue}</li>)}</ul>
-                  </details> : '—'}</td>
-                </tr>)}
-                {!filteredRows.length && <tr><td colSpan={6} className={styles.tableEmpty}>
-                  No hay movimientos para el periodo o filtro seleccionado.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </>}
-    </>}
+          <button type='button' className={styles.secondary} disabled={editLocked || reason.trim() === '' || details.trim() === ''}
+            onClick={requestManualReview}>Solicitar revisión manual</button>
+        </details>}
+
+        {(requestable || isUnpaid) && <div className={styles.actionBar} role='region' aria-label='Acción principal'>
+          <p className={styles.barAmount} aria-hidden='true'>
+            <span>El cliente recibirá</span>
+            <strong>{hero !== null ? formatMinor(hero) : '—'}</strong>
+          </p>
+          {cash && requestable && currentQuote !== null && <p role='status' className={styles.note}>
+            Entrega exactamente <strong>{formatMinor(currentQuote.cashMinor)}</strong> en efectivo
+            {currentQuote.cashMinor !== currentQuote.amountMinor ? <> (mercancía {formatMinor(currentQuote.amountMinor)}; ajustado al redondeo del cobro y a las denominaciones de la caja)</> : null}.
+          </p>}
+          {!canExecuteFull
+            ? <p className={styles.help}>Se requieren permisos para mover y aprobar operaciones financieras.</p>
+            : requestable
+              ? <>
+                <button type='button' className={styles.primary} disabled={editLocked || missing.length > 0} aria-busy={working}
+                  aria-describedby={missing.length > 0 ? 'cancellation-missing' : undefined} onClick={requestFull}>
+                  {working ? 'Procesando…' : cash ? 'Registrar cancelación en efectivo' : 'Solicitar cancelación total'}
+                </button>
+                {missing.length > 0 && <p id='cancellation-missing' className={styles.missing}>Falta: {missing.join(' · ')}</p>}
+              </>
+              : <button type='button' className={styles.primary} disabled={editLocked || reason.trim() === '' || !acknowledged} onClick={cancelUnpaid}>
+                Rechazar pedido sin cobro
+              </button>}
+        </div>}
+        {!requestable && !isUnpaid && !operationActive && <p className={styles.note}>
+          La venta no puede cancelarse automáticamente en su estado actual. Revisa las observaciones o solicita revisión manual.
+        </p>}
+      </aside>}
+    </div>
   </main>
 }

@@ -1,4 +1,6 @@
-.root { display: grid; gap: 8px; min-width: 0; container-type: inline-size; }
+/* z-index: los popovers (periodo, mesa, orden) quedan por encima del tablero de columnas.
+   container-type crea stacking context, por eso se eleva el root completo. */
+.root { display: grid; gap: 8px; min-width: 0; container-type: inline-size; position: relative; z-index: 40; }
 .bar {
   --control-h: 50px;
   display: grid;
@@ -25,7 +27,19 @@
 .period button[aria-haspopup='dialog'] { min-height: var(--control-h); height: var(--control-h); padding-block: 0; }
 .search input { height: 100%; }
 .select > div { margin: 0; }
-.actions button { width: var(--control-h); height: var(--control-h); min-width: 0; padding: 0; margin: 0; display: grid; place-items: center; }
+/* Acciones con el mismo lenguaje visual que los selects (borde gris, radio y alto de control). */
+.actions button {
+  width: var(--control-h); height: var(--control-h); min-width: 0; padding: 0; margin: 0;
+  display: grid; place-items: center; box-sizing: border-box;
+  border: 1px solid var(--color-neutral-gray-silver); border-radius: var(--border-radius-2xs);
+  background: var(--color-background-white);
+}
+.actions button > span { width: 100%; height: 100%; justify-content: center; }
+/* Button envuelve el icono en un Column con margen lateral (8px) que lo desplaza. */
+.actions button > span > div { margin: 0 !important; width: auto !important; }
+.actions button[aria-busy='true'] { cursor: progress; }
+.actions button:hover:not(:disabled) { border-color: var(--color-text-black); }
+.actions button:focus-visible { outline: 2px solid var(--color-secondary-blue); outline-offset: 2px; }
 
 @container (min-width: 1200px) {
   .bar {

@@ -25,6 +25,7 @@ import {
   AwesomeModal,
   Button,
   CardProductSimple,
+  CashRoundingNotice,
   Checkbox,
   Column,
   Divider,
@@ -57,28 +58,32 @@ import { useStoreSettings } from '../../../hooks/useAppSettings'
 import { SALE_PRINTER_DESTINATION } from '../../configuration/printers/queries'
 import { ModalScanner } from '../../ModalScanner'
 import { useExtraImageMap, withExtraImages } from '../../product/extras/useExtraImageMap'
+import { checkoutTaxLine } from '../tax/taxDisplay'
 import { CashPOSPanel } from './CashPOSPanel'
-import { buildSaleOverview } from './saleOverview'
 import { CashRealtimeStatus } from './CashRealtimeStatus'
 import { canEditProductFromPos } from './catalog-permissions'
 import { resolveCheckoutAction } from './checkout-action'
+import { resolveRecoveryPhase } from './checkout-outcome'
 import {
   getAsideVisibility, resolveAsideRequest, shouldOpenRecoveryAside
 } from './checkout-visibility'
 import { commitmentLocatorErrorMessage } from './commitment-locator-error'
 import { CreateProductDrawer } from './CreateProductDrawer'
 import { DeliveryCheckoutPanel } from './DeliveryCheckoutPanel'
-import { TipField } from './TipField'
+import { getModalRoundingProps } from './modal-rounding'
 import { useModalLayer } from './modalLayers'
 import { ModalSales } from './ModalSales'
 import { PaymentSetupNotice } from './PaymentSetupNotice'
 import { ProductNotFoundDialog } from './ProductNotFoundDialog'
 import { buildPreviewReceipt, formatReceiptMoney } from './receipt/financial-receipt'
-import { receiptPrintPlan, type ReceiptPrintPlan, type ReceiptPrintStatus } from './receipt/print-plan'
+import {
+ type ReceiptPrintPlan, receiptPrintPlan, type ReceiptPrintStatus 
+} from './receipt/print-plan'
 import { GET_CONFIRMED_RECEIPT } from './receipt/queries'
+import { RecoveryPanel } from './RecoveryPanel'
 import { createInvoiceSnapshot } from './sale-invoice-snapshot'
+import { buildSaleOverview } from './saleOverview'
 import { canApproveDiscount, validateSaleRules } from './saleRules'
-import { checkoutTaxLine } from '../tax/taxDisplay'
 import { SubItems } from './SubItems'
 import { SuccessSaleModal } from './Success'
 import { isTableBusy } from './tableBusy'
@@ -87,6 +92,7 @@ import {
   afterTableSend, canOfferSendToTable, cartAfterSend, createAttemptKeys, createSingleFlight, saleSubmitBlocker, sendOrderToTable, shouldRememberOpened,
   tableSendBlocker, type TableTarget
 } from './tableTarget'
+import { TipField } from './TipField'
 
 /* =========================================================
    SALES TABLE CONFIGURATION
@@ -197,6 +203,7 @@ export const CreateSales = ({
     setAlertBox,
     setMessagesToast,
     setSalesOpen,
+    pendingOrderToOpen,
     handleClick
   } = useContext(Context)
 
@@ -370,6 +377,7 @@ export const CreateSales = ({
     handleIncrementExtra,
     sumExtraProducts,
     handleDecrementExtra,
+    handleSetExtraQuantity,
     handleRemoveExtra,
     loadingExtraProduct,
     disabledModalItems,
@@ -733,6 +741,7 @@ export const CreateSales = ({
     handleUpdateAllExtra,
     handleIncrementExtra,
     handleDecrementExtra,
+    handleSetExtraQuantity,
     handleRemoveExtra,
     handleAddOptional,
     dataExtra: dataExtraWithImages,
@@ -1003,7 +1012,6 @@ export const CreateSales = ({
   const pendingRecovery = Boolean(pendingCashReference || cashStorageIssue)
   const handleRecoverPayment = async (retry = false) => {
     if (recoveryLockRef.current || paymentBusy) { return }
-    if (!retry && !window.confirm('Si se encuentra evidencia del cobro original, se recuperará el comprobante y se limpiará el carrito actual. ¿Continuar?')) { return }
     recoveryLockRef.current = true
     setIsRecoveringPayment(true)
     try {
@@ -1013,28 +1021,25 @@ export const CreateSales = ({
       sendNotification({ title: 'Revisión de cobro', backgroundColor: 'warning', description: e instanceof Error ? e.message : 'No fue posible verificar el cobro.' })
     } finally { recoveryLockRef.current = false; setIsRecoveringPayment(false) }
   }
+  const recoveryPhase = resolveRecoveryPhase({
+    pendingReference: pendingCashReference, storageIssue: cashStorageIssue,
+    canRetry: canRetryPendingCashSale, canDiscard: canDiscardPendingCash, cartAvailable: hasCartItems
+  })
   // Recover inside the existing checkout; the panel must not be rendered in the printable receipt.
-  const recoverySection = pendingRecovery ? <section role='status' style={{ padding: 12, border: '1px solid var(--color-border,#ddd)', borderRadius: 8 }}>
-    <strong>{pendingCashReference ? `Cobro pendiente: ${pendingCashReference}` : 'Revisión de caja requerida'}</strong>
-    <p>{cashStorageIssue || 'No vuelvas a cobrar. Verifica la venta original antes de continuar.'}</p>
-    {pendingCashReference && <>
-      <Button disabled={paymentBusy} onClick={() => void handleRecoverPayment(false)}>Verificar cobro anterior</Button>
-      {canRetryPendingCashSale && <Button disabled={paymentBusy} onClick={() => void handleRecoverPayment(true)}>Reintentar el mismo registro</Button>}
-      {canDiscardPendingCash && (
-        <Button
-          disabled={paymentBusy}
-          onClick={() => {
-            if (!window.confirm(`El servidor confirma que ${pendingCashReference} no tiene ningún cobro. ¿Descartar el intento y continuar?`)) { return }
-            void discardPendingCashReference().catch((e: unknown) => {
-              sendNotification({ title: 'Revisión de cobro', backgroundColor: 'warning', description: e instanceof Error ? e.message : 'No fue posible descartar el intento.' })
-            })
-          }}
-        >
-          Descartar intento (no se cobró)
-        </Button>
-      )}
-    </>}
-  </section> : null
+  // F-09: consequences are confirmed inline in the panel (no window.confirm).
+  const recoverySection = pendingRecovery ? (
+    <RecoveryPanel
+      phase={recoveryPhase}
+      busy={paymentBusy}
+      onVerify={() => { void handleRecoverPayment(false) }}
+      onRetry={() => { void handleRecoverPayment(true) }}
+      onDiscard={() => {
+        void discardPendingCashReference().catch((e: unknown) => {
+          sendNotification({ title: 'Revisión de cobro', backgroundColor: 'warning', description: e instanceof Error ? e.message : 'No fue posible descartar el intento.' })
+        })
+      }}
+    />
+  ) : null
   const paymentConfirmation = cashControl.enabled && cashCheckout?.hasItems ? (
     <Checkbox
       checked={paymentConfirmed}
@@ -1060,8 +1065,10 @@ export const CreateSales = ({
     session: cashControl.session,
     actorId: cashControl.access?.actorId
   }, canAny), [canAny, cashControl.access?.actorId, cashControl.enabled, cashControl.known, cashControl.registerId, cashControl.registers, cashControl.session])
+  const ownCashSessionOpen = cashControl.session?.status === 'OPEN' &&
+    cashControl.session.openedBy === cashControl.access?.actorId
   const cashSectionSummary = !cashControl.known ? 'Consultando…'
-    : cashControl.session?.status === 'OPEN' ? 'Caja abierta' : 'Requiere revisión'
+    : ownCashSessionOpen ? 'Tu caja está abierta' : 'Requiere revisión'
   const deliverySection = <DeliveryCheckoutPanel checkout={deliveryCheckout} disabled={paymentBusy || pendingRecovery || isOpeningCash} />
   const accountingSummary = cashCheckout?.amountsValid && cashCheckout.hasItems && cartIntegrity?.valid
     ? { gross: cartIntegrity.gross, discount: cartIntegrity.discount, net: cartIntegrity.net, tax: checkoutTaxLine(cartTaxTotals) }
@@ -1265,8 +1272,15 @@ export const CreateSales = ({
       <TipField tip={tip ?? 0} consumption={cashCheckout.subtotal} configuredPercent={storeSettings.suggestedTipPercent}
         onTipChange={handleTipChange} disabled={paymentBusy || pendingRecovery || isOpeningCash} />
     ) : null,
+    // La propina cambia el total y anula el redondeo aceptado en el carrito: se vuelve a ofrecer aquí.
+    // Mismo consentimiento explícito (accept) de useSales; nada se redondea sin la acción del cajero.
+    ...getModalRoundingProps(cashRounding, (rounding) => (
+      <CashRoundingNotice rounding={rounding} compact disabled={paymentBusy || pendingRecovery || isOpeningCash} />
+    )),
     recoverySection,
-    paymentConfirmationSection: paymentConfirmation ? (
+    // Already confirmed in the checkout: not asked twice. A change in the preview (tip, rounding)
+    // clears the confirmation in useSales and the checkbox comes back here.
+    paymentConfirmationSection: paymentConfirmation && !paymentConfirmed ? (
       <Checkbox
         checked={paymentConfirmed}
         disabled={!paymentConfirmationReady || paymentBusy || isOpeningCash || pendingRecovery}
@@ -1546,6 +1560,9 @@ export const CreateSales = ({
   const renderGenerateSales = (variant: 'modal' | 'embedded') => (
     <GenerateSalesPkg
       variant={variant}
+      // F2 buscar, F4 cobrar (pkg-components/pos-shortcuts.ts); solo actúa la variante visible.
+      keyboardShortcuts
+      salePanelStorageKey={cashControl.access?.actorId ? `venty:pos-sale-panel:${cashControl.access.actorId}` : undefined}
       tableMode={tableMode === null ? null : {
         tableName: tableMode.tableName,
         kind: tableMode.kind,
@@ -1560,6 +1577,7 @@ export const CreateSales = ({
 
         // Datos que se mostrarán en el listado.
         pendingOrders={activePendingOrders}
+        requestedPendingOrderId={modalShow ? pendingOrderToOpen : null}
         pendingOrdersCount={pendingOrdersCount}
         totalStoredOrdersCount={pendingOrders.length}
         isPendingOrdersReady={isPendingOrdersReady}
@@ -1609,7 +1627,7 @@ export const CreateSales = ({
           <PaymentSetupNotice
             cashEnabled={cashControl.enabled}
             cashKnown={cashControl.known}
-            sessionOpen={cashControl.session?.status === 'OPEN'}
+            sessionOpen={ownCashSessionOpen}
             policyLoading={cashSessionPaymentPolicy.loading}
             policyError={Boolean(cashSessionPaymentPolicy.error)}
             configured={sessionPaymentSelection.configured}
@@ -1636,6 +1654,7 @@ export const CreateSales = ({
         cashCheckout={cashCheckout}
         cashRounding={cashRounding}
         onCashReceivedChange={handleCashReceivedChange}
+        authorizationReference={authorizationReference}
         productsFood={productsFood}
         propsSliderCategory={restPropsSliderCategory}
         setShow={(show) => {

@@ -131,18 +131,8 @@ export const OrderQuickActions: React.FC<Props> = ({
   }, [handlePrint])
 
   const showHistory = useCallback(() => {
-    const section = document.getElementById(FINANCIAL_HISTORY_ANCHOR)
-    // FinancialHistory no renderiza nada si la venta no tiene devoluciones/cancelaciones.
-    if (section && section.childElementCount > 0) {
-      section.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      return
-    }
-    sendNotification({
-      title: 'Sin movimientos',
-      description: 'Esta venta no tiene devoluciones ni cancelaciones registradas.',
-      backgroundColor: 'warning'
-    })
-  }, [sendNotification])
+    document.getElementById(FINANCIAL_HISTORY_ANCHOR)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [])
 
   const go = useCallback((path: string) => {
     setMenuOpen(false)

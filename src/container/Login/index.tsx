@@ -447,8 +447,9 @@ export const Login: React.FC<LoginProps> = () => {
                 resolve(null)
               }, 540_000)
               const listener: ElectronListener = (_event, payload) => {
-                cleanup()
                 const result = payload as { transactionId?: unknown, assertion?: unknown, status?: unknown } | undefined
+                if (result?.transactionId !== transactionId) {return}
+                cleanup()
                 if (result?.status !== 'success' || typeof result.transactionId !== 'string' || typeof result.assertion !== 'string') {
                   resolve(null)
                   return

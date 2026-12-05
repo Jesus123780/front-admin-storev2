@@ -73,7 +73,8 @@ test.describe.serial('Pedidos V2 — tablero, tabla y detalle', () => {
     await expect(concluded.getByRole('button', { name: `Ver detalle de la orden ${saleCode}` })).toBeVisible()
     await expect(concluded).toContainText(/\$\s?14\.000/)
     await expect(concluded).toContainText('2 productos')
-    await expect(page.getByRole('list', { name: 'Resumen de órdenes' })).toContainText('1 concluida')
+    // global-setup records a seed sale in Tienda A (Rewards unlocks invitations with the first sale).
+    await expect(page.getByRole('list', { name: 'Resumen de órdenes' })).toContainText('2 concluidas')
     await page.screenshot({ path: 'test-results/orders-board-1440.png', fullPage: false })
 
     // Minimap (HorizontalScrollWrapper): clicking its right end scrolls the board to the last columns.

@@ -49,6 +49,64 @@
   );
 }
 
+.itemQuantityEditable {
+  position: relative;
+  cursor: pointer;
+}
+
+.itemQuantityEditable:has(.quantityWrapper:focus-within) {
+  z-index: 1;
+  border-color: transparent;
+}
+
+.itemQuantityEditable::before,
+.itemQuantityEditable::after {
+  pointer-events: none;
+  box-sizing: border-box;
+  z-index: 1;
+  content: '';
+  position: absolute;
+  inset: -1px;
+  visibility: hidden;
+  border-radius: inherit;
+  border-top: 1px solid var(--color-background-primary);
+  border-right: 1px solid var(--color-background-primary);
+}
+
+.itemQuantityEditable::before {
+  transform: rotate(180deg);
+}
+
+.itemQuantityEditable:has(.quantityWrapper:focus-within)::before,
+.itemQuantityEditable:has(.quantityWrapper:focus-within)::after {
+  visibility: visible;
+  animation: drawQuantityBorder 320ms linear both;
+}
+
+@keyframes drawQuantityBorder {
+  /* El trazo nace donde el arco se une con el lado recto. */
+  0% {
+    clip-path: inset(
+      0
+      calc(100% - var(--border-radius-sm, 8px))
+      calc(100% - var(--border-radius-sm, 8px))
+      var(--border-radius-sm, 8px)
+    );
+  }
+
+  16% {
+    clip-path: inset(0 78% calc(100% - var(--border-radius-sm, 8px)) 0);
+  }
+
+  70% {
+    clip-path: inset(0 0 calc(100% - var(--border-radius-sm, 8px)) 0);
+  }
+
+  100% {
+    clip-path: inset(0);
+  }
+}
+
 /* =========================================
    INFORMATION
 ========================================= */
@@ -146,6 +204,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.itemQuantityEditable .quantityWrapper {
+  --quantity-focus-outline: none;
+}
+
+.itemQuantityEditable .quantityWrapper input:focus {
+  outline: none;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .deleteWrapper {
@@ -363,6 +431,8 @@
 ========================================= */
 
 @media (prefers-reduced-motion: reduce) {
+  .itemQuantityEditable::before,
+  .itemQuantityEditable::after,
   .item,
   .deleteButton,
   .quantityWrapper,

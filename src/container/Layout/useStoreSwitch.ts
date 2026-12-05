@@ -27,6 +27,7 @@ export interface SwitchOption {
   value: string
   label: string
   hint?: string
+  isOwner?: boolean
   kind: 'store' | 'account' | 'action'
 }
 
@@ -42,7 +43,10 @@ export interface StepUp {
 }
 
 export const roleHint = (isOwner: boolean, roleName?: string | null): string =>
-  isOwner ? 'Propietario' : roleName?.trim() || 'Empleado'
+  isOwner ? 'SUPERADMIN' : roleName?.trim() || 'Empleado'
+
+export const roleLabel = (role: string, isOwner: boolean): string =>
+  isOwner ? 'SUPERADMIN' : `Rol: ${role}`
 
 /**
  * Estado y acciones para moverse entre los comercios de la persona:
@@ -87,22 +91,24 @@ export const useStoreSwitch = (idStore: string) => {
 
   const stores = useMemo(() => data?.myStores ?? [], [data])
   const current = stores.find(store => store.idStore === idStore)
-  const linkedOwnerEmail = linked.find(account =>
+  const linkedOwners = useMemo(() => linked.filter(account =>
     account.stores.some(store => store.idStore === idStore && store.isOwner)
-  )?.email
+  ), [linked, idStore])
+  const linkedOwnerEmail = linkedOwners[0]?.email
+  const linkedOwnerIds = useMemo(() => linkedOwners.map(account => account.userId), [linkedOwners])
 
   const groups = useMemo<SwitchGroup[]>(() => [
     {
       label: 'Cuenta actual',
       options: stores.map(store => ({
-        value: `store|${store.idStore}`, label: store.storeName, hint: roleHint(store.isOwner, store.roleName), kind: 'store' as const
+        value: `store|${store.idStore}`, label: store.storeName, hint: roleHint(store.isOwner, store.roleName), isOwner: store.isOwner, kind: 'store' as const
       }))
     },
     ...linked.map(account => ({
       label: account.email,
       options: account.stores.length > 0
         ? account.stores.map(store => ({
-            value: `account|${account.userId}|${store.idStore}`, label: store.storeName, hint: roleHint(store.isOwner, store.roleName), kind: 'account' as const
+            value: `account|${account.userId}|${store.idStore}`, label: store.storeName, hint: roleHint(store.isOwner, store.roleName), isOwner: store.isOwner, kind: 'account' as const
           }))
         : [{ value: `account|${account.userId}`, label: 'Abrir cuenta', hint: 'Sin comercios activos', kind: 'account' as const }]
     })),
@@ -198,6 +204,7 @@ export const useStoreSwitch = (idStore: string) => {
     stores,
     current,
     linkedOwnerEmail,
+    linkedOwnerIds,
     groups,
     selectedValue,
     switching,

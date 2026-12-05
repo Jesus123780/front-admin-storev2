@@ -26,6 +26,7 @@ export interface PrinterDevice {
   model?: string | null
   state: 'ready' | 'busy' | 'stopped' | 'offline' | 'unknown'
   reasons: string[]
+  pendingJobs?: number | null
   isSystemDefault: boolean
   isConfiguredDefault: boolean
   eligible: boolean
@@ -280,11 +281,13 @@ export function requireMutationData<T> (
   return payload as T
 }
 
+export const PAUSED_PRINTER_HELP = 'La cola está en pausa. En el equipo donde está instalada la impresora, abre Impresoras y escáneres, selecciona la impresora y abre su cola. Revisa los trabajos pendientes antes de pulsar «Reanudar». Después, vuelve a enviar la prueba.'
+
 export const testResultMessage = (r: { success: boolean, code?: string | null, uncertain: boolean }): string => {
   if (r.success) {return 'Prueba enviada. Revisa la impresora.'}
   if (r.uncertain) {return 'La impresora pudo haber recibido la prueba. Revisa el papel antes de repetir.'}
   const known: Record<string, string> = {
-    PRINTER_STOPPED: 'La cola de la impresora está en pausa en el sistema. Reanúdala y vuelve a intentar.',
+    PRINTER_STOPPED: PAUSED_PRINTER_HELP,
     PRINTER_NOT_FOUND: 'La impresora no está conectada.',
     PROTOCOL_UNSUPPORTED: 'Esta impresora no es compatible con tickets.',
     QUEUE_FULL: 'Hay muchos trabajos en cola. Espera unos segundos.'

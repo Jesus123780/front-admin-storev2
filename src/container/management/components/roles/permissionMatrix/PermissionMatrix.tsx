@@ -1,10 +1,10 @@
 'use client'
 
 import {
- Button, CheckboxCubeToMemo, Icon, InputQuery, StatusTag, Tag
+ Button, CheckboxCubeToMemo, Icon, InputQuery, Options, StatusTag, Tag
 } from 'pkg-components'
 import {
- type MouseEvent, useContext, useId, useLayoutEffect, useMemo, useRef, useState
+ type MouseEvent, useContext, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore
 } from 'react'
 
 import { Context } from '@/context/Context'
@@ -12,7 +12,9 @@ import { Context } from '@/context/Context'
 import {
  ACTION_LABELS, ACTIONS, countPermissions 
 } from '../../../helpers'
-import type { PermissionMatrixProps, RolePermissions } from '../../../types'
+import type {
+ PermissionMatrixProps, PermissionMatrixRow, RolePermissions 
+} from '../../../types'
 import styles from './PermissionMatrix.module.css'
 import {
  ACTION_META, type ActionFamily, applyPreset, DEFAULT_ICON, FAMILY_LABELS, LEGACY_ICON, matchesFilter, PRESETS, ROW_FILTERS,
@@ -38,9 +40,19 @@ const FAMILY_TAGS: ReadonlyArray<{ family: ActionFamily, color: 'secondary' | 's
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
+const COMPACT_QUERY = '(max-width: 64rem)'
+const subscribeCompact = (listener: () => void) => {
+  const query = window.matchMedia?.(COMPACT_QUERY)
+  query?.addEventListener('change', listener)
+  return () => query?.removeEventListener('change', listener)
+}
+const getCompact = () => window.matchMedia?.(COMPACT_QUERY)?.matches ?? false
+const getDesktop = () => false
+
 interface ModuleToggleProps {
   id: string
   label: string
+  visibleLabel?: string
   checked: boolean
   partial: boolean
   disabled: boolean
@@ -48,7 +60,7 @@ interface ModuleToggleProps {
 }
 
 /** Row-level toggle. CheckboxCubeToMemo ignores `indeterminate`, so the native state is set here. */
-function ModuleToggle({ id, label, checked, partial, disabled, onChange }: ModuleToggleProps) {
+function ModuleToggle({ id, label, visibleLabel, checked, partial, disabled, onChange }: ModuleToggleProps) {
   const wrapper = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     const input = wrapper.current?.querySelector('input')
@@ -57,7 +69,7 @@ function ModuleToggle({ id, label, checked, partial, disabled, onChange }: Modul
   return (
     <span className={styles.module_toggle} data-partial={partial || undefined} ref={wrapper}>
       <CheckboxCubeToMemo checked={checked} disabled={disabled} id={id} size='sm'
-        label={<span className={styles.sr_only}>{label}</span>}
+        label={<><span className={styles.sr_only}>{label}</span>{visibleLabel && <span aria-hidden='true'>{visibleLabel}</span>}</>}
         onChange={event => onChange(event.target.checked)} />
     </span>
   )
@@ -65,8 +77,10 @@ function ModuleToggle({ id, label, checked, partial, disabled, onChange }: Modul
 
 export function PermissionMatrix({ catalog, value, disabled = false, onChange, icons }: PermissionMatrixProps) {
   const id = useId()
+  const compact = useSyncExternalStore(subscribeCompact, getCompact, getDesktop)
   const { sendNotification } = useContext(Context) as unknown as { sendNotification?: Notify }
   const notify: Notify = options => sendNotification?.(options)
+  const [catalogOpen, setCatalogOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<RowFilter>('all')
   const [undo, setUndo] = useState<{ before: RolePermissions, after: RolePermissions, catalog: PermissionMatrixProps['catalog'] } | null>(null)
@@ -118,6 +132,40 @@ export function PermissionMatrix({ catalog, value, disabled = false, onChange, i
   const bulkLabel = `${all ? 'Quitar' : 'Seleccionar'} todo el catálogo${hidden > 0
     ? ` (${hidden} ${hidden === 1 ? 'oculto' : 'ocultos'})` : ''}`
 
+  const emptyMessage = !rows.length ? 'No hay módulos disponibles para configurar permisos.'
+    : filter !== 'all' && searched.length ? 'Ningún módulo coincide con este filtro.' : 'No se encontraron módulos.'
+
+  const undoButton = canUndo && (
+    <Button border='none' iconName='IconReload' iconSize={14} padding='var(--spacing-sm) var(--spacing-md)' type='button'
+      onClick={() => {
+        onChange(undo.before)
+        setUndo(null)
+        notify({ title: 'Cambio deshecho', description: 'Los permisos volvieron a como estaban.', backgroundColor: 'success' })
+      }}>Deshacer</Button>
+  )
+
+  const bulkButton = (
+    <Button disabled={disabled || !editable.length} padding='var(--spacing-sm) var(--spacing-lg)' type='button'
+      onClick={() => changeAndNotify(applyRange(value, editable, allRange(editable.length, !all)),
+        plural(editable.length, 'módulo', 'módulos'))}>
+      {bulkLabel}
+    </Button>
+  )
+
+  const presets = PRESETS.map(preset => (
+    <button className={styles.preset} disabled={disabled || !editable.length} key={preset.id}
+      title={compact ? undefined : preset.description} type='button'
+      onClick={() => changeAndNotify(applyPreset(value, editable, preset.actions), `la plantilla «${preset.label}»`)}>
+      <Icon color='currentColor' icon={preset.icon} size={14} />
+      {compact ? <span><strong>{preset.label}</strong><small>{preset.description}</small></span> : preset.label}
+    </button>
+  ))
+
+  function changeAction(row: number, column: number, checked: boolean) {
+    const cell = { row, column }
+    change(applyRange(value, visible, { start: cell, end: cell, checked }))
+  }
+
   /** Touch and pen: the whole cell toggles, not only the 16px box. Mouse clicks go through the range gesture. */
   function cellClick(event: MouseEvent<HTMLTableCellElement>) {
     if ((event.target as Element).closest('label, input')) {return}
@@ -141,7 +189,7 @@ export function PermissionMatrix({ catalog, value, disabled = false, onChange, i
           </span>
           <strong>{coverage}%</strong>
         </div>
-        <div aria-label='Colores por tipo de acción' className={styles.legend} role='list'>
+        {!compact && <div aria-label='Colores por tipo de acción' className={styles.legend} role='list'>
           {FAMILY_TAGS.map(item => (
             <span key={item.family} role='listitem'>
               <Tag backgroundColor={item.background} color={item.color} rounded='full' size='sm' textTransform='none' variant='soft'>
@@ -150,7 +198,7 @@ export function PermissionMatrix({ catalog, value, disabled = false, onChange, i
               </Tag>
             </span>
           ))}
-        </div>
+        </div>}
       </div>
 
       <div className={styles.matrix_tools}>
@@ -158,151 +206,219 @@ export function PermissionMatrix({ catalog, value, disabled = false, onChange, i
           <InputQuery aria-label='Buscar módulos' className={styles.search_query} dataForm={{ search }}
             placeholder='Buscar módulos' handleChange={event => setSearch(event.target.value)} />
         </div>
-        <div aria-label='Filtrar módulos' className={styles.filters} role='group'>
-          {ROW_FILTERS.map(item => (
-            <button aria-pressed={filter === item.id} className={styles.filter_chip} key={item.id} type='button'
-              onClick={() => setFilter(item.id)}>
-              {item.label}<span className={styles.filter_count}>{filterCounts[item.id]}</span>
-            </button>
-          ))}
-        </div>
-        <div className={styles.tool_actions}>
-          {canUndo && (
-            <Button border='none' iconName='IconReload' iconSize={14} padding='var(--spacing-sm) var(--spacing-md)' type='button'
-              onClick={() => {
-                onChange(undo.before)
-                setUndo(null)
-                notify({ title: 'Cambio deshecho', description: 'Los permisos volvieron a como estaban.', backgroundColor: 'success' })
-              }}>Deshacer</Button>
-          )}
-          <Button disabled={disabled || !editable.length} padding='var(--spacing-sm) var(--spacing-lg)' type='button'
-            onClick={() => changeAndNotify(applyRange(value, editable, allRange(editable.length, !all)),
-              plural(editable.length, 'módulo', 'módulos'))}>
-            {bulkLabel}
-          </Button>
-        </div>
-      </div>
-
-      <div className={styles.presets_row}>
-        <span className={styles.presets_label}>Plantillas</span>
-        {PRESETS.map(preset => (
-          <button className={styles.preset} disabled={disabled || !editable.length} key={preset.id} title={preset.description} type='button'
-            onClick={() => changeAndNotify(applyPreset(value, editable, preset.actions), `la plantilla «${preset.label}»`)}>
-            <Icon color='currentColor' icon={preset.icon} size={14} />
-            {preset.label}
-          </button>
-        ))}
-        <div aria-atomic='true' aria-live='polite' className={styles.status} id={`${id}-help`}>
-          {preview
-            ? <><StatusTag label={previewLabel} size='sm' tone={preview.checked ? 'progress' : 'review'} />
-              <span className={styles.hint}>Esc cancela</span></>
-            : disabled
-              ? <StatusTag label='Solo lectura' size='sm' tone='expired' />
-              : <span className={styles.hint} data-drag>
-                <Icon color='currentColor' icon='IconDrag' size={12} /> Arrastra sobre las casillas para cambiar varias a la vez
-              </span>}
-        </div>
-      </div>
-
-      <div aria-describedby={`${id}-help`} aria-label='Tabla de permisos' className={styles.table_scroll}
-        data-disabled={disabled || undefined} role='region' tabIndex={0}>
-        <table aria-label='Módulos y acciones' className={styles.permission_table}
-          data-dragging={preview ? true : undefined} {...handlers}>
-          <colgroup>
-            <col className={styles.module_column} />
-            {ACTIONS.map(action => <col key={action} />)}
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope='col'>Módulo</th>
-              {ACTIONS.map(action => (
-                <th data-family={ACTION_META[action].family} key={action} scope='col'
-                  title={`${ACTION_LABELS[action]} · ${FAMILY_LABELS[ACTION_META[action].family]}`}>
-                  <span aria-hidden='true' className={styles.action_icon}>
-                    <Icon color='currentColor' icon={ACTION_META[action].icon} size={14} />
-                  </span>
-                  {ACTION_LABELS[action]}
-                </th>
+        {compact ? (
+          <select aria-label='Filtrar módulos' className={styles.filter_select} value={filter}
+            onChange={event => setFilter(event.target.value as RowFilter)}>
+            {ROW_FILTERS.map(item => <option key={item.id} value={item.id}>{item.label} ({filterCounts[item.id]})</option>)}
+          </select>
+        ) : (
+          <>
+            <div aria-label='Filtrar módulos' className={styles.filters} role='group'>
+              {ROW_FILTERS.map(item => (
+                <button aria-pressed={filter === item.id} className={styles.filter_chip} key={item.id} type='button'
+                  onClick={() => setFilter(item.id)}>
+                  {item.label}<span className={styles.filter_count}>{filterCounts[item.id]}</span>
+                </button>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((row, r) => {
-              const selected = selectedFor(value, row.subject)
-              const assigned = row.actions.filter(action => selected.includes(action)).length
-              const status = statuses.get(row.subject) ?? 'none'
-              const complete = status === 'complete'
-              const partial = status === 'partial'
-              // Stored actions without a column can only be shown as text.
-              const unknown = selected.filter(action => !ACTIONS.includes(action))
-              const icon = row.legacy ? LEGACY_ICON : icons?.[row.subject] ?? VIEW_ICONS[row.subject] ?? DEFAULT_ICON
-              return (
-                <tr data-legacy={row.legacy || undefined} data-status={status} key={row.subject}>
-                  <th scope='row' title={row.subject !== row.label ? `${row.label} (${row.subject})` : row.label}>
-                    <span className={styles.module_head}>
-                      {row.actions.length > 0
-                        ? <ModuleToggle checked={complete} disabled={disabled}
-                          id={`${id}-all-${r}`} label={`Todos los permisos de ${row.label}`} partial={partial}
-                          onChange={checked => change(applyRange(value, [row], allRange(1, checked)))} />
-                        : <span aria-hidden='true' className={styles.toggle_spacer} />}
-                      <span aria-hidden='true' className={styles.module_icon}>
-                        <Icon color='currentColor' icon={icon} size={16} />
-                      </span>
-                      <span className={styles.module_text}>
-                        <span className={styles.module_name}>{row.label}</span>
-                        {unknown.length > 0 && (
-                          <small className={styles.module_key}>Conservados: {unknown.map(actionLabel).join(', ')}</small>
-                        )}
-                      </span>
-                      <span className={styles.module_tag}>
-                        {row.legacy && <StatusTag label='Fuera del catálogo' size='sm' tone='review' />}
-                        {complete && <StatusTag label='Completo' size='sm' tone='success' />}
-                        {partial && <StatusTag hideIcon label={`${assigned}/${row.actions.length}`} size='sm' tone='progress'
-                          title={`${assigned} de ${row.actions.length} permisos asignados`} />}
-                      </span>
-                    </span>
-                  </th>
-                  {ACTIONS.map((action, c) => {
-                    const allowed = row.actions.includes(action)
-                    const stored = selected.includes(action)
-                    const inRange = preview !== null && containsCell(preview, r, c)
-                    const highlighted = allowed && inRange
-                    const checked = highlighted && preview ? preview.checked : stored
-                    const label = `${ACTION_LABELS[action]} en ${row.label}`
-                    const state = allowed ? (stored ? 'on' : 'off') : (stored ? 'retained' : 'na')
-                    return (
-                      <td data-column={c} data-family={ACTION_META[action].family} data-row={r} data-state={state} key={action}
-                        data-preview={highlighted ? (checked ? 'add' : 'remove') : inRange ? 'skip' : undefined}
-                        data-editable={allowed && !disabled || undefined}
-                        onClick={allowed && !disabled ? cellClick : undefined}>
-                        {allowed || stored ? (
-                          <span className={styles.permission_cell}
-                            title={allowed ? undefined : 'Permiso histórico: se conserva al guardar, pero ya no se puede editar'}>
-                            <CheckboxCubeToMemo checked={checked} disabled={disabled || !allowed}
-                              id={`${id}-${r}-${c}`} label={<span className={styles.sr_only}>{label}</span>}
-                              size='sm' onChange={event => {
-                                const cell = { row: r, column: c }
-                                change(applyRange(value, visible, { start: cell, end: cell, checked: event.target.checked }))
-                              }} />
-                          </span>
-                        ) : (
-                          <span className={styles.not_applicable}><span aria-hidden='true'>—</span>
-                            <span className={styles.sr_only}>No aplica</span></span>
-                        )}
-                      </td>
-                    )
-                  })}
-                </tr>
-              )
-            })}
-            {!visible.length && <tr><td className={styles.empty} colSpan={ACTIONS.length + 1}>
-              <span aria-hidden='true' className={styles.empty_icon}><Icon color='currentColor' icon='IconSearch' size={20} /></span>
-              {!rows.length ? 'No hay módulos disponibles para configurar permisos.'
-                : filter !== 'all' && searched.length ? 'Ningún módulo coincide con este filtro.' : 'No se encontraron módulos.'}
-            </td></tr>}
-          </tbody>
-        </table>
+            </div>
+            <div className={styles.tool_actions}>{undoButton}{bulkButton}</div>
+          </>
+        )}
       </div>
+
+      {compact ? (
+        <>
+          <div className={styles.catalog_tools}>
+            <Options active={catalogOpen} className={styles.catalog_actions} index={`${id}-catalog`}
+              label='Plantillas y acciones' handleClick={() => setCatalogOpen(open => !open)}>
+              <div className={styles.catalog_options}>
+                <div className={styles.compact_presets}>{presets}</div>
+                {bulkButton}
+              </div>
+            </Options>
+            {undoButton}
+          </div>
+          {disabled && <span className={styles.read_only}><StatusTag label='Solo lectura' size='sm' tone='expired' /></span>}
+          {visible.length > 0 ? (
+            <ul aria-label='Módulos y acciones' className={styles.module_list} role='list'>
+              {visible.map((row, index) => (
+                <PermissionModule key={row.subject} id={`${id}-compact-${index}`} row={row}
+                  selected={selectedFor(value, row.subject)} icon={icons?.[row.subject]} disabled={disabled}
+                  onToggleAll={checked => change(applyRange(value, [row], allRange(1, checked)))}
+                  onToggleAction={(column, checked) => changeAction(index, column, checked)} />
+              ))}
+            </ul>
+          ) : <p className={styles.empty} role='status'>{emptyMessage}</p>}
+        </>
+      ) : (
+        <>
+          <div className={styles.presets_row}>
+            <span className={styles.presets_label}>Plantillas</span>
+            {presets}
+            <div aria-atomic='true' aria-live='polite' className={styles.status} id={`${id}-help`}>
+              {preview
+                ? <><StatusTag label={previewLabel} size='sm' tone={preview.checked ? 'progress' : 'review'} />
+                  <span className={styles.hint}>Esc cancela</span></>
+                : disabled
+                  ? <StatusTag label='Solo lectura' size='sm' tone='expired' />
+                  : <span className={styles.hint} data-drag>
+                    <Icon color='currentColor' icon='IconDrag' size={12} /> Arrastra sobre las casillas para cambiar varias a la vez
+                  </span>}
+            </div>
+          </div>
+
+          <div aria-describedby={`${id}-help`} aria-label='Tabla de permisos' className={styles.table_scroll}
+            data-disabled={disabled || undefined} role='region' tabIndex={0}>
+            <table aria-label='Módulos y acciones' className={styles.permission_table}
+              data-dragging={preview ? true : undefined} {...handlers}>
+              <colgroup>
+                <col className={styles.module_column} />
+                {ACTIONS.map(action => <col key={action} />)}
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope='col'>Módulo</th>
+                  {ACTIONS.map(action => (
+                    <th data-family={ACTION_META[action].family} key={action} scope='col'
+                      title={`${ACTION_LABELS[action]} · ${FAMILY_LABELS[ACTION_META[action].family]}`}>
+                      <span aria-hidden='true' className={styles.action_icon}>
+                        <Icon color='currentColor' icon={ACTION_META[action].icon} size={14} />
+                      </span>
+                      {ACTION_LABELS[action]}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((row, r) => {
+                  const selected = selectedFor(value, row.subject)
+                  const assigned = row.actions.filter(action => selected.includes(action)).length
+                  const status = statuses.get(row.subject) ?? 'none'
+                  const complete = status === 'complete'
+                  const partial = status === 'partial'
+                  // Stored actions without a column can only be shown as text.
+                  const unknown = selected.filter(action => !ACTIONS.includes(action))
+                  const icon = row.legacy ? LEGACY_ICON : icons?.[row.subject] ?? VIEW_ICONS[row.subject] ?? DEFAULT_ICON
+                  return (
+                    <tr data-legacy={row.legacy || undefined} data-status={status} key={row.subject}>
+                      <th scope='row' title={row.subject !== row.label ? `${row.label} (${row.subject})` : row.label}>
+                        <span className={styles.module_head}>
+                          {row.actions.length > 0
+                            ? <ModuleToggle checked={complete} disabled={disabled}
+                              id={`${id}-all-${r}`} label={`Todos los permisos de ${row.label}`} partial={partial}
+                              onChange={checked => change(applyRange(value, [row], allRange(1, checked)))} />
+                            : <span aria-hidden='true' className={styles.toggle_spacer} />}
+                          <span aria-hidden='true' className={styles.module_icon}>
+                            <Icon color='currentColor' icon={icon} size={16} />
+                          </span>
+                          <span className={styles.module_text}>
+                            <span className={styles.module_name}>{row.label}</span>
+                            {unknown.length > 0 && (
+                              <small className={styles.module_key}>Conservados: {unknown.map(actionLabel).join(', ')}</small>
+                            )}
+                          </span>
+                          <span className={styles.module_tag}>
+                            {row.legacy && <StatusTag label='Fuera del catálogo' size='sm' tone='review' />}
+                            {complete && <StatusTag label='Completo' size='sm' tone='success' />}
+                            {partial && <StatusTag hideIcon label={`${assigned}/${row.actions.length}`} size='sm' tone='progress'
+                              title={`${assigned} de ${row.actions.length} permisos asignados`} />}
+                          </span>
+                        </span>
+                      </th>
+                      {ACTIONS.map((action, c) => {
+                        const allowed = row.actions.includes(action)
+                        const stored = selected.includes(action)
+                        const inRange = preview !== null && containsCell(preview, r, c)
+                        const highlighted = allowed && inRange
+                        const checked = highlighted && preview ? preview.checked : stored
+                        const label = `${ACTION_LABELS[action]} en ${row.label}`
+                        const state = allowed ? (stored ? 'on' : 'off') : (stored ? 'retained' : 'na')
+                        return (
+                          <td data-column={c} data-family={ACTION_META[action].family} data-row={r} data-state={state} key={action}
+                            data-preview={highlighted ? (checked ? 'add' : 'remove') : inRange ? 'skip' : undefined}
+                            data-editable={allowed && !disabled || undefined}
+                            onClick={allowed && !disabled ? cellClick : undefined}>
+                            {allowed || stored ? (
+                              <span className={styles.permission_cell}
+                                title={allowed ? undefined : 'Permiso histórico: se conserva al guardar, pero ya no se puede editar'}>
+                                <CheckboxCubeToMemo checked={checked} disabled={disabled || !allowed}
+                                  id={`${id}-${r}-${c}`} label={<span className={styles.sr_only}>{label}</span>}
+                                  size='sm' onChange={event => changeAction(r, c, event.target.checked)} />
+                              </span>
+                            ) : (
+                              <span className={styles.not_applicable}><span aria-hidden='true'>—</span>
+                                <span className={styles.sr_only}>No aplica</span></span>
+                            )}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  )
+                })}
+                {!visible.length && <tr><td className={styles.empty} colSpan={ACTIONS.length + 1}>
+                  <span aria-hidden='true' className={styles.empty_icon}><Icon color='currentColor' icon='IconSearch' size={20} /></span>
+                  {emptyMessage}
+                </td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </section>
+  )
+}
+
+interface PermissionModuleProps {
+  id: string
+  row: PermissionMatrixRow
+  selected: readonly string[]
+  icon?: NonNullable<PermissionMatrixProps['icons']>[string]
+  disabled: boolean
+  onToggleAll: (checked: boolean) => void
+  onToggleAction: (column: number, checked: boolean) => void
+}
+
+function PermissionModule({ id, row, selected, icon, disabled, onToggleAll, onToggleAction }: PermissionModuleProps) {
+  const [open, setOpen] = useState(false)
+  const status = rowStatus(row, selected)
+  const assigned = row.actions.filter(action => selected.includes(action)).length
+  const retained = selected.filter(action => !row.actions.some(allowed => allowed === action))
+  const moduleIcon = row.legacy ? LEGACY_ICON : icon ?? VIEW_ICONS[row.subject] ?? DEFAULT_ICON
+
+  return (
+    <li className={styles.module_item} data-status={status}>
+      <Options active={open} index={id} label={row.label} handleClick={() => setOpen(current => !current)}
+        icon={<span className={styles.module_icon}><Icon color='currentColor' icon={moduleIcon} size={16} /></span>}
+        endAdornment={
+          <span className={styles.module_count}>
+            {row.legacy ? 'Fuera del catálogo' : (
+              <>
+                <span aria-hidden='true'>{assigned}/{row.actions.length}</span>
+                <span className={styles.sr_only}> {assigned} de {row.actions.length} permisos asignados</span>
+              </>
+            )}
+          </span>
+        }>
+        <div className={styles.module_body}>
+          {row.actions.length > 0 && (
+            <>
+              <ModuleToggle checked={status === 'complete'} partial={status === 'partial'} disabled={disabled} id={`${id}-all`}
+                label={`Todos los permisos de ${row.label}`} visibleLabel='Todos los permisos' onChange={onToggleAll} />
+              <div className={styles.action_list}>
+                {ACTIONS.map((action, column) => row.actions.includes(action) && (
+                  <span className={styles.permission_cell} data-family={ACTION_META[action].family} key={action}>
+                    <CheckboxCubeToMemo checked={selected.includes(action)} disabled={disabled} id={`${id}-${column}`}
+                      label={<>{ACTION_LABELS[action]}<span className={styles.sr_only}> en {row.label}</span></>}
+                      size='sm' onChange={event => onToggleAction(column, event.target.checked)} />
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+          {retained.length > 0 && <p className={styles.retained}>Permisos conservados: {retained.map(actionLabel).join(', ')}</p>}
+          {!row.actions.length && !retained.length && <p className={styles.retained}>No hay permisos disponibles para este módulo.</p>}
+        </div>
+      </Options>
+    </li>
   )
 }

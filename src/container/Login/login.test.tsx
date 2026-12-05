@@ -258,6 +258,46 @@ describe('Login', () => {
         consoleError.mockRestore()
     })
 
+    it('ignora resultados Electron de otras transacciones', async () => {
+        let resultListener: ((event: unknown, payload?: unknown) => void) | undefined
+        const ipc = {
+            invoke: jest.fn(async (channel: string) => channel === 'auth-broker:prepare'
+                ? { callbackUrl: 'http://127.0.0.1:43210/auth-broker-callback', callbackSecret: 'c'.repeat(48) }
+                : undefined),
+            on: jest.fn((_channel: string, listener: (event: unknown, payload?: unknown) => void) => { resultListener = listener }),
+            removeListener: jest.fn()
+        }
+        Object.defineProperty(window, 'electron', { configurable: true, value: { ipcRenderer: ipc } })
+        const fetchMock = jest.fn()
+        Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: fetchMock })
+        fetchMock
+            .mockResolvedValueOnce({
+                ok: true,
+                status: 201,
+                json: async () => ({ success: true, data: {
+                    transactionId: 'wanted-transaction',
+                    authorizationUrl: 'https://auth-broker-service.vercel.app/authorize/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa?state=state'
+                } })
+            } as Response)
+            .mockResolvedValueOnce({
+                ok: false,
+                status: 400,
+                json: async () => ({ success: false, error: 'test stop before redirect' })
+            } as Response)
+        renderLogin({ isElectron: true })
+        fireEvent.click(screen.getByRole('button', { name: 'Continuar con Google' }))
+        await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('auth-broker:open', expect.any(String)))
+
+        act(() => resultListener?.({}, { transactionId: 'other-transaction', status: 'success', assertion: 'foreign-assertion' }))
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+
+        act(() => resultListener?.({}, { transactionId: 'wanted-transaction', status: 'success', assertion: 'valid-assertion' }))
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+        expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://localhost/api/auth/identity/complete', expect.objectContaining({
+            body: JSON.stringify({ transactionId: 'wanted-transaction', assertion: 'valid-assertion' })
+        }))
+    })
+
     it('renders the Google sign-in button in the web app', () => {
         renderLogin({ isElectron: false })
 

@@ -1,8 +1,10 @@
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { createServer, type Server } from 'node:http'
+import {
+ randomBytes, randomUUID, timingSafeEqual 
+} from 'node:crypto'
 import {
  existsSync, readFileSync, writeFileSync 
 } from 'node:fs'
+import { createServer, type Server } from 'node:http'
 import { join } from 'node:path'
 
 import { is } from '@electron-toolkit/utils'
@@ -14,6 +16,7 @@ import {
   ipcMain,
   Menu,
   MenuItem,
+  powerMonitor,
   safeStorage,
   shell
 } from 'electron'
@@ -83,7 +86,7 @@ const installationId = (dataDir: string): string => {
 
 const installationSecret = (dataDir: string): string | undefined => {
   const file = join(dataDir, 'identity-installation-secret')
-  if (!safeStorage.isEncryptionAvailable()) return undefined
+  if (!safeStorage.isEncryptionAvailable()) {return undefined}
   try {
     return safeStorage.decryptString(readFileSync(file))
   } catch {
@@ -126,7 +129,9 @@ console.info('[Main] Archivo Electron ejecutado:', __filename)
 console.info('[Main] Versión de Electron:', process.versions.electron)
 
   // No comprobar actualizaciones en dev; el servicio conserva su estado en Main.
-  initializeAutoUpdater(() => mainWindow)
+  initializeAutoUpdater(() => mainWindow, async () => {
+    await Promise.allSettled([orchestrator?.stop(), whatsapp?.stop()])
+  })
 
 
   window.once('ready-to-show', () => {
@@ -272,6 +277,11 @@ if (!primaryInstance) {
   app.whenReady().then(async () => {
     try {
       await startServices()
+      // Lid opened / resumed: WhatsApp sessions reconcile without waiting for their timers.
+      powerMonitor.on('resume', () => {
+        logEvent('power', 'resume', {})
+        whatsapp?.notifyResume()
+      })
       const portApp = await createWindow()
       installLanMenu()
       if (portApp === undefined) {

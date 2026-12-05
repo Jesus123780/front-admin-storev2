@@ -14,8 +14,8 @@ import { formatDateTime } from '../labels'
 import styles from './employeeActivity.module.css'
 
 export const EMPLOYEE_ACTIVITY = gql`
-  query employeeActivity($eId: ID, $page: Int, $max: Int) {
-    employeeActivity(eId: $eId, page: $page, max: $max) {
+  query employeeActivity($eId: ID, $performedBy: Boolean, $page: Int, $max: Int) {
+    employeeActivity(eId: $eId, performedBy: $performedBy, page: $page, max: $max) {
       total
       data {
         id
@@ -50,6 +50,7 @@ interface ActivityResult {
 
 interface Variables {
   eId: string | null
+  performedBy?: boolean
   page: number
   max: number
 }
@@ -301,14 +302,16 @@ function mergePage(previous: ActivityResult, incoming: ActivityResult): Activity
 
 interface HistoryProps {
   eId: string | null
+  performedBy?: boolean
   /** Store-wide view only: lets each row narrow the history to its employee. */
   onFocusEmployee?: (eId: string, name: string) => void
 }
 
-function EmployeeActivityHistory({ eId, onFocusEmployee }: HistoryProps) {
+function EmployeeActivityHistory({ eId, performedBy, onFocusEmployee }: HistoryProps) {
+  const filter = performedBy ? { eId, performedBy } : { eId }
   const { data, previousData, error, loading, fetchMore, refetch } = useQuery<ActivityResult, Variables>(
     EMPLOYEE_ACTIVITY, {
-      variables: { eId, page: 1, max: PAGE_SIZE },
+      variables: { ...filter, page: 1, max: PAGE_SIZE },
       fetchPolicy: 'no-cache',
       context: { queryDeduplication: false },
       notifyOnNetworkStatusChange: true
@@ -353,7 +356,7 @@ function EmployeeActivityHistory({ eId, onFocusEmployee }: HistoryProps) {
     const nextPage = page + 1
     try {
       const response = await fetchMore({
-        variables: { eId, page: nextPage, max: PAGE_SIZE },
+        variables: { ...filter, page: nextPage, max: PAGE_SIZE },
         updateQuery: (previous, { fetchMoreResult }) =>
           fetchMoreResult ? mergePage(previous, fetchMoreResult) : previous
       })
@@ -391,7 +394,7 @@ function EmployeeActivityHistory({ eId, onFocusEmployee }: HistoryProps) {
   }
 
   if (!items.length) {
-    return <AlertInfo message='Todavía no hay cambios registrados.' size='sm' type='info' />
+    return <AlertInfo message={performedBy ? 'Todavía no hay acciones registradas de este empleado.' : 'Todavía no hay cambios registrados.'} size='sm' type='info' />
   }
 
   const busy = pageState === 'loading'
@@ -463,11 +466,12 @@ function EmployeeActivityHistory({ eId, onFocusEmployee }: HistoryProps) {
 
 interface Props {
   eId?: string | null
+  performedBy?: boolean
   /** Pásalo si el historial sigue montado al cambiar de comercio. */
   storeId?: string | null
 }
 
-export function EmployeeActivity({ eId = null, storeId = null }: Props) {
+export function EmployeeActivity({ eId = null, performedBy, storeId = null }: Props) {
   // Store-wide history: a row can narrow it to one employee; the chip clears it.
   const [focus, setFocus] = useState<{ eId: string, name: string } | null>(null)
   const target = eId ?? focus?.eId ?? null
@@ -482,7 +486,7 @@ export function EmployeeActivity({ eId = null, storeId = null }: Props) {
           </button>
         </div>
       )}
-      <EmployeeActivityHistory eId={target} key={JSON.stringify([storeId, target])}
+      <EmployeeActivityHistory eId={target} performedBy={performedBy} key={JSON.stringify([storeId, target, performedBy])}
         onFocusEmployee={eId || focus ? undefined : (id, name) => setFocus({ eId: id, name })} />
     </>
   )

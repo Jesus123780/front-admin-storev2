@@ -2,6 +2,7 @@
 'use client'
 
 import { useApolloClient } from '@apollo/client'
+import dynamic from 'next/dynamic'
 import Head from 'next/head'
 import {
   usePathname,
@@ -11,6 +12,7 @@ import {
 import {
   ConfigurationScope,
   Cookies,
+  type Module,
   newMessageSubscription,
   newStoreOrderSubscription,
   paymentMethodCards,
@@ -42,6 +44,7 @@ import {
 import {
   AlertBox,
   Aside,
+  type AsideBadges,
   AwesomeModal,
   Button,
   DeliveryTime,
@@ -74,26 +77,32 @@ import {
 } from '../../hooks/useAppSettings'
 import { storeImageUrl } from '../../utils/images/storeImageUrl'
 import { playChime } from '../../utils/preferences/notificationSound'
-import { Categories } from '../categories'
-import { Clients } from '../clients'
-import { CreateSales } from '../orders/create'
 import { useDevServerStatus } from '../orders/view/hooks'
-import { Product } from '../product'
-import { ScheduleTimings } from '../schedule'
+import { MerchantLevelHeader } from '../rewards/MerchantLevelHeader'
+import { RewardsCelebrationHost } from '../rewards/RewardsCelebrationHost'
 import { AccessGuard, START_PAGE_FLAG } from './AccessGuard'
 import { AccessSync } from './AccessSync'
+import { buildAsideBadges } from './asideBadges'
 import { Footer } from './Footer/index'
 import { heights, widths } from './helpers'
 import {
   type AvailabilityStatus, inventoryQueriesToResync, shouldResyncInventory
 } from './inventoryResync'
 import { PageBreadcrumbs } from './PageBreadcrumbs'
+import { getQuickShortcutOptions, QuickShortcuts } from './QuickShortcuts'
 import { StoreMembershipCheck } from './StoreMembershipCheck'
 import { StoreSwitcher } from './StoreSwitcher'
 import styles from './styles.module.css'
 import { useNumberLocaleSync } from './useNumberLocaleSync'
 import { UserPreferencesSync } from './UserPreferencesSync'
 import { INVITATIONS_OPTION, useStoreSwitch } from './useStoreSwitch'
+import WhatsAppMessageListener from './WhatsAppMessageListener'
+
+const Categories = dynamic(() => import('../categories').then(module => module.Categories))
+const Clients = dynamic(() => import('../clients').then(module => module.Clients))
+const CreateSales = dynamic(() => import('../orders/create').then(module => module.CreateSales))
+const Product = dynamic(() => import('../product').then(module => module.Product))
+const ScheduleTimings = dynamic(() => import('../schedule').then(module => module.ScheduleTimings))
 
 /** Temporary QR sessions are store-bound. This claim is only used for display. */
 const isTemporaryStoreSession = (idStore: string): boolean => {
@@ -182,6 +191,11 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     setShowComponentModal,
     setStatus
   } = useContext(Context)
+
+  const [hasOpenedSales, setHasOpenedSales] = useState(salesOpen)
+  useEffect(() => {
+    if (salesOpen) {setHasOpenedSales(true)}
+  }, [salesOpen])
 
   const {
     value: theme
@@ -318,17 +332,17 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // User and modules
   // --------------------------------------------------
 
-  const [dataUser] = useUser()
+  const [dataUser] = useUser('')
 
   const [modulesOrder, setModulesOrder] =
-    useState<unknown[]>([])
+    useState<Module[]>([])
 
   const [updateModulesOrder] =
     useUpdateModuleOrder()
 
-  useModules({
+  const { loading: loadingModules, error: modulesError } = useModules({
     dataUser,
-    callback: (modules: unknown[]) => {
+    callback: (modules: Module[]) => {
       setModulesOrder(modules)
     }
   })
@@ -358,7 +372,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     .filter(group => group.options.length > 0), [storeSwitch.groups, storeSwitch.hasLinkedAccounts, storeSwitch.selectedValue])
 
   // Effective permissions in the active store (deny by default).
-  const { can: canAccess } = useMyAccess({ skip: !idStore })
+  const { access, can: canAccess, loading: loadingAccess, error: accessError } = useMyAccess({ skip: !idStore })
   // One realtime subscription for the whole app (only for roles that sell or see stock/tables):
   // every catalog card shows what is still sellable.
   const seesAvailability = canAccess('orders', 'create') || canAccess('inventory', 'read') || canAccess('tables', 'read')
@@ -375,18 +389,19 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     canAccess('roles', 'read') || canAccess('employees', 'read')
   const settingsHref = canSeeSettings ? '/configuration' : null
 
-  // Quick actions of the side menu, by role.
+  // Quick actions use permissions from the current store, even on its dashboard.
+  const hasCurrentAccess = Boolean(idStore && access?.idStore === idStore && !accessError)
   const asideActions = useMemo(() => ({
-    createProduct: canAccess('products', 'create'),
-    createCategory: canAccess('categories', 'create'),
-    createSale: canCreateSale,
+    createProduct: hasCurrentAccess && canAccess('products', 'create'),
+    createCategory: hasCurrentAccess && canAccess('categories', 'create'),
+    createSale: hasCurrentAccess && canCreateSale,
     editModules: canAccess('settings', 'update'),
     editDeliveryTime: canAccess('schedules', 'update'),
     editGoals: canAccess('settings', 'update') || canAccess('dashboard', 'update'),
     viewDashboard: canAccess('dashboard', 'read'),
     viewOrders: canSeeOrders,
     viewSettings: canSeeSettings
-  }), [canAccess, canCreateSale, canSeeOrders, canSeeSettings])
+  }), [hasCurrentAccess, canAccess, canCreateSale, canSeeOrders, canSeeSettings])
 
   const [count, { loading: loadingCount }] =
     useTotalSales({ skip: !canSeeSales })
@@ -411,11 +426,9 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   const [isCollapsedMenu, setIsCollapsedMenu] =
     useState(false)
 
-  const { isMobile, isTablet } = useMobile({
-    callback: ({ isMobile }: { isMobile: boolean }) => {
-      setIsCollapsedMenu(
-        isMobile ? false : isCollapsedMenu
-      )
+  const { isTablet } = useMobile({
+    callback: ({ isTablet }) => {
+      if (isTablet) { setIsCollapsedMenu(false) }
     }
   })
 
@@ -524,6 +537,16 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
 
   const [countOrders, setCountOrders] = useState(0)
 
+  // Contadores del menú lateral:
+  // - pedidos recientes: inbox de 24 h alimentado por la suscripción de pedidos (en vivo);
+  // - ventas de hoy: consulta getTodaySales sin sondeo; solo se refresca con la señal
+  //   financiera (useFinancialRealtime), que se monta solo si canSeeFinance. Sin ese
+  //   permiso queda con el valor del montaje y no se reinicia al cambiar de día;
+  // - notificaciones: según el permiso del navegador (userConsent).
+  const asideBadges = useMemo<AsideBadges>(() => buildAsideBadges({
+    canSeeOrders, countOrders, canSeeSales, salesCount: count, canSeeNotifications, pushNotificationSupported, userConsent
+  }), [canSeeOrders, countOrders, canSeeSales, count, canSeeNotifications, pushNotificationSupported, userConsent])
+
   const client = useApolloClient()
 
   // Al conectar o reconectar el stock en tiempo real, el hook solo resincroniza el catálogo del POS:
@@ -541,6 +564,8 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     orders,
     {
       handleNewOrder,
+      loadOrderDetails,
+      loadOrderAdministrative,
       refreshOrders,
       retryOrder,
       statusTypes
@@ -681,7 +706,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // Orders
   // --------------------------------------------------
 
-  const handleViewOrder = (
+  const handleViewOrder = useCallback((
     pCodeRef: string
   ): void => {
     setIsOpenOrder(false)
@@ -689,7 +714,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     router.push(
       `/orders/${encodeURIComponent(pCodeRef)}`
     )
-  }
+  }, [router, setIsOpenOrder])
 
   const handleSetIsOpenOrder = useCallback((
     open?: boolean
@@ -745,6 +770,19 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   const handleOpenGoal = useCallback(() => {
     setOpenGoal(previous => !previous)
   }, [])
+
+  const shortcutOptions = useMemo(() => {
+    if (!dataUser?.id || temporaryStoreSession || !idStore || loadingAccess || accessError ||
+      access?.idStore !== idStore || loadingModules || modulesError) {
+      return []
+    }
+
+    return getQuickShortcutOptions(modulesOrder, canAccess, {
+      '?time=true': asideActions.editDeliveryTime ? handleOpenDeliveryTime : undefined,
+      '?goals=true': asideActions.editGoals ? handleOpenGoal : undefined
+    }, path => router.push(path))
+  }, [access, accessError, asideActions, canAccess, dataUser?.id, handleOpenDeliveryTime, handleOpenGoal, idStore,
+    loadingAccess, loadingModules, modulesError, modulesOrder, router, temporaryStoreSession])
 
   const handleCloseGoal = useCallback(() => {
     setOpenGoal(false)
@@ -940,10 +978,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     const updatedModules =
       reorderedModules.map(
         (module, index) => ({
-          ...(typeof module === 'object' &&
-            module !== null
-            ? module
-            : {}),
+          ...module,
           mPriority: index + 1
         })
       )
@@ -962,6 +997,21 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   const handleCollapsedMenu = (): void => {
     setIsCollapsedMenu(previous => !previous)
   }
+
+  // Arrastre del asa del menú: la columna del grid (y con ella header y páginas) sigue
+  // al puntero en vivo vía variable CSS, sin re-render del Layout.
+  const mainRef = useRef<HTMLElement>(null)
+  const handleAsideWidthPreview = useCallback((width: number | null) => {
+    const main = mainRef.current
+    if (main === null) { return }
+    if (width === null) {
+      main.style.removeProperty('--aside-live-width')
+      delete main.dataset.asideResizing
+      return
+    }
+    main.style.setProperty('--aside-live-width', `${width}px`)
+    main.dataset.asideResizing = 'true'
+  }, [])
 
   const { connected } = useDevServerStatus()
 
@@ -1032,9 +1082,32 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
         handleViewOrder={handleViewOrder}
         isOpen={isOpenOrder}
         orders={orders}
+        loadOrderDetails={loadOrderDetails}
+        loadOrderAdministrative={loadOrderAdministrative}
+        linkedOwnerIds={storeSwitch.linkedOwnerIds}
         statusTypes={statusTypes}
         onRefresh={refreshOrders}
         onRetryOrder={retryOrder}
+        onViewEmployee={canAccess('employees', 'read') ? employeeId => {
+          setIsOpenOrder(false)
+          router.push(`/management/employees/${encodeURIComponent(employeeId)}`)
+        } : undefined}
+        onViewProduct={canAccess('products', 'update') ? productId => {
+          setIsOpenOrder(false)
+          router.push(`/products/edit?pId=${encodeURIComponent(productId)}`)
+        } : undefined}
+        onViewExtra={canAccess('products', 'update') ? productId => {
+          setIsOpenOrder(false)
+          router.push(`/products/edit?pId=${encodeURIComponent(productId)}&open=extras`)
+        } : undefined}
+        onViewSession={canAccess('finance', 'read') ? sessionId => {
+          setIsOpenOrder(false)
+          router.push(`/finance/cash?tab=history&sessionId=${encodeURIComponent(sessionId)}`)
+        } : undefined}
+        onViewFinancialHistory={canAccess('finance', 'read') ? reference => {
+          setIsOpenOrder(false)
+          router.push(`/orders/${encodeURIComponent(reference)}#order-financial-history`)
+        } : undefined}
       />
 
       <AlertBox err={error} />
@@ -1065,6 +1138,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
       />
 
       <main
+        ref={mainRef}
         className={`
           ${styles.main}
           ${pathname === '/' ? styles.noAside : ''}
@@ -1080,7 +1154,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           countOrders={countOrders}
           errorPush={errorPush}
           handleOpenMenu={handleOpenMenu}
-          isMobile={isMobile}
+          isMobile={isTablet}
           loadingCount={loadingCount}
           loadingPush={loadingPush}
           location={router}
@@ -1105,6 +1179,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           setSalesOpen={setSalesOpen}
           theme={theme}
           toggleTheme={handleToggleTheme}
+          levelSlot={idStore && !temporaryStoreSession ? <MerchantLevelHeader compact={isTablet} /> : undefined}
           storeSlot={(
             <StoreSwitcher
               controller={storeSwitch}
@@ -1123,17 +1198,22 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           search={searchParams?.toString() ?? ''}
           isCollapsedMenu={isCollapsedMenu}
           handleCollapsedMenu={handleCollapsedMenu}
+          onWidthPreview={handleAsideWidthPreview}
           handleClick={handleClick}
           handleOpenDeliveryTime={handleOpenDeliveryTime}
           handleOpenGoal={handleOpenGoal}
           isElectron={isElectron}
           connected={connected}
-          isMobile={isMobile}
+          isMobile={isTablet}
           loading={false}
           loadingDeliveryTime={loadingDeliveryTime}
           logicalVersion={logicalVersion}
           modules={modulesOrder}
           can={asideActions}
+          badges={asideBadges}
+          renderQuickShortcuts={shortcutOptions.length > 0
+            ? close => <QuickShortcuts key={dataUser?.id} options={shortcutOptions} close={close} />
+            : undefined}
           onDragEnd={onDragEnd}
           salesOpen={salesOpen}
           setCollapsed={setCollapsed}
@@ -1153,10 +1233,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           style={{
             backgroundColor: getGlobalStyle(
               '--color-neutral-gray-white'
-            ),
-            gridArea: 'main',
-            overflowY: 'auto',
-            marginBottom: '35px'
+            )
           }}
           className={styles.main_app_content}
         >
@@ -1164,6 +1241,8 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           <TableChargeProvider openPos={openPosForTable}>
           <AccessSync idStore={idStore} />
           <UserPreferencesSync />
+          {idStore && <WhatsAppMessageListener idStore={idStore} />}
+          {idStore && <RewardsCelebrationHost storeId={idStore} paused={salesOpen} />}
           <BreadcrumbProvider>
             <PageBreadcrumbs modules={modulesOrder} />
             <StoreMembershipCheck idStore={idStore}>
@@ -1176,7 +1255,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
             </StoreMembershipCheck>
           </BreadcrumbProvider>
 
-          {canCreateSale && (
+          {canCreateSale && (salesOpen || hasOpenedSales) && (
             <CreateSales
               setShow={setSalesOpen}
               show={salesOpen}
@@ -1188,44 +1267,34 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
 
         <Footer />
 
-        <div
-          style={{ gridArea: 'right' }}
-          className={styles.area_right_container}
+        <LateralModal
+          handleClose={onCloseLateralMenu}
+          open={Boolean(showModalComponent)}
+          style={{
+            zIndex: getGlobalStyle('--z-index-modal'),
+            width: isTablet
+              ? '100%'
+              : widths[showModalComponent as keyof typeof widths],
+            height: heights[showModalComponent as keyof typeof heights]
+          } as React.CSSProperties}
+          direction='right'
         >
-          <LateralModal
-            handleClose={onCloseLateralMenu}
-            open={Boolean(showModalComponent)}
-            style={{
-              zIndex: getGlobalStyle('--z-index-modal'),
-              width: isTablet
-                ? '100%'
-                : widths[
-                showModalComponent as keyof typeof widths
-                ],
-              height:
-                heights[
-                showModalComponent as keyof typeof heights
-                ]
-            } as React.CSSProperties}
-            direction='right'
+          <Button
+            border='none'
+            className={styles.button_lateral_close}
+            onClick={onCloseLateralMenu}
           >
-            <Button
-              border='none'
-              className={styles.button_lateral_close}
-              onClick={onCloseLateralMenu}
-            >
-              <Icon
-                icon='IconCancel'
-                size={30}
-                color={getGlobalStyle('--color-icons-primary')}
-              />
-            </Button>
+            <Icon
+              icon='IconCancel'
+              size={30}
+              color={getGlobalStyle('--color-icons-primary')}
+            />
+          </Button>
 
-            {components[
-              showModalComponent as keyof typeof components
-            ] as React.ReactNode ?? null}
-          </LateralModal>
-        </div>
+          {components[
+            showModalComponent as keyof typeof components
+          ] as React.ReactNode ?? null}
+        </LateralModal>
       </main>
       </StoreDateFormatProvider>
     </AccessProvider>

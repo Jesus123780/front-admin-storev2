@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from '@apollo/client'
 import {
-  Button, type SettingsFieldStatus, SettingsPanel, type SettingsValue,
+  Button, EmptyData, type SettingsFieldStatus, SettingsPanel, type SettingsValue,
 StatusTag
 } from 'pkg-components'
 import React, {
@@ -14,12 +14,12 @@ import { Context } from '../../../context/Context'
 import {
   ASSIGN_PRINTER_ROLE, PRINT_TEST_TICKET, PRINTER_OVERVIEW, REFRESH_PRINTERS, SAVE_PRINTER_SETTINGS, SET_DEFAULT_PRINTER
 } from './queries'
+import ReceiptTemplate from './ReceiptTemplate'
 import {
   assignmentSections, assignmentValues, changeToInput, customizedKeys, deviceSectionsFor, deviceValues, displayName,
-  errorText,   type PrinterDevice, type PrinterOverview,
+  errorText,   PAUSED_PRINTER_HELP, type PrinterDevice, type PrinterOverview,
 PROTOCOL_LABEL, REASON_LABEL, requireMutationData, resetToInput, STATE_LABEL, testResultMessage, TRANSPORT_LABEL
 } from './schema'
-import ReceiptTemplate from './ReceiptTemplate'
 import styles from './styles.module.css'
 
 type Notify = (n: { title: string, description: string, backgroundColor: 'success' | 'error' | 'warning' }) => void
@@ -35,7 +35,7 @@ export default function PrintersSettings () {
   const { can, isOwner } = useAccess()
   const canEdit = can('settings', 'update')
   const { sendNotification } = useContext(Context) as { sendNotification: Notify }
-  const { data, loading, error, refetch } = useQuery<{ printerOverview: PrinterOverview }>(PRINTER_OVERVIEW, { fetchPolicy: 'network-only' })
+  const { data, loading, error, refetch } = useQuery<{ printerOverview: PrinterOverview }>(PRINTER_OVERVIEW, { fetchPolicy: 'network-only', pollInterval: 15000 })
   const [overview, setOverview] = useState<PrinterOverview | undefined>()
   const [selected, setSelected] = useState<string | undefined>()
   // Keyed by printer (or ASSIGNMENTS): a late response for printer A never marks printer B.
@@ -134,7 +134,7 @@ export default function PrintersSettings () {
       const r = await testPrint({ variables: { name } })
       const result = requireMutationData<{ success: boolean, code?: string, message: string, uncertain: boolean }>(r, 'printTestTicket')
       sendNotification({
-        title: result.success ? 'Prueba enviada' : 'La prueba no se imprimió',
+        title: result.success ? 'Prueba enviada' : result.code === 'PRINTER_STOPPED' ? 'Cola de impresión en pausa' : 'La prueba no se imprimió',
         description: testResultMessage(result),
         backgroundColor: result.success ? 'success' : result.uncertain ? 'warning' : 'error'
       })
@@ -178,8 +178,12 @@ export default function PrintersSettings () {
 
       {overview && !compatible.length && (
         <section className={styles.card} role='status'>
-          <h2>No hay impresoras de tickets</h2>
-          <p className={styles.help}>Conecta la impresora por USB e instálala en el sistema operativo (en Mac: Ajustes → Impresoras; en Windows: Impresoras y escáneres). Luego pulsa “Buscar impresoras”.</p>
+          <EmptyData
+            height={220}
+            width={220}
+            title='No hay impresoras de tickets'
+            description='Conecta la impresora por USB e instálala en el sistema operativo (en Mac: Ajustes → Impresoras; en Windows: Impresoras y escáneres). Luego pulsa “Buscar impresoras”.'
+          />
           {!!overview.driverErrors.length && <p className={styles.error}>El sistema de impresión no respondió ({overview.driverErrors.join(', ')}).</p>}
         </section>
       )}
@@ -208,6 +212,17 @@ export default function PrintersSettings () {
                     {busy === `test:${d.name}` ? 'Imprimiendo…' : 'Imprimir prueba'}
                   </Button>
                 </div>
+                {(d.state === 'stopped' || typeof d.pendingJobs === 'number') && (
+                  <div className={styles.printerHelp} role='status'>
+                    {typeof d.pendingJobs === 'number' && (
+                      <div>{d.pendingJobs === 1 ? '1 trabajo pendiente en la cola' : `${d.pendingJobs} trabajos pendientes en la cola`}</div>
+                    )}
+                    {d.state === 'stopped' && <div>{PAUSED_PRINTER_HELP}</div>}
+                    {d.state === 'offline' && !!d.pendingJobs && (
+                      <div>La impresora está desconectada. Revisa la cola del sistema antes de reconectarla para evitar impresiones duplicadas.</div>
+                    )}
+                  </div>
+                )}
               </article>
             )
           })}

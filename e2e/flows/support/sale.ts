@@ -8,8 +8,15 @@ import { gql } from './api'
 export const createPaidSale = async (
   token: string,
   store: string,
+  options: { run: string, tag: string, price: number, quantity?: number, productName: string }
+): Promise<string> => (await createPaidSaleDetailed(token, store, options)).code
+
+/** Same as createPaidSale; also returns the open cash session (refunds and cancellations need it). */
+export const createPaidSaleDetailed = async (
+  token: string,
+  store: string,
   { run, tag, price, quantity = 1, productName }: { run: string, tag: string, price: number, quantity?: number, productName: string }
-): Promise<string> => {
+): Promise<{ code: string, sessionId: string }> => {
   const product = await gql<{ updateProductFoods: { success: boolean, message: string, data: { pId: string } | null } }>(
     'mutation($input: InputProductFood){ updateProductFoods(input:$input){ success message data { pId } } }',
     { input: { idStore: store, pName: productName, ProPrice: price, ProDescuento: 0, ValueDelivery: 0, ProDescription: 'E2E', manageStock: true, stock: 100, pState: 1, sTateLogistic: 1, ProStar: 0, ProHeight: 0, ProWeight: '0', ProOutstanding: 0, ProDelivery: 0 } },
@@ -46,5 +53,5 @@ export const createPaidSale = async (
     token, store)
   if (!sale.registerSalesStore.success) {throw new Error(`sale: ${sale.registerSalesStore.message}`)}
 
-  return code
+  return { code, sessionId: session.openCashSession.id }
 }

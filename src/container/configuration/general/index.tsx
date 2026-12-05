@@ -85,11 +85,13 @@ export default function GeneralSettings () {
   const activity = typeof values.taxActivity === 'string' ? values.taxActivity : null
   // CIIU del perfil legal: activity derivada si taxActivity no está configurado.
   const merchant = useMemo(() => merchantActivityOf(profile), [profile])
+  // C1: responsable de IVA efectivo que resuelve el back (ausente con un paquete de hooks anterior → se deriva del régimen).
+  const vatResponsible = (profile as { vatResponsible?: boolean | null } | null | undefined)?.vatResponsible ?? null
   const sections = useMemo(
     () => STORE_SETTINGS_SECTIONS.map(section => section.id === TAX_SECTION_ID
-      ? buildTaxSection({ categories, activity, regime: profile?.regime, merchant })
+      ? buildTaxSection({ categories, activity, regime: profile?.regime, vatResponsible, merchant })
       : section),
-    [activity, categories, merchant, profile?.regime]
+    [activity, categories, merchant, profile?.regime, vatResponsible]
   )
 
   // Cambio fiscal pendiente de confirmar (sube el precio cobrado), o reset con claves fiscales (H6).
@@ -116,10 +118,10 @@ export default function GeneralSettings () {
     if (key === 'taxEnabled' && value === true && values.taxEnabled !== true) {
       sendNotification({ title: 'Impuestos activados', description: taxActivationMessage(unclassifiedNotice), backgroundColor: 'warning' })
     }
-    for (const [changedKey, changedValue] of taxSettingChanges(key, value, values, categories, profile?.regime)) {
+    for (const [changedKey, changedValue] of taxSettingChanges(key, value, values, categories, profile?.regime, vatResponsible)) {
       onChange(changedKey, changedValue)
     }
-  }, [categories, onChange, profile?.regime, sendNotification, unclassifiedNotice, values])
+  }, [categories, onChange, profile?.regime, sendNotification, unclassifiedNotice, values, vatResponsible])
 
   const handleChange = useCallback((key: string, value: SettingsValue) => {
     const guard = taxSettingGuard(key, value, values, merchant?.activity)

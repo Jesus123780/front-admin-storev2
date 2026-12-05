@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import {
   type EmployeeMember,
   type EmployeeStatus,
@@ -10,26 +11,32 @@ import {
 import {
   AwesomeModal,
   Button,
+  CopyToClipboard,
+  EmptyData,
+  FeatureEligibilityNotice,
   getGlobalStyle,
   Icon,
-  InputHooks,
   NewSelect,
   Pagination,
+  SearchBar,
   Section,
   StatusTag,
   Table,
-  Text,
-  Tooltip
+  Tag,
+  Text
 } from 'pkg-components'
 import {
   useContext, useEffect, useMemo, useRef, useState
 } from 'react'
+
+import { useFeatureAvailability } from '@/container/rewards/FeatureGate'
 
 import { useAccess } from '../../../../context/AccessContext'
 import { Context } from '../../../../context/Context'
 import { buildPaginationItems, isProtectedRole } from '../../helpers'
 import type { Role } from '../../types'
 import { AccessQrModal } from './AccessQrModal'
+import { EmployeeActionButton, type EmployeeRowAction } from './EmployeeActionButton'
 import { EmployeeActivity } from './EmployeeActivity'
 import { InviteEmployeeModal } from './InviteEmployeeModal'
 import {
@@ -44,6 +51,7 @@ import {
 import styles from './styles.module.css'
 
 const PAGE_SIZE = 20
+const TABLE_MIN_WIDTH = 920
 
 const STATUS_OPTIONS = [
   { value: '', name: 'Todos los estados' },
@@ -89,6 +97,7 @@ export const activeLocks = (employee: EmployeeMember, now: number) =>
 
 interface Props {
   roles: Role[]
+  onCreateRole?: () => void
 }
 
 interface EmployeeColumn {
@@ -96,6 +105,7 @@ interface EmployeeColumn {
   key: string
   name: string
   width?: string
+  minWidth?: number
   justify?: 'flex-start' | 'flex-end' | 'center'
   sortable?: boolean
   draggable?: boolean
@@ -106,9 +116,9 @@ interface EmployeeColumn {
 const BASE_COLUMNS: EmployeeColumn[] = [
   { id: 'employee', key: 'employee', name: 'Empleado', width: '2.2fr' },
   { id: 'role', key: 'role', name: 'Rol', width: '1fr' },
-  { id: 'status', key: 'status', name: 'Estado', width: '0.8fr' },
-  { id: 'invitation', key: 'invitation', name: 'Última invitación', width: '1.4fr' },
-  { id: 'actions', key: 'actions', name: 'Acciones', width: '1.2fr', justify: 'flex-end' }
+  { id: 'status', key: 'status', name: 'Estado', width: '0.8fr', minWidth: 132 },
+  { id: 'invitation', key: 'invitation', name: 'Última invitación', width: '1.4fr', minWidth: 164 },
+  { id: 'actions', key: 'actions', name: 'Acciones', width: '216px', justify: 'flex-start' }
 ]
 
 // Columnas fijas: sin ordenar, arrastrar ni redimensionar.
@@ -145,13 +155,31 @@ const relativeTime = (value?: string | null): string => {
   return 'hace un momento'
 }
 
-export const EmployeesPanel = ({ roles }: Props) => {
+export const EmployeesPanel = ({ roles, onCreateRole }: Props) => {
+  const router = useRouter()
   const { can, isOwner: viewerIsOwner } = useAccess()
   const { sendNotification } = useContext(Context) as unknown as {
     sendNotification: (payload: { title: string, description: string, backgroundColor: string }) => void
   }
 
+  const list = useRef<HTMLDivElement>(null)
+  const [compact, setCompact] = useState(true)
+  useEffect(() => {
+    const container = list.current
+    if (!container) {return}
+    const measure = () => setCompact(container.offsetWidth < TABLE_MIN_WIDTH)
+    measure()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure)
+      return () => window.removeEventListener('resize', measure)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [])
+
   const [searchDraft, setSearchDraft] = useState('')
+  const [searchResetKey, setSearchResetKey] = useState(0)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<EmployeeStatus | ''>('')
   const [page, setPage] = useState(1)
@@ -164,7 +192,7 @@ export const EmployeesPanel = ({ roles }: Props) => {
     return () => { clearTimeout(timer) }
   }, [searchDraft, search])
 
-  const { employees: fetchedEmployees, pagination: fetchedPagination, loading } = useEmployeeMembers({
+  const { employees: fetchedEmployees, pagination: fetchedPagination, loading, refetch: refreshEmployees } = useEmployeeMembers({
     search: search || undefined,
     status: status || undefined,
     page,
@@ -195,9 +223,33 @@ export const EmployeesPanel = ({ roles }: Props) => {
     return () => window.clearInterval(timer)
   }, [hasLocks])
 
+  // A lock can start or clear on another device while this list is open.
+  useEffect(() => {
+    let refreshingLocks = false
+    const refreshLocks = async () => {
+      if (refreshingLocks || document.visibilityState !== 'visible') {return}
+      refreshingLocks = true
+      try {
+        await refreshEmployees()
+      } catch {
+        // Retain the last result and retry on the next tick.
+      } finally {
+        refreshingLocks = false
+      }
+    }
+    const timer = window.setInterval(() => { void refreshLocks() }, 10_000)
+    const onVisible = () => { void refreshLocks() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [refreshEmployees])
+
   const assignableRoles = useMemo(() => roles.filter(role => role.state === 1 && !isProtectedRole(role)), [roles])
 
   const [inviteTarget, setInviteTarget] = useState<EmployeeMember | null | undefined>(undefined)
+  const inviteAvailability = useFeatureAvailability('employees.invite')
   const [roleTarget, setRoleTarget] = useState<EmployeeMember | null>(null)
   const [newRole, setNewRole] = useState('')
   const [confirm, setConfirm] = useState<Confirm>(null)
@@ -209,7 +261,14 @@ export const EmployeesPanel = ({ roles }: Props) => {
   // Fila con una acción en curso (cambiar rol, suspender, quitar…).
   const busyId = actions.loading ? (confirm?.employee.eId ?? roleTarget?.eId ?? null) : null
 
+  useEffect(() => {
+    if (confirm?.kind !== 'unlock' || actions.loading) {return}
+    const latest = employeesById.get(confirm.employee.eId)
+    if (!latest || activeLocks(latest, now).length === 0) {setConfirm(null)}
+  }, [actions.loading, confirm, employeesById, now])
+
   const clearFilters = () => {
+    setSearchResetKey(previous => previous + 1)
     setSearchDraft('')
     setSearch('')
     setStatus('')
@@ -232,7 +291,17 @@ export const EmployeesPanel = ({ roles }: Props) => {
       if (kind === 'reactivate') {await actions.reactivate([employee.eId])}
       if (kind === 'remove') {await actions.remove([employee.eId])}
       if (kind === 'revoke') {await actions.revoke(employee.eId)}
-      if (kind === 'unlock') {await actions.unlockAccess(employee.eId)}
+      if (kind === 'unlock') {
+        const latest = employeesById.get(employee.eId)
+        const result = latest && activeLocks(latest, Date.now()).length > 0
+          ? await actions.unlockAccess(employee.eId)
+          : null
+        if (!result?.affectedCount) {
+          setConfirm(null)
+          sendNotification({ title: 'Empleados', description: 'El empleado ya no tiene un bloqueo activo.', backgroundColor: 'success' })
+          return
+        }
+      }
       sendNotification({ title: 'Empleados', description: 'Cambios guardados.', backgroundColor: 'success' })
       setConfirm(null)
     } catch (error) {
@@ -253,60 +322,74 @@ export const EmployeesPanel = ({ roles }: Props) => {
 
   const renderActions = (employee: EmployeeMember) => {
     const who = employee.name ?? employee.email ?? 'empleado'
-    const unlock = viewerIsOwner && activeLocks(employee, now).length > 0
-      ? (
-        <Tooltip key='unlock' text='Desbloquear acceso (reinicia sus reintentos)' position='top' hover>
-          <button
-            aria-label={`Desbloquear acceso: ${who}`}
-            className={styles.icon_action}
-            type='button'
-            onClick={() => setConfirm({ kind: 'unlock', employee })}
-          >
-            <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconFingerPrint' size={18} />
-          </button>
-        </Tooltip>
-      )
-      : null
+    const items: EmployeeRowAction[] = []
+    const add = (column: number, id: string, label: string, icon: string, run: () => void, danger = false) =>
+      items.push({ column, id, label, icon, run, danger })
+    const confirmAction = (kind: NonNullable<Confirm>['kind']) => () => setConfirm({ kind, employee })
 
-    if (employee.isOwner || employee.isSelf) {
-      return unlock ? <fieldset className={styles.row_actions} disabled={busyId === employee.eId}>{unlock}</fieldset> : null
+    if (can('employees', 'read')) {
+      add(1, 'profile', 'Ver perfil', 'IconUser', () => router.push(`/management/employees/${encodeURIComponent(employee.eId)}`))
     }
 
-    const action = (
-      key: string,
-      label: string,
-      icon: string,
-      onClick: () => void,
-      tone: 'default' | 'danger' = 'default'
-    ) => (
-      <Tooltip key={key} text={label} position='top' hover>
-        <button
-          aria-label={`${label}: ${who}`}
-          className={`${styles.icon_action} ${tone === 'danger' ? styles.icon_action_danger : ''}`}
-          type='button'
-          onClick={onClick}
-        >
-          <Icon
-            color={getGlobalStyle(tone === 'danger' ? '--color-icons-error' : '--color-icons-gray')}
-            icon={icon}
-            size={18}
-          />
-        </button>
-      </Tooltip>
-    )
+    if (viewerIsOwner && activeLocks(employee, now).length > 0) {
+      add(5, 'unlock', 'Desbloquear acceso', 'IconFingerPrint', confirmAction('unlock'))
+    }
 
-    return (
-      <fieldset className={styles.row_actions} disabled={busyId === employee.eId}>
-        {unlock}
-        {employee.status === 'INVITED' && canInvite && action('resend', 'Reenviar invitación', 'IconSendMessage', () => setInviteTarget(employee))}
-        {employee.status === 'INVITED' && canUpdate && action('revoke', 'Revocar invitación', 'IconCancel', () => setConfirm({ kind: 'revoke', employee }), 'danger')}
-        {employee.status !== 'INVITED' && canUpdate && action('role', 'Cambiar rol', 'IconShield', () => { setRoleTarget(employee); setNewRole(employee.role?.idRole ?? '') })}
-        {employee.status === 'ACTIVE' && canUpdate && action('access', 'Acceso temporal (QR)', 'IconQrCode', () => setAccessTarget(employee))}
-        {employee.status === 'ACTIVE' && canUpdate && action('suspend', 'Suspender acceso', 'IconLock', () => setConfirm({ kind: 'suspend', employee }))}
-        {employee.status === 'SUSPENDED' && canUpdate && action('reactivate', 'Reactivar acceso', 'IconReload', () => setConfirm({ kind: 'reactivate', employee }))}
-        {canDelete && employee.status !== 'INVITED' && action('remove', 'Quitar del comercio', 'IconDelete', () => setConfirm({ kind: 'remove', employee }), 'danger')}
+    if (!employee.isOwner && !employee.isSelf) {
+      if (employee.status === 'INVITED') {
+        if (canInvite) {add(3, 'resend', 'Reenviar invitación', 'IconSendMessage', () => setInviteTarget(employee))}
+        if (canUpdate) {add(6, 'revoke', 'Revocar invitación', 'IconCancel', confirmAction('revoke'), true)}
+      } else {
+        if (employee.status === 'REVOKED' && canInvite && employee.email) {
+          add(3, 'invite-again', 'Volver a invitar', 'IconSendMessage', () => setInviteTarget(employee))
+        }
+        if (canUpdate) {
+          add(2, 'role', 'Cambiar rol', 'IconShield', () => {
+            setRoleTarget(employee)
+            setNewRole(employee.role?.idRole ?? '')
+          })
+          if (employee.status === 'ACTIVE') {
+            add(3, 'access', 'Acceso temporal (QR)', 'IconQrCode', () => setAccessTarget(employee))
+            add(4, 'suspend', 'Suspender acceso', 'IconLock', confirmAction('suspend'))
+          }
+          if (employee.status === 'SUSPENDED') {
+            add(4, 'reactivate', 'Reactivar acceso', 'IconReload', confirmAction('reactivate'))
+          }
+        }
+        if (canDelete) {add(6, 'remove', 'Quitar del comercio', 'IconDelete', confirmAction('remove'), true)}
+      }
+    }
+
+    const accessExplanation = employee.isOwner
+      ? (employee.isSelf ? 'Tu acceso de propietario está protegido.' : 'El acceso del propietario está protegido.')
+      : (employee.isSelf ? 'No puedes modificar tu propio acceso.' : null)
+    const accessNote = accessExplanation && (
+      <span className={styles.employee_access_note}>
+        <span aria-hidden='true'><Icon icon='IconInfo' color='currentColor' size={14} /></span>
+        <span>{accessExplanation}</span>
+      </span>
+    )
+    if (!items.length) {return accessNote}
+    items.sort((left, right) => left.column - right.column)
+    const controls = (
+      <fieldset aria-label={`Acciones de ${who}`} className={accessExplanation ? styles.protected_actions : compact ? styles.named_actions : styles.row_actions}
+        disabled={busyId === employee.eId}>
+        {items.map(action => (
+          <EmployeeActionButton action={action} compact={compact || Boolean(accessExplanation)} employeeName={who} key={action.id} />
+        ))}
       </fieldset>
     )
+
+    const actionList = compact ? (
+      <details className={styles.employee_actions}>
+        <summary aria-label={`Acciones de ${who}`}>
+          Acciones <span aria-hidden='true'><Icon color='currentColor' icon='IconArrowBottom' size={12} /></span>
+        </summary>
+        {controls}
+      </details>
+    ) : controls
+
+    return accessNote ? <div className={styles.employee_access_actions}>{accessNote}{actionList}</div> : actionList
   }
 
   const renderCell = (columnKey: string, employee: EmployeeMember) => {
@@ -314,9 +397,7 @@ export const EmployeesPanel = ({ roles }: Props) => {
       case 'employee': {
         // Sin nombre: se usa la parte local del correo y el correo completo va debajo.
         const display = employee.name || employee.email?.split('@')[0] || '—'
-        const contact = [employee.email, employee.phone ? `+${employee.phone}` : null]
-          .filter(Boolean)
-          .join(' · ')
+        const phone = employee.phone ? `+${employee.phone}` : null
         return (
           <div className={styles.person}>
             <span
@@ -326,25 +407,44 @@ export const EmployeesPanel = ({ roles }: Props) => {
             >
               {initialsOf(display)}
             </span>
-            <span className={styles.person_text}>
+            <div className={styles.person_text}>
               <span className={styles.person_name}>
-                <Text customSize='0.875rem' truncate weight={600}>{display}</Text>
-                {employee.isSelf && <span className={styles.badge}>Tú</span>}
+                <Text customSize='0.875rem' truncate={!compact} weight={600}>{display}</Text>
+                {employee.isSelf && (
+                  <Tag label='Tú · Sesión actual' size='xs' rounded='full' color='primary' backgroundColor='primary-light' className={styles.self_tag} />
+                )}
                 {employee.isOwner && <span className={`${styles.badge} ${styles.badge_owner}`}>Propietario</span>}
               </span>
-              {contact !== '' && <Text color='gray-dark' customSize='0.75rem' truncate>{contact}</Text>}
-            </span>
+              {(employee.email || phone) && (
+                <div className={styles.employee_contacts}>
+                  {employee.email && (
+                    <CopyToClipboard compact copiedMessage='Correo copiado' label={`Copiar correo de ${display}`} text={employee.email} />
+                  )}
+                  {phone && (
+                    <CopyToClipboard compact copiedMessage='Teléfono copiado' label={`Copiar teléfono de ${display}`} text={phone} />
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         )
       }
-      case 'role':
-        return employee.role?.name
+      case 'role': {
+        const role = employee.role?.name
           ? <span className={styles.role_pill}>{employee.role.name}</span>
           : <span className={styles.muted}>Sin rol</span>
+        return employee.isSelf ? (
+          <span className={styles.self_role}>
+            <span>Tu rol en este comercio</span>
+            {role}
+          </span>
+        ) : role
+      }
       case 'status': {
         const statusInfo = EMPLOYEE_STATUS_LABEL[employee.status] ?? EMPLOYEE_STATUS_LABEL.ACTIVE
         const locks = activeLocks(employee, now)
-        if (locks.length === 0) {
+        const revoked = employee.status === 'REVOKED'
+        if (locks.length === 0 && !revoked) {
           return <StatusTag label={statusInfo.label} size='sm' tone={statusInfo.tone} />
         }
         const until = Math.max(...locks.map(lock => new Date(lock.retryAt).getTime()))
@@ -352,12 +452,13 @@ export const EmployeesPanel = ({ roles }: Props) => {
         return (
           <div className={styles.status_stack}>
             <StatusTag label={statusInfo.label} size='sm' tone={statusInfo.tone} />
-            <span
+            {revoked && <span className={styles.revoked_hint}>Necesita una invitación nueva para entrar.</span>}
+            {locks.length > 0 && <span
               className={styles.lock_hint}
               title={`Bloqueado por ${reasons}. Puede reintentar en ${formatRemaining(until - now)}. Ingresar con Google sigue disponible.`}
             >
               <StatusTag label={`Bloqueado · ${formatRemaining(until - now)}`} size='sm' tone='failed' />
-            </span>
+            </span>}
           </div>
         )
       }
@@ -368,6 +469,7 @@ export const EmployeesPanel = ({ roles }: Props) => {
         return (
           <button
             className={styles.invitation}
+            aria-label={`Ver historial de invitaciones de ${employee.name ?? employee.email ?? 'empleado'}`}
             title={`Ver historial · ${formatDateTime(sentAt)}`}
             type='button'
             onClick={() => setHistoryTarget(employee)}
@@ -378,10 +480,10 @@ export const EmployeesPanel = ({ roles }: Props) => {
               size={16}
             />
             <span className={styles.person_text}>
-              <Text customSize='0.8125rem' truncate weight={500}>
+              <Text customSize='0.8125rem' weight={500}>
                 {CHANNEL_LABEL[invitation.channel]} · {INVITATION_STATUS_LABEL[invitation.status] ?? invitation.status}
               </Text>
-              <Text color='gray-dark' customSize='0.6875rem' truncate>{relativeTime(sentAt)}</Text>
+              <Text color='gray-dark' customSize='0.6875rem'>{relativeTime(sentAt)}</Text>
             </span>
           </button>
         )
@@ -450,13 +552,12 @@ export const EmployeesPanel = ({ roles }: Props) => {
       <div className={styles.toolbar}>
         <div className={styles.filters}>
           <div className={styles.search}>
-            <InputHooks
-              autoComplete='off'
-              marginBottom='none'
-              name='employeeSearch'
-              title='Buscar por nombre, correo o teléfono'
-              value={searchDraft}
-              onChange={event => setSearchDraft(event.target.value)}
+            <SearchBar
+              key={searchResetKey}
+              margin='0'
+              padding='0'
+              placeholder='Buscar empleados'
+              handleChange={value => setSearchDraft(value)}
             />
           </div>
           <div className={styles.status_filter}>
@@ -481,53 +582,98 @@ export const EmployeesPanel = ({ roles }: Props) => {
             Historial de cambios
           </Button>
           {canInvite && (
-            <Button primary type='button' onClick={() => setInviteTarget(null)}>
+            <Button
+              primary
+              type='button'
+              disabled={!inviteAvailability.available}
+              title={inviteAvailability.reason ?? undefined}
+              aria-describedby={inviteAvailability.reason ? 'employees-invite-locked' : undefined}
+              onClick={() => setInviteTarget(null)}
+            >
               Invitar empleado
             </Button>
           )}
+          {canInvite && inviteAvailability.reason && <span id='employees-invite-locked' className={styles.muted}>{inviteAvailability.reason}</span>}
         </div>
       </div>
+      {canInvite && inviteAvailability.grace && <FeatureEligibilityNotice feature={inviteAvailability.grace} />}
 
       <div className={styles.results_bar} aria-live='polite'>
         <span className={styles.muted}>
           {typing || loading
             ? (typing || search ? 'Buscando…' : 'Cargando…')
-            : `${pagination.totalRecords} ${pagination.totalRecords === 1 ? 'empleado' : 'empleados'}${hasFilters ? ' encontrados' : ''}`}
+            : `${pagination.totalRecords} ${pagination.totalRecords === 1 ? 'empleado' : 'empleados'}${hasFilters ? (pagination.totalRecords === 1 ? ' encontrado' : ' encontrados') : ''}`}
         </span>
         {(typing || loading) && <span className={styles.spinner} aria-hidden='true' />}
       </div>
 
-      <div className={styles.table_card} aria-busy={loading}>
+      {!viewerIsOwner && employees.some(employee => employee.isSelf) && (
+        <p className={styles.account_access_hint}>
+          Las acciones dependen de tu cuenta activa. Si tienes vinculada la cuenta propietaria, selecciónala en <strong>Comercio</strong>.
+        </p>
+      )}
+
+      <div className={styles.table_card} aria-busy={loading} ref={list}>
         {refreshing && <div className={styles.progress} role='progressbar' aria-label='Actualizando empleados' />}
         <div className={refreshing ? styles.tbody_refreshing : undefined}>
-          <Table
-            autoDetectColumnTypes={false}
-            checkbox={false}
-            data={initialLoading ? SKELETON_ROWS : employees}
-            enableColumnDrag={false}
-            enableColumnFormatting={false}
-            enableColumnResize={false}
-            enableKeyboardNav
-            header
-            loading={false}
-            pointer={false}
-            renderBody={renderBody}
-            reorderBodyChildren={false}
-            titles={COLUMNS}
-          />
+          {compact ? (
+            <ul aria-label='Lista de empleados' className={styles.employee_list} role='list'>
+              {initialLoading ? SKELETON_ROWS.map(row => (
+                <li aria-hidden='true' className={styles.employee_card} key={row.eId}>
+                  <span className={`${styles.skeleton} ${styles.skeleton_pill}`} />
+                  <span className={styles.skeleton} />
+                  <span className={styles.skeleton} />
+                </li>
+              )) : employees.map(employee => (
+                <li aria-busy={busyId === employee.eId} className={styles.employee_card} key={employee.eId}>
+                  {renderCell('employee', employee)}
+                  <div className={styles.employee_meta}>
+                    {renderCell('role', employee)}
+                    {renderCell('status', employee)}
+                  </div>
+                  {employee.lastInvitation && (
+                    <div className={styles.employee_invitation}>
+                      <span className={styles.muted}>Última invitación</span>
+                      {renderCell('invitation', employee)}
+                    </div>
+                  )}
+                  {renderActions(employee)}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Table
+              autoDetectColumnTypes={false}
+              checkbox={false}
+              data={initialLoading ? SKELETON_ROWS : employees}
+              enableColumnDrag={false}
+              enableColumnFormatting={false}
+              enableColumnResize={false}
+              enableKeyboardNav
+              header
+              loading={false}
+              pointer={false}
+              renderBody={renderBody}
+              reorderBodyChildren={false}
+              titles={COLUMNS}
+            />
+          )}
         </div>
 
         {!loading && employees.length === 0 && (
           <div className={styles.empty_state} aria-live='polite'>
-            <Text align='center' as='p' font='bold' size='md'>{hasFilters ? 'Sin resultados' : 'No hay empleados'}</Text>
-            <span className={styles.muted}>
-              {hasFilters
+            <EmptyData
+              variant={hasFilters ? 'surprised' : 'sleeping'}
+              height={260}
+              width={260}
+              title={hasFilters ? 'Sin resultados' : 'No hay empleados'}
+              description={hasFilters
                 ? 'Ningún empleado coincide con la búsqueda o el estado seleccionado.'
                 : canInvite ? 'Invita a tu equipo por correo o WhatsApp.' : 'Aún no hay empleados en este comercio.'}
-            </span>
-            {hasFilters && (
-              <Button type='button' onClick={clearFilters}>Limpiar filtros</Button>
-            )}
+              showAction={hasFilters}
+              actionLabel='Limpiar filtros'
+              onClick={clearFilters}
+            />
           </div>
         )}
       </div>
@@ -553,6 +699,7 @@ export const EmployeesPanel = ({ roles }: Props) => {
       <InviteEmployeeModal
         employee={inviteTarget ?? null}
         roles={assignableRoles}
+        onCreateRole={onCreateRole}
         show={inviteTarget !== undefined}
         onClose={() => setInviteTarget(undefined)}
       />

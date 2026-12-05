@@ -37,7 +37,7 @@ export const ButtonsAction = ({
   ].filter(action => canOperation(action.operation))
 
   const sensitive = [
-    { label: 'Transferir propiedad', operation: 'transferStoreOwnership', icon: 'IconTransfer', onClick: onTransferOwnership, danger: false },
+    { label: 'Transferir propiedad', operation: 'transferStoreOwnership', icon: 'IconTransferStore', onClick: onTransferOwnership, danger: false },
     { label: 'Eliminar comercio', operation: 'deleteStore', icon: 'IconDelete', onClick: onDeleteStore, danger: true }
   ].filter(action => canOperation(action.operation))
 

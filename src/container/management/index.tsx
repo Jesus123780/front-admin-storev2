@@ -284,8 +284,9 @@ export const ContainerManagement = () => {
       <header className={styles.page_header}>
         <div className={styles.page_title}>
           <p className={styles.muted}>
-            Define roles con permisos por módulo y asígnalos a los
-            empleados de tu comercio.
+            {activeTab === 'employees'
+              ? 'Administra las invitaciones y los accesos de tu equipo.'
+              : 'Define roles con permisos por módulo y asígnalos a tu equipo.'}
           </p>
         </div>
 
@@ -380,7 +381,13 @@ export const ContainerManagement = () => {
       )}
 
       {activeTab === 'employees' && (
-        <EmployeesPanel roles={assignableRoles} />
+        <EmployeesPanel
+          roles={assignableRoles}
+          onCreateRole={canCreateRole && can('roles', 'read') ? () => {
+            setActiveStep(tabs.findIndex(tab => tab.key === 'roles'))
+            setModal({ mode: 'create' })
+          } : undefined}
+        />
       )}
 
       {activeTab === null && (

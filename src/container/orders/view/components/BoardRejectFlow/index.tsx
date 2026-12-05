@@ -10,6 +10,7 @@ import React, {
 } from 'react'
 
 import { Context } from '@/context/Context'
+import { newIdempotencyKey } from '@/utils/session/idempotencyKey'
 
 import styles from './styles.module.css'
 
@@ -41,7 +42,7 @@ export function BoardRejectFlow ({ flow, onClose, onRejected }: Props) {
   const rejectUnpaid = async () => {
     if (!reason.trim() || busy) {return}
     // Same key on retry: a lost response never rejects twice.
-    key.current = key.current ?? crypto.randomUUID()
+    key.current = key.current ?? newIdempotencyKey()
     try {
       await cancelUnpaid({ saleReference: flow.saleReference, reason: reason.trim(), idempotencyKey: key.current })
       close()

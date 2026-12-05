@@ -141,10 +141,12 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
   if (!Array.isArray(data) || data.length === 0) {
     return (
       <div className={styles.empty}>
-        <EmptyData height={250} width={250} />
-        <Text color='gray-dark' size='lg'>
-          No encontramos categorías o productos.
-        </Text>
+        <EmptyData
+          variant='empty'
+          height={250}
+          width={250}
+          title='No encontramos categorías o productos'
+        />
       </div>
     )
   }

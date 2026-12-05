@@ -10,7 +10,7 @@ import {
  Divider,
  getGlobalStyle,
  Row,
- Text 
+ Text
 } from 'pkg-components'
 import React, { useCallback } from 'react'
 

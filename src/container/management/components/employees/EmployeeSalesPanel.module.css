@@ -1,0 +1,164 @@
+.sales {
+  margin-block: var(--spacing-lg);
+  padding: var(--spacing-lg);
+  border: var(--border-width-xs) solid var(--color-neutral-gray);
+  border-radius: var(--border-radius-md);
+  background: var(--color-base-white);
+}
+
+.sales h2,
+.chart h3,
+.caption {
+  margin: 0 0 var(--spacing-md);
+}
+
+.caption,
+.metrics dt,
+.axis,
+.chartData {
+  color: var(--color-text-gray-dark);
+  font-size: var(--font-size-xs);
+}
+
+.periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  margin-block: var(--spacing-md);
+}
+
+.periods button,
+.retry {
+  padding: var(--spacing-sm) var(--spacing-md);
+  min-height: 44px;
+  background: var(--color-base-white);
+  color: inherit;
+  font: inherit;
+  border: var(--border-width-xs) solid var(--color-neutral-gray);
+  border-radius: var(--border-radius-full);
+  cursor: pointer;
+}
+
+.periods button[aria-pressed='true'] {
+  background: var(--color-background-primary-light);
+  border-color: var(--color-text-primary);
+  color: var(--color-text-primary);
+}
+
+.periods button:focus-visible,
+.retry:focus-visible,
+.chart summary:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
+}
+
+.metrics,
+.charts {
+  display: grid;
+  gap: var(--spacing-md);
+}
+
+.metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  margin: var(--spacing-md) 0;
+}
+
+.metrics > div,
+.chart {
+  padding: var(--spacing-md);
+  border: var(--border-width-xs) solid var(--color-neutral-gray);
+  border-radius: var(--border-radius-md);
+  min-width: 0;
+}
+
+.metrics dd {
+  margin: var(--spacing-xs) 0 0;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.charts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+
+.chart h3 {
+  font-size: var(--font-size-md);
+}
+
+.plot {
+  height: 112px;
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  border-bottom: 1px solid var(--color-neutral-gray);
+}
+
+.plot > span {
+  display: flex;
+  align-items: flex-end;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.column {
+  display: block;
+  width: 100%;
+  background: var(--color-background-primary);
+  border-radius: 2px 2px 0 0;
+}
+
+.axis,
+.chartData li,
+.ranking li > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+}
+
+.chart summary {
+  margin-block: var(--spacing-sm);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font-size: var(--font-size-xs);
+}
+
+.chartData,
+.ranking {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chartData {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.chartData li {
+  padding-block: var(--spacing-xs);
+}
+
+.ranking li {
+  padding-block: var(--spacing-xs);
+  overflow-wrap: anywhere;
+}
+
+.ranking strong {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+}
+
+.track {
+  height: 5px;
+  margin-top: var(--spacing-xs);
+  border-radius: var(--border-radius-full);
+  background: var(--color-neutral-gray-light);
+  overflow: hidden;
+}
+
+.track > span {
+  display: block;
+  height: 100%;
+  background: var(--color-background-primary);
+}

@@ -92,6 +92,8 @@ export interface AppContextState {
   setIsSession: Dispatch<SetStateAction<unknown>>
   setMessagesToast: Dispatch<SetStateAction<ToastMessage[]>>
   setSalesOpen: (value?: boolean) => void
+  pendingOrderToOpen: string | null
+  setPendingOrderToOpen: Dispatch<SetStateAction<string | null>>
   setSelectedStore: Dispatch<SetStateAction<unknown | null>>
   setShowComponentModal: (index: number) => void
   setStatus: Dispatch<SetStateAction<string>>
@@ -150,6 +152,8 @@ const initialStateContext: AppContextState = {
   >,
 
   setSalesOpen: () => {},
+  pendingOrderToOpen: null,
+  setPendingOrderToOpen: () => {},
 
   setSelectedStore: (() => {}) as Dispatch<
     SetStateAction<unknown | null>
@@ -237,6 +241,7 @@ const Provider = ({ children }: ProviderProps) => {
     salesOpen,
     setSalesOpenModal
   ] = useState<boolean>(false)
+  const [pendingOrderToOpen, setPendingOrderToOpen] = useState<string | null>(null)
 
   const [
     selectedStore,
@@ -481,6 +486,7 @@ const Provider = ({ children }: ProviderProps) => {
 
       // Update React state without side effects in an updater.
       setSalesOpenModal(next)
+      if (!next) {setPendingOrderToOpen(null)}
 
       // Build the URL independently of the state update.
       const newParams = new URLSearchParams(
@@ -519,6 +525,7 @@ const Provider = ({ children }: ProviderProps) => {
       searchParams?.get('saleOpen') === 'true'
 
     setSalesOpenModal(isSaleOpen)
+    if (!isSaleOpen) {setPendingOrderToOpen(null)}
 
     setMenu(false)
     setCollapsed(false)
@@ -585,6 +592,8 @@ const Provider = ({ children }: ProviderProps) => {
       setIsSession,
       setMessagesToast,
       setSalesOpen,
+      pendingOrderToOpen,
+      setPendingOrderToOpen,
       setSelectedStore,
 
       setShowComponentModal: handleMenuLateral,
@@ -620,6 +629,7 @@ const Provider = ({ children }: ProviderProps) => {
       toggleModal,
       sendNotification,
       setSalesOpen,
+      pendingOrderToOpen,
       handleMenuLateral,
       deleteToast
     ]

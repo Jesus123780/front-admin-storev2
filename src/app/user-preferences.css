@@ -17,13 +17,22 @@
   font-size: calc(100% * var(--app-font-scale));
 }
 
-:root[data-font-scale='sm'] { --app-font-scale: 0.875; }
-:root[data-font-scale='md'] { --app-font-scale: 1; }
-:root[data-font-scale='lg'] { --app-font-scale: 1.125; }
-:root[data-font-scale='xl'] { --app-font-scale: 1.25; }
+:root[data-font-scale="sm"] {
+  --app-font-scale: 0.875;
+}
+:root[data-font-scale="md"] {
+  --app-font-scale: 1;
+}
+:root[data-font-scale="lg"] {
+  --app-font-scale: 1.125;
+}
+:root[data-font-scale="xl"] {
+  --app-font-scale: 1.25;
+}
 
 /* Density: only spacing tokens, multiplied by the density factor. */
 :root[data-density] {
+  overflow: hidden;
   --app-density: 1;
   --spacing-xs: calc(0.125rem * var(--app-density));
   --spacing-sm: calc(0.25rem * var(--app-density));
@@ -36,12 +45,14 @@
   --spacing-5xl: calc(3.5rem * var(--app-density));
 }
 
-:root[data-density='compact'] { --app-density: 0.75; }
+:root[data-density="compact"] {
+  --app-density: 0.75;
+}
 
 /* Reduced motion: no animations or transitions anywhere. */
-:root[data-reduce-motion='true'] *,
-:root[data-reduce-motion='true'] *::before,
-:root[data-reduce-motion='true'] *::after {
+:root[data-reduce-motion="true"] *,
+:root[data-reduce-motion="true"] *::before,
+:root[data-reduce-motion="true"] *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   scroll-behavior: auto !important;

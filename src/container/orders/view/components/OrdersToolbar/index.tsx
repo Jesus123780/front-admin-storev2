@@ -120,11 +120,13 @@ export function OrdersToolbar ({
 
         <div className={styles.actions}>
           <Button
+          aria-busy={refreshing}
           aria-label="Actualizar órdenes"
-          disabled={refreshing}
           iconName="IconReload"
+          iconSize={20}
+          styles={{ justifyContent: 'center' }}
           loading={refreshing}
-          onClick={onRefresh}
+          onClick={() => { if (!refreshing) { onRefresh() } }}
           title="Actualizar"
           type="button"
         />
@@ -132,6 +134,8 @@ export function OrdersToolbar ({
           <Button
             aria-label="Configurar estados y flujo"
             iconName="IconConfig"
+            iconSize={20}
+            styles={{ justifyContent: 'center' }}
             onClick={onManageStatuses}
             title="Estados y flujo"
             type="button"

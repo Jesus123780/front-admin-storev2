@@ -10,6 +10,7 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
 COPY package.json package-lock.json ./
+COPY vendor/ ./vendor/
 
 RUN npm ci --no-audit --no-fund
 

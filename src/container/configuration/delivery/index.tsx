@@ -2,6 +2,7 @@
 import {
  buildDeliveryUpdate, changeDraftMode, DELIVERY_MODE_INFO, DELIVERY_MODES, deliveryAdminError, editDeliveryDraft, formatDeliveryMoney, initialDeliveryDraft, normalizeDeliveryDraft, useDeliveryMethodMutations, useGetAllDeliveryMethods, useStore 
 } from 'npm-pkg-hook';
+import { EmptyData } from 'pkg-components';
 import type { FormEvent } from 'react';
 import {
  useEffect, useMemo, useRef, useState 
@@ -252,7 +253,7 @@ function DeliveryMethodsManager({ storeId }: {
          {(search || filter !== 'ALL' || sort !== 'DEFAULT') && <button type='button' className={styles.clear} onClick={resetFilters}>Restablecer filtros</button>}
        </div>
        {catalog.loading && !catalog.ready && <div className={styles.skeletons} role='status'><span className={styles.srOnly}>Consultando métodos de entrega…</span>{[0, 1, 2].map(i => <div key={i} className={styles.skeleton} aria-hidden='true'><b /><span /><span /></div>)}</div>}
-       {catalog.ready && rows.length === 0 && <div className={styles.empty}><strong>No hay métodos con este filtro</strong><p>Prueba otra búsqueda o crea un método personalizado.</p>{(search || filter !== 'ALL') && <button type='button' className={styles.secondary} onClick={resetFilters}>Ver todos los métodos</button>}</div>}
+       {catalog.ready && rows.length === 0 && <div className={styles.empty} role='status'><EmptyData variant='surprised' height={220} width={220} title='No hay métodos con este filtro' description='Prueba otra búsqueda o crea un método personalizado.' showAction={Boolean(search) || filter !== 'ALL'} actionLabel='Ver todos los métodos' onClick={resetFilters} /></div>}
        {catalog.ready && rows.map(m => {
             const meta = DELIVERY_MODE_INFO[m.mode];
             const isBase = m.mode === 'NONE';

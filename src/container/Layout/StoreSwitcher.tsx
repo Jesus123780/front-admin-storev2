@@ -7,10 +7,10 @@ import {
 } from 'react'
 
 import { useAccess } from '../../context/AccessContext'
-import { MY_PENDING_INVITATIONS, type MyPendingInvitation } from '../../utils/access/storeQueries'
+import { MY_PENDING_INVITATIONS, type MyPendingInvitationsPage } from '../../utils/access/storeQueries'
 import styles from './StoreSwitcher.module.css'
 import {
-  INVITATIONS_OPTION, roleHint, type StoreSwitchController, useStoreSwitch
+  INVITATIONS_OPTION, roleHint, roleLabel, type StoreSwitchController, useStoreSwitch
 } from './useStoreSwitch'
 
 
@@ -30,13 +30,21 @@ const StoreAvatar = ({ name, seed }: { name: string, seed: string }) => (
   </span>
 )
 
-const StoreRoleTag = ({ label, description }: { label: string, description: string }) => (
+const StoreRoleIcon = ({ isOwner }: { isOwner: boolean }) => (
+  <span aria-hidden='true'><Icon color='currentColor' icon={isOwner ? 'IconShield' : 'IconUser'} size={13} /></span>
+)
+
+const StoreRoleTag = ({ label, description, isOwner = false }: {
+  label: string
+  description: string
+  isOwner?: boolean
+}) => (
   <StatusTag
     hideIcon
     className={styles.roleTag}
     label={(
       <span className={styles.roleTagLabel}>
-        <span aria-hidden='true'><Icon color='currentColor' icon='IconShield' size={13} /></span>
+        <StoreRoleIcon isOwner={isOwner} />
         <span>{label}</span>
       </span>
     )}
@@ -88,11 +96,18 @@ export const StoreSwitcher = ({
     password, setPassword, onSelect, confirmWithGoogle, confirmWithPassword, cancelStepUp
   } = controller ?? own
   const [open, setOpen] = useState(false)
-  const { data: pendingData } = useQuery<{ myPendingInvitations: MyPendingInvitation[] }>(MY_PENDING_INVITATIONS, {
+  const [menuPosition, setMenuPosition] = useState<{ top: number, left: number, width: number, maxHeight: number } | null>(null)
+  const { data: pendingData } = useQuery<{ myPendingInvitations: MyPendingInvitationsPage }>(MY_PENDING_INVITATIONS, {
+    variables: { page: 0, max: 20 },
     skip: !open || !current || Boolean(temporaryStoreName),
     fetchPolicy: 'cache-and-network'
   })
-  const pendingCount = pendingData?.myPendingInvitations.length ?? 0
+  const pendingPage = pendingData?.myPendingInvitations
+  const pendingCount = pendingPage?.items.length ?? 0
+  let pendingLabel: number | string = pendingCount
+  if (pendingPage?.nextPage !== null && pendingPage?.nextPage !== undefined) {
+    pendingLabel = pendingCount > 0 ? `${pendingCount}+` : 'Más'
+  }
   const [revealPassword, setRevealPassword] = useState(false)
   // No dejar la contraseña visible para la próxima confirmación.
   useEffect(() => { if (!stepUp) {setRevealPassword(false)} }, [stepUp])
@@ -125,6 +140,40 @@ export const StoreSwitcher = ({
     }
   }, [close, open])
 
+  // Anchor the header menu to the viewport so it stays visible when its
+  // trigger is close to an edge or the page is scrolled on a touch device.
+  useEffect(() => {
+    if (!open || variant !== 'header') {return}
+    const updatePosition = () => {
+      const trigger = triggerRef.current
+      if (!trigger) {return}
+
+      const rect = trigger.getBoundingClientRect()
+      const edge = 12
+      const gap = 8
+      const width = Math.min(320, Math.max(0, window.innerWidth - edge * 2))
+      const left = Math.max(edge, Math.min(rect.left, window.innerWidth - edge - width))
+      const below = window.innerHeight - rect.bottom - gap - edge
+      const above = rect.top - gap - edge
+      const opensAbove = below < Math.min(240, above) && above > below
+      const availableHeight = Math.max(120, opensAbove ? above : below)
+      const maxHeight = Math.min(384, availableHeight)
+      const top = opensAbove
+        ? Math.max(edge, rect.top - gap - maxHeight)
+        : Math.min(window.innerHeight - edge - maxHeight, rect.bottom + gap)
+
+      setMenuPosition({ top, left, width, maxHeight })
+    }
+
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [open, variant])
+
   // Keep keyboard focus on the highlighted option.
   useEffect(() => {
     if (open) {optionRefs.current[activeIndex]?.focus()}
@@ -137,7 +186,7 @@ export const StoreSwitcher = ({
     return (
       <div className={wrapperClass}>
         <div className={styles.switcher}>
-          <div aria-label='Acceso temporal por código QR' className={`${styles.trigger} ${styles.temporary}`} role='group' title='Acceso temporal por código QR'>
+          <div aria-label={`${temporaryStoreName}, acceso temporal por código QR`} className={`${styles.trigger} ${styles.temporary}`} role='group' title='Acceso temporal por código QR'>
             <StoreAvatar name={temporaryStoreName} seed={idStore} />
             <span className={styles.triggerText}>
               <span className={styles.triggerName}>{temporaryStoreName}</span>
@@ -213,6 +262,7 @@ export const StoreSwitcher = ({
           disabled={switching}
           ref={triggerRef}
           type='button'
+          title={variant === 'header' ? `Cambiar comercio: ${current.storeName} · ${roleLabel(activeRole, isOwner)}` : undefined}
           onClick={() => { if (open) {close(false)} else {openMenu()} }}
           onKeyDown={onTriggerKeyDown}
         >
@@ -221,7 +271,7 @@ export const StoreSwitcher = ({
             <span className={styles.triggerName}>{current.storeName}</span>
             {switching
               ? <span className={styles.triggerHint}>Cambiando…</span>
-              : <StoreRoleTag description={accessDescription} label={activeRole} />}
+              : <StoreRoleTag description={accessDescription} isOwner={isOwner} label={roleLabel(activeRole, isOwner)} />}
           </span>
           <Chevron open={open} />
         </button>
@@ -234,6 +284,13 @@ export const StoreSwitcher = ({
             className={styles.menu}
             id={listId}
             role='listbox'
+            style={variant === 'header' && menuPosition ? {
+              position: 'fixed',
+              top: menuPosition.top,
+              left: menuPosition.left,
+              width: menuPosition.width,
+              maxHeight: menuPosition.maxHeight
+            } : undefined}
             tabIndex={-1}
             onKeyDown={onListKeyDown}
           >
@@ -251,6 +308,8 @@ export const StoreSwitcher = ({
                   {group.options.map(option => {
                     const index = flat.indexOf(option)
                     const selected = option.value === selectedValue
+                    const optionOwner = selected ? isOwner : option.isOwner
+                    const optionRole = selected ? activeRole : option.hint
                     const invitations = option.value === INVITATIONS_OPTION
                     const storeId = option.value.split('|').pop() ?? option.value
                     return (
@@ -275,9 +334,18 @@ export const StoreSwitcher = ({
                           : <StoreAvatar name={option.label} seed={storeId} />}
                         <span className={styles.optionText}>
                           <span className={styles.optionName}>{option.label}</span>
-                          {option.hint && <span className={styles.optionHint}>{selected ? activeRole : option.hint}</span>}
+                          {optionRole && (
+                            <span className={styles.optionHint}>
+                              {optionOwner === undefined ? optionRole : (
+                                <>
+                                  <StoreRoleIcon isOwner={optionOwner} />
+                                  {roleLabel(optionRole, optionOwner)}
+                                </>
+                              )}
+                            </span>
+                          )}
                         </span>
-                        {invitations && pendingCount > 0 && <StatusTag hideIcon label={pendingCount} size='sm' tone='pending' />}
+                        {invitations && (pendingCount > 0 || pendingPage?.nextPage !== null && pendingPage?.nextPage !== undefined) && <StatusTag hideIcon label={pendingLabel} size='sm' tone='pending' />}
                         {selected && <Check />}
                       </li>
                     )

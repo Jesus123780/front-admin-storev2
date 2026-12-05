@@ -2,8 +2,8 @@
 
 import { usePathname, useRouter } from 'next/navigation'
 import {
-  Button,
   Column,
+  EmptyData,
   getGlobalStyle,
   Portal,
   ROUTES,
@@ -109,14 +109,21 @@ const NotFound: React.FC<NotFoundProps> = ({ redirectTo }) => {
           boxSizing: 'border-box',
           overflowY: 'auto',
           justifyContent: 'center',
-          alignItems: 'flex-start',
+          alignItems: 'center',
           padding: getGlobalStyle('--spacing-5xl'),
           backgroundColor: getGlobalStyle('--color-base-white')
         }}
       >
-        <Text as='h1' size='4xl' weight='bold'>
-          404
-        </Text>
+        <EmptyData
+          variant='lost'
+          height={320}
+          width={320}
+          title='Página no encontrada'
+          description='No encontramos esta página. Puede que el enlace esté desactualizado o que la dirección se haya escrito incorrectamente.'
+          showAction
+          actionLabel={isNavigating ? 'Redirigiendo...' : buttonLabel}
+          onClick={handleRedirect}
+        />
 
         <Text
           color='primary'
@@ -128,15 +135,6 @@ const NotFound: React.FC<NotFoundProps> = ({ redirectTo }) => {
         >
           {currentPath}
         </Text>
-
-        <Text as='p' size='xxl'>
-          No encontramos esta página. Puede que el enlace esté desactualizado
-          o que la dirección se haya escrito incorrectamente.
-        </Text>
-
-        <Button primary onClick={handleRedirect} disabled={isNavigating}>
-          {isNavigating ? 'Redirigiendo...' : buttonLabel}
-        </Button>
       </Column>
     </Portal>
   )

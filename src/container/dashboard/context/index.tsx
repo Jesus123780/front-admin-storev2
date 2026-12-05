@@ -16,7 +16,7 @@ import {
   useState,
 } from 'react';
 
-import { COMPONENT_MAP } from '../helpers/GridStackWrapper';
+import { COMPONENT_MAP } from '../helpers/widgetCatalog';
 import type { DashboardComponent } from './types';
 
 interface ComponentOptions {

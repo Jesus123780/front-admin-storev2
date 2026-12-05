@@ -1,5 +1,5 @@
-import { getAccessToken } from '../../../apollo/helpers/session-token'
 import { getDeviceId } from '../../../apollo/getDeviceId'
+import { getAccessToken } from '../../../apollo/helpers/session-token'
 import { backendBaseUrl } from '../network/backendUrl'
 
 interface BrokerStartResponse {
@@ -20,7 +20,7 @@ interface ElectronIpc {
 }
 
 const electronIpc = (): ElectronIpc | undefined => {
-  if (typeof window === 'undefined') return undefined
+  if (typeof window === 'undefined') {return undefined}
   return (window as unknown as { electron?: { ipcRenderer?: ElectronIpc } }).electron?.ipcRenderer
 }
 
@@ -49,7 +49,7 @@ const requestIdentityBroker = (
     const backend = backendBaseUrl()
     const token = getAccessToken()
     const deviceId = await getDeviceId()
-    if (!backend || !token || !deviceId) throw new Error('La sesión venció. Inicia sesión nuevamente.')
+    if (!backend || !token || !deviceId) {throw new Error('La sesión venció. Inicia sesión nuevamente.')}
 
     let desktopCallback: { callbackUrl?: string, callbackSecret?: string } = {}
     if (isElectron) {
@@ -88,7 +88,7 @@ const requestIdentityBroker = (
         const cleanup = () => { clearTimeout(timeout); ipc.removeListener('auth-broker:result', listener) }
         const listener = (_event: unknown, payload?: unknown) => {
           const value = payload as { transactionId?: unknown, assertion?: unknown, status?: unknown } | undefined
-          if (value?.transactionId !== transactionId) return
+          if (value?.transactionId !== transactionId) {return}
           cleanup()
           resolve(value.status === 'success' && typeof value.assertion === 'string'
             ? { transactionId, assertion: value.assertion }
@@ -115,9 +115,9 @@ const requestIdentityBroker = (
           authWindow.close()
         }
         const listener = (event: MessageEvent<unknown>) => {
-          if (event.origin !== brokerOrigin || event.source !== authWindow) return
+          if (event.origin !== brokerOrigin || event.source !== authWindow) {return}
           const value = event.data as { type?: unknown, transactionId?: unknown, assertion?: unknown, status?: unknown }
-          if (value?.type !== 'auth-broker-result' || value.transactionId !== transactionId) return
+          if (value?.type !== 'auth-broker-result' || value.transactionId !== transactionId) {return}
           cleanup()
           resolve(value.status === 'success' && typeof value.assertion === 'string'
             ? { transactionId, assertion: value.assertion }
@@ -127,7 +127,7 @@ const requestIdentityBroker = (
         authWindow.location.replace(authorizationUrl)
       })
     }
-    if (!result) throw new Error('La confirmación fue cancelada o venció. Inténtalo nuevamente.')
+    if (!result) {throw new Error('La confirmación fue cancelada o venció. Inténtalo nuevamente.')}
     return result
   })().catch(error => {
     authWindow?.close()

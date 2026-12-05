@@ -9,7 +9,7 @@ import {
   usePaginatedCategories
 } from 'npm-pkg-hook'
 import {
- AwesomeModal, formatNumber,getGlobalStyle, Icon, Pagination, RippleButton, StatusTag, type StatusTone, Table, TableCell, Text 
+ AwesomeModal, EmptyData, formatNumber,getGlobalStyle, Icon, Pagination, RippleButton, StatusTag, type StatusTone, Table, TableCell, Text 
 } from 'pkg-components'
 import React, {
   useCallback,
@@ -735,6 +735,23 @@ const FeedbackState = ({
     }
   }[type]
 
+  if (type !== 'error') {
+    return (
+      <div className={styles.feedbackState} role='status'>
+        <EmptyData
+          variant={type === 'filtered' ? 'surprised' : 'sleeping'}
+          height={260}
+          width={260}
+          title={content.title}
+          description={content.description}
+          showAction={disabled !== true}
+          actionLabel={content.action}
+          onClick={onAction}
+        />
+      </div>
+    )
+  }
+
   return (
     <div
       className={styles.feedbackState}
@@ -783,11 +800,7 @@ const FeedbackState = ({
 
       <button
         type='button'
-        className={
-          type === 'empty'
-            ? styles.primaryButton
-            : styles.secondaryButton
-        }
+        className={styles.secondaryButton}
         onClick={onAction}
         disabled={disabled}
       >

@@ -1,6 +1,8 @@
 'use client'
 
-import { Icon, Text } from 'pkg-components'
+import {
+ EmptyData, Icon, Text 
+} from 'pkg-components'
 
 import styles from './styles.module.css'
 
@@ -15,11 +17,17 @@ export function OrdersSkeleton({ layout }: { layout: 'list' | 'columns' }) {
 }
 
 export function OrdersEmpty({ filtered, onReset }: { filtered: boolean; onReset: () => void }) {
-  return <section className={styles.empty}>
-    <div className={styles.icon}><Icon icon={filtered ? 'IconSearch' : 'IconBoxes'} size={29} color="var(--color-icons-gray)" /></div>
-    <Text as="h2" customSize="1.04rem" weight={700}>{filtered ? 'No hay órdenes con estos filtros' : 'Todavía no hay órdenes en este período'}</Text>
-    <Text as="p" color="gray-dark" customSize="0.81rem">{filtered ? 'Prueba con otro código, estado o rango de fechas.' : 'Las nuevas órdenes aparecerán aquí cuando el sistema las registre.'}</Text>
-    {filtered && <button type="button" onClick={onReset}>Restablecer filtros</button>}
+  return <section className={styles.empty} role="status">
+    <EmptyData
+      variant={filtered ? 'surprised' : 'sleeping'}
+      height={260}
+      width={260}
+      title={filtered ? 'No hay órdenes con estos filtros' : 'Todavía no hay órdenes en este período'}
+      description={filtered ? 'Prueba con otro código, estado o rango de fechas.' : 'Las nuevas órdenes aparecerán aquí cuando el sistema las registre.'}
+      showAction={filtered}
+      actionLabel="Restablecer filtros"
+      onClick={onReset}
+    />
   </section>
 }
 

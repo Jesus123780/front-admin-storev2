@@ -4,7 +4,9 @@ import {
 } from '@testing-library/react'
 import React from 'react'
 
-import { ACCEPT_MY_INVITATION, MY_PENDING_INVITATIONS, MY_STORES } from '../../utils/access/storeQueries'
+import {
+  ACCEPT_MY_INVITATION, MY_PENDING_INVITATIONS, MY_STORES
+} from '../../utils/access/storeQueries'
 
 const handleSession = jest.fn()
 
@@ -35,9 +37,9 @@ const invitation = {
   expiresAt: new Date(Date.now() + 86_400_000).toISOString()
 }
 
-const listMock = (items: unknown[]): MockedResponse => ({
-  request: { query: MY_PENDING_INVITATIONS },
-  result: { data: { myPendingInvitations: items } }
+const listMock = (items: unknown[], page = 0, nextPage: number | null = null): MockedResponse => ({
+  request: { query: MY_PENDING_INVITATIONS, variables: { page, max: 20 } },
+  result: { data: { myPendingInvitations: { items, nextPage } } }
 })
 
 const assign = jest.fn()
@@ -58,7 +60,7 @@ describe('MerchantEntry (/merchant)', () => {
   })
 
   it('si la consulta falla (backend antiguo) no bloquea la creación del comercio', async () => {
-    renderEntry([{ request: { query: MY_PENDING_INVITATIONS }, error: new Error('Network') }])
+    renderEntry([{ request: { query: MY_PENDING_INVITATIONS, variables: { page: 0, max: 20 } }, error: new Error('Network') }])
     expect(await screen.findByText('onboarding-crear-comercio')).toBeInTheDocument()
   })
 
@@ -69,6 +71,13 @@ describe('MerchantEntry (/merchant)', () => {
 
     fireEvent.click(screen.getByText('Crear mi propio comercio'))
     expect(await screen.findByText('onboarding-crear-comercio')).toBeInTheDocument()
+  })
+
+  it('permite avanzar cuando la página contiene solo filas de índice obsoletas', async () => {
+    renderEntry([listMock([], 0, 1), listMock([invitation], 1)])
+    expect(await screen.findByText(/Continúa a la siguiente página/)).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Cargar más invitaciones'))
+    expect(await screen.findByText('Remo comidas')).toBeInTheDocument()
   })
 
   it('al unirse acepta con la sesión, fija el comercio y entra al dashboard', async () => {
@@ -114,7 +123,8 @@ describe('Invitaciones dentro de un comercio', () => {
         request: { query: ACCEPT_MY_INVITATION, variables: { idStore: 'store-a', eId: 'emp-1' } },
         result: { data: { acceptMyInvitation: { success: true, idStore: 'store-a', storeName: 'Remo comidas' } } }
       },
-      { request: { query: MY_STORES }, result: { data: { myStores: [] } } }
+      { request: { query: MY_STORES }, result: { data: { myStores: [] } } },
+      listMock([other])
     ], true)
 
     const list = await screen.findByRole('list', { name: 'Invitaciones pendientes' })
@@ -124,7 +134,7 @@ describe('Invitaciones dentro de un comercio', () => {
     fireEvent.click(within(first).getByRole('button', { name: 'Unirme' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('Ya tienes acceso a Remo comidas.')
-    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(1))
     expect(within(list).getByText('Tienda Norte')).toBeInTheDocument()
     expect(handleSession).not.toHaveBeenCalled()
     expect(assign).not.toHaveBeenCalled()
@@ -135,7 +145,7 @@ describe('Invitaciones dentro de un comercio', () => {
     expect(await screen.findByText(/^No tienes invitaciones pendientes\./)).toBeInTheDocument()
     empty.unmount()
 
-    renderEntry([{ request: { query: MY_PENDING_INVITATIONS }, error: new Error('Network') }], true)
+    renderEntry([{ request: { query: MY_PENDING_INVITATIONS, variables: { page: 0, max: 20 } }, error: new Error('Network') }], true)
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar tus invitaciones.')
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeEnabled()
   })

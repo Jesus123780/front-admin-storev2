@@ -25,6 +25,7 @@ interface ExtraItem {
   extraPrice?: number | string | null
   manageStock?: boolean | null
   stock?: number | string | null
+  availableStock?: number | null
 }
 
 /** Editable line shape managed by the useDessertWithPrice hook. */
@@ -54,6 +55,7 @@ interface ItemsProps<T extends ExtraItem = ExtraItem> {
   handleRemoveExtra?: (payload: RemoveExtraPayload<T>) => void
   handleIncrementExtra?: (payload: ChangeExtraQuantityPayload<T>) => void
   handleDecrementExtra?: (payload: ChangeExtraQuantityPayload<T>) => void
+  handleSetExtraQuantity?: (exPid: string | number, quantity: number) => void
   // Inline-edit wiring provided by useDessertWithPrice (product edit screen).
   // When present, each row in `editing` mode can be edited in place: name,
   // price, stock control toggle and stock quantity, then saved via handleEdit.
@@ -84,6 +86,7 @@ const Items = <T extends ExtraItem = ExtraItem>({
   handleRemoveExtra = () => {},
   handleIncrementExtra = () => {},
   handleDecrementExtra = () => {},
+  handleSetExtraQuantity,
   LineItems,
   selected,
   handleSelect,
@@ -176,13 +179,19 @@ const Items = <T extends ExtraItem = ExtraItem>({
 
         // Inventario del extra.
         const managesStock = Boolean(extra?.manageStock)
-        const availableStock = Number(extra?.stock) || 0
+        const availableStock = Math.max(0, !editing && Number.isFinite(extra?.availableStock)
+          ? Number(extra.availableStock)
+          : Number(extra?.stock) || 0)
+        // ExtProductFoodInput.quantity is a GraphQL Int.
+        const maxQuantity = managesStock ? Math.min(Math.floor(availableStock), 2_147_483_647) : 2_147_483_647
+        const exPid = extra?.exPid
+        const setQuantity = handleSetExtraQuantity && exPid != null
+          ? (next: number) => { handleSetExtraQuantity(exPid, next) }
+          : undefined
+        const canFocusQuantity = !editing && !disabled && Boolean(setQuantity)
 
         const isSoldOut = managesStock && availableStock <= 0
-        const reachedStockLimit =
-          managesStock && quantity >= availableStock
-
-        const canIncrement = !disabled && !reachedStockLimit
+        const canIncrement = !disabled && quantity < maxQuantity
 
         // Precio y cantidad.
         const isFree = extraPrice === 0
@@ -197,6 +206,7 @@ const Items = <T extends ExtraItem = ExtraItem>({
         const itemClassName = [
           styles.item,
           editing && styles.itemEditing,
+          canFocusQuantity && styles.itemQuantityEditable,
           isAdded && styles.itemAdded,
           isSoldOut && styles.itemSoldOut
         ]
@@ -218,6 +228,7 @@ const Items = <T extends ExtraItem = ExtraItem>({
 
         // Disminuir cantidad.
         const handleDecrease = () => {
+          if (setQuantity) {return setQuantity(quantity - 1)}
           handleDecrementExtra({
             Adicionales: extra,
             index
@@ -226,6 +237,7 @@ const Items = <T extends ExtraItem = ExtraItem>({
 
         // Incrementar cantidad.
         const handleIncrease = () => {
+          if (setQuantity) {return setQuantity(quantity + 1)}
           handleIncrementExtra({
             Adicionales: extra,
             index
@@ -243,6 +255,16 @@ const Items = <T extends ExtraItem = ExtraItem>({
               }
             }}
             className={itemClassName}
+            onClick={canFocusQuantity ? (event) => {
+              if (!(event.target instanceof Element) ||
+                event.target.closest('button, input, a, label, select, textarea')) {return}
+
+              const input = event.currentTarget.querySelector<HTMLInputElement>(
+                `.${styles.quantityWrapper} input:not(:disabled)`
+              )
+              input?.focus()
+              input?.select()
+            } : undefined}
           >
             {editing && isRowSelected ? (
               /* Inline editor (product edit screen). Edits write to the hook
@@ -440,12 +462,16 @@ const Items = <T extends ExtraItem = ExtraItem>({
                     <QuantityButton
                       border='none'
                       disabled={disabled}
+                      editable={Boolean(setQuantity)}
                       handleDecrement={handleDecrease}
                       handleIncrement={handleIncrease}
+                      inputAriaLabel={`Cantidad de ${extra?.extraName || 'complemento'}`}
+                      max={maxQuantity}
+                      onChangeQuantity={setQuantity}
                       padding='5px'
                       quantity={quantity}
-                      showNegativeButton={!quantity}
-                      showPositiveButton={!canIncrement}
+                      showNegativeButton={!setQuantity && !quantity}
+                      showPositiveButton={!setQuantity && !canIncrement}
                       validationZero={false}
                       width='min-content'
                     />

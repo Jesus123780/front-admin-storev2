@@ -252,6 +252,24 @@
   cursor: pointer;
 }
 
+/* Escritorio pequeño / tablet horizontal: columna del formulario más estrecha */
+@media (max-width: 1200px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 500px);
+    gap: 2rem;
+    padding: 2.5rem 1.5rem;
+  }
+
+  .asideTitle {
+    font-size: 2rem;
+  }
+
+  .asideLead,
+  .needs {
+    max-width: none;
+  }
+}
+
 @media (max-width: 960px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
@@ -307,6 +325,112 @@
   .logout {
     position: static;
     align-self: flex-end;
+  }
+}
+
+/* Escritorio: todo el flujo cabe en el viewport; solo el cuerpo del paso hace scroll */
+@media (min-width: 961px) {
+  .wrapper {
+    height: 100dvh;
+    min-height: 0;
+    /* clip: a diferencia de hidden, no es scroll container; evita que focus() desplace el stepper fuera de la vista */
+    overflow: clip;
+  }
+
+  .layout {
+    height: 100%;
+    box-sizing: border-box;
+    align-items: stretch;
+    padding-block: 1.5rem;
+  }
+
+  .aside {
+    align-self: center;
+  }
+
+  .content {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .progressWrap {
+    flex: none;
+  }
+
+  .card {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .cardBody {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0 -0.25rem;
+    padding: 0 0.25rem;
+  }
+
+  .actions {
+    position: static;
+    flex: none;
+  }
+}
+
+@media (min-width: 961px) and (max-height: 800px) {
+  .cardHeader {
+    margin-bottom: 1rem;
+  }
+
+  .progressWrap {
+    padding: 0.5rem 0.5rem 0.25rem;
+  }
+}
+
+/* Móvil pequeño */
+@media (max-width: 480px) {
+  .layout {
+    padding: 0.75rem 0.75rem 0;
+  }
+
+  .mobileBanner strong {
+    font-size: 1.1rem;
+  }
+
+  .progressWrap {
+    padding: 0.75rem 0.25rem 0.5rem;
+  }
+
+  .card {
+    padding: 1rem 1rem 0;
+  }
+
+  .cardHeader {
+    margin-bottom: 1rem;
+  }
+
+  .cardTitle {
+    font-size: 1.25rem;
+  }
+
+  .cardSubtitle {
+    font-size: 0.85rem;
+  }
+
+  .actions {
+    width: calc(100% + 2rem);
+    margin: 1rem -1rem 0;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    gap: 0.5rem;
+  }
+
+  .backButton {
+    padding: 0.75rem 0.25rem;
+    font-size: 0.9rem;
+  }
+
+  .primaryButton {
+    min-width: 0;
   }
 }
 

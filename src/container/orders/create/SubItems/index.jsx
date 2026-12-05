@@ -47,6 +47,7 @@ export const SubItems = ({
   handleIncrementExtra = () => {
     return
   },
+  handleSetExtraQuantity,
   handleRemoveExtra = () => {
     return
   },
@@ -124,6 +125,7 @@ export const SubItems = ({
               handleAddOptional={handleAddOptional}
               handleDecrementExtra={handleDecrementExtra}
               handleIncrementExtra={handleIncrementExtra}
+              handleSetExtraQuantity={handleSetExtraQuantity}
               handleRemoveExtra={handleRemoveExtra}
               modal={false}
               pId={pId}

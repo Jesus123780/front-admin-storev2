@@ -32,7 +32,7 @@ test('revisa varias invitaciones desde un comercio activo y acepta una sin salir
     const origin = route.request().headers().origin ?? new URL(page.url()).origin
     const headers = { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' }
     if (operationName === 'myPendingInvitations') {
-      return await route.fulfill({ headers, json: { data: { myPendingInvitations: pending } } })
+      return await route.fulfill({ headers, json: { data: { myPendingInvitations: { items: pending, nextPage: null } } } })
     }
     if (operationName === 'acceptMyInvitation') {
       const invitation = pending.find(item => item.idStore === variables.idStore && item.eId === variables.eId)

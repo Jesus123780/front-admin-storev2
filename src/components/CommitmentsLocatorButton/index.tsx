@@ -2,10 +2,11 @@
 
 import { useInventoryCommitmentLocator, useStore } from 'npm-pkg-hook'
 import { CommitmentsLocator } from 'pkg-components'
-import React, { useState } from 'react'
+import React, { useContext, useState } from 'react'
 
 import { commitmentLocatorErrorMessage } from '@/container/orders/create/commitment-locator-error'
 import { useAccess } from '@/context/AccessContext'
+import { Context } from '@/context/Context'
 
 import styles from './styles.module.css'
 
@@ -31,6 +32,7 @@ export const CommitmentsLocatorButton = ({ unitType = 'PRODUCT', unitId, name, c
   const [open, setOpen] = useState(false)
   const [store] = useStore()
   const { can } = useAccess()
+  const { setSalesOpen, setPendingOrderToOpen } = useContext(Context)
   const { locator, loading, error, refetch, releaseAnomalies } = useInventoryCommitmentLocator({
     unitId: open ? unitId ?? null : null,
     unitType,
@@ -56,6 +58,11 @@ export const CommitmentsLocatorButton = ({ unitType = 'PRODUCT', unitId, name, c
           loading={loading}
           locator={locator}
           onHide={() => { setOpen(false) }}
+          onOpenPending={can('orders', 'create') ? orderId => {
+            setOpen(false)
+            setPendingOrderToOpen(orderId)
+            setSalesOpen(true)
+          } : undefined}
           onReleaseAnomalies={can('inventory', 'update') && can('inventory', 'approve') ? releaseAnomalies : undefined}
           onRetry={() => { void refetch() }}
           productName={name ?? undefined}

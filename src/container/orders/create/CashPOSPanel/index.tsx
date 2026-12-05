@@ -14,8 +14,14 @@ import {
   formatCashMinor,
   getGlobalStyle
 } from 'pkg-components'
-import { useEffect, useRef, useState } from 'react'
+import {
+ useEffect, useRef, useState 
+} from 'react'
 
+import { newIdempotencyKey } from '@/utils/session/idempotencyKey'
+
+import { assertCashMutationResult, describeCashError } from '../../../finance/cash/cash-operation-result'
+import { registerAvailabilityLabel, suggestedRegister } from '../../../finance/cash/cash-register-availability'
 import { CashPaymentSetup } from '../../../finance/cash/CashPaymentSetup'
 import styles from './styles.module.css'
 
@@ -42,7 +48,11 @@ export function CashPOSPanel({
   onOpeningChange?: (open: boolean) => void
 }) {
   const [opening, setOpening] = useState(false)
-  const [locked, setLocked] = useState(false)
+  const [pending, setPending] = useState<{ actorId: string; storeId: string; input: OpeningInput } | null>(null)
+  const sameOperator = pending?.actorId === control.access?.actorId && pending?.storeId === control.access?.storeId
+  const locked = pending !== null
+  const running = useRef(false)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     onOpeningChange?.(opening || locked)
@@ -51,15 +61,20 @@ export function CashPOSPanel({
   useEffect(() => () => onOpeningChange?.(false), [onOpeningChange])
 
   useEffect(() => {
-    if (!control.enabled || !control.known || disabled || locked || opening || control.registerId) return
-    const active = control.registers.filter(r => r.active)
-    if (active.length === 1) control.selectRegister(active[0].id)
+    if (!control.enabled || !control.known || disabled || locked || opening) {return}
+    const active = control.registers.filter(register => register.active)
+    if (active.some(register => register.id === control.registerId)) {return}
+    const suggested = suggestedRegister(active)
+    if (suggested) {control.selectRegister(suggested.id)}
   }, [control.enabled, control.known, control.registerId, control.registers, control.selectRegister, disabled, locked, opening])
 
   const selected = control.registers.find(r => r.id === control.registerId && r.active)
   const ownOpen = control.session?.status === 'OPEN' && control.session.openedBy === control.access?.actorId
+  const activeRegisters = control.registers.filter(register => register.active)
+  const allOccupied = activeRegisters.length > 0 && activeRegisters.every(register => register.availability === 'OCCUPIED')
+  const canOpenTurn = control.enabled && control.known && !control.session && selected?.availability === 'AVAILABLE'
 
-  if (control.known && !control.enabled) return null
+  if (control.known && !control.enabled) {return null}
 
   return <section className={styles.panel} aria-label='Caja del punto de venta'>
     <div className={styles.heading}>
@@ -87,35 +102,57 @@ export function CashPOSPanel({
         onChange={e => { setOpening(false); control.selectRegister(e.target.value) }}
       >
         <option value=''>Selecciona una caja</option>
-        {control.registers.filter(r => r.active).map(r =>
-          <option key={r.id} value={r.id}>{r.name} · {r.code}</option>
+        {activeRegisters.map(r =>
+          <option key={r.id} value={r.id}>{r.name} · {r.code} · {registerAvailabilityLabel(r)}</option>
         )}
       </select>
     </label>
     {control.blocking && <p className={styles.notice} role='status'>{control.blocking}</p>}
     {ownOpen && <p className={styles.muted}>Turno {control.session?.businessDate}. Los cobros se registran en esta sesión.</p>}
-    {control.enabled && control.known && !control.session && selected && control.access?.canOpen && !opening &&
+    {control.known && (allOccupied || activeRegisters.length === 0) && (
+      <p className={styles.muted}>
+        {allOccupied ? 'Todas las cajas activas están ocupadas. ' : 'No hay cajas físicas activas. '}
+        {control.access?.canManage
+          ? <Link href='/finance/cash?tab=registers' style={{ color: getGlobalStyle('--color-primary-red') }}>Configura otra caja física</Link>
+          : 'Pide que habiliten una caja física o espera a que se libere un turno.'}
+      </p>
+    )}
+    {canOpenTurn && !control.access?.canOpen && (
+      <p className={styles.muted}>Tu rol necesita permiso para abrir un turno a tu nombre.</p>
+    )}
+    {canOpenTurn && control.access?.canOpen && !opening &&
       <button type='button' className={styles.primary} disabled={disabled} onClick={() => setOpening(true)}>
         Abrir caja sin salir de la venta
       </button>
     }
     {opening && selected && control.enabled && control.access?.canOpen &&
+      (!pending || (sameOperator && pending.input.registerId === selected.id)) &&
       <OpeningForm
         key={selected.id}
         control={control}
         register={selected}
         disabled={disabled}
-        setLocked={setLocked}
-        onDone={() => { setLocked(false); setOpening(false) }}
+        running={running}
+        busy={busy}
+        setBusy={setBusy}
+        attempt={sameOperator ? pending?.input ?? null : null}
+        setAttempt={input => {
+          const { actorId, storeId } = control.access ?? {}
+          if (input && actorId && storeId) {setPending({ actorId, storeId, input })}
+          else if (!input) {setPending(current => current?.actorId === actorId && current?.storeId === storeId ? null : current)}
+        }}
+        onDone={() => { setPending(null); setOpening(false) }}
       />
     }
-    <p className={styles.muted}>
-      Arqueos, retiros, cierre y configuración:{' '}
-      <Link style={{ color: getGlobalStyle('--color-primary-red') }} href='/finance/cash' rel='noopener noreferrer'>
-        Gestión de cajas
-      </Link>.
-      {' '}No cierres un turno con un cobro pendiente de verificar.
-    </p>
+    {pending && !sameOperator && <p role='status'>
+      {control.access
+        ? 'Hay una apertura pendiente de confirmar. Vuelve al comercio y al operador que la iniciaron para continuar.'
+        : 'Hay una apertura pendiente de confirmar. Espera a que se restablezca la conexión para verificarla.'}
+    </p>}
+    {(control.access?.canAudit || control.access?.canMove || control.access?.canClose) && <p className={styles.muted}>
+      Arqueos, retiros y cierres en{' '}
+      <Link style={{ color: getGlobalStyle('--color-primary-red') }} href='/finance/cash'>Gestión de cajas</Link>.
+    </p>}
   </section>
 }
 
@@ -123,13 +160,21 @@ function OpeningForm({
   control,
   register,
   disabled,
-  setLocked,
+  running,
+  busy,
+  setBusy,
+  attempt,
+  setAttempt,
   onDone
 }: {
   control: Control
   register: Control['registers'][number]
   disabled: boolean
-  setLocked: (value: boolean) => void
+  running: { current: boolean }
+  busy: boolean
+  setBusy: (value: boolean) => void
+  attempt: OpeningInput | null
+  setAttempt: (input: OpeningInput | null) => void
   onDone: () => void
 }) {
   const [counts, setCounts] = useState(emptyCashCount)
@@ -137,8 +182,6 @@ function OpeningForm({
   const [reference, setReference] = useState('')
   const [notes, setNotes] = useState('')
   const [selectedPaymentMethodIds, setSelectedPaymentMethodIds] = useState<string[]>([])
-  const [busy, setBusy] = useState(false)
-  const [attempt, setAttempt] = useState<OpeningInput | null>(null)
   const [message, setMessage] = useState('')
   const [open] = useOpenCashSession()
   const previous = usePreviousCashFloat(register.id, !control.session)
@@ -165,10 +208,8 @@ function OpeningForm({
   const sourceValid = actualSource === 'PREVIOUS_SESSION'
     ? Boolean(last && (last.retainedMinor === counted || notes.trim()))
     : Boolean(reference.trim())
-  const running = useRef(false)
-
   const execute = async () => {
-    if (running.current || disabled || (!attempt && (!ready || !meetsMinimum || !sourceValid || !paymentSelectionValid))) return
+    if (running.current || disabled || !control.known || (!attempt && (!ready || !meetsMinimum || !sourceValid || !paymentSelectionValid))) {return}
 
     // Freeze the full request across retries, including payment IDs and idempotency key.
     const input: OpeningInput = attempt ?? {
@@ -179,35 +220,24 @@ function OpeningForm({
       previousSessionId: actualSource === 'PREVIOUS_SESSION' ? last?.id ?? null : null,
       reference: reference.trim() || null,
       notes: notes.trim() || null,
-      idempotencyKey: crypto.randomUUID()
+      idempotencyKey: newIdempotencyKey()
     }
 
     running.current = true
     setBusy(true)
-    setLocked(true)
     setAttempt(input)
     setMessage('')
     try {
       const response = await open({ variables: { input } })
-      if (!response.data?.openCashSession?.id) throw new Error('Respuesta de apertura no verificable')
+      assertCashMutationResult('open', response)
       await control.refresh()
       onDone()
     } catch (error) {
-      // Unknown outcome is NOT a new opening: keep exact request and idempotency key.
-      setMessage(error instanceof Error ? error.message : 'Resultado desconocido. Verifica la sesión antes de repetir.')
+      const failure = describeCashError(error)
+      setMessage(failure.message)
       await control.refresh()
-      const gqlErrors = (error as { graphQLErrors?: Array<{ extensions?: { code?: string } }> })?.graphQLErrors
-      const code = gqlErrors?.length === 1 ? gqlErrors[0]?.extensions?.code : undefined
-      const knownBusinessErrors = [
-        'BELOW_MINIMUM', 'INVALID_SOURCE', 'INVALID_PREVIOUS_SESSION',
-        'OPENING_VARIANCE', 'SOURCE_REQUIRED', 'PREVIOUS_FLOAT_REQUIRED',
-        'REGISTER_INACTIVE', 'FORBIDDEN', 'PAYMENT_METHODS_REQUIRED',
-        'INVALID_PAYMENT_SELECTION', 'PAYMENT_SELECTION_REQUIRED',
-        'PAYMENT_METHOD_NOT_FOUND', 'PAYMENT_KIND_UNKNOWN'
-      ]
-      if (code && knownBusinessErrors.includes(code)) {
+      if (failure.knownRejection) {
         setAttempt(null)
-        setLocked(false)
       }
     } finally {
       running.current = false
@@ -217,7 +247,7 @@ function OpeningForm({
 
   const visibleOwn = control.known && control.session?.status === 'OPEN' &&
     control.session.openedBy === control.access?.actorId
-  if (control.session && !busy) {
+  if (control.session && !busy && !attempt) {
     return <div className={styles.form}>
       <p role='status'>
         {visibleOwn
@@ -271,7 +301,7 @@ function OpeningForm({
       <button
         type='button'
         className={styles.primary}
-        disabled={disabled || busy || (!attempt && (!ready || !meetsMinimum || !sourceValid || !paymentSelectionValid))}
+        disabled={disabled || busy || !control.known || (!attempt && (!ready || !meetsMinimum || !sourceValid || !paymentSelectionValid))}
         onClick={() => void execute()}
       >
         {busy ? 'Verificando…' : attempt ? 'Reintentar apertura' : `Abrir caja · ${formatCashMinor(counted)}`}

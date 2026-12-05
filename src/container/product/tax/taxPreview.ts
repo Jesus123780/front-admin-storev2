@@ -167,15 +167,26 @@ export const SUGGESTED_TAX_CODE: Record<string, string> = {
 }
 
 /**
- * Categoría sugerida según actividad y régimen. NO_RESPONSABLE_IVA no cobra IVA (el back baja la
+ * C1: responsable de IVA efectivo (misma regla que el back): el valor del perfil fiscal o, si no
+ * llega, derivado del régimen (solo NO_RESPONSABLE_IVA → no responsable).
+ * @param regime régimen del perfil legal.
+ * @param vatResponsible `storeTaxProfile.vatResponsible`.
+ * @returns true si la tienda recauda IVA.
+ */
+export const isVatResponsible = (regime?: string | null, vatResponsible?: boolean | null): boolean =>
+  typeof vatResponsible === 'boolean' ? vatResponsible : regime !== 'NO_RESPONSABLE_IVA'
+
+/**
+ * Categoría sugerida según actividad y régimen. Quien no responde por IVA no lo cobra (el back baja la
  * familia IVA a NO_GRAVADO): comercio → NO_GRAVADO; restaurante conserva INC_8.
  * @param activity actividad efectiva.
  * @param regime régimen del perfil legal.
+ * @param vatResponsible responsable de IVA efectivo del perfil fiscal (C1).
  * @returns código sugerido o undefined.
  */
-export const suggestedTaxCodeFor = (activity?: string | null, regime?: string | null): string | undefined => {
+export const suggestedTaxCodeFor = (activity?: string | null, regime?: string | null, vatResponsible?: boolean | null): string | undefined => {
   if (!activity) {return undefined}
-  if (regime === 'NO_RESPONSABLE_IVA' && activity === TAX_ACTIVITY.RETAIL) {return 'NO_GRAVADO'}
+  if (!isVatResponsible(regime, vatResponsible) && activity === TAX_ACTIVITY.RETAIL) {return 'NO_GRAVADO'}
   return SUGGESTED_TAX_CODE[activity]
 }
 
@@ -199,9 +210,13 @@ export const filterCategoriesByActivity = (categories: TaxCategory[], activity?:
 /**
  * Efecto del régimen del perfil legal (solo lectura).
  * @param regime RESPONSABLE_IVA | NO_RESPONSABLE_IVA | REGIMEN_SIMPLE.
+ * @param vatResponsible responsable de IVA efectivo del perfil fiscal (C1).
  * @returns texto para el usuario.
  */
-export const describeRegime = (regime?: string | null): string => {
+export const describeRegime = (regime?: string | null, vatResponsible?: boolean | null): string => {
+  if (regime === 'REGIMEN_SIMPLE' && vatResponsible === false) {
+    return 'Régimen Simple, no responsable de IVA: no cobra IVA (los productos con IVA se venden como no gravados); restaurantes y bares cobran INC 8%'
+  }
   switch (regime) {
     case 'NO_RESPONSABLE_IVA': return 'No responsable de IVA: no cobra IVA (los productos con IVA se venden como no gravados).'
     case 'RESPONSABLE_IVA': return 'Responsable de IVA: cobra el IVA de cada categoría.'

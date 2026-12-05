@@ -145,3 +145,25 @@
   }
 
 }
+
+.page_title {
+  max-width: 100%;
+}
+
+.page_title p {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+  .page,
+  .page_header {
+    gap: var(--spacing-md);
+  }
+}
+
+@media (max-width: 34rem) {
+  .stepper {
+    max-width: none;
+  }
+}

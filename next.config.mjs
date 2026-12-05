@@ -23,6 +23,9 @@ const singletonModules = [
   '@tanstack/query-core',
 ]
 
+/** Paquetes locales consumidos vía `npm link`: se observan en dev para HMR. */
+const linkedPackages = ['pkg-components', 'npm-pkg-hook']
+
 /** Packages imported by npm-pkg-hook that this app does not declare itself. */
 const linkedPackageDeps = ['file-saver']
 
@@ -117,9 +120,24 @@ const nextConfig = {
     styledComponents: true,
   },
 
-  webpack: (config) => {
+  webpack: (config, { dev }) => {
     config.resolve = config.resolve || {}
     config.resolve.alias = config.resolve.alias || {}
+
+    // HMR de paquetes enlazados con `npm link`: webpack trata node_modules como
+    // inmutable (snapshot por versión) y el watcher lo ignora, así que editar
+    // pkg-components / npm-pkg-hook no recompilaba. Se excluyen de ambas reglas.
+    if (dev) {
+      const linked = `(?!(?:${linkedPackages.join('|')})[\\\\/])`
+      config.snapshot = {
+        ...config.snapshot,
+        managedPaths: [new RegExp(`^(.+?[\\\\/]node_modules[\\\\/])${linked}`)],
+      }
+      config.watchOptions = {
+        ...config.watchOptions,
+        ignored: new RegExp(`[\\\\/](?:\\.git|\\.next)[\\\\/]|[\\\\/]node_modules[\\\\/]${linked}`),
+      }
+    }
 
     for (const moduleName of singletonModules) {
       config.resolve.alias[moduleName] = join(

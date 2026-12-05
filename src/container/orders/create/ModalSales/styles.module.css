@@ -51,6 +51,7 @@ details:not([open]) > summary.sectionHeading { margin-bottom:0; }
 .confirmation label { min-height:28px; }
 .blocker { display:flex; align-items:center; flex-wrap:wrap; gap:0.375rem 0.75rem; font-size:0.75rem; color:var(--muted); overflow-wrap:anywhere; }
 .blocker button { border:0; background:none; color:var(--accent); font:inherit; font-weight:650; text-decoration:underline; cursor:pointer; min-height:28px; }
+.rounding { min-width:0; }
 .actions { display:grid; grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr); gap:0.625rem; }
 .primary,.secondary { min-height:46px; border-radius:10px; padding:0.625rem 1rem; font:inherit; font-weight:650; cursor:pointer; transition:transform 150ms ease,background-color 150ms ease; }
 .primary { background:var(--accent); border:1px solid var(--accent); color:#fff; }

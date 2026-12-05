@@ -15,6 +15,7 @@ import OrderTotals, { type PropsTotals } from './order-totals'
 import { FinancialHistory } from './refund-view/FinancialHistory'
 import { RefundInventoryDetails } from './refund-view/OrderRefundView'
 import { RefundStatus } from './refund-view/RefundStatus'
+import { StatusHistory } from './refund-view/StatusHistory'
 
 
 export type PropsOrderDetail = {
@@ -105,13 +106,12 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
                   store={order?.store}
                   createdAt={order?.createdAt}
                 />
+                <FinancialHistory saleReference={orderCode} createdAt={order?.createdAt} id={FINANCIAL_HISTORY_ANCHOR} />
+                {!modalView && <StatusHistory saleReference={orderCode} id='order-status-history' />}
                 <OrderItems items={order?.shoppingCarts ?? []} financials={order?.financials} />
                 <RefundInventoryDetails
                   summary={refundSummary}
                 />
-                <div id={FINANCIAL_HISTORY_ANCHOR} className={styles.anchor}>
-                  <FinancialHistory saleReference={orderCode} />
-                </div>
                 <CodeDisplay pCodeRef={orderCode} />
               </div>
 
@@ -124,7 +124,7 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
                   note={note}
                   onSaveNote={onSaveNote}
                 />
-                <OrderPayments paymentMethod={order?.paymentMethod} financials={order?.financials} change={order?.change} cashRounding={order?.cashRounding} />
+                <OrderPayments paymentMethod={order?.paymentMethod} financials={order?.financials} change={order?.change} cashRounding={order?.cashRounding} reference={order?.pCodeRef} registeredAt={order?.createdAt} />
                 <OrderActions
                   handlePrint={handlePrint}
                   disabled={loading || !orderCode}

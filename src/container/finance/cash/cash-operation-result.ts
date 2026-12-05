@@ -40,18 +40,20 @@ export class CashOperationError extends Error {
     }
 }
 const BUSINESS_MESSAGES: Record<string, string> = {
+    REGISTER_IN_USE: 'Esta caja física ya tiene un turno operativo. Selecciona otra caja o espera el cierre.',
     SOURCE_REQUIRED: 'Indica la referencia del fondo. Por ejemplo, el número del recibo o el comprobante de tesorería.',
     PAYMENT_METHODS_REQUIRED: 'Selecciona al menos un medio de pago para este turno.',
     INVALID_PAYMENT_SELECTION: 'Hay medios de pago inválidos o repetidos. Revísalos antes de continuar.',
     INVALID_SOURCE: 'Revisa el origen del dinero y su documentación.',
     PREVIOUS_FLOAT_REQUIRED: 'Debes seleccionar el fondo del turno anterior.',
     BELOW_MINIMUM: 'La base contada está por debajo del mínimo configurado para esta caja.',
-    OPENING_VARIANCE: 'El conteo no coincide con el fondo anterior. Explica la diferencia en observaciones.'
+    OPENING_VARIANCE: 'El conteo no coincide con el fondo anterior. Explica la diferencia en observaciones.',
+    TIP_PAYOUT_EXCEEDS_PAYABLE: 'El pago supera las propinas pendientes de pago. Revisa el valor: solo se entregan propinas ya cobradas.'
 };
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 function firstGraphQLError(input: unknown): GraphQLErrorLike | null {
     if (!isRecord(input))
-        return null;
+        {return null;}
     const errors = Array.isArray(input.errors) ? input.errors :
         Array.isArray(input.graphQLErrors) ? input.graphQLErrors : [];
     const first = errors.find(isRecord);
@@ -66,6 +68,16 @@ export function describeCashError(input: unknown): CashFailure {
         };
     }
     const source = isRecord(input) ? input : {};
+    const networkError = isRecord(source.networkError) ? source.networkError : undefined;
+    const httpError = networkError?.statusCode === 400 ? firstGraphQLError(networkError.result) : null;
+    const preExecutionError = httpError?.extensions?.code;
+    if (preExecutionError === 'GRAPHQL_PARSE_FAILED' || preExecutionError === 'GRAPHQL_VALIDATION_FAILED') {
+        return {
+            message: 'El servidor rechazó la solicitud antes de procesar la operación de caja.',
+            code: preExecutionError,
+            knownRejection: true
+        };
+    }
     const graphQLError = firstGraphQLError(source);
     const code = graphQLError?.extensions?.code ??
         (typeof source.code === 'string' ? source.code : undefined);
@@ -74,7 +86,7 @@ export function describeCashError(input: unknown): CashFailure {
         'No pudimos confirmar esta operación. Consulta el estado de la caja antes de reintentar.';
     // GraphQL application errors prove that the mutation was rejected.
     // Network failures / unknown server outcomes do NOT.
-    const knownRejection = Boolean(code &&
+    const knownRejection = Boolean(!networkError && code &&
         !['INTERNAL_SERVER_ERROR', 'CASH_OPERATION_FAILED', 'NETWORK_ERROR'].includes(code));
     return { message: code && BUSINESS_MESSAGES[code] || rawMessage, code, knownRejection };
 }

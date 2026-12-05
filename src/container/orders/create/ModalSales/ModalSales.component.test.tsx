@@ -1,7 +1,10 @@
+import {
+ act, fireEvent, render, screen 
+} from '@testing-library/react'
 import React from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
-import { ModalSales } from './index'
+
 import { buildPreviewReceipt } from '../receipt/financial-receipt'
+import { ModalSales } from './index'
 
 jest.mock('pkg-components', () => ({
   AwesomeModal: ({ show, children }: any) => show ? <div role='dialog'>{children}</div> : null,
@@ -77,22 +80,20 @@ test('prevents closing or submitting while recovering an earlier payment', () =>
   expect(screen.getByRole('button', { name: 'Confirmar venta' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Volver' })).toBeDisabled()
 })
-test('PAY-5: shows the authorization reference whenever the hook requires it, even if the method name is not recognized', () => {
+test('PAY-5: shows the authorization reference whenever the hook offers it, even if the method name is not recognized', () => {
   const onChange = jest.fn()
   render(<Component {...fixture({ paymentKind: undefined, paymentMethod: 'Datáfono Bold',
     cashCheckout: { kind: 'non-cash', total: 4250, amountsValid: true, hasItems: true, canSubmit: true, received: 0, missing: 0 },
-    authorizationReference: { required: true, value: '', onChange } })} />)
+    authorizationReference: { visible: true, value: '', onChange } })} />)
   fireEvent.change(screen.getByLabelText('Referencia de autorización'), { target: { value: 'AUT-9' } })
   expect(onChange).toHaveBeenCalledWith('AUT-9')
 })
-test('RT-04-01: missing authorization reference disables confirm and shows the reason next to the field', () => {
-  const issue = 'Ingresa la referencia de autorización del datáfono o de la transferencia'
+test('PAY-5: the authorization reference is optional: card/transfer without it can be confirmed', () => {
   const props = { cashCheckout: { kind: 'non-cash', total: 1899, amountsValid: true, hasItems: true, canSubmit: true, received: 0, missing: 0 } }
-  const { rerender } = render(<Component {...fixture({ ...props, authorizationReference: { required: true, value: '', issue, onChange: jest.fn() } })} />)
-  expect(screen.getByRole('button', { name: 'Confirmar venta' })).toBeDisabled()
-  expect(screen.getAllByText(issue).length).toBeGreaterThan(0)
-  rerender(<Component {...fixture({ ...props, authorizationReference: { required: true, value: 'TRX-1', issue: '', onChange: jest.fn() } })} />)
-  expect(screen.queryByText(issue)).toBeNull()
+  render(<Component {...fixture({ ...props, authorizationReference: { visible: true, value: '', onChange: jest.fn() } })} />)
+  expect(screen.getByRole('button', { name: 'Confirmar venta' })).toBeEnabled()
+  expect(screen.getByLabelText('Referencia de autorización')).not.toBeRequired()
+  expect(screen.queryByText('Ingresa la referencia de autorización del datáfono o de la transferencia')).toBeNull()
 })
 
 test('D-13: avisa sin bloquear los productos sin clasificación tributaria, con su nombre', () => {
@@ -124,4 +125,27 @@ test('permite apagar la impresión de esta venta antes de pagar y la bloquea dur
   expect(props.handleSubmit).not.toHaveBeenCalled()
   rerender(<Component {...props} paymentBusy />)
   expect(toggle).toBeDisabled()
+})
+test('una propina que deja el total sin pago exacto en efectivo ofrece aceptar el redondeo en el propio modal', () => {
+  const message = 'El total $36.568,46 no se puede pagar exacto en efectivo (la moneda mínima es $50; admite $36.550 o $36.600).'
+  const accept = jest.fn()
+  const props = fixture({
+    cashCheckout: { kind: 'cash', total: 36568.46, canSubmit: false, amountsValid: true, hasItems: true, received: null, missing: 0, message },
+    roundingSection: <button type='button' onClick={accept}>Redondear a $36.550</button>,
+    roundingMessage: message
+  })
+  render(<Component {...props} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Redondear a $36.550' }))
+  expect(accept).toHaveBeenCalledTimes(1)
+  // El mensaje de bloqueo no se duplica: la sección de redondeo ya lo explica con su acción.
+  expect(screen.queryByText(message)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Confirmar venta' })).toBeDisabled()
+})
+test('sin sección de redondeo el bloqueo del total sigue visible', () => {
+  const message = 'El total $36.568,46 no se puede pagar exacto en efectivo.'
+  render(<Component {...fixture({
+    cashCheckout: { kind: 'cash', total: 36568.46, canSubmit: false, amountsValid: true, hasItems: true, received: null, missing: 0, message },
+    roundingMessage: message
+  })} />)
+  expect(screen.getByText(message)).toBeInTheDocument()
 })

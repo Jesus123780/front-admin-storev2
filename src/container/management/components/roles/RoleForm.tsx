@@ -12,6 +12,7 @@ import {
 import {
   type FormEvent,
   useContext,
+  useId,
   useMemo,
   useRef,
   useState
@@ -89,6 +90,7 @@ const RoleEditor = ({
   onSubmit
 }: FormRolesProps) => {
   const editing = Boolean(role)
+  const descriptionCountId = useId()
 
   const protectedRole = role
     ? !isMutableRole(role)
@@ -208,6 +210,10 @@ const RoleEditor = ({
     setErrors(validationErrors)
 
     if (Object.keys(validationErrors).length > 0) {
+      if (validationErrors.name) {
+        event.currentTarget.querySelector<HTMLInputElement>('input[name="name"]')?.focus()
+      }
+
       sendNotification?.({
         title: 'Revisa el rol',
         description: Object.values(validationErrors).filter(Boolean).join(' '),
@@ -249,7 +255,7 @@ const RoleEditor = ({
       <div className={styles.container_form}>
         {/* Identity: avatar with the initials, live name, state tags and last change. */}
 
-        <section aria-label='Datos del rol' className={styles.identity_card}>
+        <section aria-label='Datos del rol' className={styles.identity_card} data-editing={editing || undefined}>
           <span aria-hidden='true' className={styles.role_avatar} data-locked={protectedRole || undefined}>
             {initials || <Icon color='currentColor' icon='IconShield' size={22} />}
           </span>
@@ -262,7 +268,7 @@ const RoleEditor = ({
                 ? <StatusTag label='Inactivo' size='sm' tone='review' />
                 : <StatusTag label={protectedRole ? 'Protegido' : 'Activo'} size='sm' tone={protectedRole ? 'review' : 'success'} />)}
               {role && role.priority !== null && <StatusTag hideIcon label={`Prioridad ${role.priority}`} size='sm' tone='submitted' />}
-              <span className={styles.meta_text}>
+              <span className={styles.meta_text} data-updated={Boolean(updatedLabel) || undefined}>
                 {updatedLabel ? `Actualizado el ${updatedLabel}` : 'Define el nombre y lo que puede hacer en cada módulo.'}
               </span>
             </div>
@@ -282,6 +288,8 @@ const RoleEditor = ({
             marginBottom='var(--spacing-none)'
             messageError={errors.name}
             aria-label='Nombre del rol'
+            aria-required='true'
+            data-empty={values.name.trim() === '' || undefined}
             name='name'
             required
             title='Nombre del rol'
@@ -301,6 +309,8 @@ const RoleEditor = ({
               marginBottom='var(--spacing-none)'
               messageError={errors.description}
               aria-label='Descripción'
+              aria-describedby={descriptionCountId}
+              data-empty={values.description.trim() === '' || undefined}
               name='description'
               title='Descripción'
               as='textarea'
@@ -313,7 +323,7 @@ const RoleEditor = ({
               }}
             />
 
-            <small className={styles.character_count}>
+            <small className={styles.character_count} id={descriptionCountId}>
               {values.description.length}/255
             </small>
           </div>

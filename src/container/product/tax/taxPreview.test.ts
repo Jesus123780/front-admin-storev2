@@ -7,7 +7,9 @@ import {
   filterCategoriesByActivity,
   formatTaxPreviewLine,
   isValidTaxCode,
+  isVatResponsible,
   resolveEffectiveTax,
+  suggestedTaxCodeFor,
   TAX_INHERIT,
   toPrice
 } from './taxPreview'
@@ -111,5 +113,15 @@ describe('validación y filtros', () => {
   })
   it('describe el régimen', () => {
     expect(describeRegime('NO_RESPONSABLE_IVA')).toContain('no cobra IVA')
+  })
+  it('C1: SIMPLE no responsable de IVA se describe y sugiere como no gravado en comercio', () => {
+    expect(describeRegime('REGIMEN_SIMPLE', false)).toContain('no responsable de IVA')
+    expect(describeRegime('REGIMEN_SIMPLE', true)).toBe(describeRegime('REGIMEN_SIMPLE'))
+    expect(suggestedTaxCodeFor('RETAIL_IVA', 'REGIMEN_SIMPLE', false)).toBe('NO_GRAVADO')
+    expect(suggestedTaxCodeFor('RESTAURANT_INC', 'REGIMEN_SIMPLE', false)).toBe('INC_8')
+    expect(suggestedTaxCodeFor('RETAIL_IVA', 'REGIMEN_SIMPLE')).toBe('IVA_19')
+    expect(suggestedTaxCodeFor('RETAIL_IVA', 'NO_RESPONSABLE_IVA')).toBe('NO_GRAVADO')
+    expect(isVatResponsible('REGIMEN_SIMPLE', null)).toBe(true)
+    expect(isVatResponsible('NO_RESPONSABLE_IVA', undefined)).toBe(false)
   })
 })
