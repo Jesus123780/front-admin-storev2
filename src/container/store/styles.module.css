@@ -57,7 +57,9 @@
         padding: 0px;
     }
     .container {
-        overflow: hidden auto;
+        /* clip (no hidden/auto): no crea contenedor de scroll, así el título
+           sticky de las categorías sigue al scroll del layout. */
+        overflow-x: clip;
         position: relative;
     }
 }

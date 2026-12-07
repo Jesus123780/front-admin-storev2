@@ -11,6 +11,7 @@ import {
 import {
   type FormEvent, useContext, useEffect, useId, useState
 } from 'react'
+import { createPortal } from 'react-dom'
 
 import { Context } from '../../../context/Context'
 import { type SenderScope, WhatsappSenderPicker } from '../../management/components/employees/WhatsappSenderPicker'
@@ -163,7 +164,15 @@ export const SendReceiptWhatsappModal = ({
 }: SendReceiptWhatsappProps & { show: boolean, onClose: () => void }) => {
   // Capa LIFO: queda sobre la pantalla de venta generada u otros modales abiertos.
   const zIndex = useModalLayer(show)
-  return (
+  // El portal solo existe en el navegador: hasta montar no se renderiza nada (SSR).
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => { setMounted(true) }, [])
+  if (!mounted) {return null}
+
+  // Se monta en <body>: dentro del detalle de la orden quedaba limitado a esa caja (un ancestro
+  // con `transform` u `overflow` pasa a ser el marco de un elemento `position: fixed`), así que
+  // ni el fondo cubría la pantalla ni el modal quedaba centrado en la ventana.
+  return createPortal(
   <AwesomeModal
     customHeight='min-content'
     footer={false}
@@ -177,6 +186,7 @@ export const SendReceiptWhatsappModal = ({
     onHide={onClose}
   >
     {show && <SendReceiptWhatsapp {...props} />}
-  </AwesomeModal>
+  </AwesomeModal>,
+  document.body
   )
 }

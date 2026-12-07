@@ -3,15 +3,16 @@
 import Link from 'next/link'
 import type { StoreTaxProfile, TaxCategory } from 'npm-pkg-hook'
 import {
- AlertInfo, NewSelect, numberFormat, Text 
+ AlertInfo, Icon, NewSelect, numberFormat, Text, Tooltip
 } from 'pkg-components'
 import React, { useMemo } from 'react'
 
+import { taxRateAlertNotices } from '../../configuration/general/taxRateAlerts'
+import { describeProductPricing } from './productPricing'
 import styles from './styles.module.css'
 import {
-  computeTaxPreview,
-  formatTaxPreviewLine,
   type InheritedTax,
+  productTaxNotices,
   resolveEffectiveTax,
   TAX_INHERIT,
   toIncludedChoice
@@ -26,6 +27,8 @@ export interface TaxSectionProps {
   priceIncludesTax?: boolean | string | null
   price?: unknown
   categories: TaxCategory[]
+  /** Categorías que ofrece el selector. Sin ella se ofrecen todas; el impuesto efectivo siempre se resuelve con `categories`. */
+  selectableCategories?: TaxCategory[]
   profile: StoreTaxProfile | null
   error?: string
   /** Emite '' para heredar o el valor explícito. */
@@ -50,6 +53,7 @@ export const TaxSection = ({
   priceIncludesTax,
   price,
   categories,
+  selectableCategories = categories,
   profile,
   error,
   onChange,
@@ -63,8 +67,8 @@ export const TaxSection = ({
 
   const categoryOptions = useMemo(() => [
     { code: TAX_INHERIT, label: `Usar el de la tienda (${storeDefault?.label ?? 'sin definir'})` },
-    ...categories.map(({ code: value, label }) => ({ code: value, label }))
-  ] as SelectOption[], [categories, storeDefault?.label])
+    ...selectableCategories.map(({ code: value, label }) => ({ code: value, label }))
+  ] as SelectOption[], [selectableCategories, storeDefault?.label])
 
   const includedOptions: SelectOption[] = [
     { value: TAX_INHERIT, label: `Usar el de la tienda (${storeIncludes ? 'incluido' : 'se suma'})` },
@@ -79,9 +83,15 @@ export const TaxSection = ({
     categories,
     inherited: inheritedTax
   })
-  const preview = effective.category
-    ? formatTaxPreviewLine(computeTaxPreview(price, effective.category, effective.included), effective.category.label, money)
-    : null
+  const pricing = describeProductPricing({ taxEnabled: profile ? profile.taxEnabled === true : null, effective, price })
+
+  // Avisos en tiempo real: cómo se venderá según el perfil fiscal del comercio y el estado de la tarifa elegida.
+  const notices = profile?.taxEnabled === true
+    ? [
+        ...productTaxNotices(effective),
+        ...taxRateAlertNotices(effective.category ? [effective.category] : []).map((message, index) => ({ key: `rate-${index}`, type: 'warning' as const, message }))
+      ]
+    : []
 
   const emit = (name: TaxField) => (event: { target: { value: unknown } }) => {
     const value = `${event?.target?.value ?? ''}`
@@ -91,17 +101,19 @@ export const TaxSection = ({
   return (
     <section aria-label='Impuesto' className={styles.section}>
       <Text as='h3' className={styles.title} color='black' size='xl' weight={700}>Impuesto</Text>
-      {profile?.taxEnabled !== true && (
-        <AlertInfo
-          message='Los impuestos están desactivados en la configuración de la tienda.'
-          role='status'
-          type='warning'
-        />
-      )}
-      {profile?.taxEnabled !== true && (
-        <Link href='/configuration/general'>Ir a la configuración de impuestos</Link>
+      {pricing.mode === 'disabled' && (
+        <>
+          <AlertInfo
+            message='Tu tienda no cobra impuestos: el precio de venta es final y no se calcula ningún impuesto.'
+            role='status'
+            type='warning'
+          />
+          <Link className={styles.configLink} href='/configuration/general'>Ir a la configuración de impuestos</Link>
+          {error && <span className={styles.error} role='alert'>{error}</span>}
+        </>
       )}
       {readOnly && <Text as='p' color='gray-dark' role='note'>{PRODUCT_TAX_READ_ONLY_MESSAGE}</Text>}
+      {pricing.mode !== 'disabled' && (
       <fieldset aria-label='Impuesto del producto' className={styles.fieldset} disabled={readOnly}>
       <NewSelect
         error={Boolean(error)}
@@ -128,13 +140,27 @@ export const TaxSection = ({
         value={includedChoice || TAX_INHERIT}
       />
       </fieldset>
-      {profile?.taxEnabled === true && effective.categoryMayOverride && (
-        <Text as='p' color='gray-dark' role='note'>{CATEGORY_TAX_MAY_APPLY_MESSAGE}</Text>
       )}
-      {preview && (
-        <Text aria-live='polite' as='p' className={styles.preview} color='gray-dark'>
-          {preview}
-        </Text>
+      {profile?.taxEnabled === true && effective.categoryMayOverride && (
+        <Text as='p' color='gray-dark' role='note' size='sm'>{CATEGORY_TAX_MAY_APPLY_MESSAGE}</Text>
+      )}
+      {notices.map(notice => (
+        <AlertInfo key={notice.key} message={notice.message} role='status' type={notice.type} />
+      ))}
+      {pricing.rows.length > 0 && (
+        <dl aria-live='polite' aria-label='Desglose del precio por unidad' className={styles.breakdown}>
+          {pricing.rows.map(row => (
+            <div className={styles.breakdownRow} data-total={row.key === 'total'} key={row.key}>
+              <dt>
+                {row.label}
+                <Tooltip portal position='top' text={row.hint}>
+                  <button aria-label={`Qué significa: ${row.hint}`} className={styles.info} type='button'><Icon icon='IconInfo' size={14} /></button>
+                </Tooltip>
+              </dt>
+              <dd>{money(row.amount)}</dd>
+            </div>
+          ))}
+        </dl>
       )}
     </section>
   )

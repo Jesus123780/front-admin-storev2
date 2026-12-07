@@ -25,6 +25,7 @@ export function OrdersEmpty({ filtered, onReset }: { filtered: boolean; onReset:
       title={filtered ? 'No hay órdenes con estos filtros' : 'Todavía no hay órdenes en este período'}
       description={filtered ? 'Prueba con otro código, estado o rango de fechas.' : 'Las nuevas órdenes aparecerán aquí cuando el sistema las registre.'}
       showAction={filtered}
+      primaryAction
       actionLabel="Restablecer filtros"
       onClick={onReset}
     />

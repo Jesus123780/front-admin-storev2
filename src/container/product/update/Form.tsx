@@ -19,7 +19,14 @@ import React from 'react'
 import { CatalogGallery } from '@/components/CatalogGallery'
 import type { CatalogImage } from '@/components/CatalogGallery/queries'
 
+import {
+  DESCRIPTION_MAX_LENGTH,
+  type DetailsField,
+  MONEY_MAX_LENGTH,
+  NAME_MAX_LENGTH
+} from '../create/validation'
 import { ProductTaxSection } from '../tax/ProductTaxSection'
+import { useProductPricing } from '../tax/useProductPricing'
 
 type SendNotificationFn = (params: {
   description: string
@@ -37,6 +44,9 @@ interface FormProps {
   src?: string
   loading?: boolean
   savingCategory?: boolean
+
+  /** Mensajes por campo del último intento de guardar. */
+  fieldErrors?: Partial<Record<DetailsField, string>>
 
   errorForm?: {
     ProDescription?: boolean
@@ -61,6 +71,8 @@ interface FormProps {
 
   /** Gallery changes (e.g. to refresh the preview with the new cover). */
   onImagesChange?: (images: CatalogImage[]) => void
+  /** Portada actual de la galería (al cargar y en cada cambio); null = sin imágenes. */
+  onCoverChange?: (src: string | null) => void
 
   dataForm?: {
     ProDescription?: string
@@ -97,13 +109,20 @@ interface FormProps {
   setSelectedCategory?: (categoryId: string) => void
 }
 
+const FieldError = ({ message }: { message?: string }) =>
+  message
+    ? <span role='alert' style={{ color: 'var(--color-feedback-error-dark, #b42318)', display: 'block', fontSize: '0.75rem', lineHeight: 1.3 }}>{message}</span>
+    : null
+
 export const FormMemo: React.FC<FormProps> = ({
   categories = [],
   loading = false,
   savingCategory = false,
   taxError,
   onImagesChange,
+  onCoverChange,
   pId,
+  fieldErrors = {},
   errorForm = {
     ProDescription: false,
     ProDescuento: false,
@@ -126,6 +145,7 @@ export const FormMemo: React.FC<FormProps> = ({
   handleChange = () => {},
   setSelectedCategory = () => {}
 }) => {
+  const pricing = useProductPricing({ taxCode: dataForm?.taxCode, priceIncludesTax: dataForm?.priceIncludesTax, price: dataForm?.ProPrice })
   const {
     city,
     department,
@@ -149,26 +169,30 @@ export const FormMemo: React.FC<FormProps> = ({
         title='Imágenes del producto'
         aspect={10 / 9}
         onChange={onImagesChange}
+        onCoverChange={onCoverChange}
       />
       <InputHooks
-        error={errorForm?.pName}
+        error={errorForm?.pName === true || Boolean(fieldErrors.names)}
         info='Nombre del producto que se mostrará en la tienda'
         name='pName'
         onChange={handleChange}
+        range={{ min: 0, max: NAME_MAX_LENGTH }}
         required
         title='Nombre del Producto*'
         value={dataForm?.pName ?? ''}
       />
+      <FieldError message={fieldErrors.names} />
 
       <Divider marginTop={getGlobalStyle('--spacing-3xl')} />
 
       <AmountInput
         allowDecimals
         decimalsLimit={2}
+        maxLength={MONEY_MAX_LENGTH}
         decimalScale={2}
         defaultValue={dataForm?.ProPrice}
         disabled={false}
-        label='Precio del producto*'
+        label={`${pricing.priceLabel}*`}
         name='ProPrice'
         onValueChange={(value, name) => {
           handleChange({
@@ -180,13 +204,16 @@ export const FormMemo: React.FC<FormProps> = ({
         }}
         prefix={getCurrencySymbol()}
       />
+      {pricing.priceHint && <Text as='p' size='sm' color='gray-dark'>{pricing.priceHint}</Text>}
+      <FieldError message={fieldErrors.ProPrice} />
 
       <AmountInput
         allowDecimals
         decimalsLimit={2}
+        maxLength={MONEY_MAX_LENGTH}
         defaultValue={dataForm?.ProDescuento}
         disabled={false}
-        label='Descuento'
+        label='Precio anterior'
         name='ProDescuento'
         onValueChange={(value) => {
           handleChange({
@@ -199,10 +226,12 @@ export const FormMemo: React.FC<FormProps> = ({
         prefix={getCurrencySymbol()}
         value={dataForm?.ProDescuento ?? ''}
       />
+      <FieldError message={fieldErrors.ProDescuento} />
 
       <AmountInput
         allowDecimals
         decimalsLimit={2}
+        maxLength={MONEY_MAX_LENGTH}
         defaultValue={dataForm?.ValueDelivery}
         disabled={false}
         label='Costo de envío'
@@ -218,13 +247,14 @@ export const FormMemo: React.FC<FormProps> = ({
         prefix={getCurrencySymbol()}
         value={dataForm?.ValueDelivery ?? ''}
       />
+      <FieldError message={fieldErrors.ValueDelivery} />
 
       <InputHooks
         error={errorForm?.ProDescription}
         info='Descripción del producto que se mostrará en la tienda'
         name='ProDescription'
         onChange={handleChange}
-        range={{ min: 0, max: 180 }}
+        range={{ min: 0, max: DESCRIPTION_MAX_LENGTH }}
         title='Descripción'
         value={dataForm?.ProDescription ?? ''}
         width='100%'

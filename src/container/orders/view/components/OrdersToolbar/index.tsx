@@ -28,6 +28,8 @@ export interface ColumnChip {
 interface Props {
   search: string
   onSearch: (value: string) => void
+  /** A search is pending (debounce) or being queried: the magnifier becomes a spinner. */
+  searching?: boolean
   layout: OrdersLayout
   onLayout: (value: OrdersLayout) => void
   sort: OrdersSort
@@ -61,7 +63,7 @@ const sortOptions: Array<{ value: OrdersSort; name: string }> = [
 type SelectEvent = { target?: { value?: unknown } }
 
 export function OrdersToolbar ({
-  search, onSearch, layout, onLayout, sort, onSort, period, onPeriod, tables, tableId, onTable,
+  search, onSearch, searching = false, layout, onLayout, sort, onSort, period, onPeriod, tables, tableId, onTable,
   chips, selectedColumns, onToggleColumn, onClearColumns, totalCount, onRefresh, refreshing, onManageStatuses
 }: Props) {
   const tableOptions = [{ tableId: '', tableName: 'Todas las mesas' }, ...(tables ?? [])]
@@ -78,11 +80,14 @@ export function OrdersToolbar ({
         </div>
 
         <InputQuery
-          className={styles.search}
+          aria-busy={searching}
+          aria-label="Buscar orden por código"
+          className={searching ? `${styles.search} ${styles.searching}` : styles.search}
           dataForm={{ search }}
           handleChange={event => onSearch(event.target.value)}
           placeholder="Buscar código"
         />
+        <span className={styles.srOnly} role="status">{searching ? 'Buscando órdenes…' : ''}</span>
 
         <div className={styles.filters}>
         {(tables?.length ?? 0) > 0 && onTable !== undefined && (

@@ -32,3 +32,25 @@
   padding: 0;
   display: contents;
 }
+
+/* Enlace a la configuración: separado del selector siguiente, cuya etiqueta flotante sobresale hacia arriba. */
+.configLink {
+    align-self: flex-start;
+    margin-bottom: var(--spacing-lg, 1rem);
+    font-size: 0.875rem;
+}
+
+/* Desglose por unidad: base, impuesto y precio final con ayudas. */
+.breakdown { margin: 0; display: grid; gap: 0.375rem; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.breakdownRow { display: flex; justify-content: space-between; gap: 0.75rem; align-items: baseline; }
+.breakdownRow dt, .breakdownRow dd { margin: 0; }
+.breakdownRow dt { color: var(--color-text-gray-light, #666); }
+.breakdownRow[data-total='true'] { padding-top: 0.375rem; border-top: 1px dashed var(--color-neutral-gray, #e5e5e5); font-weight: 600; }
+.breakdownRow[data-total='true'] dt { color: inherit; }
+.info { display: inline-flex; align-items: center; margin-left: 0.375rem; padding: 0; border: 0; background: none; color: var(--color-text-gray-light, #666); cursor: help; vertical-align: middle; line-height: 1; }
+.info:focus-visible { outline: 2px solid var(--color-primary-red, #ea1d2c); outline-offset: 2px; border-radius: 50%; }
+
+/* Importes alineados a la derecha, cifras tabulares. */
+.breakdownRow dd { text-align: right; font-variant-numeric: tabular-nums; font-feature-settings: 'tnum'; white-space: nowrap; }
+.breakdownRow[data-total='true'] dd { font-size: 1rem; }
+@media (prefers-reduced-motion: no-preference) { .breakdown { transition: opacity 120ms ease; } }

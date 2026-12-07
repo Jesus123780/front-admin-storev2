@@ -1,9 +1,18 @@
 'use client';
-import React, { useId, useMemo, useState } from 'react';
-import type { CashRegister, FinancialKind, FinancialMethod } from 'npm-pkg-hook';
-import { CashDenominationCounter, countCashMinor, formatCashMinor, Stepper, Text } from 'pkg-components';
+import type {
+ CashRegister, FinancialKind, FinancialMethod 
+} from 'npm-pkg-hook';
+import {
+ CashDenominationCounter, countCashMinor, formatCashMinor, Stepper, Text 
+} from 'pkg-components';
+import React, {
+ useId, useMemo, useState 
+} from 'react';
+
+import {
+ type OpeningSource, type OpeningStep,validateCashOpening 
+} from './cash-opening-validation';
 import { CashPaymentSetup } from './CashPaymentSetup';
-import { validateCashOpening, type OpeningSource, type OpeningStep } from './cash-opening-validation';
 import styles from './styles.module.css';
 type Counts = React.ComponentProps<typeof CashDenominationCounter>['value'];
 interface CashOpeningWizardProps {
@@ -61,7 +70,7 @@ export function CashOpeningWizard({ register, counts, onCountsChange, methods, s
     const visibleIssue = attempted && validation?.step === step ? validation : null;
     const moveTo = (requested: number) => {
         if (disabled || submitting || requested < 0 || requested > 2)
-            return;
+            {return;}
         if (requested <= step) {
             setStep(requested as OpeningStep);
             setAttempted(false);
@@ -79,7 +88,7 @@ export function CashOpeningWizard({ register, counts, onCountsChange, methods, s
     };
     const submit = () => {
         if (disabled || submitting)
-            return;
+            {return;}
         const error = validateCashOpening(draft);
         if (error) {
             setStep(error.step);

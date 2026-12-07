@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
   buildProductTaxInput,
@@ -12,6 +13,7 @@ import {
   useFormTools,
   useGetOneProductsFood,
   useRestockProduct,
+  useStore,
   useTaxCategories,
   useUpdateManageStock,
   useUpdateProductCategory
@@ -19,7 +21,6 @@ import {
 import {
   AlertInfo,
   AwesomeModal,
-  BarCodes,
   Button,
   Column,
   Divider,
@@ -28,15 +29,16 @@ import {
   InputHooks,
   LoaderSubItem,
   MemoCardProductSimple,
+  type ModalOrigin,
   OptionalExtraProducts,
-  QuantityButton,
-  RippleButton,
   Row,
-  Tag,
   Text,
   ToggleSwitch
 } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
+// Ruta directa: el barril optimizado de pkg-components (optimizePackageImports) no siempre
+// ve una exportación recién añadida hasta reiniciar el servidor de desarrollo.
+import { StockEntryPanel } from 'pkg-components/stories/organisms/StockEntryPanel'
 import React, {
   useCallback,
   useContext,
@@ -45,10 +47,21 @@ import React, {
   useState
 } from 'react'
 
+import { useShareOrigin } from '@/utils/network/shareOrigin'
+
 import { useBreadcrumbLabel } from '../../../context/BreadcrumbContext'
 import { Context } from '../../../context/Context'
-import { isValidTaxCode } from '../tax/taxPreview'
+import { STOCK_MAX } from '../create/StockSettings/stockMath'
+import {
+ type DetailsField, normalizeName, toAmount, unchangedAmounts, validateDetails 
+} from '../create/validation'
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems'
+import {
+ BarcodeZoomModal, ExpandBarcodeButton, QrZoomModal 
+} from '../list/ProductActions'
+import { ProductCode } from '../list/ProductCode'
+import { isValidTaxCode } from '../tax/taxPreview'
+import { useProductPricing } from '../tax/useProductPricing'
 import { Form } from './Form'
 import styles from './styles.module.css'
 
@@ -60,6 +73,8 @@ export const Update = ({ id = '' } = { id: null }) => {
   const [restockLoading, setRestockLoading] = useState(false)
   // Portada de la galería (se actualiza al subir/ordenar/quitar imágenes).
   const [galleryCover, setGalleryCover] = useState<string | null | undefined>(undefined)
+  /** URL de la portada tal como la muestra la galería; null mientras no hay imágenes. */
+  const [galleryCoverSrc, setGalleryCoverSrc] = useState<string | null>(null)
   const { setAlertBox, sendNotification } = useContext(Context)
 
   const [handleChange, handleSubmit, setDataValue, { dataForm, errorForm }] = useFormTools({
@@ -71,38 +86,49 @@ export const Update = ({ id = '' } = { id: null }) => {
     src: '/images/placeholder-image.webp'
   }
   const [showDessert, setShowDessert] = useState(false)
+  /** Errores por campo del último intento de guardar (mismas reglas que la creación). */
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<DetailsField, string>>>({})
   const [{ alt, src }, setPreviewImg] = useState(initialState)
   const [alertModal, setAlertModal] = useState(false)
+  // undefined = cerrado; null = abierto sin punto de origen para la animación.
+  const [barcodeZoomOrigin, setBarcodeZoomOrigin] = useState<ModalOrigin | null | undefined>(undefined)
+  /** Igual que el del código de barras: undefined = cerrado; null/origen = abierto. */
+  const [qrZoomOrigin, setQrZoomOrigin] = useState<ModalOrigin | null | undefined>(undefined)
 
   const [checkStock, setCheckStock] = useState(false)
-  // Current persisted stock and the target the operator wants to reach. The
-  // target can only be increased (restock/entry); it never goes below the
-  // current stock — same rule as product complements. Lowering stock must go
-  // through a sale or inventory adjustment.
+  // Stock confirmado por el backend. Desde aquí solo se registran entradas (suben el
+  // stock); bajarlo pasa por una venta o un ajuste de inventario.
   const [currentStock, setCurrentStock] = useState(0)
-  const [targetStock, setTargetStock] = useState(0)
 
   /**
-   * Registers an inventory ENTRY (RESTOCK) for the main product, raising its
-   * stock to `targetStock`. Only the positive difference is applied; the
-   * backend ignores non-increasing targets. Updates the local current stock on
-   * success so the UI stays in sync and the floor moves up.
+   * Registra una ENTRADA (RESTOCK) de `units` unidades. El backend recibe el stock
+   * objetivo (actual + unidades), aplica solo la diferencia positiva dentro de una
+   * transacción y escribe un único movimiento en el kardex.
+   * @param units - Unidades que ingresan (entero > 0).
+   * @returns true si la entrada se aplicó; false para conservar la cantidad y reintentar.
    */
-  const handleRestockProduct = async () => {
-    if (!id || targetStock <= currentStock) {return}
+  const handleRestockProduct = async (units: number): Promise<boolean> => {
+    if (!id || !Number.isInteger(units) || units <= 0) {return false}
     setRestockLoading(true)
     try {
-      const response = await restockProduct({ pId: id, stock: targetStock })
+      const response = await restockProduct({ pId: id, stock: currentStock + units })
       sendNotification({
         title: response?.success ? 'Exitoso' : 'Error',
         description: response?.message ?? '',
         backgroundColor: response?.success ? 'success' : 'error'
       })
-      if (response?.success && response?.data) {
-        const newStock = Number(response.data.stock ?? targetStock)
-        setCurrentStock(newStock)
-        setTargetStock(newStock)
+      // El backend devuelve el stock real también cuando rechaza (p. ej. cambió en otra sesión).
+      if (response?.data && Number.isFinite(Number(response.data.stock))) {
+        setCurrentStock(Number(response.data.stock))
       }
+      return Boolean(response?.success)
+    } catch {
+      sendNotification({
+        title: 'Error',
+        description: 'No fue posible registrar la entrada. Intenta nuevamente.',
+        backgroundColor: 'error'
+      })
+      return false
     } finally {
       setRestockLoading(false)
     }
@@ -452,15 +478,35 @@ export const Update = ({ id = '' } = { id: null }) => {
           return
         }
 
+        // Mismas reglas que la creación (una sola fuente de verdad).
+        const validation = validateDetails({
+          names: pName,
+          values: { ProPrice, ProDescuento, ValueDelivery, ProDescription, ProBarCode: ProBarCodeForm },
+          // Valores heredados del backend no bloquean guardar otros campos.
+          unchanged: unchangedAmounts({ ProPrice, ProDescuento, ValueDelivery }, dataProduct)
+        })
+        setFieldErrors(validation.errors)
+        if (!validation.isValid) {
+          sendNotification({
+            title: 'Revisa el formulario',
+            description: validation.firstError ?? 'Hay campos por corregir.',
+            backgroundColor: 'warning'
+          })
+          const invalid = Object.keys(validation.errors)[0]
+          const fieldName = invalid === 'names' ? 'pName' : invalid
+          document.querySelector<HTMLElement>(`form [name="${fieldName}"]`)?.focus()
+          return
+        }
+
         try {
           const response: EditProductFoodsResponse = await editProductFoods({
             variables: {
               input: {
                 pId: id,
-                pName,
-                ProPrice: ProPrice ?? 0,
-                ProDescuento: ProDescuento ?? 0,
-                ValueDelivery: ValueDelivery ?? 0,
+                pName: normalizeName(pName),
+                ProPrice: toAmount(ProPrice) ?? 0,
+                ProDescuento: toAmount(ProDescuento) ?? 0,
+                ValueDelivery: toAmount(ValueDelivery) ?? 0,
                 ProUniDisponibles,
                 ProDescription,
                 ProProtegido,
@@ -540,15 +586,33 @@ export const Update = ({ id = '' } = { id: null }) => {
     setCheckStock(Boolean(dataProduct?.manageStock))
     const stock = Number(dataProduct?.stock) || 0
     setCurrentStock(stock)
-    setTargetStock(stock)
 
   }, [id, router, dataProduct])
 
+  // Enlace público del producto: /dashboard/{tienda}/{idStore}?food={pId} (mismo formato que el listado).
+  // Se arma sobre el origen actual, así respeta el puerto y la dirección con que se abrió la app.
+  // La tienda sale de la sesión; la del producto (`getStore`) puede no venir en la consulta.
+  const [sessionStore] = useStore() as unknown as [{ storeName?: string | null, idStore?: string | null } | null]
+  const storeSlug = String(sessionStore?.storeName ?? getStore?.storeName ?? '').trim().replace(/\s+/g, '-')
+  const storeId = String(sessionStore?.idStore ?? getStore?.idStore ?? '')
+  const productStorePath = storeSlug && storeId && id
+    ? `/dashboard/${encodeURIComponent(storeSlug)}/${encodeURIComponent(storeId)}?food=${encodeURIComponent(String(id))}`
+    : null
+  // El QR se escanea desde otro dispositivo: con la app abierta en localhost se usa la dirección de red.
+  const shareOrigin = useShareOrigin()
+  const productStoreUrl = productStorePath && shareOrigin.origin
+    ? `${shareOrigin.origin}${productStorePath}`
+    : null
+
   // Images are managed by the gallery (CatalogGallery); the preview shows its cover.
   const savedProImage: string = galleryCover === undefined ? (dataProduct?.ProImage ?? '') : (galleryCover ?? '')
-  const previewSrc = savedProImage && !savedProImage.startsWith('/images/')
+  const savedPreviewSrc = savedProImage && !savedProImage.startsWith('/images/')
     ? `/api/images/${encodeURIComponent(savedProImage)}`
     : '/images/placeholder-image.webp'
+  // La portada la informa la galería (al cargar y en cada cambio): `ProImage` del producto
+  // no se actualiza con ella y `onChange` de la galería solo avisa tras una acción.
+  const pricing = useProductPricing({ taxCode: dataForm?.taxCode, priceIncludesTax: dataForm?.priceIncludesTax, price: dataForm?.ProPrice })
+  const previewSrc = galleryCoverSrc ?? savedPreviewSrc
 
 
   return (
@@ -568,7 +632,7 @@ export const Update = ({ id = '' } = { id: null }) => {
           zIndex={getGlobalStyle('--z-index-99999')}
         >
           <AlertInfo
-            message='Si eliminas el producto no aparecerá en tus productos y en tu inventario.'
+            message='Si eliminas el producto dejará de aparecer en tus productos, en tu inventario y en el punto de venta. Quedará en «Productos deshabilitados», desde donde puedes restaurarlo.'
             type='warning'
           />
           <Row justifyContent='space-between'>
@@ -594,6 +658,7 @@ export const Update = ({ id = '' } = { id: null }) => {
           <Form
             dataForm={dataForm}
             errorForm={errorForm}
+            fieldErrors={fieldErrors}
             fileInputRef={fileInputRef}
             getStore={getStore || {}}
             handleChange={handleChange}
@@ -604,6 +669,7 @@ export const Update = ({ id = '' } = { id: null }) => {
             onImagesChange={images => {
               setGalleryCover(images.find(image => image.isCover)?.fileName ?? null)
             }}
+            onCoverChange={setGalleryCoverSrc}
             onFileInputChange={onFileInputChange}
             src={src}
             sendNotification={sendNotification}
@@ -629,11 +695,13 @@ export const Update = ({ id = '' } = { id: null }) => {
                   return setAlertModal(true)
                 }}
                 {...dataForm}
+                // Precio final al consumidor: con el impuesto sumado, base + impuesto.
+                ProPrice={pricing.finalPrice ?? dataForm?.ProPrice}
                 ProImage={previewSrc}
 
               />
               <Divider marginBottom={getGlobalStyle('--spacing-lg')} />
-              <Column style={{ gap: getGlobalStyle('--spacing-m'), marginBottom: getGlobalStyle('--spacing-2xl') }}>
+              <Column style={{ gap: getGlobalStyle('--spacing-md'), marginBottom: getGlobalStyle('--spacing-2xl') }}>
                 <Text
                   as='h2'
                   size='3xl'
@@ -643,15 +711,52 @@ export const Update = ({ id = '' } = { id: null }) => {
                 </Text>
                 <Divider marginBottom={getGlobalStyle('--spacing-lg')} />
                 <InputHooks
-                  info='Acepta EAN-13, EAN-8, UPC, CODE128 o CODE39 (formato detectado automáticamente). Déjalo vacío para conservar el actual.'
                   name='ProBarCode'
                   onChange={handleChange}
                   title='Código de barras'
                   value={barCodeValue}
                   width='100%'
                 />
-                <Divider marginBottom={getGlobalStyle('--spacing-lg')} />
-                <BarCodes value={barCodeValue} />
+                <p className={styles.barcode_hint}>
+                  Acepta EAN-13, EAN-8, UPC, CODE128 o CODE39. Déjalo vacío para conservar el actual.
+                </p>
+                <div className={styles.codes_row}>
+                  <ProductCode
+                    barcode={barCodeValue}
+                    className={styles.product_code}
+                    name={dataProduct?.pName ?? ''}
+                    sku={dataProduct?.pCode}
+                    onExpand={setBarcodeZoomOrigin}
+                  />
+                  {/* QR del producto en la tienda: mismo chip compacto y mismo zoom que el código de barras. */}
+                  {productStoreUrl && (
+                    <div className={`${styles.product_code} ${styles.qr_chip}`}>
+                      <div className={styles.qr_thumb}>
+                        <ImageQRCode size={48} value={productStoreUrl} />
+                      </div>
+                      <div className={styles.qr_text}>
+                        <span className={styles.qr_title}>Código QR</span>
+                        <Link
+                          className={styles.qr_link}
+                          href={productStorePath ?? productStoreUrl}
+                          title={productStoreUrl}
+                        >
+                          Ver en la tienda
+                        </Link>
+                      </div>
+                      <ExpandBarcodeButton
+                        label={`Ampliar código QR de ${dataProduct?.pName ?? 'producto'}`}
+                        title='Ampliar código QR'
+                        onExpand={setQrZoomOrigin}
+                      />
+                    </div>
+                  )}
+                </div>
+                {productStoreUrl && !shareOrigin.reachable && (
+                  <p className={styles.barcode_hint}>
+                    El QR solo abre en este equipo. Para escanearlo desde otro dispositivo, activa el acceso por red local.
+                  </p>
+                )}
               </Column>
               <Column>
                 <ToggleSwitch
@@ -665,64 +770,15 @@ export const Update = ({ id = '' } = { id: null }) => {
                   successColor='green'
                 />
                 {checkStock && (
-                  <Column style={{ gap: getGlobalStyle('--spacing-s'), marginBottom: getGlobalStyle('--spacing-2xl') }}>
-                    <Row>
-                      <Text as='h3' size='lg' >
-                        {`Stock actual: ${currentStock}`}
-                      </Text>
-                      {currentStock <= 0
-                        && <Tag backgroundColor='gray' size='lg'>
-                          Agotado
-                        </Tag>
-                      }
-                    </Row>
-                    <Divider marginBottom={getGlobalStyle('--spacing-lg')} />
-                    <AlertInfo
-                      message='Solo puedes aumentar el stock (entrada de inventario). Para disminuirlo usa una venta o un ajuste de inventario.'
-                      type='warning'
+                  <div style={{ marginBottom: getGlobalStyle('--spacing-2xl') }}>
+                    <StockEntryPanel
+                      currentStock={currentStock}
+                      loading={restockLoading}
+                      maxStock={STOCK_MAX}
+                      onConfirm={handleRestockProduct}
                     />
-                    <Column alignItems='center' style={{ gap: getGlobalStyle('--spacing-m') }}>
-                      <QuantityButton
-                        handleDecrement={() => {
-                          // Never below the current (floor): only increases.
-                          setTargetStock((prev) => (prev > currentStock ? prev - 1 : currentStock))
-                        }}
-                        handleIncrement={() => {
-                          setTargetStock((prev) => (Number(prev) || currentStock) + 1)
-                        }}
-                        // Disable "-" once at the floor (current stock).
-                        showNegativeButton={targetStock <= currentStock}
-                        quantity={targetStock}
-                      />
-                      <RippleButton
-                        disabled={restockLoading || targetStock <= currentStock}
-                        onClick={handleRestockProduct}
-                        fullWidth={true}
-
-                      >
-                        {`Agregar entrada (+${Math.max(targetStock - currentStock, 0)})`}
-                      </RippleButton>
-                    </Column>
-                  </Column>
+                  </div>
                 )}
-              </Column>
-              <Column>
-                <Text
-                  as='h2'
-                  size='3xl'
-                  weight='bold'
-                >
-                  Código QR:
-                </Text>
-                <Divider marginBottom={getGlobalStyle('--spacing-lg')} />
-                <ImageQRCode
-                  value={
-                    typeof window !== 'undefined' && window.location
-                      ? window.location.href
-                      : ''
-                  }
-                  size={256}
-                />
               </Column>
             </div>
 
@@ -781,6 +837,20 @@ export const Update = ({ id = '' } = { id: null }) => {
         </>
         <Divider marginBottom={getGlobalStyle('--spacing-3xl')} />
       </div>
+      <BarcodeZoomModal
+        origin={barcodeZoomOrigin ?? null}
+        product={barcodeZoomOrigin !== undefined
+          ? { pName: dataProduct?.pName ?? '', ProBarCode: barCodeValue, pCode: dataProduct?.pCode }
+          : null}
+        onClose={() => setBarcodeZoomOrigin(undefined)}
+      />
+      <QrZoomModal
+        hint={shareOrigin.reachable ? 'Escanéalo con la cámara del teléfono para abrir el producto en la tienda.' : 'Este enlace solo abre en este equipo.'}
+        origin={qrZoomOrigin ?? null}
+        title={dataProduct?.pName ?? ''}
+        value={qrZoomOrigin !== undefined ? productStoreUrl : null}
+        onClose={() => setQrZoomOrigin(undefined)}
+      />
     </div>
   )
 }

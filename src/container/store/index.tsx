@@ -51,7 +51,7 @@ import { TableSeating } from '../seating'
 import { Banner } from './banner'
 import { DeleteStore } from './deleteStore'
 import { ButtonsAction } from './options/index'
-import { StickyBoundaryCategories } from './StickyBoundaryCategories'
+import { type ProductCategory, StickyBoundaryCategories } from './StickyBoundaryCategories'
 import styles from './styles.module.css'
 import { TransferOwnership } from './transferOwnership'
 
@@ -1435,8 +1435,11 @@ const handleUpdateImageProduct = useCallback(
         />
 
         <StickyBoundaryCategories
+          // El producto del catálogo (pkg-hook) y el de las tarjetas
+          // (pkg-components) son tipos distintos con la misma forma en runtime;
+          // difieren en null/undefined y en campos propios del flujo de venta.
           data={
-            categoriesWithProduct
+            categoriesWithProduct as ProductCategory[] | undefined
           }
           enablePagination={
             searchQuery.trim() === ''

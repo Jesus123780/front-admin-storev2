@@ -7,9 +7,23 @@
  * únicamente cuando tiene valor (precio, categoría, imagen, códigos, tags...).
  */
 
+import { STOCK_MAX } from './StockSettings/stockMath'
+
 export const NAME_MIN_LENGTH = 2
+/** Límite del formulario; la columna `pName` admite 255 (STRING). */
 export const NAME_MAX_LENGTH = 180
 export const DESCRIPTION_MAX_LENGTH = 180
+/** Tope del backend (Joi y modelo) para montos del producto. */
+export const MONEY_MAX = 999_999_999_999.99
+/** Tope de montos tal como se le muestra al usuario. */
+export const MONEY_MAX_LABEL = '999.999.999.999,99'
+/** Caracteres que admite un monto al escribirlo: 12 enteros + separador + 2 decimales. */
+export const MONEY_MAX_LENGTH = 15
+/** `ProBarCode` es STRING(50). */
+export const BARCODE_MAX_LENGTH = 50
+/** `pCode` (SKU) es STRING(100). */
+export const SKU_MAX_LENGTH = 100
+export { STOCK_MAX }
 
 export type DetailsField =
     | 'names'
@@ -19,6 +33,8 @@ export type DetailsField =
     | 'ProDescription'
     | 'taxCode'
     | 'stock'
+    | 'ProBarCode'
+    | 'pCode'
 
 export interface StepValidation<F extends string = string> {
     isValid: boolean
@@ -38,13 +54,29 @@ export interface DetailsInput {
         ProDescription?: string | null
         /** '' / null = hereda la categoría de la tienda. */
         taxCode?: string | null
+        /** Vacío = el backend genera un EAN-13. */
+        ProBarCode?: string | number | null
+        /** Vacío = el backend genera el SKU ({CAT}-{NNNNNN}). */
+        pCode?: string | null
     }
+    /** Unidades en inventario (solo se valida con `manageStock`). */
+    stock?: number | string | null
+    manageStock?: boolean
     freeShipping?: boolean
     /** Códigos del catálogo fiscal (vacío = aún no cargó: no se valida). */
     taxCodes?: string[]
     /** Resultado de StockSettings (mín./máx. coherentes). */
     stockConfigValid?: boolean
+    /**
+     * Edición: montos que siguen como los entregó el backend. Sus reglas no
+     * bloquean (un valor heredado no impide guardar otros campos).
+     */
+    unchanged?: readonly DetailsField[]
 }
+
+type MoneyField = 'ProPrice' | 'ProDescuento' | 'ValueDelivery'
+const MONEY_FIELDS: MoneyField[] = ['ProPrice', 'ProDescuento', 'ValueDelivery']
+type MoneyValues = Partial<Record<MoneyField, unknown>>
 
 export interface DaySchedule {
     startTime?: string
@@ -91,8 +123,65 @@ const DETAILS_ORDER: DetailsField[] = [
     'ValueDelivery',
     'ProDescription',
     'taxCode',
-    'stock'
+    'stock',
+    'ProBarCode',
+    'pCode'
 ]
+
+/** Nombre tal como se guarda: sin espacios en los extremos ni repetidos. */
+export const normalizeName = (value: unknown): string =>
+    `${value ?? ''}`.replace(/\s+/g, ' ').trim()
+
+/** Código tal como lo compara el backend (sin espacios en los extremos). */
+export const normalizeCode = (value: unknown): string => `${value ?? ''}`.trim()
+
+/** Monto válido para el backend: finito, no negativo, dentro del tope y con 2 decimales como máximo. */
+const moneyError = (amount: number, label: string): string | null => {
+    if (Number.isNaN(amount) || amount < 0) { return `${label} debe ser un valor positivo.` }
+    if (amount > MONEY_MAX) { return `${label} supera el máximo permitido (${MONEY_MAX_LABEL}).` }
+    // Sobre el texto: multiplicar por 100 pierde precisión cerca del tope.
+    if (/\.\d{3,}$/.test(String(amount))) { return `${label} admite máximo 2 decimales.` }
+    return null
+}
+
+/**
+ * Código de barras: el backend acepta EAN-13, EAN-8, UPC, CODE39 y CODE128;
+ * este último cubre cualquier texto ASCII imprimible, así que esa es la regla efectiva.
+ */
+export const barcodeError = (value: unknown): string | null => {
+    const code = normalizeCode(value)
+    if (code === '') { return null }
+    if (code.length > BARCODE_MAX_LENGTH) { return `El código de barras admite máximo ${BARCODE_MAX_LENGTH} caracteres.` }
+    if (!/^[\x20-\x7E]+$/.test(code)) { return 'El código de barras solo admite letras sin tilde, números y símbolos básicos.' }
+    return null
+}
+
+/** SKU manual: opcional; el backend lo guarda en mayúsculas. */
+export const skuError = (value: unknown): string | null => {
+    const sku = normalizeCode(value)
+    if (sku === '') { return null }
+    if (sku.length > SKU_MAX_LENGTH) { return `El SKU admite máximo ${SKU_MAX_LENGTH} caracteres.` }
+    if (/\s/.test(sku)) { return 'El SKU no puede contener espacios.' }
+    return null
+}
+
+/** Cantidad de inventario: entero entre 0 y el máximo de GraphQL Int. */
+export const stockError = (value: unknown): string | null => {
+    if (value === null || value === undefined || `${value}`.trim() === '') { return null }
+    const quantity = Number(value)
+    if (!Number.isInteger(quantity) || quantity < 0) { return 'El inventario debe ser un número entero igual o mayor a 0.' }
+    if (quantity > STOCK_MAX) { return `El inventario admite máximo ${STOCK_MAX.toLocaleString('es-CO')} unidades.` }
+    return null
+}
+
+/**
+ * Montos del formulario que no cambiaron respecto al producto cargado
+ * (vacío y 0 son el mismo valor). Sin producto cargado, ninguno.
+ */
+export const unchangedAmounts = (values: MoneyValues, loaded: MoneyValues | null | undefined): MoneyField[] => {
+    if (!loaded) { return [] }
+    return MONEY_FIELDS.filter((field) => (toAmount(values[field]) ?? 0) === (toAmount(loaded[field]) ?? 0))
+}
 
 /** Paso 1: datos del producto. */
 export const validateDetails = ({
@@ -100,11 +189,15 @@ export const validateDetails = ({
     values,
     freeShipping = false,
     stockConfigValid = true,
-    taxCodes = []
+    taxCodes = [],
+    stock = null,
+    manageStock = false,
+    unchanged = []
 }: DetailsInput): StepValidation<DetailsField> => {
     const errors: Partial<Record<DetailsField, string>> = {}
+    const inherited = new Set<DetailsField>(unchanged)
 
-    const name = `${names ?? ''}`.trim()
+    const name = normalizeName(names)
     if (name.length === 0) {
         errors.names = 'Escribe el nombre del producto.'
     } else if (name.length < NAME_MIN_LENGTH) {
@@ -114,27 +207,31 @@ export const validateDetails = ({
     }
 
     // Precio: opcional (vacío = 0). Si se escribe, debe ser un valor válido.
+    // Precio 0 es válido (producto gratis o de precio abierto).
     const price = toAmount(values.ProPrice)
-    if (price !== null && (Number.isNaN(price) || price < 0)) {
-        errors.ProPrice = 'El precio debe ser un valor positivo.'
-    }
+    const priceIssue = price === null ? null : moneyError(price, 'El precio')
+    if (priceIssue && !inherited.has('ProPrice')) { errors.ProPrice = priceIssue }
 
     // Precio anterior: opcional. Si se usa, debe ser mayor al precio actual
     // (de lo contrario el "descuento" sería negativo o del 0%).
     const previous = toAmount(values.ProDescuento)
-    if (previous !== null && previous !== 0) {
-        if (Number.isNaN(previous) || previous < 0) {
-            errors.ProDescuento = 'El precio anterior debe ser un valor positivo.'
+    if (previous !== null && previous !== 0 && !inherited.has('ProDescuento')) {
+        const previousIssue = moneyError(previous, 'El precio anterior')
+        if (previousIssue) {
+            errors.ProDescuento = previousIssue
         } else if (price !== null && !Number.isNaN(price) && price > 0 && previous <= price) {
             errors.ProDescuento = 'Debe ser mayor que el precio actual o déjalo vacío.'
         }
     }
 
     // Domicilio: opcional (0 = sin costo). Ignorado con envío gratis.
-    if (!freeShipping) {
+    if (!freeShipping && !inherited.has('ValueDelivery')) {
         const delivery = toAmount(values.ValueDelivery)
-        if (delivery !== null && (Number.isNaN(delivery) || delivery < 0)) {
-            errors.ValueDelivery = 'El domicilio no puede ser negativo.'
+        if (delivery !== null) {
+            const deliveryIssue = Number.isNaN(delivery) || delivery < 0
+                ? 'El domicilio no puede ser negativo.'
+                : moneyError(delivery, 'El domicilio')
+            if (deliveryIssue) { errors.ValueDelivery = deliveryIssue }
         }
     }
 
@@ -147,9 +244,18 @@ export const validateDetails = ({
         errors.taxCode = 'Elige una categoría de impuesto válida.'
     }
 
-    if (!stockConfigValid) {
+    const stockIssue = manageStock ? stockError(stock) : null
+    if (stockIssue) {
+        errors.stock = stockIssue
+    } else if (!stockConfigValid) {
         errors.stock = 'Revisa la configuración de inventario.'
     }
+
+    const barcodeIssue = barcodeError(values.ProBarCode)
+    if (barcodeIssue) { errors.ProBarCode = barcodeIssue }
+
+    const skuIssue = skuError(values.pCode)
+    if (skuIssue) { errors.pCode = skuIssue }
 
     return build(errors, DETAILS_ORDER)
 }

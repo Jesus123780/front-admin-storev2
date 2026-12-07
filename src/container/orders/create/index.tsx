@@ -58,7 +58,7 @@ import { useStoreSettings } from '../../../hooks/useAppSettings'
 import { SALE_PRINTER_DESTINATION } from '../../configuration/printers/queries'
 import { ModalScanner } from '../../ModalScanner'
 import { useExtraImageMap, withExtraImages } from '../../product/extras/useExtraImageMap'
-import { checkoutTaxLine } from '../tax/taxDisplay'
+import { checkoutFiscalNotes, checkoutTaxLine } from '../tax/taxDisplay'
 import { CashPOSPanel } from './CashPOSPanel'
 import { CashRealtimeStatus } from './CashRealtimeStatus'
 import { canEditProductFromPos } from './catalog-permissions'
@@ -122,6 +122,7 @@ const SALES_TABLE_CONFIGURATION = {
  * Delay before persisting a column resize.
  */
 const SALES_RESIZE_DEBOUNCE_MS = 700
+const MAX_COMMENT_LENGTH = 150
 
 /**
  * Validate configuration received from Apollo.
@@ -431,7 +432,8 @@ export const CreateSales = ({
     adjustStockShortfall,
     dismissStockShortfall,
     taxedCart,
-    cartTaxTotals
+    cartTaxTotals,
+    ...salesExtras
   } = useSales({
     automaticCashChange: true,
     deliveryCheckoutEnabled: true,
@@ -1070,8 +1072,10 @@ export const CreateSales = ({
   const cashSectionSummary = !cashControl.known ? 'Consultando…'
     : ownCashSessionOpen ? 'Tu caja está abierta' : 'Requiere revisión'
   const deliverySection = <DeliveryCheckoutPanel checkout={deliveryCheckout} disabled={paymentBusy || pendingRecovery || isOpeningCash} />
+  // Estado fiscal de la tienda (useSales): solo para notas informativas del resumen del cobro.
+  const fiscalStatus = (salesExtras as { taxStatus?: { taxEnabled?: boolean, vatResponsible?: boolean, exemptProducer?: boolean | null } | null }).taxStatus ?? null
   const accountingSummary = cashCheckout?.amountsValid && cashCheckout.hasItems && cartIntegrity?.valid
-    ? { gross: cartIntegrity.gross, discount: cartIntegrity.discount, net: cartIntegrity.net, tax: checkoutTaxLine(cartTaxTotals) }
+    ? { gross: cartIntegrity.gross, discount: cartIntegrity.discount, net: cartIntegrity.net, tax: checkoutTaxLine(cartTaxTotals), notes: checkoutFiscalNotes(fiscalStatus) }
     : undefined
   // Presentation hints never replace the hook's financial gate.
   const requiredAction = resolveCheckoutAction({
@@ -1802,7 +1806,7 @@ export const CreateSales = ({
             value={values.comment ?? ''}
             range={{
               min: 0,
-              max: 150
+              max: MAX_COMMENT_LENGTH
             }}
           />
           <Divider marginTop={getGlobalStyle('--spacing-xl')} />
@@ -1822,7 +1826,11 @@ export const CreateSales = ({
 
             <Button
               primary
-              disabled={!values.comment || !oneProductToComment?.pId}
+              disabled={
+                !values.comment ||
+                !oneProductToComment?.pId ||
+                String(values.comment).length > MAX_COMMENT_LENGTH
+              }
               onClick={() =>
                 dispatch({
                   type: 'PUT_COMMENT',

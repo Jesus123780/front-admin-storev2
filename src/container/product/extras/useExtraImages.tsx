@@ -362,7 +362,6 @@ export const useExtraImages = ({ pId, lines = [] }: UseExtraImagesOptions) => {
         onClose={uploader.handleClose}
         title='Recorta la imagen del complemento'
         aspect={1}
-        zIndex={100000}
       />
     </>
   )

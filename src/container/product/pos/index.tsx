@@ -34,6 +34,12 @@ export const ProductsPos = () => {
   }, [setQuietScan])
   const [view, setView] = useState(LIST_VIEW)
 
+  // Precarga el chunk del punto de venta mientras se ve el listado: al cambiar de pestaña ya está descargado.
+  useEffect(() => {
+    if (!canSell) {return}
+    void import('../../orders/create')
+  }, [canSell])
+
   // Registra el hueco al montarse y lo libera al salir (vuelve el modo modal).
   const slotRef = useCallback((element: HTMLDivElement | null) => {
     setSlot(element)
@@ -64,7 +70,16 @@ export const ProductsPos = () => {
       </header>
 
       {view === POS_VIEW
-        ? <div className={styles.slot} ref={slotRef} />
+        ? (
+          <div className={styles.slotWrap}>
+            <div className={styles.slot} ref={slotRef} />
+            {/* Se oculta solo (CSS) cuando CreateSales llena el hueco. */}
+            <div aria-live='polite' className={styles.slotLoader} role='status'>
+              <span aria-hidden='true' className={styles.spinner} />
+              <Text as='span' color='gray-dark' customSize='0.875rem'>Cargando punto de venta…</Text>
+            </div>
+          </div>
+          )
         : <ListProducts embedded onGoToPos={() => setView(POS_VIEW)} />}
     </main>
   )

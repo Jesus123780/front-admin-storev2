@@ -7,6 +7,7 @@ import './user-preferences.css'
 
 import { usePathname } from 'next/navigation'
 import Script from 'next/script'
+import { ErrorBoundary } from 'pkg-components'
 import { useEffect, useState } from 'react'
 
 import { ElectronUpdateModal } from '@/components/ElectronUpdateModal'
@@ -85,14 +86,20 @@ export default function RootLayout({
               <Context>
                 <ApolloClientProvider>
                   <Auth>
-                    {isWithoutLayout(pathname)
-                      ? children
-                      : (
-                        <MemoLayout>
-                          {children}
-                        </MemoLayout>
-                      )
-                    }
+                    {/* Fallo del armazón (menú, venta, modales globales): pantalla completa de recuperación. */}
+                    <ErrorBoundary fullScreen resetKeys={[pathname]}>
+                      {isWithoutLayout(pathname)
+                        ? children
+                        : (
+                          <MemoLayout>
+                            {/* Fallo de una pantalla: el menú sigue disponible para salir de ella. */}
+                            <ErrorBoundary resetKeys={[pathname]}>
+                              {children}
+                            </ErrorBoundary>
+                          </MemoLayout>
+                        )
+                      }
+                    </ErrorBoundary>
                   </Auth>
                 </ApolloClientProvider>
               </Context>

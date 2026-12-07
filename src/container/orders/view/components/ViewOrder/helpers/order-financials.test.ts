@@ -46,3 +46,77 @@ describe('getSummary — impuestos', () => {
     expect(taxRows[0]).toMatchObject({ key: 'taxAdded', effect: 'ADD' })
   })
 })
+
+describe('getSummary — domicilio (mercancía $100.000, domicilio $5.000)', () => {
+  const sale = (payable: number, extra: ReturnType<typeof row>[]) => ({
+    source: 'persisted', valid: true, breakdownVerified: true, payableTotal: payable,
+    summary: [row('gross', 'Subtotal cobrable', 100000, 'TOTAL'), ...extra],
+    tax: null
+  }) as unknown as SaleFinancials
+
+  it('pago directo al proveedor: recaudo $100.000, domicilio externo aparte y costo total $105.000', () => {
+    const r = getSummary(sale(100000, [
+      row('externalDeliveryPayment', 'Domicilio externo', 5000),
+      row('customerTotal', 'Costo total para el cliente', 105000)
+    ]), [])
+    expect(r.final).toMatch(/100000\.00/)
+    expect(r.external?.amount).toMatch(/5000\.00/)
+    expect(r.external?.customerTotal).toMatch(/105000\.00/)
+    expect(r.rows.map((x: { key: string }) => x.key)).not.toContain('externalDeliveryPayment')
+    expect(r.rows.map((x: { key: string }) => x.key)).not.toContain('customerTotal')
+  })
+
+  it('domicilio propio: entra en el recaudo y no hay bloque externo', () => {
+    const r = getSummary(sale(105000, [row('delivery', 'Domicilio cobrado en POS', 5000, 'ADD')]), [])
+    expect(r.external).toBeNull()
+    expect(r.final).toMatch(/105000\.00/)
+    expect(r.rows.map((x: { key: string }) => x.key)).toContain('delivery')
+  })
+
+  it('recaudado para un tercero: entra en el recaudo y no hay bloque externo', () => {
+    const r = getSummary(sale(105000, [
+      row('delivery', 'Domicilio cobrado en POS', 5000, 'ADD'),
+      row('thirdPartyPayable', 'Importe de terceros (incluido en cobro)', 5000)
+    ]), [])
+    expect(r.external).toBeNull()
+    expect(r.final).toMatch(/105000\.00/)
+  })
+
+  it('sin verificar: no muestra el bloque externo', () => {
+    const unverified = { ...sale(100000, [row('externalDeliveryPayment', 'Domicilio externo', 5000)]), breakdownVerified: false } as unknown as SaleFinancials
+    expect(getSummary(unverified, []).external).toBeNull()
+  })
+})
+
+describe('getSummary — glosario financiero', () => {
+  const base = (extra: ReturnType<typeof row>[], payable = 45000) => ({
+    source: 'persisted', valid: true, breakdownVerified: true, payableTotal: payable,
+    summary: [row('gross', 'Subtotal cobrable', 40000, 'TOTAL'), ...extra], tax: { includedTotal: 2962.96, addedTotal: 0 }
+  }) as unknown as SaleFinancials
+
+  it('el total final se llama "Total cobrado al cliente" y explica que no es ingreso propio', () => {
+    const r = getSummary(base([]), [])
+    expect(r.finalLabel).toBe('Total cobrado al cliente')
+    expect(r.finalHint).toMatch(/no es el ingreso propio/i)
+  })
+
+  it('domicilio recaudado para un tercero: una sola línea, de quién es, sin repetir el importe', () => {
+    const r = getSummary(base([row('delivery', 'Domicilio cobrado en POS', 5000, 'ADD'), row('thirdPartyPayable', 'Importe de terceros (incluido en cobro)', 5000)]), [])
+    expect(r.rows.map((x: { key: string }) => x.key)).not.toContain('thirdPartyPayable')
+    const delivery = r.rows.find((x: { key: string }) => x.key === 'delivery')
+    expect(delivery?.label).toBe('Domicilio cobrado para el proveedor')
+    expect(delivery?.hint).toMatch(/pertenece al proveedor/i)
+  })
+
+  it('domicilio propio: se rotula como ingreso del comercio', () => {
+    const r = getSummary(base([row('delivery', 'Domicilio cobrado en POS', 5000, 'ADD')]), [])
+    expect(r.rows.find((x: { key: string }) => x.key === 'delivery')?.label).toBe('Domicilio cobrado (ingreso del comercio)')
+  })
+
+  it('impuestos incluidos y propina indican a quién pertenecen', () => {
+    const r = getSummary(base([row('tip', 'Propina', 2000, 'ADD')]), [])
+    expect(r.rows.find((x: { key: string }) => x.key === 'taxIncluded')?.hint).toMatch(/Estado/)
+    expect(r.rows.find((x: { key: string }) => x.key === 'tip')?.hint).toMatch(/trabajadores/)
+  })
+})
+

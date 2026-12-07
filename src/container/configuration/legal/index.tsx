@@ -11,7 +11,7 @@ import {
 } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import React, {
-  useCallback, useContext, useEffect, useId, useMemo, useState
+  useCallback, useContext, useEffect, useId, useMemo, useRef, useState
 } from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
@@ -25,7 +25,10 @@ import {
   type LegalProfileView,
   localToIso,
   REASON_MAX_LENGTH,
+  scheduledVersionsCount,
   submissionErrors,
+  supersededResult,
+  supersededWarning,
   toDraft,
   toUpdateInput,
   versionStatusLabel,
@@ -39,6 +42,7 @@ import {
 import styles from './styles.module.css'
 
 interface MutationResult { success: boolean, message: string }
+interface UpdateResult extends MutationResult { supersededCount?: number | null }
 
 /** Consultas que dependen del perfil fiscal: se refrescan tras un cambio. */
 const REFRESHED_QUERIES = ['storeLegalProfile', 'storeTaxProfile']
@@ -64,13 +68,24 @@ const LegalProfileSettings = () => {
     skip: !isOwner,
     fetchPolicy: 'cache-and-network'
   })
-  const [updateProfile, { loading: saving }] = useMutation<{ updateStoreLegalProfile: MutationResult }>(UPDATE_STORE_LEGAL_PROFILE, { refetchQueries: REFRESHED_QUERIES })
+  const [updateProfile, { loading: saving }] = useMutation<{ updateStoreLegalProfile: UpdateResult }>(UPDATE_STORE_LEGAL_PROFILE, { refetchQueries: REFRESHED_QUERIES })
   const [cancelVersion, { loading: cancelling }] = useMutation<{ cancelScheduledTaxProfileVersion: MutationResult }>(CANCEL_SCHEDULED_TAX_PROFILE_VERSION, { refetchQueries: REFRESHED_QUERIES })
 
   const view = data?.storeLegalProfile ?? null
   const [draft, setDraft] = useState<SettingsValues>(() => toDraft(view))
-  // El borrador sigue al perfil vigente cada vez que el back devuelve uno nuevo.
-  useEffect(() => { setDraft(toDraft(view)) }, [view])
+  // El borrador sigue a los valores fiscales vigentes: se reinicia cuando cambian, no cuando solo
+  // cambia el historial ni cuando la red devuelve lo mismo que la caché.
+  const currentValues = useMemo(() => JSON.stringify(toDraft(view)), [view])
+  // Último cambio inmediato guardado: mientras la vista no lo refleje (la consulta aún no vuelve o
+  // falló), el mismo borrador no se puede enviar otra vez.
+  const [appliedInput, setAppliedInput] = useState<string | null>(null)
+  useEffect(() => {
+    setDraft(JSON.parse(currentValues) as SettingsValues)
+    setAppliedInput(null)
+  }, [currentValues])
+  // Envíos en curso: el back no es idempotente, así que un segundo clic no debe llegar a la red.
+  const submitting = useRef(false)
+  const cancellingVersion = useRef(false)
 
   const [confirming, setConfirming] = useState(false)
   const [scheduled, setScheduled] = useState(false)
@@ -105,6 +120,8 @@ const LegalProfileSettings = () => {
       setFormErrors(problems)
       return
     }
+    if (submitting.current) {return}
+    submitting.current = true
     try {
       const response = await updateProfile({
         variables: { input: toUpdateInput(draft, reason, scheduled ? localToIso(effectiveLocal) : null) }
@@ -115,17 +132,28 @@ const LegalProfileSettings = () => {
         return
       }
       closeConfirmation()
+      // Un cambio programado no altera los valores vigentes: el borrador vuelve a ellos.
+      if (scheduled) {setDraft(JSON.parse(currentValues) as SettingsValues)}
+      else {setAppliedInput(JSON.stringify(toUpdateInput(draft, '', null)))}
+      const superseded = scheduled ? 0 : result.supersededCount ?? 0
+      const applied = 'Las ventas nuevas usan el perfil actualizado.'
       sendNotification({
         title: scheduled ? 'Cambio programado' : 'Perfil fiscal actualizado',
-        description: scheduled ? 'El cambio empezará a regir en la fecha elegida.' : 'Las ventas nuevas usan el perfil actualizado.',
+        description: scheduled
+          ? 'El cambio empezará a regir en la fecha elegida.'
+          : superseded > 0 ? `${applied} ${supersededResult(superseded)}` : applied,
         backgroundColor: 'success'
       })
     } catch {
       setFormErrors(['No se pudo actualizar el perfil fiscal. Revisa la conexión e inténtalo de nuevo.'])
+    } finally {
+      submitting.current = false
     }
-  }, [closeConfirmation, draft, effectiveLocal, reason, scheduled, sendNotification, updateProfile])
+  }, [closeConfirmation, currentValues, draft, effectiveLocal, reason, scheduled, sendNotification, updateProfile])
 
   const cancelScheduled = useCallback(async (version: FiscalVersion) => {
+    if (cancellingVersion.current) {return}
+    cancellingVersion.current = true
     try {
       const response = await cancelVersion({ variables: { stpvId: version.stpvId } })
       const result = response.data?.cancelScheduledTaxProfileVersion
@@ -134,6 +162,8 @@ const LegalProfileSettings = () => {
         : { title: 'No se pudo cancelar', description: result?.message ?? 'Inténtalo de nuevo.', backgroundColor: 'error' })
     } catch {
       sendNotification({ title: 'No se pudo cancelar', description: 'Revisa la conexión e inténtalo de nuevo.', backgroundColor: 'error' })
+    } finally {
+      cancellingVersion.current = false
     }
   }, [cancelVersion, sendNotification])
 
@@ -151,8 +181,10 @@ const LegalProfileSettings = () => {
 
   const pageLoading = accessLoading || !ready || (loading && !view)
   const missingProfile = !pageLoading && !error && !view
-  const canSave = !pageLoading && view !== null && changes.length > 0 && errors.length === 0 && !saving
+  const alreadyApplied = appliedInput !== null && appliedInput === JSON.stringify(toUpdateInput(draft, '', null))
+  const canSave = !pageLoading && view !== null && changes.length > 0 && errors.length === 0 && !saving && !alreadyApplied
   const versions = view?.versions ?? []
+  const pendingScheduled = scheduledVersionsCount(versions)
 
   return (
     <SettingsPanel
@@ -183,6 +215,9 @@ const LegalProfileSettings = () => {
             <ul className={styles.errors} role='alert'>
               {errors.map(message => <li key={message}>{message}</li>)}
             </ul>
+          )}
+          {alreadyApplied && (
+            <p className={styles.muted} role='status'>Este cambio ya se guardó. La pantalla lo mostrará al actualizarse.</p>
           )}
           <div className={styles.buttons}>
             <button className={styles.secondary} disabled={changes.length === 0 || saving} onClick={() => { setDraft(toDraft(view)) }} type='button'>
@@ -228,6 +263,7 @@ const LegalProfileSettings = () => {
         cancel='Cancelar'
         confirm={saving ? 'Guardando…' : scheduled ? 'Programar cambio' : 'Aplicar ahora'}
         customHeight='auto'
+        disabled={saving}
         footer
         header={false}
         onCancel={closeConfirmation}
@@ -265,6 +301,9 @@ const LegalProfileSettings = () => {
               </label>
             )}
           </fieldset>
+          {!scheduled && pendingScheduled > 0 && (
+            <p className={styles.notice} role='status'>{supersededWarning(pendingScheduled)}</p>
+          )}
 
           <label className={styles.field} htmlFor={reasonId}>
             Motivo del cambio

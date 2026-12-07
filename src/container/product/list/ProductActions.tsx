@@ -977,11 +977,16 @@ export const DeleteProductModal = ({
 /* ------------------------------------------------------------------ */
 
 /** Botón "ampliar" que entrega el punto pulsado para animar el modal desde ahí. */
-export const ExpandBarcodeButton = ({ label, onExpand }: { label: string, onExpand: (origin: ModalOrigin | null) => void }) => (
+export const ExpandBarcodeButton = ({ label, onExpand, title = 'Ampliar código de barras' }: {
+  label: string
+  onExpand: (origin: ModalOrigin | null) => void
+  /** Texto de ayuda del botón (el mismo control amplía también el código QR). */
+  title?: string
+}) => (
   <button
     aria-label={label}
     className={styles.expand_button}
-    title='Ampliar código de barras'
+    title={title}
     type='button'
     onClick={event => {
       event.stopPropagation()
@@ -1027,6 +1032,55 @@ export const BarcodeZoomModal = ({ product, origin, onClose }: BarcodeZoomProps)
           <Text align='center' as='p' color='gray-dark' customSize='0.8125rem'>
             {shown?.pCode && shown.pCode !== value ? `SKU ${shown.pCode} · ` : ''}Acerca la pistola al código; sube el brillo si no lo lee.
           </Text>
+        </div>
+      )}
+    </AwesomeModal>
+  )
+}
+
+interface QrZoomProps {
+  /** Título del modal (nombre del producto). */
+  title: string
+  /** Contenido del QR; null = cerrado. */
+  value: string | null
+  /** Nota bajo el enlace (p. ej. que solo abre en este equipo). */
+  hint?: string
+  origin: ModalOrigin | null
+  onClose: () => void
+}
+
+/**
+ * Código QR grande para escanearlo con el teléfono. Mismo comportamiento que el
+ * código de barras ampliado: aparece desde el botón pulsado y vuelve a él al cerrarse.
+ */
+export const QrZoomModal = ({ title, value, hint, origin, onClose }: QrZoomProps) => {
+  const shown = useLastShown(value)
+  return (
+    <AwesomeModal
+      customHeight='min-content'
+      footer={false}
+      header
+      origin={origin}
+      padding='var(--spacing-2xl)'
+      show={value !== null && value !== ''}
+      // Tamaño con nombre: AwesomeModal trata cualquier otro valor como clase y cae al ancho por defecto.
+      size='small'
+      title={title || 'Código QR'}
+      zIndex={DETAIL_CHILD_MODAL_Z_INDEX}
+      onCancel={onClose}
+      onHide={onClose}
+    >
+      {shown !== null && shown !== '' && (
+        <div className={styles.zoom}>
+          <div className={`${styles.zoom_code} ${styles.zoom_qr}`}>
+            <ImageQRCode size={240} value={shown} />
+          </div>
+          <Text align='center' as='p' color='gray-dark' customSize='0.8125rem'>
+            <span className={styles.zoom_link}>{shown}</span>
+          </Text>
+          {hint && (
+            <Text align='center' as='p' color='gray-dark' customSize='0.8125rem'>{hint}</Text>
+          )}
         </div>
       )}
     </AwesomeModal>

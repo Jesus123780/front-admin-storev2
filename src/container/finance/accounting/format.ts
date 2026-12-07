@@ -51,7 +51,8 @@ export const CONCEPT_LABEL: Record<string, string> = {
   COST_OF_SALES: 'Costo de ventas',
   OPERATING_EXPENSES: 'Gastos',
   SUPPLIER_ADVANCES: 'Anticipos a proveedores',
-  CASH_OVER_SHORT: 'Faltantes y sobrantes',
+  CASH_OVER_SHORT: 'Faltantes de caja',
+  CASH_SURPLUS: 'Sobrantes de caja',
   CASH_ROUNDING: 'Redondeo de efectivo'
 }
 

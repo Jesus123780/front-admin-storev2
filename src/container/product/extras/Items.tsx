@@ -461,6 +461,7 @@ const Items = <T extends ExtraItem = ExtraItem>({
                   <div className={styles.quantityWrapper}>
                     <QuantityButton
                       border='none'
+                      commitOnChange
                       disabled={disabled}
                       editable={Boolean(setQuantity)}
                       handleDecrement={handleDecrease}

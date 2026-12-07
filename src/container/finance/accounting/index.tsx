@@ -25,7 +25,7 @@ const TABS: Array<{ id: Tab, label: string }> = [
 
 export default function AccountingPage () {
   const [store] = useStore()
-  if (!store?.idStore) return <main className={cash.page}>Selecciona un comercio.</main>
+  if (!store?.idStore) {return <main className={cash.page}>Selecciona un comercio.</main>}
   return <AccountingContent key={store.idStore} storeId={store.idStore} />
 }
 

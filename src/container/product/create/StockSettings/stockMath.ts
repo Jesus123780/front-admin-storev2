@@ -1,4 +1,7 @@
 /** Entero >= 0 o null si el texto no es un entero válido. */
+/** stock, mínimo y máximo viajan como GraphQL Int (32 bits con signo). */
+export const STOCK_MAX = 2_147_483_647
+
 export const parseQuantity = (value: string): number | null => {
   const normalized = value.trim()
   if (!/^\d+$/.test(normalized)) { return null }

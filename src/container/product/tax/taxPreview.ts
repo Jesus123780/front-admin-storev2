@@ -26,7 +26,12 @@ export interface TaxPreviewAmounts {
 }
 
 export interface EffectiveTax {
+  /** Categoría con la que el comercio venderá el producto (tras aplicar su responsabilidad fiscal). */
   category: TaxCategory | null
+  /** Categoría elegida o heredada, antes de aplicar la responsabilidad del comercio. */
+  chosenCategory: TaxCategory | null
+  /** Motivo por el que `category` difiere de `chosenCategory`; null si son la misma. */
+  conversion: TaxConversion | null
   included: boolean
   /** El producto no tiene taxCode propio. */
   codeInherited: boolean
@@ -45,7 +50,44 @@ export interface InheritedTax {
   included?: boolean | null
 }
 
-type Profile = Pick<StoreTaxProfile, 'defaultTaxCode' | 'pricesIncludeTax'> | null | undefined
+/** Perfil fiscal que usa la vista previa. Los campos de responsabilidad son opcionales: un paquete de hooks anterior no los trae. */
+type Profile = (Pick<StoreTaxProfile, 'defaultTaxCode' | 'pricesIncludeTax'> & {
+  regime?: string | null
+  vatResponsible?: boolean | null
+  exemptProducer?: boolean | null
+}) | null | undefined
+
+/** Motivo por el que el comercio vende el producto con otra categoría que la elegida. */
+export type TaxConversion = 'NOT_VAT_RESPONSIBLE' | 'NOT_EXEMPT_PRODUCER'
+
+/** Tributo DIAN del impuesto a la bolsa plástica. */
+export const BAG_DIAN_CODE = '22'
+
+/**
+ * Misma regla que el cobro (`resolveLineTax` del back): quien no responde por IVA no cobra IVA ni el
+ * impuesto a la bolsa (pasan a NO_GRAVADO); el no productor vende lo exento como excluido.
+ * @param category categoría elegida o heredada.
+ * @param profile perfil fiscal de la tienda.
+ * @param categories catálogo.
+ * @returns categoría con la que se venderá y el motivo del cambio (null si no cambia).
+ */
+export const applyStoreResponsibility = (
+  category: TaxCategory | null,
+  profile: Profile,
+  categories: TaxCategory[]
+): { category: TaxCategory | null, conversion: TaxConversion | null } => {
+  if (!category || !profile) {return { category, conversion: null }}
+  const find = (code: string) => categories.find(item => item.code === code) ?? null
+  if (!isVatResponsible(profile.regime, profile.vatResponsible) && (category.family === 'IVA' || category.dianCode === BAG_DIAN_CODE)) {
+    const target = find('NO_GRAVADO')
+    return target ? { category: target, conversion: 'NOT_VAT_RESPONSIBLE' } : { category, conversion: null }
+  }
+  if (category.code === EXEMPT_TAX_CODE && profile.exemptProducer === false) {
+    const target = find('IVA_EXCLUIDO')
+    return target ? { category: target, conversion: 'NOT_EXEMPT_PRODUCER' } : { category, conversion: null }
+  }
+  return { category, conversion: null }
+}
 
 /** Redondeo half-up exacto a 2 decimales con el motor (sin float × 100). */
 const round2 = (value: number): number => moneyNumber(productMinor(value, 1, 'half-up', 'taxPreview'))
@@ -58,7 +100,10 @@ const round2 = (value: number): number => moneyNumber(productMinor(value, 1, 'ha
  */
 export const toPrice = (value: unknown): number => {
   const parsed = typeof value === 'number' ? value : typeof value === 'string' ? parseLocaleNumber(value) : Number.NaN
-  return Number.isFinite(parsed) && parsed > 0 ? round2(parsed) : 0
+  if (!Number.isFinite(parsed) || parsed <= 0) {return 0}
+  // El motor rechaza importes fuera del rango seguro (p. ej. un precio de 16 dígitos mientras se
+  // escribe). La vista previa nunca debe romper el formulario: el límite lo informa la validación.
+  try { return round2(parsed) } catch { return 0 }
 }
 
 /**
@@ -77,11 +122,15 @@ export const computeTaxPreview = (
   const net = toPrice(price)
   if (!category) {return { base: net, tax: 0, total: net }}
   const kind = category.kind === 'PER_UNIT' ? 'PER_UNIT' : 'PERCENT'
+  let amountPerUnit: number | null = null
+  if (kind === 'PER_UNIT') {
+    try { amountPerUnit = round2(Number(category.amountPerUnit ?? 0)) } catch { amountPerUnit = 0 }
+  }
   const tax = {
     code: 'PREVIEW',
     kind,
     rate: kind === 'PER_UNIT' ? 0 : Number(category.rate ?? 0),
-    amountPerUnit: kind === 'PER_UNIT' ? round2(Number(category.amountPerUnit ?? 0)) : null,
+    amountPerUnit,
     included
   } as const
   try {
@@ -120,8 +169,12 @@ export const resolveEffectiveTax = ({
   const code = codeInherited ? backCode || profile?.defaultTaxCode?.trim() : ownCode
   const includedInherited = priceIncludesTax === null || priceIncludesTax === undefined
   const backIncluded = inherited?.included
+  const chosen = categories.find(item => item.code === code) ?? null
+  const applied = applyStoreResponsibility(chosen, profile, categories)
   return {
-    category: categories.find(item => item.code === code) ?? null,
+    category: applied.category,
+    chosenCategory: chosen,
+    conversion: applied.conversion,
     // Ley 1480 art. 26: por defecto el precio exhibido incluye impuestos.
     included: includedInherited
       ? (typeof backIncluded === 'boolean' ? backIncluded : profile?.pricesIncludeTax !== false)
@@ -207,6 +260,23 @@ export const filterCategoriesByActivity = (categories: TaxCategory[], activity?:
   return categories
 }
 
+/** Código del catálogo para bienes exentos de IVA (art. 477 ET). */
+export const EXEMPT_TAX_CODE = 'IVA_EXENTO'
+
+/**
+ * C3: una tienda que se declaró no productora de bienes exentos no los ofrece como categoría (el back
+ * los vendería como excluidos). Se conserva la opción si es la que el producto ya tiene guardada, para
+ * que el valor actual siga visible.
+ * @param categories catálogo.
+ * @param exemptProducer `storeTaxProfile.exemptProducer` (false = minorista; null = sin declarar).
+ * @param currentCode código guardado en el producto.
+ * @returns categorías que se pueden elegir.
+ */
+export const filterExemptForRetailer = (categories: TaxCategory[], exemptProducer?: boolean | null, currentCode?: string | null): TaxCategory[] =>
+  exemptProducer === false
+    ? categories.filter(item => item.code !== EXEMPT_TAX_CODE || item.code === currentCode)
+    : categories
+
 /**
  * Efecto del régimen del perfil legal (solo lectura).
  * @param regime RESPONSABLE_IVA | NO_RESPONSABLE_IVA | REGIMEN_SIMPLE.
@@ -223,4 +293,45 @@ export const describeRegime = (regime?: string | null, vatResponsible?: boolean 
     case 'REGIMEN_SIMPLE': return 'Régimen Simple: restaurantes y bares cobran INC 8%.'
     default: return 'Sin régimen en el perfil legal. Complétalo en los datos del negocio.'
   }
+}
+
+/** Aviso de la sección de impuesto del producto. */
+export interface ProductTaxNotice {
+  key: string
+  type: 'info' | 'warning'
+  message: string
+}
+
+export const BAG_LAW_NOTICE = 'Las bolsas plásticas de punto de pago están prohibidas desde julio de 2024 (Ley 2232 de 2022). Este impuesto aplica solo a bolsas permitidas; las reutilizables no lo causan.'
+
+/**
+ * Avisos en tiempo real del impuesto del producto: por qué se venderá con otra categoría, y lo que
+ * conviene saber de la categoría elegida.
+ * @param effective impuesto efectivo resuelto.
+ * @returns avisos en orden de importancia; vacío si no hay nada que advertir.
+ */
+export const productTaxNotices = (effective: Pick<EffectiveTax, 'category' | 'chosenCategory' | 'conversion'>): ProductTaxNotice[] => {
+  const notices: ProductTaxNotice[] = []
+  const chosen = effective.chosenCategory
+  const sold = effective.category?.label ?? 'No gravado'
+  if (effective.conversion === 'NOT_VAT_RESPONSIBLE' && chosen) {
+    notices.push({
+      key: 'not-vat-responsible',
+      type: 'info',
+      message: chosen.dianCode === BAG_DIAN_CODE
+        ? `Tu comercio no es responsable de IVA, así que no cobra el impuesto a la bolsa: este producto se venderá como «${sold}».`
+        : `Tu comercio no es responsable de IVA: aunque elijas «${chosen.label}», este producto se venderá como «${sold}».`
+    })
+  }
+  if (effective.conversion === 'NOT_EXEMPT_PRODUCER' && chosen) {
+    notices.push({
+      key: 'not-exempt-producer',
+      type: 'info',
+      message: `Tu comercio no es productor de bienes exentos: este producto se venderá como «${sold}». Puedes cambiarlo en Configuración → Perfil fiscal.`
+    })
+  }
+  if (!effective.conversion && chosen?.dianCode === BAG_DIAN_CODE) {
+    notices.push({ key: 'bag-law', type: 'info', message: BAG_LAW_NOTICE })
+  }
+  return notices
 }

@@ -121,6 +121,7 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
                   totals={allTotals}
                   financials={order?.financials}
                   taxSummary={(order as { taxSummary?: unknown } | null | undefined)?.taxSummary}
+                  sale={order}
                   note={note}
                   onSaveNote={onSaveNote}
                 />

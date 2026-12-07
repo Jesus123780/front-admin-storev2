@@ -6,7 +6,10 @@ import {
   draftVatResponsible,
   type LegalProfileView,
   localToIso,
+  scheduledVersionsCount,
   submissionErrors,
+  supersededResult,
+  supersededWarning,
   toDraft,
   toUpdateInput,
   versionStatusLabel,
@@ -32,8 +35,8 @@ const optionsOf = (personType: string, key: string): string[] =>
 describe('perfil fiscal: borrador', () => {
   it('convierte el perfil vigente en valores del panel', () => {
     expect(toDraft(view({ taxRegime: 'REGIMEN_SIMPLE', vatResponsible: false, incResponsible: true, tradeName: 'La Tienda' })))
-      .toEqual({ taxRegime: 'REGIMEN_SIMPLE', vatResponsible: 'false', incResponsible: 'true', isFranchise: false, tradeName: 'La Tienda' })
-    expect(toDraft(null)).toEqual({ taxRegime: '', vatResponsible: '', incResponsible: '', isFranchise: false, tradeName: '' })
+      .toEqual({ taxRegime: 'REGIMEN_SIMPLE', vatResponsible: 'false', incResponsible: 'true', exemptProducer: '', isFranchise: false, tradeName: 'La Tienda' })
+    expect(toDraft(null)).toEqual({ taxRegime: '', vatResponsible: '', incResponsible: '', exemptProducer: '', isFranchise: false, tradeName: '' })
   })
 
   it('al salir del Régimen Simple la responsabilidad de IVA vuelve a "según el régimen"', () => {
@@ -103,9 +106,9 @@ describe('perfil fiscal: confirmación y envío', () => {
 
   it('arma la entrada de la mutación; fuera del Simple no envía responsabilidad de IVA', () => {
     expect(toUpdateInput({ taxRegime: 'REGIMEN_SIMPLE', vatResponsible: 'false', incResponsible: 'true', isFranchise: false, tradeName: ' La Tienda ' }, ' RUT ', null))
-      .toEqual({ taxRegime: 'REGIMEN_SIMPLE', isFranchise: false, tradeName: 'La Tienda', incResponsible: true, vatResponsible: false, effectiveFrom: null, reason: 'RUT' })
+      .toEqual({ taxRegime: 'REGIMEN_SIMPLE', isFranchise: false, tradeName: 'La Tienda', incResponsible: true, vatResponsible: false, exemptProducer: null, effectiveFrom: null, reason: 'RUT' })
     expect(toUpdateInput({ taxRegime: 'RESPONSABLE_IVA', vatResponsible: 'false', incResponsible: '', isFranchise: true, tradeName: '' }, 'RUT', '2030-01-01T15:00:00.000Z'))
-      .toEqual({ taxRegime: 'RESPONSABLE_IVA', isFranchise: true, tradeName: null, incResponsible: null, vatResponsible: null, effectiveFrom: '2030-01-01T15:00:00.000Z', reason: 'RUT' })
+      .toEqual({ taxRegime: 'RESPONSABLE_IVA', isFranchise: true, tradeName: null, incResponsible: null, vatResponsible: null, exemptProducer: null, effectiveFrom: '2030-01-01T15:00:00.000Z', reason: 'RUT' })
   })
 
   it('convierte la fecha local a ISO y rechaza valores vacíos o inválidos', () => {
@@ -115,10 +118,42 @@ describe('perfil fiscal: confirmación y envío', () => {
   })
 })
 
+describe('perfil fiscal: productor de bienes exentos (C3)', () => {
+  it('se edita, se confirma y se envía como tres estados', () => {
+    const current = view({ exemptProducer: null })
+    const draft = { ...toDraft(current), exemptProducer: 'false' }
+    expect(draftChanges(current, draft)).toEqual([{ key: 'exemptProducer', label: 'Productor de bienes exentos', from: 'Sin declarar', to: 'No' }])
+    expect(toUpdateInput(draft, 'Minorista', null).exemptProducer).toBe(false)
+    expect(toUpdateInput({ ...draft, exemptProducer: 'true' }, 'Productor', null).exemptProducer).toBe(true)
+    expect(optionsOf('JURIDICA', 'exemptProducer')).toEqual(['', 'true', 'false'])
+  })
+
+  it('aparece en el resumen de la versión', () => {
+    expect(versionSummary({ stpvId: '1', effectiveFrom: '', reason: '', taxRegime: 'RESPONSABLE_IVA', isFranchise: false, exemptProducer: false }))
+      .toBe('Responsable de IVA · no productor de exentos')
+  })
+})
+
 describe('perfil fiscal: historial', () => {
   it('etiqueta el estado y resume la versión', () => {
     expect(['CURRENT', 'SCHEDULED', 'PAST', 'REPLACED', null].map(versionStatusLabel)).toEqual(['Vigente', 'Programado', 'Anterior', 'Cancelado', 'Sin estado'])
     expect(versionSummary({ stpvId: '1', effectiveFrom: '', reason: '', taxRegime: 'REGIMEN_SIMPLE', isFranchise: true, vatResponsible: false, incResponsible: true }))
       .toBe('Régimen Simple de Tributación (RST) · no responsable de IVA · responsable de INC · franquicia')
+  })
+})
+
+describe('perfil fiscal: cambios programados que anula un cambio inmediato', () => {
+  const version = (stpvId: string, status: string) => ({ stpvId, effectiveFrom: '2030-01-01T15:00:00.000Z', reason: 'r', taxRegime: 'REGIMEN_SIMPLE', isFranchise: false, status })
+
+  it('cuenta solo las versiones programadas', () => {
+    expect(scheduledVersionsCount([])).toBe(0)
+    expect(scheduledVersionsCount([version('a', 'SCHEDULED'), version('b', 'CURRENT'), version('c', 'REPLACED'), version('d', 'SCHEDULED')])).toBe(2)
+  })
+
+  it('el aviso y el resultado dicen cuántos, en singular y plural', () => {
+    expect(supersededWarning(1)).toBe('Si aplicas el cambio ahora, se anulará 1 cambio programado pendiente.')
+    expect(supersededWarning(3)).toBe('Si aplicas el cambio ahora, se anularán 3 cambios programados pendientes.')
+    expect(supersededResult(1)).toBe('Se anuló 1 cambio programado pendiente.')
+    expect(supersededResult(2)).toBe('Se anularon 2 cambios programados pendientes.')
   })
 })

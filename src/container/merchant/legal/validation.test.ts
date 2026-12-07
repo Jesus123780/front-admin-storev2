@@ -54,3 +54,23 @@ describe('ONB-14: persona jurídica no responsable de IVA', () => {
   })
 })
 
+describe('alta: responsabilidades fiscales declaradas (C1/C2)', () => {
+  const { buildRegisterInput, declaredResponsibilities, validateMerchantStep: validate, MERCHANT_STEPS: STEPS } = jest.requireActual('./validation')
+
+  it('la de IVA solo se envía en Régimen Simple; sin elegir va sin declarar', () => {
+    expect(declaredResponsibilities({ taxRegime: 'REGIMEN_SIMPLE', vatResponsible: 'false', incResponsible: 'true' })).toEqual({ vatResponsible: false, incResponsible: true })
+    expect(declaredResponsibilities({ taxRegime: 'RESPONSABLE_IVA', vatResponsible: 'false' })).toEqual({ vatResponsible: null, incResponsible: null })
+    expect(declaredResponsibilities({ taxRegime: 'REGIMEN_SIMPLE' })).toEqual({ vatResponsible: null, incResponsible: null })
+  })
+
+  it('viajan dentro de `legal` en la entrada de registro', () => {
+    const input = buildRegisterInput({ form: { personType: 'NATURAL', documentType: 'CC', documentNumber: '1020304050', taxRegime: 'REGIMEN_SIMPLE', vatResponsible: 'false', incResponsible: 'false' }, location: {} })
+    expect(input.legal).toMatchObject({ taxRegime: 'REGIMEN_SIMPLE', vatResponsible: false, incResponsible: false })
+  })
+
+  it('persona jurídica no puede declararse no responsable del impuesto al consumo', () => {
+    const errors = validate(STEPS.LEGAL, { personType: 'JURIDICA', taxRegime: 'RESPONSABLE_IVA', incResponsible: 'false' })
+    expect(errors.incResponsible).toBe('Una persona jurídica siempre es responsable del impuesto al consumo')
+    expect(validate(STEPS.LEGAL, { personType: 'NATURAL', taxRegime: 'REGIMEN_SIMPLE', incResponsible: 'false' }).incResponsible).toBeUndefined()
+  })
+})

@@ -103,6 +103,8 @@ export const Product = ({ barcode, onProductCreated }: ProductProps = {}) => {
 
   const foodComponentProps = {
     ...propsCreateProduct,
+    // Embebido (venta): la URL es de la pantalla anfitriona, no del formulario.
+    embedded: barcode !== undefined || typeof onProductCreated === 'function',
     data: productsFood,
     dataCategoriesProducts: dataCategoriesProducts,
     dataFree: [],

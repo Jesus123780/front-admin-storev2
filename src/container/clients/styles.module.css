@@ -50,7 +50,7 @@
 .toolbar { display: grid; gap: 8px; min-width: 0; }
 .toolbarBar {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(240px, 300px) minmax(150px, 180px) auto;
+  grid-template-columns: minmax(220px, 1fr) minmax(240px, 300px) minmax(210px, 260px) auto;
   gap: 8px;
   align-items: center;
   min-width: 0;
@@ -193,7 +193,7 @@
 .fieldError { font-size: 0.75rem; color: var(--color-primary-red); }
 .genderRow { align-self: end; }
 .formActions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; }
-.discardBox { margin: 0 24px 16px; font-size: 0.875rem; display: grid; gap: 8px; padding: 12px; border-radius: var(--border-radius-2xs, 10px); background: var(--color-primary-red-bg); }
+.discardBox { width: auto; min-width: 0; box-sizing: border-box; margin: 0 24px 16px; font-size: 0.875rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: var(--border-radius-2xs, 10px); background: var(--color-primary-red-bg); }
 /* ---------- Valor copiable ---------- */
 .copyValue { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .copyValueContent { min-width: 0; overflow: hidden; }

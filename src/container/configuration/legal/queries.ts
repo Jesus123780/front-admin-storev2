@@ -9,6 +9,7 @@ const VERSION_FIELDS = `
   tradeName
   incResponsible
   vatResponsible
+  exemptProducer
   previousTaxRegime
   status
   createdAt
@@ -26,6 +27,7 @@ export const GET_STORE_LEGAL_PROFILE = gql`
       isFranchise
       incResponsible
       vatResponsible
+      exemptProducer
       versions { ${VERSION_FIELDS} }
     }
   }

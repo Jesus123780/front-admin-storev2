@@ -38,6 +38,11 @@ import {
   taxProfileImpactSummary
 } from './taxProfileImpact'
 import {
+  TAX_RATE_ALERTS,
+  type TaxCategoryAlert,
+  taxRateAlertNotices
+} from './taxRateAlerts'
+import {
   buildTaxSection,
   fiscalChangeSummary,
   fiscalResetSummary,
@@ -101,6 +106,23 @@ export default function GeneralSettings () {
 
   // R10.03 (PRF-12): conteo de productos por código antes/después, simulado en el back.
   const client = useApolloClient()
+  // C6 (R4.10): tarifas del catálogo por renovar o vencidas; solo con impuestos activos.
+  const clientRef = useRef(client)
+  clientRef.current = client
+  const [rateNotices, setRateNotices] = useState<string[]>([])
+  const taxEnabled = values.taxEnabled === true
+  useEffect(() => {
+    if (!isOwner || !taxEnabled) {
+      setRateNotices(current => (current.length === 0 ? current : []))
+      return undefined
+    }
+    let active = true
+    clientRef.current.query<{ taxCategories: TaxCategoryAlert[] }>({ query: TAX_RATE_ALERTS, fetchPolicy: 'network-only' })
+      .then(({ data }) => { if (active) {setRateNotices(taxRateAlertNotices(data?.taxCategories))} })
+      // Sin el catálogo no hay aviso; la configuración sigue disponible.
+      .catch(() => undefined)
+    return () => { active = false }
+  }, [isOwner, taxEnabled])
   const [impactText, setImpactText] = useState<string | null>(null)
   const impactRequest = useRef(0)
   const requestImpact = useCallback((values: Record<string, unknown>) => {
@@ -213,6 +235,7 @@ export default function GeneralSettings () {
           <Link href={UNCLASSIFIED_PRODUCTS_HREF}>Ver productos sin categoría fiscal</Link>
         </Text>
       )}
+      {rateNotices.map(notice => <Text key={notice} role='status'>{notice}</Text>)}
       <ChangeHistory entries={history} loading={historyLoading} />
       <AwesomeModal
         btnCancel

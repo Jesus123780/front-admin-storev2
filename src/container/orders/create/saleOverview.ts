@@ -17,7 +17,7 @@ const SHORTCUTS: ReadonlyArray<{ label: string, href: string, cash?: boolean }> 
   { label: 'Gestionar caja', href: CASH_PATH, cash: true },
   { label: 'Ventas del día', href: '/sales/daily' },
   { label: 'Ventas del mes', href: '/sales/monthly' },
-  { label: 'Productos', href: '/products' },
+  { label: 'Productos', href: '/products/products' },
   { label: 'Salón', href: '/tables' }
 ]
 

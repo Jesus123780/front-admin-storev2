@@ -210,6 +210,8 @@ export function OrdersView ({ query }: OrdersViewProps) {
   }, [orders, detail.code, columnOf])
 
   const initialLoading = loading && serverOrders.length === 0 && !ordersError
+  /** Search typed but not applied yet (debounce), or its query in flight. */
+  const searching = search.trim() !== debouncedSearch || (loading && debouncedSearch !== '')
   const refreshing = manualRefreshing || (loading && networkStatus !== 1)
   // With data already on screen an error does not wipe it: the view keeps it and flags it.
   const staleError = Boolean(ordersError) && serverOrders.length > 0
@@ -374,6 +376,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
         <OrdersToolbar
           search={search}
           onSearch={setSearch}
+          searching={searching}
           tables={tableOptions}
           tableId={tableFilter}
           onTable={setTableFilter}
@@ -397,7 +400,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
           ? <OrdersSkeleton layout={layout} />
           : listError
             ? <OrdersError message={listError} onRetry={() => { void refresh() }} />
-            : rows.length === 0 && layout === 'list'
+            : rows.length === 0 && (layout === 'list' || (debouncedSearch !== '' && !searching))
               ? <OrdersEmpty filtered={hasFilters} onReset={reset} />
               : (
                 <div className={styles.content} aria-busy={refreshing}>

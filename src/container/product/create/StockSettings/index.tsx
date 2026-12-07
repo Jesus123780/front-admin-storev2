@@ -1,6 +1,8 @@
 'use client'
 
-import { CheckboxCube, QuantityButton, StockLevel, formatNumber } from 'pkg-components'
+import {
+ CheckboxCube, formatNumber,QuantityButton, StockLevel 
+} from 'pkg-components'
 import {
   useEffect,
   useState
@@ -9,6 +11,7 @@ import {
 import {
   computeStockInsights,
   parseQuantity,
+  STOCK_MAX,
   suggestMaximum,
   suggestMinimum
 } from './stockMath'
@@ -72,14 +75,21 @@ export const StockSettings = ({
   const minimum = parseQuantity(minInput)
   const maximum = hasMaximum ? parseQuantity(maxInput) : null
 
-  const minError = enabled && minimum === null
-    ? 'Ingresa un número entero mayor o igual a cero.'
-    : null
+  const overLimit = `No puede superar ${fmt(STOCK_MAX)} unidades.`
+  const minError = !enabled
+    ? null
+    : minimum === null
+      ? 'Ingresa un número entero mayor o igual a cero.'
+      : minimum > STOCK_MAX
+        ? overLimit
+        : null
 
   const maxError = !enabled || !hasMaximum
     ? null
     : maximum === null || maximum === 0
       ? 'Ingresa un máximo mayor que cero.'
+      : maximum > STOCK_MAX
+        ? overLimit
       : minimum !== null && maximum < minimum
         ? `El máximo debe ser al menos ${fmt(minimum)} (tu stock mínimo).`
         : null
@@ -175,6 +185,7 @@ export const StockSettings = ({
                 editable
                 padding='4px 8px'
                 min={0}
+                max={STOCK_MAX}
                 quantity={current}
                 disabled={disabled || !onStockChange}
                 inputAriaLabel='Unidades disponibles'

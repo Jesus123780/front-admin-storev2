@@ -70,6 +70,9 @@ export async function startNextJSServer(options: StartNextOptions): Promise<Next
 
   try {
     loadStandaloneConfig(options.dir)
+    // Next corre dentro de este proceso y `process.cwd()` no es la carpeta del front: las rutas
+    // que leen archivos propios (p. ej. la imagen por defecto en /api/images) la toman de aquí.
+    process.env.POS_APP_DIR = options.dir
     const app = (options.createNextApp ?? next)({
       dir: options.dir,
       dev: false,

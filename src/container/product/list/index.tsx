@@ -13,13 +13,14 @@ import {
   useUpdateStatusProduct
 } from 'npm-pkg-hook'
 import {
-  Barcode,
+  CheckboxCubeToMemo,
   EmptyData,
   getGlobalStyle,
   Icon,
   MiniCardProduct,
   type ModalOrigin,
   Pagination,
+  SearchBar,
   Section,
   StatusTag,
   type StatusTone,
@@ -43,7 +44,6 @@ import {
   DAY_NAMES,
   DeleteProductModal,
   discountPercent,
-  ExpandBarcodeButton,
   FALLBACK_IMAGE,
   formatCount,
   formatMoney,
@@ -55,6 +55,7 @@ import {
   RestockModal,
   RowActionsMenu
 } from './ProductActions'
+import { ProductCode } from './ProductCode'
 import {
   reservedOf, sellableOf, shortageOf, type StockStatus, stockStatusOf
 } from './stock'
@@ -186,6 +187,7 @@ interface InventoryColumn {
   key: string
   name: string
   width?: string
+  minWidth?: number
   justify?: 'flex-start' | 'flex-end' | 'center'
   sortable?: boolean
   draggable?: boolean
@@ -194,17 +196,17 @@ interface InventoryColumn {
 }
 
 const BASE_COLUMNS: InventoryColumn[] = [
-  { id: 'product', key: 'product', name: 'Producto', width: '2.4fr' },
-  { id: 'code', key: 'code', name: 'Código', width: '1.5fr' },
-  { id: 'category', key: 'category', name: 'Categoría', width: '1fr' },
-  { id: 'price', key: 'price', name: 'Precio', width: '1fr', justify: 'flex-end' },
-  { id: 'sold', key: 'sold', name: 'Vendidas', width: '0.8fr', justify: 'flex-end' },
-  { id: 'info', key: 'info', name: 'Detalles', width: '1.4fr' },
-  { id: 'value', key: 'value', name: 'Valor en stock', width: '1fr', justify: 'flex-end' },
-  { id: 'stock', key: 'stock', name: 'Existencias', width: '1.8fr' },
-  { id: 'status', key: 'status', name: 'Stock', width: '0.9fr' },
-  { id: 'updated', key: 'updated', name: 'Actualizado', width: '0.9fr' },
-  { id: 'actions', key: 'actions', name: 'Acciones', width: '168px', justify: 'flex-end' }
+  { id: 'product', key: 'product', name: 'Producto', width: '2.4fr', minWidth: 240 },
+  { id: 'code', key: 'code', name: 'Código', width: '1.5fr', minWidth: 150 },
+  { id: 'category', key: 'category', name: 'Categoría', width: '1fr', minWidth: 130 },
+  { id: 'price', key: 'price', name: 'Precio', width: '1fr', minWidth: 130, justify: 'flex-end' },
+  { id: 'sold', key: 'sold', name: 'Vendidas', width: '0.8fr', minWidth: 100, justify: 'flex-end' },
+  { id: 'info', key: 'info', name: 'Detalles', width: '1.4fr', minWidth: 190 },
+  { id: 'value', key: 'value', name: 'Valor en stock', width: '1fr', minWidth: 170, justify: 'flex-end' },
+  { id: 'stock', key: 'stock', name: 'Existencias', width: '1.8fr', minWidth: 220 },
+  { id: 'status', key: 'status', name: 'Stock', width: '0.9fr', minWidth: 120 },
+  { id: 'updated', key: 'updated', name: 'Actualizado', width: '0.9fr', minWidth: 140 },
+  { id: 'actions', key: 'actions', name: 'Acciones', width: '168px', minWidth: 168, justify: 'center' }
 ]
 
 // Columnas fijas: sin ordenar, arrastrar ni redimensionar.
@@ -650,23 +652,12 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         )
       case 'code':
         return (
-          <div className={styles.code_cell}>
-            {product.ProBarCode
-              ? (
-                <>
-                  <div className={styles.code_bars}>
-                    <Barcode className={styles.mini_barcode} height={24} moduleWidth={1} showValue={false} value={product.ProBarCode} />
-                    <ExpandBarcodeButton
-                      label={`Ampliar código de barras de ${product.pName}`}
-                      onExpand={origin => setZoom({ product, origin })}
-                    />
-                  </div>
-                  <span className={styles.code_value} title={product.ProBarCode}>{product.ProBarCode}</span>
-                </>
-                )
-              : <span className={styles.mono}>Sin código de barras</span>}
-            {product.pCode && <span className={styles.code_sku} title={`SKU ${product.pCode}`}>SKU {product.pCode}</span>}
-          </div>
+          <ProductCode
+            barcode={product.ProBarCode}
+            name={product.pName}
+            sku={product.pCode}
+            onExpand={origin => setZoom({ product, origin })}
+          />
         )
       case 'category': {
         const name = product.carProId ? categoryNames.get(product.carProId) : undefined
@@ -898,7 +889,7 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         </div>
         <div className={styles.kpi}>
           <span className={styles.kpi_label}>Valor en stock</span>
-          <strong className={styles.kpi_value}>{formatMoney(summary.value)}</strong>
+          <strong className={styles.kpi_value} title={formatMoney(summary.value)}>{formatMoney(summary.value)}</strong>
         </div>
         <div className={styles.kpi}>
           <span className={styles.kpi_label}>Stock bajo / agotados</span>
@@ -915,17 +906,19 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
       )}
 
       <section className={styles.toolbar} aria-label='Filtros de productos' ref={scrollRef}>
-        <label className={styles.search}>
-          <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconSearch' size={18} />
-          <input
-            aria-label='Buscar productos'
+        <div className={styles.search}>
+          <SearchBar
+            ariaLabel='Buscar productos'
+            clearLabel='Limpiar búsqueda'
+            formAriaLabel='Buscar productos'
+            handleChange={value => setSearchDraft(value)}
+            loading={typing || refreshing}
+            onClear={() => setSearchDraft('')}
+            padding='0'
             placeholder='Buscar por nombre o código…'
-            type='search'
             value={searchDraft}
-            onChange={event => setSearchDraft(event.target.value)}
           />
-          {(typing || refreshing) && <span className={styles.spinner} aria-hidden='true' />}
-        </label>
+        </div>
         <select
           aria-label='Filtrar por categoría'
           className={styles.select}
@@ -945,14 +938,15 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         >
           {STATUS_FILTERS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
-        <label className={styles.select} title='Productos que heredan la categoría de impuesto por defecto de la tienda'>
-          <input
+        <div className={`${styles.select} ${styles.filter_check}`} title='Productos que heredan la categoría de impuesto por defecto de la tienda'>
+          <CheckboxCubeToMemo
             checked={taxUnclassified}
-            type='checkbox'
+            id='products-tax-unclassified'
+            label='Sin categoría fiscal'
+            size='sm'
             onChange={event => { setTaxUnclassified(event.target.checked); setPage(1) }}
           />
-          {' '}Sin categoría fiscal
-        </label>
+        </div>
         <div className={styles.layout_switch} role='group' aria-label='Vista del listado'>
           <button
             aria-pressed={layout === 'table'}

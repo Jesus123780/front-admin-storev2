@@ -33,6 +33,7 @@
     "executableName": "NextJSElectronJ",
     "files": [
       "build",
+      "!**/node_modules/{three,three-stdlib,stats-gl,@react-three}/**",
       {
         "filter": [
           "!**/.env",

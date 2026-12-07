@@ -551,3 +551,27 @@ ul.chips {
   font-size: 0.75rem;
   font-weight: 600;
 }
+
+/* QR ampliado: ImageQRCode llena su contenedor, así que el tamaño lo fija esta caja
+   (240 px como máximo, cuadrada, y nunca más ancha que el modal ni más alta que la ventana). */
+.zoom_qr {
+  box-sizing: border-box;
+  width: min(240px, 100%, 50vh);
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+}
+
+.zoom_qr svg,
+.zoom_qr img,
+.zoom_qr canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+}
+
+.zoom_link {
+  overflow-wrap: anywhere;
+}

@@ -1,7 +1,8 @@
 'use client';
-import React, { useMemo, useState } from 'react';
 import type { FinancialKind, FinancialMethod } from 'npm-pkg-hook';
 import { Text } from 'pkg-components';
+import React, { useMemo, useState } from 'react';
+
 import styles from './CashPaymentSetup.module.css';
 export type PaymentSetupMethod = Pick<FinancialMethod, 'payId' | 'name' | 'financialKind' | 'state'>;
 export const FINANCIAL_KINDS: Array<{
@@ -35,7 +36,7 @@ export function CashPaymentSetup({ methods, selectedIds, onSelectedChange, onCla
     const isOpening = mode === 'opening';
     const toggle = (payId: string) => {
         if (disabled)
-            return;
+            {return;}
         onSelectedChange(selection.has(payId)
             ? selectedIds.filter(id => id !== payId)
             : [...selectedIds, payId]);

@@ -1,5 +1,6 @@
 import {
-  toAmount, validateAvailability, validateDetails, validateExtras
+BARCODE_MAX_LENGTH,   barcodeError, MONEY_MAX, NAME_MAX_LENGTH, normalizeName, SKU_MAX_LENGTH, skuError, STOCK_MAX, stockError,
+  toAmount, unchangedAmounts, validateAvailability, validateDetails, validateExtras
 } from './validation'
 
 const validDetails = {
@@ -99,4 +100,129 @@ describe('validateDetails: impuesto', () => {
     it('no bloquea si el catálogo aún no cargó', () => {
         expect(validateDetails({ ...base, values: { ...base.values, taxCode: 'IVA_21' } }).errors.taxCode).toBeUndefined()
     })
+})
+
+describe('validateDetails: límites del backend', () => {
+  const withValues = (values: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    validateDetails({ ...validDetails, values: { ...validDetails.values, ...values }, ...extra })
+
+  it('nombre: obligatorio, mínimo 2, máximo 180, espacios no cuentan', () => {
+    expect(validateDetails({ names: '   ', values: {} }).errors.names).toBe('Escribe el nombre del producto.')
+    expect(validateDetails({ names: 'A', values: {} }).errors.names).toMatch(/al menos 2/)
+    expect(validateDetails({ names: 'x'.repeat(NAME_MAX_LENGTH), values: {} }).isValid).toBe(true)
+    expect(validateDetails({ names: 'x'.repeat(NAME_MAX_LENGTH + 1), values: {} }).errors.names).toMatch(/máximo 180/)
+    expect(normalizeName('  Combo   doble \n')).toBe('Combo doble')
+  })
+
+  it('precio: 0 es válido; rechaza negativo, no numérico, más de 2 decimales y por encima del tope', () => {
+    expect(withValues({ ProPrice: 0, ProDescuento: '' }).isValid).toBe(true)
+    expect(withValues({ ProPrice: '0', ProDescuento: '' }).isValid).toBe(true)
+    expect(withValues({ ProPrice: MONEY_MAX, ProDescuento: '' }).isValid).toBe(true)
+    expect(withValues({ ProPrice: '999999999999.99', ProDescuento: '' }).isValid).toBe(true)
+    expect(withValues({ ProPrice: '1000000000000', ProDescuento: '' }).errors.ProPrice).toMatch(/máximo permitido/)
+    expect(withValues({ ProPrice: '1e30', ProDescuento: '' }).errors.ProPrice).toMatch(/máximo permitido/)
+    expect(withValues({ ProPrice: '10.999', ProDescuento: '' }).errors.ProPrice).toMatch(/2 decimales/)
+    expect(withValues({ ProPrice: 'abc' }).errors.ProPrice).toBeDefined()
+    expect(withValues({ ProPrice: '-0.01' }).errors.ProPrice).toBeDefined()
+    expect(withValues({ ProPrice: Number.POSITIVE_INFINITY }).errors.ProPrice).toBeDefined()
+  })
+
+  it('precio anterior: vacío o 0 se ignoran; respeta tope y debe superar al precio', () => {
+    expect(withValues({ ProDescuento: 0 }).isValid).toBe(true)
+    expect(withValues({ ProDescuento: null }).isValid).toBe(true)
+    expect(withValues({ ProDescuento: '1000' }).errors.ProDescuento).toMatch(/mayor que el precio/)
+    expect(withValues({ ProDescuento: '1000000000000' }).errors.ProDescuento).toMatch(/máximo permitido/)
+    expect(withValues({ ProDescuento: '-1' }).errors.ProDescuento).toBeDefined()
+    // Con precio 0 (gratis) cualquier precio anterior positivo es coherente.
+    expect(withValues({ ProPrice: 0, ProDescuento: '500' }).isValid).toBe(true)
+  })
+
+  it('domicilio: 0 válido, tope y negativo; con envío gratis no se valida', () => {
+    expect(withValues({ ValueDelivery: 0 }).isValid).toBe(true)
+    expect(withValues({ ValueDelivery: '1000000000000' }).errors.ValueDelivery).toMatch(/máximo permitido/)
+    expect(withValues({ ValueDelivery: '1000000000000' }, { freeShipping: true }).isValid).toBe(true)
+  })
+
+  it('código de barras: opcional, máximo 50 y solo ASCII imprimible', () => {
+    expect(barcodeError('')).toBeNull()
+    expect(barcodeError('   ')).toBeNull()
+    expect(barcodeError(7701234567897)).toBeNull()
+    expect(barcodeError('ABC-123 $/+%')).toBeNull()
+    expect(barcodeError('x'.repeat(BARCODE_MAX_LENGTH))).toBeNull()
+    expect(barcodeError('x'.repeat(BARCODE_MAX_LENGTH + 1))).toMatch(/máximo 50/)
+    expect(barcodeError('CÓDIGO-ñ')).toMatch(/sin tilde/)
+    expect(barcodeError('123\t456')).toBeDefined()
+    expect(withValues({ ProBarCode: '😀' }).errors.ProBarCode).toBeDefined()
+  })
+
+  it('SKU: opcional, máximo 100 y sin espacios internos', () => {
+    expect(skuError('')).toBeNull()
+    expect(skuError('  ham-000123  ')).toBeNull()
+    expect(skuError('x'.repeat(SKU_MAX_LENGTH))).toBeNull()
+    expect(skuError('x'.repeat(SKU_MAX_LENGTH + 1))).toMatch(/máximo 100/)
+    expect(skuError('HAM 000123')).toMatch(/espacios/)
+    expect(withValues({ pCode: 'A B' }).errors.pCode).toBeDefined()
+  })
+
+  it('inventario: entero entre 0 y el máximo de GraphQL Int, solo si se controla', () => {
+    expect(stockError(0)).toBeNull()
+    expect(stockError(STOCK_MAX)).toBeNull()
+    expect(stockError(STOCK_MAX + 1)).toMatch(/máximo/)
+    expect(stockError(-1)).toBeDefined()
+    expect(stockError(1.5)).toBeDefined()
+    expect(stockError('abc')).toBeDefined()
+    expect(stockError('')).toBeNull()
+    expect(withValues({}, { stock: STOCK_MAX + 1, manageStock: true }).errors.stock).toMatch(/máximo/)
+    expect(withValues({}, { stock: STOCK_MAX + 1, manageStock: false }).isValid).toBe(true)
+  })
+
+  it('el primer error sigue el orden visual del formulario', () => {
+    const result = validateDetails({ names: '', values: { ProPrice: '-1', ProBarCode: 'ñ', pCode: 'a b' } })
+    expect(result.firstError).toBe('Escribe el nombre del producto.')
+    expect(Object.keys(result.errors)).toEqual(expect.arrayContaining(['names', 'ProPrice', 'ProBarCode', 'pCode']))
+  })
+})
+
+describe('validateDetails: edición con valores heredados', () => {
+  // Producto antiguo: «precio anterior» menor al precio y precio con 3 decimales.
+  const loaded = { ProPrice: 1500.125, ProDescuento: 10, ValueDelivery: 2.999 }
+  const legacy = { names: 'Combo', values: { ProPrice: '1500.125', ProDescuento: '10', ValueDelivery: '2.999' } }
+
+  it('la creación sigue bloqueando esos valores', () => {
+    const result = validateDetails(legacy)
+    expect(Object.keys(result.errors).sort()).toEqual(['ProDescuento', 'ProPrice', 'ValueDelivery'])
+  })
+
+  it('los montos sin cambios no bloquean guardar otros campos', () => {
+    const unchanged = unchangedAmounts(legacy.values, loaded)
+    expect(unchanged).toEqual(['ProPrice', 'ProDescuento', 'ValueDelivery'])
+    expect(validateDetails({ ...legacy, names: 'Combo renombrado', unchanged })).toMatchObject({ isValid: true, errors: {} })
+  })
+
+  it('solo bloquea el monto que el usuario cambió', () => {
+    const values = { ...legacy.values, ProDescuento: '20' }
+    const unchanged = unchangedAmounts(values, loaded)
+    expect(unchanged).toEqual(['ProPrice', 'ValueDelivery'])
+    const result = validateDetails({ ...legacy, values, unchanged })
+    expect(Object.keys(result.errors)).toEqual(['ProDescuento'])
+
+    const price = { ...legacy.values, ProPrice: '1500.1255' }
+    expect(Object.keys(validateDetails({ ...legacy, values: price, unchanged: unchangedAmounts(price, loaded) }).errors)).toEqual(['ProPrice'])
+
+    const delivery = { ...legacy.values, ValueDelivery: '-1' }
+    expect(Object.keys(validateDetails({ ...legacy, values: delivery, unchanged: unchangedAmounts(delivery, loaded) }).errors)).toEqual(['ValueDelivery'])
+  })
+
+  it('el resto de reglas no se relaja', () => {
+    const unchanged = unchangedAmounts(legacy.values, loaded)
+    expect(validateDetails({ ...legacy, names: ' ', unchanged }).errors.names).toBeDefined()
+  })
+
+  it('vacío y 0 son el mismo monto; sin producto cargado nada se da por heredado', () => {
+    expect(unchangedAmounts({ ProPrice: '', ProDescuento: '', ValueDelivery: null }, { ProPrice: 0, ProDescuento: null })).toEqual(['ProPrice', 'ProDescuento', 'ValueDelivery'])
+    expect(unchangedAmounts({ ProPrice: '10' }, { ProPrice: 10.5 })).toEqual(['ProDescuento', 'ValueDelivery'])
+    expect(unchangedAmounts(legacy.values, null)).toEqual([])
+    expect(unchangedAmounts({ ProPrice: '', ProDescuento: 0 }, undefined)).toEqual([])
+    expect(unchangedAmounts({ ProPrice: 'abc' }, { ProPrice: 'abc' })).not.toContain('ProPrice')
+  })
 })

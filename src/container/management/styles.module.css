@@ -108,23 +108,6 @@
   text-align: center;
 }
 
-.confirm_icon {
-  align-items: center;
-  background-color: var(--color-feedback-error-light);
-  border-radius: var(--border-radius-full);
-  display: flex;
-  height: 4rem;
-  justify-content: center;
-  width: 4rem;
-}
-
-.confirm_actions {
-  display: flex;
-  gap: var(--spacing-md);
-  justify-content: center;
-  width: 100%;
-}
-
 .muted {
   color: var(--color-text-gray-light);
   font-size: var(--font-size-sm);

@@ -70,7 +70,7 @@ import packageJson from '../../../package.json'
 import { AccessProvider } from '../../context/AccessContext'
 import { BreadcrumbProvider } from '../../context/BreadcrumbContext'
 import { Context } from '../../context/Context'
-import { PosEmbedProvider } from '../../context/PosEmbedContext'
+import { PosEmbedProvider, usePosEmbed } from '../../context/PosEmbedContext'
 import { TableChargeProvider } from '../../context/TableChargeContext'
 import {
  isWithinQuietHours, useStoreSettings, useUserPreferences 
@@ -101,6 +101,21 @@ import WhatsAppMessageListener from './WhatsAppMessageListener'
 const Categories = dynamic(() => import('../categories').then(module => module.Categories))
 const Clients = dynamic(() => import('../clients').then(module => module.Clients))
 const CreateSales = dynamic(() => import('../orders/create').then(module => module.CreateSales))
+
+/**
+ * Monta CreateSales cuando el modal se abrió alguna vez O cuando una página
+ * (catálogo de productos) registró su hueco para el punto de venta embebido;
+ * sin esto la pestaña "Punto de venta" quedaba vacía hasta abrir el modal.
+ */
+const SalesHost = ({ hasOpenedSales, salesOpen, setSalesOpen }: {
+  hasOpenedSales: boolean
+  salesOpen: boolean
+  setSalesOpen: (value?: boolean) => void
+}): React.ReactElement | null => {
+  const { slot } = usePosEmbed()
+  if (!salesOpen && !hasOpenedSales && !slot) {return null}
+  return <CreateSales setShow={setSalesOpen} show={salesOpen} />
+}
 const Product = dynamic(() => import('../product').then(module => module.Product))
 const ScheduleTimings = dynamic(() => import('../schedule').then(module => module.ScheduleTimings))
 
@@ -1255,10 +1270,11 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
             </StoreMembershipCheck>
           </BreadcrumbProvider>
 
-          {canCreateSale && (salesOpen || hasOpenedSales) && (
-            <CreateSales
-              setShow={setSalesOpen}
-              show={salesOpen}
+          {canCreateSale && (
+            <SalesHost
+              hasOpenedSales={hasOpenedSales}
+              salesOpen={salesOpen}
+              setSalesOpen={setSalesOpen}
             />
           )}
           </TableChargeProvider>
@@ -1275,7 +1291,8 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
             width: isTablet
               ? '100%'
               : widths[showModalComponent as keyof typeof widths],
-            height: heights[showModalComponent as keyof typeof heights]
+            height: heights[showModalComponent as keyof typeof heights],
+            ...(showModalComponent === 4 ? { display: 'flex', flexDirection: 'column', overflow: 'hidden' } : {})
           } as React.CSSProperties}
           direction='right'
         >

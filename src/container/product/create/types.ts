@@ -67,6 +67,8 @@ export interface FoodComponentMemoProps {
     setShowComponentModal: React.Dispatch<React.SetStateAction<boolean | number>>
     handleClick: (value: boolean) => void
     pId?: string
+    /** Formulario embebido en otra pantalla: no lee ni escribe `food` en la URL. */
+    embedded?: boolean
     open: boolean
     values?: {
         ProDescription?: string

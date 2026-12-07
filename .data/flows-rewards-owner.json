@@ -1,0 +1,75 @@
+{
+  "cookies": [
+    {
+      "name": "rt",
+      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmMjE0MTNiNy01N2I0LTQ1NGMtYTM2MC02ZDA4ODgwNWEyNzkiLCJlbWFpbCI6ImR1ZW5hLXItbXhhaG1wazFAZTJlLnRlc3QiLCJuYW1lIjoiRHVlw7FhIFIiLCJmYW1pbHlJZCI6ImQ3YjgwZGY3LTkwYzctNGJjZi1iNTk3LTMzM2I1ZjY3ZGNkNiIsImF2IjowLCJ0eXBlIjoicmVmcmVzaCIsImp0aSI6ImZiYzljMjIwLWNhZWMtNGMyZi05MjRlLTRlNmYxMTNhNzk2NCIsImlhdCI6MTc5NjQ3OTc0MSwiZXhwIjoxNzk3MDg0NTQxfQ.QEY0Lnfc1PSCe6uBelmqmHRwQqhJATUXwDml_N5Tp6Y",
+      "domain": "localhost",
+      "path": "/api/auth",
+      "expires": 1797084541.585696,
+      "httpOnly": true,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "restaurant",
+      "value": "418bb784-d787-47f6-8451-798338e673ea",
+      "domain": "localhost",
+      "path": "/",
+      "expires": 1797084541,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "merchant",
+      "value": "418bb784-d787-47f6-8451-798338e673ea",
+      "domain": "localhost",
+      "path": "/",
+      "expires": 1797084541,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "usuario",
+      "value": "f21413b7-57b4-454c-a360-6d088805a279",
+      "domain": "localhost",
+      "path": "/",
+      "expires": 1797084541,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "session",
+      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmMjE0MTNiNy01N2I0LTQ1NGMtYTM2MC02ZDA4ODgwNWEyNzkiLCJlbWFpbCI6ImR1ZW5hLXItbXhhaG1wazFAZTJlLnRlc3QiLCJuYW1lIjoiRHVlw7FhIFIiLCJhdiI6MCwidHlwZSI6ImFjY2VzcyIsImlhdCI6MTc5NjQ3OTc0MSwiZXhwIjoxNzk2NDgwNjQxfQ.Q9ao4EweBzr7QjGyON_8DEuBHfqsSFdgU14vs8KVfMU",
+      "domain": "localhost",
+      "path": "/",
+      "expires": 1797084541,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "vp.store",
+      "value": "cd2360a50a41549b8ec4b0b3:7a7ff4b4a362bc5167822ee14e4cde56:75fee995401eb7d34bb10e5e5c87e1c45f8763553a2d6d6f05159a0426c17fee696ffda59e277e356452f1b064ed6f9466df8788ab087df92886110432987969c778cd88be8807dcd9d8f7da99687adba0c7e216fa5619e6747c68e258488669e44c239871a6f8272b2e48967797ca43169dac8f40f443570361637a1089112647221591afe85c501114d10439cb69beed66e89c46a055449d6c3a791f5c12c4a9c3ddd6eb95d1641c87baf44516c027eb1285ae9f30c8a7363c9dabb7df8d500749d2512cdd8d8790e61d11a0004d1969921fee029233fbeea8526c5eb9c6f0c5d277b5580d348c5cfe5d0b848ed3b7420eca0340a79b590a07498093c21475d6eeb70cc1fb0c68442c33efae04b9616cd3a7e423b2af45702123a01e36c10ad824852daf9f827fb6ad618dbd3bc6d1131fb0994036fceb30b6d222d8e05e221c8c8e000a0f21411fbac005270a3a3ab08363c4101c8c1fa79445fa3f2860d5e8ecf4420662dc2a2ac112d14d788d73f9058a9b05e0241165fc7594a8af2401df159ebe970e1866ac53a9a935fdd53dd91e3498df546c3696a3d6082623dd179fb94c2397c659533647f42104060400618da68aa2a104b7a35fec9b3098e0ea3f61f9d5bd5fbc042b9962b2b67d3dc7df7cbb998a4b539d2b3d594579717700fb9aec902fd7f243c37fb887fac7c6b5fee93a0731869dc8db0255b1e8911397278c7020d7a64e771d30c5c6f3174d75427173129a8c85a7258db1bd4e95a0c5494f1ec92642fed85ba250eb52e0e7b2852b72fd2c74c64142a5556190ef61ec3cb6d8075a87d4a45fbe6712e66b47d47ae28ec39b9a40d3e59dedbdf14c7e7b1137c3ed3b696fce2927d6a5eb71308d94ab42df69a4147442b29d991c459b8cb6884518bbed738ad9f66b4f0983df99a71a16ecebf14b5b808966a38c405cc14b47789b953ed2f90ee8fe8de181d971d7a7cdf0a63a74c7e823abbd46e06560701e4c572f6acdaad736ac069e1e7547637010bc7ac75b0291d6b5a85337a14de39e92a9360a6c275825f3655f3c1e2d615aefffcc72fba43764c3475d95f7f224b30df7e35b5a8724cd84590adb7f9b74d6d614f19f606127e6c352339e5aa7f8158f32022cdc2c341205a9f71cb757c41b6ad3b7a349302252eac20004859dda39da5e4a13799281ad63beeef8d6969aa625fe897a1b5416db036009013810454ba9dd04241dec6b8930be34f74135b674952af6c6935e8ad821456b4f8a95a335b8d4322ff3effe7d1e02f3feddc7912b3d369c06b87967ad8d61177032a7ae95c765184cdc5d0e6612ff2dfcd52ee29ab3f87d05efa2e8da96d4297425d8b0ab4ddc7ea85b1327842bbb04547a12873dc1cb3a3a320ed2aff235a7304de9d21d20d7fac68a2aa698adeca55de5ac9c82263d519ac903bb6eecb439c51226620266ad7754aaea6b60917c41ef16c007f2ecbfbcb7a4b616057b74d8bef4f7b1a8292fb9f9bfbcc8e4f47a1b97a7147f068f2eceb7caf6bfa864dfbbdbf3eb12db83052fb9511832e75039c4fdca28cbcbdf79aeeded89ce43ed6c31c4cfc5cf71c20faf5b7cfcebf493b25a61e7ec0fd46746c2c2a58b996b662244dfebb0e48c6acf4af978ea98d55cd6650816a8955c3befbde393ec4298d75714f994e96659eb6b84c37900f8aba51fee9b907efad6c62f36d111a020840fd34ddd548fa6751bc0afead8cadd36dc3768487cda973338bbcfffaf6dedf7bc888ef1e3ae521907c77014676a053657738b918ff7c33e57a650e4946cc816df1b0f43e990442096302e5410bce244df0a484ee0430fc63cbe3d511ef607ab23143ef996c698ee178a0f580d1e4a180217839e590cbbd7c1cd83cc60aefc22a0054a62",
+      "domain": "localhost",
+      "path": "/",
+      "expires": 1797084541,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    }
+  ],
+  "origins": [
+    {
+      "origin": "http://localhost:3200",
+      "localStorage": [
+        {
+          "name": "app.numberFormat",
+          "value": "{\"locale\":\"es-CO\",\"currency\":\"COP\"}"
+        }
+      ]
+    }
+  ]
+}

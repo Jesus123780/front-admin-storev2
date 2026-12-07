@@ -62,21 +62,6 @@ export const resolveClientDateRange = (
 }
 
 /**
- * Elementos de paginación: páginas cercanas a la actual, primera y última, separadores "…".
- */
-export const buildPaginationItems = (current: number, total: number): Array<number | string> => {
-  if (total <= 7) {return Array.from({ length: Math.max(total, 1) }, (_, index) => index + 1)}
-  const items: Array<number | string> = [1]
-  const start = Math.max(2, current - 1)
-  const end = Math.min(total - 1, current + 1)
-  if (start > 2) {items.push('…')}
-  for (let page = start; page <= end; page += 1) {items.push(page)}
-  if (end < total - 1) {items.push('…')}
-  items.push(total)
-  return items
-}
-
-/**
  * Límites ISO en hora local para el backend: inicio del primer día y fin del último.
  */
 export const toDateBoundaries = (range: ClientDateRange): { fromDate: string, toDate: string } => {

@@ -19,7 +19,7 @@ const keyOf = (owner?: string) => `merchant-draft:${(owner || 'anon').toLowerCas
 export const loadDraft = (userId?: string): MerchantDraft | null => {
   try {
     const raw = globalThis.localStorage?.getItem(keyOf(userId))
-    if (!raw) return null
+    if (!raw) {return null}
     const draft = JSON.parse(raw) as MerchantDraft
     const hasData = Object.entries(draft?.form ?? {}).some(([k, v]) => k !== 'secondaryActivities' && Boolean(v))
     if (!draft?.savedAt || !hasData || Date.now() - draft.savedAt > TTL_MS) {
