@@ -228,8 +228,8 @@ textarea.input { resize: vertical; }
    y la acción de devolución queda siempre visible al fondo del panel. */
 @media (min-width: 1024px) {
   .page {
-    /* Resta la barra superior de la app (ajustable con --app-header-height). */
-    height: calc(100dvh - var(--app-header-height, 3.25rem));
+    /* Alto libre medido hasta el borde del contenedor con scroll (useFitScrollParent); respaldo sin JS. */
+    height: var(--refund-fit-height, calc(100dvh - 10rem));
     box-sizing: border-box;
     grid-template-rows: minmax(0, 1fr);
     overflow: hidden;

@@ -33,6 +33,7 @@ import styles from './Refunds.module.css'
 import {
   heroMinor, type RefundQuote, RefundSummary
 } from './RefundSummary'
+import { useFitScrollParent } from './useFitScrollParent'
 import { useRefundCashOptions } from './useRefundCashOptions'
 
 /** Largo máximo del motivo (igual que el límite que validaba el textarea nativo). */
@@ -120,6 +121,8 @@ export default function RefundsPage () {
   // Líneas que el servidor rechazó por inventario (REFUND_STOCK_*): mensaje por shoppingCartId.
   const [stockFailures, setStockFailures] = useState<Readonly<Record<string, string>>>({})
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const pageRef = useRef<HTMLElement | null>(null)
+  useFitScrollParent(pageRef)
   const cashHeading = useRef<HTMLHeadingElement | null>(null)
   const productsHeading = useRef<HTMLHeadingElement | null>(null)
   const reasonHeading = useRef<HTMLHeadingElement | null>(null)
@@ -449,7 +452,7 @@ export default function RefundsPage () {
   const hero = heroMinor(cash, quote)
   const status = saleStatus(refunds, refundLines.summary?.remainingRefundableMinor ?? null, accountingData?.confirmedRefundMinor ?? null)
 
-  return <main className={styles.page} aria-busy={loading || working}>
+  return <main ref={pageRef} className={styles.page} aria-busy={loading || working}>
     {/* Dos columnas desde arriba: trabajo a la izquierda (venta, pasos, productos, historial) y el resumen
         fijo a la derecha, para no dejar la columna derecha vacía bajo la cabecera. */}
     <div className={styles.workspace} data-aside={preview ? 'true' : 'false'}>

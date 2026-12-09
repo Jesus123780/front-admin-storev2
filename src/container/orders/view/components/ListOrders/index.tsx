@@ -9,9 +9,7 @@ import {
   TableCell,
   type TableTitleColumn
 } from 'pkg-components'
-import React, {
- useEffect, useMemo, useState 
-} from 'react'
+import React, { useMemo } from 'react'
 
 import type { OrderRecord } from '../../../types'
 import { formatCOP, formatOrderDate } from '../../../utils/orders'
@@ -19,8 +17,12 @@ import { financeOf } from '../../model/orderBoard'
 import styles from './styles.module.css'
 
 interface Props {
-  /** Rows already filtered and grouped by the board model (same semantics as the board). */
+  /** Rows of the current server page, in board order (same semantics as the board). */
   orders: OrderRecord[]
+  /** Server page (getSalesStoreBoard): the list never holds more than one page. */
+  page: number
+  totalPages: number
+  onPage: (page: number) => void
   columns: readonly OrderBoardColumnRule[]
   /** Same resolver as the board (boardColumnId first, legacy fallbacks after). */
   columnOf: (order: OrderRecord) => string | null
@@ -43,8 +45,6 @@ type Row = {
   amount: number | null
 }
 
-const PAGE_SIZE = 25
-
 const TITLES: TableTitleColumn[] = [
   { id: 'code', key: 'code', name: 'Orden', justify: 'flex-start', width: '1fr', sortable: true, minWidth: 120 },
   { id: 'createdAt', key: 'createdAt', name: 'Fecha', justify: 'flex-start', width: '1.1fr', sortable: true, dataType: 'datetime', minWidth: 140 },
@@ -60,8 +60,7 @@ const TITLES: TableTitleColumn[] = [
  * layout in local storage). The status and the financial label use the same model
  * as the board, so a fully refunded order never looks financially current here.
  */
-export function ListOrders ({ orders, columns, columnOf, onOpen, onHistory, onCopy, onPrint, onPdf, downloadingCode }: Props) {
-  const [page, setPage] = useState(1)
+export function ListOrders ({ orders, page, totalPages, onPage, columns, columnOf, onOpen, onHistory, onCopy, onPrint, onPdf, downloadingCode }: Props) {
   const byId = useMemo(() => new Map(columns.map(c => [c.id, c])), [columns])
 
   const rows = useMemo((): Row[] => orders.map(order => {
@@ -80,10 +79,6 @@ export function ListOrders ({ orders, columns, columnOf, onOpen, onHistory, onCo
     }
   }), [orders, byId, columnOf])
 
-  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
-  // A new query or filter can shrink the list: keep the page inside the range.
-  useEffect(() => { if (page > totalPages) { setPage(totalPages) } }, [page, totalPages])
-
   if (rows.length === 0) { return null }
 
   return (
@@ -96,7 +91,7 @@ export function ListOrders ({ orders, columns, columnOf, onOpen, onHistory, onCo
         enableColumnResize
         enableColumnDrag
         columnStorageKey="venty.orders.table.v2"
-        pagination={{ currentPage: page, totalPages, pageSize: PAGE_SIZE, mode: 'client' }}
+        pagination={{ currentPage: page, totalPages: Math.max(1, totalPages), pageSize: rows.length, mode: 'server' }}
         renderBody={(data: Row[], titles: TableTitleColumn[]) => data.map((row, rowIndex) => (
           <Section key={row.code} columnWidth={titles}>
             <TableCell row={rowIndex} col={0}>
@@ -136,9 +131,9 @@ export function ListOrders ({ orders, columns, columnOf, onOpen, onHistory, onCo
           isVisableButtons
           isVisableButtonLeft={page > 1}
           isVisableButtonRight={page < totalPages}
-          handleOnClick={(value: number) => setPage(value)}
-          handlePrevPage={() => setPage(current => Math.max(1, current - 1))}
-          handleNextPage={() => setPage(current => Math.min(totalPages, current + 1))}
+          handleOnClick={(value: number) => onPage(value)}
+          handlePrevPage={() => onPage(Math.max(1, page - 1))}
+          handleNextPage={() => onPage(Math.min(totalPages, page + 1))}
         />
       )}
     </div>

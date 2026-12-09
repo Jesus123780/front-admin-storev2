@@ -3,6 +3,7 @@
 import { useApolloClient } from '@apollo/client'
 import { useSearchParams } from 'next/navigation'
 import {
+  SALES_LIST_PAGE,
   useFinancialPaymentMethods,
   useGetSale,
   useManageQueryParams,
@@ -28,6 +29,7 @@ import {
 import { Context } from '@/context/Context'
 
 import { useAccess } from '../../../context/AccessContext'
+import { useRefreshOnSales } from '../../../hooks/useRefreshOnSales'
 import type {
   DateRangeValue,
   OrderRecord,
@@ -61,10 +63,12 @@ import { useSaleParamSync } from './hooks/useSaleParamSync'
 import {
   buildOrderBoard,
   columnIdOf,
-  countByColumn,
   flattenBoard,
   isReorderableColumn,
-  reorderInternalColumns
+  metricsFromCounts,
+  reorderInternalColumns,
+  serverSortOf,
+  UNCLASSIFIED_COLUMN_ID
 } from './model/orderBoard'
 import styles from './styles.module.css'
 
@@ -73,6 +77,9 @@ export interface OrdersViewProps {
 }
 
 const SEARCH_DEBOUNCE_MS = 360
+/** Cards per board column page and rows per list page (server pages, see getSalesStoreBoard). */
+const BOARD_PAGE_SIZE = 20
+const LIST_PAGE_SIZE = 25
 
 
 export function OrdersView ({ query }: OrdersViewProps) {
@@ -118,7 +125,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
   const [handlePrintSale] = usePrintSaleTicket()
   const { moveOrder } = useMoveOrderOnBoard()
   const { reorderStatuses } = useOrderWorkflowActions()
-  const { canOperation } = useAccess()
+  const { canOperation, storeId } = useAccess()
   const canMoveOrders = canOperation('moveOrderBoardStatus')
   const canReorderColumns = canOperation('updateOrderStatusPriorities')
   // Each action is gated by its own operation; the modal hides what the role cannot do.
@@ -142,13 +149,6 @@ export function OrdersView ({ query }: OrdersViewProps) {
       .filter((table): table is { tableId: string, tableName: string } => table !== null && table !== undefined && Boolean(table.tableId))
       .map(table => ({ tableId: String(table.tableId), tableName: String(table.tableName) }))
   }, [storeTablesData])
-  const [, { orders: queriedOrders, refetch, loading, error: ordersError, networkStatus }] = useOrdersFromStore({
-    fromDate: range.fromDate.toISOString(),
-    toDate: range.toDate.toISOString(),
-    search: debouncedSearch,
-    tableId: tableFilter === '' ? null : tableFilter
-  })
-  const serverOrders = queriedOrders as OrderRecord[]
   const board = useOrderBoardColumns()
   // One catalog query (no polling) to name each order's payment method on cards and rows.
   const paymentMethods = useFinancialPaymentMethods(true, false)
@@ -167,7 +167,37 @@ export function OrdersView ({ query }: OrdersViewProps) {
     return [...internal, ...board.columns.filter(c => !rank.has(c.id))]
   }, [board.columns, columnOrder])
 
+  // Unknown ids (a column removed elsewhere) are dropped from the filter.
+  const activeColumnFilter = useMemo(() => selectedColumns.filter(id => columns.some(c => c.id === id)), [selectedColumns, columns])
+  /**
+   * Columns whose pages the board asks for: the visible ones and, without a column filter, the
+   * orders whose status is no longer a column. The list pages over the filter (empty = all).
+   */
+  const pagedColumnIds = useMemo(() => {
+    if (layout === 'list') { return activeColumnFilter }
+    const visible = (activeColumnFilter.length ? columns.filter(c => activeColumnFilter.includes(c.id)) : columns).map(c => c.id)
+    return activeColumnFilter.length ? visible : [...visible, UNCLASSIFIED_COLUMN_ID]
+  }, [layout, columns, activeColumnFilter])
+  const [, {
+    orders: queriedOrders, refetch, loading, error: ordersError, networkStatus,
+    counts: serverCounts, unclassified: serverUnclassified, pageInfo, setPage
+  }] = useOrdersFromStore({
+    fromDate: range.fromDate.toISOString(),
+    toDate: range.toDate.toISOString(),
+    search: debouncedSearch,
+    tableId: tableFilter === '' ? null : tableFilter,
+    sort: serverSortOf(sort),
+    layout,
+    columnIds: pagedColumnIds,
+    pageSize: layout === 'list' ? LIST_PAGE_SIZE : BOARD_PAGE_SIZE
+  })
+  const serverOrders = queriedOrders as OrderRecord[]
+
   const [rejectFlow, setRejectFlow] = useState<RejectFlow>(null)
+
+  // New sales, refunds and cancellations (from any session) move cards and counters: reload the
+  // visible pages once the backend confirms the commit (RxJS bus -> cashManagementChanged, SALES).
+  useRefreshOnSales(storeId, true, () => refetch())
 
   /** Writes the authoritative position into the normalized order (no full refetch). */
   const writeBoardPosition = useCallback((order: OrderRecord | undefined, columnId: string): boolean => {
@@ -196,11 +226,15 @@ export function OrdersView ({ query }: OrdersViewProps) {
     }
   })
 
-  // Unknown ids (a column removed elsewhere) are dropped from the filter.
-  const activeColumnFilter = useMemo(() => selectedColumns.filter(id => columns.some(c => c.id === id)), [selectedColumns, columns])
   const model = useMemo(() => buildOrderBoard(orders, columns, statuses, { selectedColumnIds: activeColumnFilter, sort }),
     [orders, columns, statuses, activeColumnFilter, sort])
-  const chipCounts = useMemo(() => countByColumn(orders, columns, statuses), [orders, columns, statuses])
+  // Counters are the server totals of the filters (every sale), never the rows of the loaded pages.
+  const chipCounts = useMemo(() => Object.fromEntries(columns.map(c => [c.id, serverCounts[c.id]?.count ?? 0])) as Record<string, number>,
+    [columns, serverCounts])
+  const metrics = useMemo(() => metricsFromCounts(columns, serverCounts, serverUnclassified, activeColumnFilter),
+    [columns, serverCounts, serverUnclassified, activeColumnFilter])
+  const totalOrders = useMemo(() => metricsFromCounts(columns, serverCounts, serverUnclassified).total,
+    [columns, serverCounts, serverUnclassified])
   const rows = useMemo(() => flattenBoard(model), [model])
   const columnIds = useMemo(() => new Set(columns.map(c => c.id)), [columns])
   const columnOf = useCallback((order: OrderRecord) => columnIdOf(order, columnIds, statuses), [columnIds, statuses])
@@ -371,7 +405,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
           </p>
         </header>
 
-        <OrdersSummary metrics={model.metrics} />
+        <OrdersSummary metrics={metrics} />
 
         <OrdersToolbar
           search={search}
@@ -390,7 +424,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
           selectedColumns={activeColumnFilter}
           onToggleColumn={toggleColumn}
           onClearColumns={() => setSelectedColumns([])}
-          totalCount={serverOrders.length}
+          totalCount={totalOrders}
           onRefresh={() => { void refresh() }}
           refreshing={refreshing}
           onManageStatuses={canManageStatuses ? () => setOpenManageStatuses(true) : undefined}
@@ -421,6 +455,8 @@ export function OrdersView ({ query }: OrdersViewProps) {
                         onPrint={code => { void printOrder(code) }}
                         onPdf={code => { void downloadPdf(code) }}
                         downloadingCode={downloadingCode}
+                        pageInfo={pageInfo}
+                        onPage={setPage}
                       />
                       )
                     : (
@@ -428,6 +464,9 @@ export function OrdersView ({ query }: OrdersViewProps) {
                         orders={rows}
                         columns={columns}
                         columnOf={columnOf}
+                        page={pageInfo[SALES_LIST_PAGE]?.page ?? 1}
+                        totalPages={pageInfo[SALES_LIST_PAGE]?.totalPages ?? 0}
+                        onPage={page => setPage(SALES_LIST_PAGE, page)}
                         onOpen={code => { void openSale(code) }}
                         onHistory={openHistory}
                         onCopy={code => { void copyCode(code) }}

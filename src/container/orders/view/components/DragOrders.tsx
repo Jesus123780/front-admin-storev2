@@ -7,7 +7,8 @@ import {
   type KanbanColumn,
   type KanbanColumnMove,
   KanbanDnd,
-  type KanbanMove
+  type KanbanMove,
+  Pagination
 } from 'pkg-components'
 import { SwipeableCard } from 'pkg-components/stories/molecules/SwipeableCard'
 import {
@@ -45,9 +46,10 @@ export interface DragOrdersProps {
   canReorder?: boolean
   /** payId → payment method name. */
   paymentNames?: ReadonlyMap<string, string>
+  /** Server page of each column (getSalesStoreBoard): each column pages on its own. */
+  pageInfo?: Readonly<Record<string, { page: number; totalPages: number; totalRecords: number }>>
+  onPage?: (columnId: string, page: number) => void
 }
-
-const PAGE_SIZE = 24
 /** Scroll container of the board, driven by the HorizontalScrollWrapper minimap. */
 const BOARD_SCROLL_ID = 'orders-board-scroll'
 
@@ -139,9 +141,10 @@ export function DragOrders ({
   pendingCodes,
   canMove = true,
   canReorder = false,
-  paymentNames
+  paymentNames,
+  pageInfo,
+  onPage
 }: DragOrdersProps) {
-  const [limits, setLimits] = useState<Record<string, number>>({})
   const byId = useMemo(() => new Map(allColumns.map(c => [c.id, c])), [allColumns])
   // One clock per minute for "hace N min" (not a new Date per card per render).
   const [now, setNow] = useState(() => new Date())
@@ -153,9 +156,28 @@ export function DragOrders ({
     byId.get(item.columnId)?.itemsDraggable === true && pendingCodes?.has(item.id) !== true, [byId, canMove, pendingCodes])
 
   const columns = useMemo((): Array<KanbanColumn<BoardItem>> => {
+    /** Shared pagination at the foot of a column; null when it fits in one page. */
+    const footerOf = (columnId: string) => {
+      const info = pageInfo?.[columnId]
+      if (!info || info.totalPages <= 1 || !onPage) { return undefined }
+      return (
+        <div className={styles.columnPages}>
+          <Pagination
+            size="sm"
+            currentPage={Math.min(info.page, info.totalPages)}
+            items={Array.from({ length: info.totalPages }, (_, index) => index + 1)}
+            isVisableButtons
+            isVisableButtonLeft={info.page > 1}
+            isVisableButtonRight={info.page < info.totalPages}
+            handleOnClick={(value: number) => onPage(columnId, value)}
+            handlePrevPage={() => onPage(columnId, Math.max(1, info.page - 1))}
+            handleNextPage={() => onPage(columnId, Math.min(info.totalPages, info.page + 1))}
+          />
+        </div>
+      )
+    }
     const result: Array<KanbanColumn<BoardItem>> = model.columns.map(rule => {
       const group = model.groups.get(rule.id) ?? []
-      const limit = limits[rule.id] ?? PAGE_SIZE
       const tone = rule.tone ? TONE_COLORS[rule.tone] : undefined
 
       return {
@@ -164,40 +186,33 @@ export function DragOrders ({
         description: columnHelp(rule, id => byId.get(id)?.title ?? id),
         color: rule.color ?? tone?.color,
         backgroundColor: rule.backgroundColor ?? tone?.backgroundColor,
-        totalCount: group.length,
+        // Total of the column for the filters (server), not the cards of this page.
+        totalCount: pageInfo?.[rule.id]?.totalRecords ?? group.length,
         dropDisabled: !rule.acceptsDrop,
         badge: <ColumnBadge rule={rule} />,
         variant: rule.category === 'FINANCIAL' ? 'highlight' : 'default',
-        items: group.slice(0, limit).map(order => ({ id: order.pCodeRef, order, columnId: rule.id })),
+        items: group.map(order => ({ id: order.pCodeRef, order, columnId: rule.id })),
         emptyLabel: rule.kind === 'DERIVED' ? 'Sin órdenes devueltas' : 'Sin órdenes',
-        footer: group.length > limit
-          ? (
-            <button
-              type="button"
-              className={styles.more}
-              onClick={() => setLimits(previous => ({ ...previous, [rule.id]: limit + PAGE_SIZE }))}
-            >
-              Mostrar {Math.min(PAGE_SIZE, group.length - limit)} más ({group.length - limit} restantes)
-            </button>
-            )
-          : undefined
+        footer: footerOf(rule.id)
       }
     })
 
-    if (model.unclassified.length) {
+    const unclassifiedTotal = pageInfo?.[UNCLASSIFIED_COLUMN_ID]?.totalRecords ?? model.unclassified.length
+    if (unclassifiedTotal > 0) {
       result.push({
         id: UNCLASSIFIED_COLUMN_ID,
         title: 'SIN CLASIFICAR',
         description: 'Órdenes en un estado que ya no está en el tablero (por ejemplo, un estado eliminado). Ábrelas para revisarlas.',
         items: model.unclassified.map(order => ({ id: order.pCodeRef, order, columnId: UNCLASSIFIED_COLUMN_ID })),
         dropDisabled: true,
-        totalCount: model.unclassified.length,
-        emptyLabel: 'Sin órdenes'
+        totalCount: unclassifiedTotal,
+        emptyLabel: 'Sin órdenes',
+        footer: footerOf(UNCLASSIFIED_COLUMN_ID)
       })
     }
 
     return result
-  }, [model, limits, byId])
+  }, [model, byId, pageInfo, onPage])
 
   const handleMove = useCallback(({ itemId, sourceColumnId, targetColumnId }: KanbanMove) => {
     if (sourceColumnId === targetColumnId || pendingCodes?.has(itemId)) { return }

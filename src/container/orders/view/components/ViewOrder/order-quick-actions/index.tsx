@@ -118,7 +118,7 @@ export const OrderQuickActions: React.FC<Props> = ({
   const downloadPdf = useCallback(async () => {
     try {
       await download()
-      sendNotification({ title: 'PDF descargado', description: `Comprobante #${pCodeRef} guardado en tu dispositivo.`, backgroundColor: 'success' })
+      sendNotification({ title: 'PDF descargado', description: `Detalle completo de la venta #${pCodeRef} guardado en tu dispositivo.`, backgroundColor: 'success' })
     } catch (cause) {
       notifyError('Comprobante no disponible', cause, 'No fue posible generar el PDF.')
     }
@@ -152,7 +152,7 @@ export const OrderQuickActions: React.FC<Props> = ({
       },
       {
         id: 'pdf', placement: 'bar', title: 'Descargar PDF', short: 'PDF',
-        description: 'Guarda el comprobante como archivo.', icon: 'IconDownload', shortcut: 'D', busy: downloading,
+        description: 'Guarda el detalle completo de la venta como archivo.', icon: 'IconDownload', shortcut: 'D', busy: downloading,
         run: downloadPdf
       }
     ]

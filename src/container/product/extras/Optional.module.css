@@ -154,3 +154,59 @@
     transition: none;
   }
 }
+
+/* =========================================
+   OPCIÓN SEÑALADA (llegada desde una venta)
+   Mismo trazo que los complementos: recorre el perímetro, se desvanece y la fila rebota.
+========================================= */
+
+.optionalOptionFound {
+  position: relative;
+  z-index: 1;
+  animation: optionFoundBounce 620ms cubic-bezier(0.34, 1.56, 0.64, 1) 1100ms both;
+}
+
+.optionalOptionFound::before,
+.optionalOptionFound::after {
+  pointer-events: none;
+  box-sizing: border-box;
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border-top: 1.5px solid var(--color-background-primary);
+  border-right: 1.5px solid var(--color-background-primary);
+  animation:
+    drawOptionBorder 700ms ease-out both,
+    optionBorderFade 320ms ease-in 1100ms forwards;
+}
+
+.optionalOptionFound::before {
+  transform: rotate(180deg);
+}
+
+@keyframes drawOptionBorder {
+  0% { clip-path: inset(0 calc(100% - var(--border-radius-sm, 8px)) calc(100% - var(--border-radius-sm, 8px)) var(--border-radius-sm, 8px)); }
+  16% { clip-path: inset(0 78% calc(100% - var(--border-radius-sm, 8px)) 0); }
+  70% { clip-path: inset(0 0 calc(100% - var(--border-radius-sm, 8px)) 0); }
+  100% { clip-path: inset(0); }
+}
+
+@keyframes optionBorderFade {
+  to { opacity: 0; }
+}
+
+@keyframes optionFoundBounce {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.035); }
+  65% { transform: scale(0.99); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .optionalOptionFound,
+  .optionalOptionFound::before,
+  .optionalOptionFound::after {
+    animation: none !important;
+  }
+}

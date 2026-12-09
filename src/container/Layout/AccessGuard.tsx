@@ -10,9 +10,18 @@ import { type ReactNode, useEffect } from 'react'
 import { useAccess } from '../../context/AccessContext'
 import { useUserPreferences } from '../../hooks/useAppSettings'
 import { ruleForPath } from '../../utils/access/routePermissions'
+import {
+  isKnownStartPage,
+  START_PAGE_COOKIE,
+  START_PAGE_DONE_COOKIE
+} from '../../utils/startPage'
 import styles from './AccessGuard.module.css'
+import { useOpenInDesktop } from './useOpenInDesktop'
 
 export const START_PAGE_FLAG = 'venty:start-page-applied'
+
+const hasCookie = (name: string): boolean =>
+  document.cookie.split('; ').some(entry => entry.startsWith(`${name}=`))
 
 interface MenuModule {
   mPath?: string | null
@@ -41,18 +50,28 @@ export const AccessGuard = ({
   const target = firstPath ? `/${firstPath.replace(/^\/+/, '')}` : null
 
   const { settings: preferences, loading: preferencesLoading } = useUserPreferences()
+  useOpenInDesktop()
   const startPage = preferences.startPage
   const startRule = ruleForPath(startPage)
   const startAllowed = ready && !loading && (!startRule || canAny(startRule.views, startRule.action ?? 'read'))
 
-  // Personal start page: applied once per browser session on the post-login
-  // landing, so the user can still open the dashboard afterwards.
+  // Mirrors the preference into a cookie so the middleware can redirect on the server
+  // (next sessions): the Next server cannot read the per-user setting itself.
+  useEffect(() => {
+    if (preferencesLoading || !isKnownStartPage(startPage)) {return}
+    document.cookie = `${START_PAGE_COOKIE}=${encodeURIComponent(startPage)}; path=/; max-age=31536000; samesite=lax`
+  }, [preferencesLoading, startPage])
+
+  // Personal start page, client fallback (first session on a device, before the cookie
+  // exists): applied once per browser session on the post-login landing, so the user can
+  // still open the dashboard afterwards. The middleware handles every later session.
   useEffect(() => {
     if (pathname !== '/dashboard' || preferencesLoading || !startAllowed) {return}
     if (!startPage.startsWith('/') || startPage === '/dashboard') {return}
     try {
-      if (window.sessionStorage.getItem(START_PAGE_FLAG)) {return}
+      if (window.sessionStorage.getItem(START_PAGE_FLAG) || hasCookie(START_PAGE_DONE_COOKIE)) {return}
       window.sessionStorage.setItem(START_PAGE_FLAG, '1')
+      document.cookie = `${START_PAGE_DONE_COOKIE}=1; path=/; samesite=lax`
     } catch {
       return
     }

@@ -6,7 +6,6 @@ import {
   buildProductTaxInput,
   useAmountInput,
   useCategoriesProduct,
-  useDeleteProductsFood,
   useDessert,
   useDessertWithPrice,
   useEditProduct,
@@ -19,10 +18,10 @@ import {
   useUpdateProductCategory
 } from 'npm-pkg-hook'
 import {
-  AlertInfo,
   AwesomeModal,
   Button,
   Column,
+  CopyToClipboard,
   Divider,
   getGlobalStyle,
   ImageQRCode,
@@ -31,7 +30,6 @@ import {
   MemoCardProductSimple,
   type ModalOrigin,
   OptionalExtraProducts,
-  Row,
   Text,
   ToggleSwitch
 } from 'pkg-components'
@@ -49,13 +47,17 @@ import React, {
 
 import { useShareOrigin } from '@/utils/network/shareOrigin'
 
+import { useAccess } from '../../../context/AccessContext'
 import { useBreadcrumbLabel } from '../../../context/BreadcrumbContext'
 import { Context } from '../../../context/Context'
 import { STOCK_MAX } from '../create/StockSettings/stockMath'
 import {
  type DetailsField, normalizeName, toAmount, unchangedAmounts, validateDetails 
 } from '../create/validation'
+import { DisableProductDialog } from '../disable/DisableProductDialog'
+import { DeletedExtras } from '../extras/DeletedExtras'
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems'
+import { ProductInsights } from '../insights/ProductInsights'
 import {
  BarcodeZoomModal, ExpandBarcodeButton, QrZoomModal 
 } from '../list/ProductActions'
@@ -67,6 +69,7 @@ import styles from './styles.module.css'
 
 export const Update = ({ id = '' } = { id: null }) => {
   // STATES
+  const { canOperation } = useAccess()
   const [modal, setModal] = useState(false)
   const [updateManageStock] = useUpdateManageStock()
   const [restockProduct] = useRestockProduct()
@@ -226,11 +229,38 @@ export const Update = ({ id = '' } = { id: null }) => {
     setModal(!modal)
   }
   // Llegada desde el detalle del inventario (`?open=extras|optionals`): abre esa sección una vez cargado.
-  const openSection = useSearchParams().get('open')
+  const searchParams = useSearchParams()
+  const openSection = searchParams.get('open')
+  // Complemento a señalar (llegada desde una venta): si existe se anima su tarjeta en vez de abrir el modal.
+  const extraId = searchParams.get('extraId')
+  // ?deleted=1: el complemento señalado está eliminado; se muestra en «Complementos eliminados», sin abrir el modal.
+  const deletedExtraView = searchParams.get('deleted') === '1'
+  // ?optionId=<opSubExPid>: sub-opción (p. ej. «De tomar: Cocacoa») a señalar con la animación, sin abrir el modal.
+  const optionId = searchParams.get('optionId')
+  const extraFound = extraId !== null && Array.isArray(dataExtra) && dataExtra.some((item) => String(item?.exPid) === extraId)
   const autoOpenedRef = useRef(false)
+  // Siempre apunta a la versión más reciente (usa los complementos ya cargados).
+  const openModalRef = useRef<() => void>(() => {})
+  openModalRef.current = handleOpenModal
   useEffect(() => {
     if (autoOpenedRef.current || loading || !dataProduct) {return}
-    if (openSection === 'extras') {
+    if (openSection === 'extras' && (optionId !== null || (extraId !== null && deletedExtraView))) {
+      autoOpenedRef.current = true
+    } else if (openSection === 'extras' && extraId !== null) {
+      // La lista llega vacía hasta que carga la consulta: si el señalado aparece se anima su tarjeta;
+      // si no aparece tras un margen, se abre el modal como siempre.
+      if (extraFound) {
+        autoOpenedRef.current = true
+        return
+      }
+      const timer = window.setTimeout(() => {
+        if (autoOpenedRef.current) {return}
+        autoOpenedRef.current = true
+        openModalRef.current()
+      }, 4000)
+
+      return () => { window.clearTimeout(timer) }
+    } else if (openSection === 'extras') {
       autoOpenedRef.current = true
       handleOpenModal()
     } else if (openSection === 'optionals') {
@@ -238,7 +268,7 @@ export const Update = ({ id = '' } = { id: null }) => {
       setShowDessert(true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo debe dispararse al terminar la carga
-  }, [loading, dataProduct, openSection])
+  }, [loading, dataProduct, openSection, extraId, extraFound, dataExtra, deletedExtraView, optionId])
 
   const propsExtra = {
     handleAdd: handleAddExtra,
@@ -311,16 +341,12 @@ export const Update = ({ id = '' } = { id: null }) => {
     editOneExtra,
     setData
   }
-  const { handleDelete, loading: loadingDeleteProduct } = useDeleteProductsFood(
-    { sendNotification }
-  )
   const { categories: taxCategories } = useTaxCategories()
   const [editProductFoods] = useEditProduct({
     sendNotification
   })
   const {
     getStore,
-    pState,
     ProBarCode
   } = dataProduct || {
     getStore: {
@@ -568,13 +594,6 @@ export const Update = ({ id = '' } = { id: null }) => {
       fileInputRef.current.click()
     }
   }
-  const handleClickDelete = async () => {
-    await handleDelete({
-      pId: id,
-      pState
-    })
-    return router.back()
-  }
   const [categories] = useCategoriesProduct()
 
   // EFFECTS
@@ -618,42 +637,16 @@ export const Update = ({ id = '' } = { id: null }) => {
   return (
     <div className={styles.content}>
       <div className={styles.container}>
-        <AwesomeModal
-          customHeight='30%'
-          footer={false}
-          header={true}
-          onHide={() => {
-            return setAlertModal(false)
-          }}
-          padding={getGlobalStyle('--spacing-lg')}
-          show={alertModal}
-          size={MODAL_SIZES.small}
-          title='¿Eliminar este producto?'
+        <DisableProductDialog
+          canWriteOff={canOperation('adjustInventoryStock', 'MUTATION')}
+          product={alertModal ? { pId: String(id), pName: dataForm?.pName } : null}
           zIndex={getGlobalStyle('--z-index-99999')}
-        >
-          <AlertInfo
-            message='Si eliminas el producto dejará de aparecer en tus productos, en tu inventario y en el punto de venta. Quedará en «Productos deshabilitados», desde donde puedes restaurarlo.'
-            type='warning'
-          />
-          <Row justifyContent='space-between'>
-            <Button
-              onClick={() => {
-                return setAlertModal(false)
-              }}
-            >
-              Cancelar
-            </Button>
-            <Button
-              primary={true}
-              loading={loadingDeleteProduct}
-              onClick={() => {
-                return handleClickDelete()
-              }}
-            >
-              Eliminar
-            </Button>
-          </Row>
-        </AwesomeModal>
+          onClose={() => setAlertModal(false)}
+          onDisabled={() => {
+            setAlertModal(false)
+            router.back()
+          }}
+        />
         <>
           <Form
             dataForm={dataForm}
@@ -700,6 +693,17 @@ export const Update = ({ id = '' } = { id: null }) => {
                 ProImage={previewSrc}
 
               />
+              {/* Para soporte, integraciones o buscar el producto en listados que filtran por id. */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem', minWidth: 0 }}>
+                <Text as='span' color='gray-dark' size='xs' breakWord>ID del producto: {String(id)}</Text>
+                <CopyToClipboard
+                  compact
+                  copiedMessage='ID copiado'
+                  label='Copiar ID del producto'
+                  showText={false}
+                  text={String(id)}
+                />
+              </div>
               <Divider marginBottom={getGlobalStyle('--spacing-lg')} />
               <Column style={{ gap: getGlobalStyle('--spacing-md'), marginBottom: getGlobalStyle('--spacing-2xl') }}>
                 <Text
@@ -780,6 +784,7 @@ export const Update = ({ id = '' } = { id: null }) => {
                   </div>
                 )}
               </Column>
+              <ProductInsights pId={String(id)} refreshKey={Number(currentStock) || 0} showKardex={checkStock} />
             </div>
 
             <div>
@@ -809,6 +814,8 @@ export const Update = ({ id = '' } = { id: null }) => {
                   dataExtra={dataExtra || []}
                   dataOptional={dataOptional || []}
                   editing={true}
+                  highlightExPid={extraFound ? extraId : null}
+                  highlightSubOptionalId={optionId}
                   modal={modal}
                   pId={id}
                   propsExtra={propsExtra}
@@ -819,6 +826,13 @@ export const Update = ({ id = '' } = { id: null }) => {
                   }}
                 />
               )}
+              <DeletedExtras
+                pId={String(id)}
+                defaultOpen={deletedExtraView}
+                highlightExPid={deletedExtraView ? extraId : null}
+                highlightOptionId={deletedExtraView ? optionId : null}
+                onRestored={() => { handleGetOneProduct({ pId: String(id) }) }}
+              />
               <AwesomeModal
                 customHeight='calc(100vh - 100px)'
                 footer={false}

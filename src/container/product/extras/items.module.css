@@ -77,6 +77,49 @@
   transform: rotate(180deg);
 }
 
+/* =========================================
+   COMPLEMENTO SEÑALADO (llegada desde una venta)
+   Mismo trazo que el foco de cantidad: recorre el perímetro, se desvanece
+   y la tarjeta rebota. Solo anima transform/opacity/clip-path.
+========================================= */
+
+.itemFound {
+  position: relative;
+  z-index: 1;
+  animation: foundBounce 620ms cubic-bezier(0.34, 1.56, 0.64, 1) 1100ms both;
+}
+
+.itemFound::before,
+.itemFound::after {
+  pointer-events: none;
+  box-sizing: border-box;
+  z-index: 1;
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border-top: 1.5px solid var(--color-background-primary);
+  border-right: 1.5px solid var(--color-background-primary);
+  animation:
+    drawQuantityBorder 700ms ease-out both,
+    foundBorderFade 320ms ease-in 1100ms forwards;
+}
+
+.itemFound::before {
+  transform: rotate(180deg);
+}
+
+@keyframes foundBorderFade {
+  to { opacity: 0; }
+}
+
+@keyframes foundBounce {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.035); }
+  65% { transform: scale(0.99); }
+  100% { transform: scale(1); }
+}
+
 .itemQuantityEditable:has(.quantityWrapper:focus-within)::before,
 .itemQuantityEditable:has(.quantityWrapper:focus-within)::after {
   visibility: visible;
@@ -433,6 +476,9 @@
 @media (prefers-reduced-motion: reduce) {
   .itemQuantityEditable::before,
   .itemQuantityEditable::after,
+  .itemFound,
+  .itemFound::before,
+  .itemFound::after,
   .item,
   .deleteButton,
   .quantityWrapper,

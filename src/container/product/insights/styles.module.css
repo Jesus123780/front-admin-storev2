@@ -1,0 +1,37 @@
+.insights {
+  gap: 12px;
+  min-width: 0;
+}
+
+.movement {
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-neutral-gray-silver, #f0f0f2);
+}
+
+.yearButton {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-neutral-gray-silver, #e0e0e4);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.yearButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.years {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

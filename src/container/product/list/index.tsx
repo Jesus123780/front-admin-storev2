@@ -6,7 +6,6 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ProductStatus,
-  useDeleteProductsFood,
   useRestockProduct,
   useStore,
   useUpdateManageStock,
@@ -38,11 +37,13 @@ import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import { usePosEmbed } from '../../../context/PosEmbedContext'
 import { useStoreSettings } from '../../../hooks/useAppSettings'
+import { useRefreshOnSales } from '../../../hooks/useRefreshOnSales'
 import { buildPaginationItems } from '../../management/helpers'
+import { DisableProductDialog } from '../disable/DisableProductDialog'
 import {
   BarcodeZoomModal,
   DAY_NAMES,
-  DeleteProductModal,
+  DETAIL_CHILD_MODAL_Z_INDEX,
   discountPercent,
   FALLBACK_IMAGE,
   formatCount,
@@ -352,6 +353,7 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
   const canRestock = canOperation('restockProduct', 'MUTATION')
   const canManageStock = canOperation('updateManageStock', 'MUTATION')
   const canRestore = canOperation('updateStatusProduct')
+  const canWriteOff = canOperation('adjustInventoryStock', 'MUTATION')
   // Enlace al producto en la tienda: /dashboard/{tienda}/{idStore}?food={pId}.
   const [dataStore] = useStore() as unknown as [{ storeName?: string | null, idStore?: string | null } | null]
   const storeSlug = String(dataStore?.storeName ?? '').trim().replace(/\s+/g, '-')
@@ -365,7 +367,6 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
   }
 
   // Acciones con los hooks de pkg-hook.
-  const { handleDelete, loading: deleting } = useDeleteProductsFood({ sendNotification })
   const [restockProduct] = useRestockProduct()
   // La tupla del hook tiene un tipo de unión; se fija la firma de la función.
   const [updateManageStock] = useUpdateManageStock() as unknown as [
@@ -384,8 +385,10 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     (input: { pId: string, pState: number }) => Promise<{ success?: boolean, message?: string } | null>
   ]
 
-  const [searchDraft, setSearchDraft] = useState('')
-  const [search, setSearch] = useState('')
+  // Enlazable con ?search=<pId|nombre> (p. ej. desde el detalle de una venta): arranca ya filtrado.
+  const initialSearch = useSearchParams()?.get('search')?.trim() ?? ''
+  const [searchDraft, setSearchDraft] = useState(initialSearch)
+  const [search, setSearch] = useState(initialSearch)
   const [category, setCategory] = useState('')
   const [status, setStatus] = useState<StockFilter>('')
   // R4.01 (PRD-19): "Sin categoría fiscal" (taxCode null, heredan la de la tienda). Enlazable desde
@@ -424,10 +427,14 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     { fetchPolicy: 'cache-first' }
   )
 
-  const { data: totalsData } = useQuery<{ getTotalProductsInStock?: number | null, getTotalProductsSold?: number | null }>(
+  const { data: totalsData, refetch: refetchTotals } = useQuery<{ getTotalProductsInStock?: number | null, getTotalProductsSold?: number | null }>(
     INVENTORY_TOTALS,
     { fetchPolicy: 'cache-and-network', errorPolicy: 'all', skip: isDisabledView }
   )
+
+  // Sales, refunds and cancellations change "Vendidas", stock and the totals: reload them once the
+  // backend confirms the commit (RxJS bus -> cashManagementChanged, topic SALES).
+  useRefreshOnSales(dataStore?.idStore, !isDisabledView, () => Promise.all([refetch(), refetchTotals()]))
 
   // Conserva el resultado anterior mientras llega otra página o búsqueda (sin parpadeo).
   const source = data ?? previousData
@@ -536,14 +543,13 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     if (response?.success) {await refetch()}
   }
 
-  const confirmDelete = async () => {
-    if (!deleteTarget) {return}
-    const result = await handleDelete({ pId: deleteTarget.pId, pState: 1 } as never)
-    if (result !== null) {
-      setDeleteTarget(null)
-      if (detailId === deleteTarget.pId) {setDetailId(null)}
-      await refetch()
-    }
+  /** El servidor ya desactivó el producto (y dio de baja su inventario si se pidió): solo se refresca la vista. */
+  const onProductDisabled = (result: { message: string }) => {
+    const target = deleteTarget
+    setDeleteTarget(null)
+    if (target && detailId === target.pId) {setDetailId(null)}
+    // La lista se refresca con la invalidación de caché de useDisableProduct (queries activas).
+    notify(true, result.message)
   }
 
   const restoreProduct = async (product: InventoryProduct) => {
@@ -1116,11 +1122,12 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         onClose={() => setRestockTarget(null)}
         onConfirm={units => { void confirmRestock(units) }}
       />
-      <DeleteProductModal
-        loading={Boolean(deleting)}
+      <DisableProductDialog
+        canWriteOff={canWriteOff}
         product={deleteTarget}
+        zIndex={DETAIL_CHILD_MODAL_Z_INDEX}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={() => { void confirmDelete() }}
+        onDisabled={onProductDisabled}
       />
     </main>
   )

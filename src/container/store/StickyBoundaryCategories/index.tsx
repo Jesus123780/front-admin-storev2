@@ -2,23 +2,16 @@
 
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
+import { useUpdateCartCookie } from 'npm-pkg-hook'
 import {
-  useDeleteProductsFood,
-  useUpdateCartCookie
-} from 'npm-pkg-hook'
-import {
-  AwesomeModal,
   CardProducts,
   EmptyData,
   getGlobalStyle,
-  Icon,
-  Loading,
   NewSelect,
   Skeleton,
   Text,
   VirtualizedList
 } from 'pkg-components'
-import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import { getScrollParent } from 'pkg-components/stories/organisms/VirtualizedList/helpers/get-scroll-parent'
 import type { ProductFood } from 'pkg-components/stories/pages/GenerateSales/types'
 import React, {
@@ -29,6 +22,8 @@ import React, {
   useState
 } from 'react'
 
+import { useAccess } from '../../../context/AccessContext'
+import { DisableProductDialog } from '../../product/disable/DisableProductDialog'
 import styles from './styles.module.css'
 
 export type NotificationPayload = {
@@ -56,11 +51,6 @@ export interface ProductCategoriesProps {
 type CategoryOption = {
   value: string
   label: string
-}
-
-type LoadingProductState = {
-  loading: boolean
-  id: string | null
 }
 
 const PLACEHOLDER_IMAGE = '/images/placeholder-image-big-card.webp'
@@ -114,54 +104,21 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
 }) => {
   const router = useRouter()
   const { handleRemoveProductToCookieCart } = useUpdateCartCookie()
-  const { handleDelete, loading } = useDeleteProductsFood({ sendNotification })
+  const { canOperation } = useAccess()
 
-  const [isLoadingProduct, setIsLoadingProduct] = useState<LoadingProductState>({
-    loading: false,
-    id: null
-  })
   /** Producto que espera confirmación antes de eliminarse. */
   const [pendingDelete, setPendingDelete] = useState<ProductFood | null>(null)
 
-  const handleClickDelete = useCallback(
-    async (food: ProductFood): Promise<void> => {
-      const pId = food?.pId ?? null
-
-      if (pId == null) {
-        sendNotification({
-          description: 'No encontramos el identificador del producto.',
-          title: 'Error',
-          backgroundColor: 'error'
-        })
-        return
-      }
-
-      setIsLoadingProduct({ loading: true, id: String(pId) })
-
-      try {
-        // Mantiene el comportamiento optimista que ya tenía el componente.
-        handleRemoveProductToCookieCart(food)
-        await handleDelete({ pId, pState: food.pState })
-      } catch (error) {
-        sendNotification({
-          description: error instanceof Error
-            ? error.message
-            : 'No fue posible eliminar el producto.',
-          title: 'Error al eliminar',
-          backgroundColor: 'error'
-        })
-      } finally {
-        setIsLoadingProduct({ loading: false, id: null })
-      }
-    },
-    [handleDelete, handleRemoveProductToCookieCart, sendNotification]
-  )
-
-  const confirmDelete = (): void => {
+  /**
+   * El servidor ya desactivó el producto (y dio de baja su inventario si se pidió): se quita del carrito local
+   * y se avisa. La invalidación de caché de las listas la hace `useDisableProduct`.
+   */
+  const onProductDisabled = useCallback((result: { message: string }): void => {
     const food = pendingDelete
     setPendingDelete(null)
-    if (food) { void handleClickDelete(food) }
-  }
+    if (food) {handleRemoveProductToCookieCart(food)}
+    sendNotification({ title: 'Producto eliminado', description: result.message, backgroundColor: 'success' })
+  }, [handleRemoveProductToCookieCart, pendingDelete, sendNotification])
 
   const twoColumns = useTwoColumns()
 
@@ -259,10 +216,6 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
           }
           isEdit
           isVisible
-          loading={
-            isLoadingProduct.loading &&
-            isLoadingProduct.id === String(productId)
-          }
           onClick={() => handleGetOneProduct(food)}
           redirect={() => {
             if (productId == null) {
@@ -306,37 +259,13 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
 
   return (
     <>
-      {loading && <Loading />}
-
-      <AwesomeModal
-        btnCancel
-        btnConfirm
-        cancel='Cancelar'
-        confirm='Eliminar'
-        customHeight='auto'
-        footer
-        header={false}
-        onCancel={() => { setPendingDelete(null) }}
-        onConfirm={confirmDelete}
-        onHide={() => { setPendingDelete(null) }}
-        padding='24px'
-        question={false}
-        show={pendingDelete !== null}
-        size={MODAL_SIZES.small}
+      <DisableProductDialog
+        canWriteOff={canOperation('adjustInventoryStock', 'MUTATION')}
+        product={pendingDelete ? { pId: String(pendingDelete.pId), pName: pendingDelete.pName } : null}
         zIndex={getGlobalStyle('--z-index-high')}
-      >
-        <div className={styles.confirm_dialog} role='alertdialog' aria-labelledby='delete-product-title'>
-          <span className={styles.confirm_icon} aria-hidden='true'>
-            <Icon icon='IconDelete' size={22} color={getGlobalStyle('--color-icons-primary')} />
-          </span>
-          <Text as='h2' id='delete-product-title' size='xl' weight='bold'>
-            {`¿Eliminar «${pendingDelete?.pName ?? 'este producto'}»?`}
-          </Text>
-          <Text as='p' size='sm' color='gray-dark'>
-            Dejará de mostrarse en tu tienda y se quitará de los carritos abiertos.
-          </Text>
-        </div>
-      </AwesomeModal>
+        onClose={() => { setPendingDelete(null) }}
+        onDisabled={onProductDisabled}
+      />
 
       <div className={styles.content__categories} ref={rootRef}>
         {data.map((category, index) => {

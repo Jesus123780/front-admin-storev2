@@ -84,6 +84,7 @@ import { AccessGuard, START_PAGE_FLAG } from './AccessGuard'
 import { AccessSync } from './AccessSync'
 import { buildAsideBadges } from './asideBadges'
 import { Footer } from './Footer/index'
+import { useCatalogReference } from '../orders/catalog-reference/useCatalogReference'
 import { heights, widths } from './helpers'
 import {
   type AvailabilityStatus, inventoryQueriesToResync, shouldResyncInventory
@@ -392,6 +393,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // every catalog card shows what is still sellable.
   const seesAvailability = canAccess('orders', 'create') || canAccess('inventory', 'read') || canAccess('tables', 'read')
   const { status: availabilityStatus } = useInventoryAvailability({ storeId: idStore === '' ? null : idStore, skip: !seesAvailability })
+  const catalogReference = useCatalogReference()
   const canCreateSale = canAccess('orders', 'create')
   const canSeeSales = canAccess('orders', 'read') || canAccess('dashboard', 'read')
   const canSeeFinance = canAccess('finance', 'read') || canAccess('dashboard', 'read')
@@ -731,15 +733,21 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     )
   }, [router, setIsOpenOrder])
 
+  // Con ?saleOpen=true la venta está abierta: el panel de pedidos no debe abrirse ni quedar pendiente de reabrirse.
+  useEffect(() => {
+    if (salesOpen) setIsOpenOrder(false)
+  }, [salesOpen, setIsOpenOrder])
+
   const handleSetIsOpenOrder = useCallback((
     open?: boolean
   ): void => {
+    if (salesOpen && open !== false) return
     setIsOpenOrder(previous =>
       typeof open === 'boolean'
         ? open
         : !previous
     )
-  }, [setIsOpenOrder])
+  }, [salesOpen, setIsOpenOrder])
 
   // --------------------------------------------------
   // Delivery time
@@ -1091,11 +1099,13 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
         upsertGoal={handleUpsertGoal}
       />
 
+      {catalogReference.dialog}
+
       <Orders
         deliveryTimeMinutes={deliveryTimeMinutes}
         handleSetIsOpenOrder={handleSetIsOpenOrder}
         handleViewOrder={handleViewOrder}
-        isOpen={isOpenOrder}
+        isOpen={isOpenOrder && !salesOpen}
         orders={orders}
         loadOrderDetails={loadOrderDetails}
         loadOrderAdministrative={loadOrderAdministrative}
@@ -1107,17 +1117,27 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           setIsOpenOrder(false)
           router.push(`/management/employees/${encodeURIComponent(employeeId)}`)
         } : undefined}
-        onViewProduct={canAccess('products', 'update') ? productId => {
+        onViewProduct={canAccess('products', 'update') ? (productId, line) => {
           setIsOpenOrder(false)
-          router.push(`/products/edit?pId=${encodeURIComponent(productId)}`)
+          void catalogReference.openProduct(productId, {
+            name: line.name, reference: line.reference, image: line.image, unitPrice: line.unitPrice, originalUnitPrice: line.originalUnitPrice, catalogState: line.catalogState, description: line.description, barcode: line.barcode, quantity: line.quantity
+          })
         } : undefined}
-        onViewExtra={canAccess('products', 'update') ? productId => {
+        onViewOption={canAccess('products', 'update') ? (productId, option) => {
           setIsOpenOrder(false)
-          router.push(`/products/edit?pId=${encodeURIComponent(productId)}&open=extras`)
+          void catalogReference.openOption(productId, option)
+        } : undefined}
+        onViewExtra={canAccess('products', 'update') ? (productId, extraId, extra) => {
+          setIsOpenOrder(false)
+          void catalogReference.openExtra(productId, extraId, extra)
         } : undefined}
         onViewSession={canAccess('finance', 'read') ? sessionId => {
           setIsOpenOrder(false)
           router.push(`/finance/cash?tab=history&sessionId=${encodeURIComponent(sessionId)}`)
+        } : undefined}
+        onViewSales={canAccess('reports', 'read') ? () => {
+          setIsOpenOrder(false)
+          router.push('/sales')
         } : undefined}
         onViewFinancialHistory={canAccess('finance', 'read') ? reference => {
           setIsOpenOrder(false)

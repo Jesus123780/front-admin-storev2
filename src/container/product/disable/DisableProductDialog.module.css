@@ -1,0 +1,13 @@
+.form { display: flex; flex-direction: column; gap: var(--spacing-lg, 0.75rem); min-width: 0; }
+.units { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; padding: var(--spacing-md, 0.5rem) var(--spacing-lg, 0.75rem); list-style: none; background: var(--color-neutral-gray-white, #fafafa); border: 1px solid var(--color-neutral-gray, #e5e5e5); border-radius: var(--border-radius-sm, 8px); font-size: 0.8125rem; }
+.units li { display: flex; justify-content: space-between; gap: 0.75rem; min-width: 0; }
+.units span:first-child { overflow-wrap: anywhere; }
+.units strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.choice { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 0.75rem; align-items: start; padding: 0.75rem 0.875rem; border: 1px solid var(--color-neutral-gray-silver, #c8c8c8); border-radius: var(--border-radius-sm, 8px); cursor: pointer; }
+.choice[data-checked='true'] { border-color: var(--color-background-primary, #ea1d2c); }
+.choice input[type='radio'] { margin: 0.25rem 0 0; width: 1rem; height: 1rem; transform: none; accent-color: var(--color-background-primary, #ea1d2c); }
+.choice_title { font-weight: 600; font-size: 0.875rem; }
+.choice_help { margin: 0.125rem 0 0; font-size: 0.8125rem; color: var(--color-text-gray-light, #666); }
+.field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8125rem; }
+.field textarea { min-height: 3.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--color-neutral-gray-silver, #c8c8c8); border-radius: var(--border-radius-sm, 8px); font: inherit; resize: vertical; }
+.actions { display: flex; justify-content: space-between; gap: 0.75rem; }
