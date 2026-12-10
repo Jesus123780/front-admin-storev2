@@ -55,7 +55,8 @@ import {
   LateralModal,
   Orders,
   Plan,
-  Toast
+  ROUTES,
+  Toast,
 } from 'pkg-components'
 import React, {
   useCallback,
@@ -73,10 +74,11 @@ import { Context } from '../../context/Context'
 import { PosEmbedProvider, usePosEmbed } from '../../context/PosEmbedContext'
 import { TableChargeProvider } from '../../context/TableChargeContext'
 import {
- isWithinQuietHours, useStoreSettings, useUserPreferences 
+ isWithinQuietHours, useStoreSettings, useUserPreferences
 } from '../../hooks/useAppSettings'
 import { storeImageUrl } from '../../utils/images/storeImageUrl'
 import { playChime } from '../../utils/preferences/notificationSound'
+import { useCatalogReference } from '../orders/catalog-reference/useCatalogReference'
 import { useDevServerStatus } from '../orders/view/hooks'
 import { MerchantLevelHeader } from '../rewards/MerchantLevelHeader'
 import { RewardsCelebrationHost } from '../rewards/RewardsCelebrationHost'
@@ -84,7 +86,6 @@ import { AccessGuard, START_PAGE_FLAG } from './AccessGuard'
 import { AccessSync } from './AccessSync'
 import { buildAsideBadges } from './asideBadges'
 import { Footer } from './Footer/index'
-import { useCatalogReference } from '../orders/catalog-reference/useCatalogReference'
 import { heights, widths } from './helpers'
 import {
   type AvailabilityStatus, inventoryQueriesToResync, shouldResyncInventory
@@ -735,13 +736,13 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
 
   // Con ?saleOpen=true la venta está abierta: el panel de pedidos no debe abrirse ni quedar pendiente de reabrirse.
   useEffect(() => {
-    if (salesOpen) setIsOpenOrder(false)
+    if (salesOpen) {setIsOpenOrder(false)}
   }, [salesOpen, setIsOpenOrder])
 
   const handleSetIsOpenOrder = useCallback((
     open?: boolean
   ): void => {
-    if (salesOpen && open !== false) return
+    if (salesOpen && open !== false) {return}
     setIsOpenOrder(previous =>
       typeof open === 'boolean'
         ? open
@@ -1137,15 +1138,15 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
         } : undefined}
         onViewSales={canAccess('reports', 'read') ? () => {
           setIsOpenOrder(false)
-          router.push('/sales')
+          router.push(ROUTES.orders)
         } : undefined}
         onViewFinancialHistory={canAccess('finance', 'read') ? reference => {
           setIsOpenOrder(false)
-          router.push(`/orders/${encodeURIComponent(reference)}#order-financial-history`)
+          router.push(`${ROUTES.orders}/${encodeURIComponent(reference)}#order-financial-history`)
         } : undefined}
       />
 
-      <AlertBox err={error} />
+      {error && <AlertBox {...error} />}
 
       <Toast
         toastList={messagesToast.map(toast => ({

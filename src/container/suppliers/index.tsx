@@ -1,0 +1,564 @@
+'use client';
+
+import {
+  type ThirdParty,
+  type ThirdPartyStatus,
+  useThirdParties,
+  useThirdPartyMutations,
+} from 'npm-pkg-hook';
+import {
+  Button,
+  Icon,
+  InputQuery,
+  Pagination,
+  StatusTag,
+  Table,
+  TableCell,
+  Text,
+} from 'pkg-components';
+import {
+  type ComponentProps,
+  type JSX,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+
+import { useAccess } from '../../context/AccessContext';
+import { Context } from '../../context/Context';
+import {
+ type SupplierFormValues, toFlags, toInput
+} from './form';
+import styles from './styles.module.css';
+import { SupplierDialog, type SupplierDialogState } from './SupplierDialog';
+
+const PAGE_SIZE = 50;
+
+const TABLE_COLUMNS: ComponentProps<typeof Table>['titles'] = [
+  {
+    id: 'supplier',
+    name: 'Proveedor',
+    key: 'name',
+    width: '1.5fr',
+    minWidth: 180,
+    dataType: 'text',
+  },
+  {
+    id: 'document',
+    name: 'Documento',
+    key: 'docNumber',
+    width: '1fr',
+    minWidth: 150,
+    dataType: 'text',
+  },
+  {
+    id: 'contact',
+    name: 'Contacto',
+    key: 'contactName',
+    width: '1.5fr',
+    minWidth: 200,
+    dataType: 'text',
+  },
+  {
+    id: 'payment-term',
+    name: 'Plazo de pago',
+    key: 'paymentTermDays',
+    width: '130px',
+    minWidth: 120,
+    dataType: 'number',
+  },
+  {
+    id: 'tax-profile',
+    name: 'Perfil tributario',
+    width: '1.5fr',
+    minWidth: 230,
+  },
+  {
+    id: 'actions',
+    name: 'Acciones',
+    width: '180px',
+    minWidth: 160,
+    justify: 'center',
+    sortable: false,
+    draggable: false,
+    resizable: false,
+  },
+];
+
+/**
+ * Maestro de proveedores:
+ * listado, creación, edición, perfil tributario
+ * versionado, archivo y restauración.
+ */
+export const SuppliersView = (): JSX.Element => {
+  const { sendNotification } = useContext(Context);
+  const { canOperation } = useAccess();
+
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<ThirdPartyStatus>('ACTIVE');
+
+  const [page, setPage] = useState(1);
+
+  const [dialog, setDialog] = useState<SupplierDialogState | null>(null);
+
+  const list = useThirdParties({
+    search,
+    role: 'SUPPLIER',
+    status,
+    limit: PAGE_SIZE,
+    offset: (page - 1) * PAGE_SIZE,
+  });
+
+  const mutations = useThirdPartyMutations();
+
+  const busyList = list.loading;
+
+  const totalPages = Math.max(1, Math.ceil(list.total / PAGE_SIZE));
+
+  const paginationItems = useMemo(
+    () => Array.from({ length: totalPages }, (_, index) => index + 1),
+    [totalPages],
+  );
+
+  const tablePagination = useMemo(
+    () => ({
+      currentPage: Math.min(page, totalPages),
+      totalPages,
+      pageSize: PAGE_SIZE,
+      mode: 'server' as const,
+    }),
+    [page, totalPages],
+  );
+
+  /**
+   * Corrige la página cuando disminuye
+   * el total de proveedores disponibles.
+   */
+  useEffect(() => {
+    if (!busyList && !list.errorMessage && page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [busyList, list.errorMessage, page, totalPages]);
+
+  const goToPage = (value: number): void => {
+    if (
+      busyList ||
+      !Number.isInteger(value) ||
+      value < 1 ||
+      value > totalPages
+    ) {
+      return;
+    }
+
+    setPage(value);
+  };
+
+  const previousPage = (): void => {
+    goToPage(page - 1);
+  };
+
+  const nextPage = (): void => {
+    goToPage(page + 1);
+  };
+
+  const handleSearch = (value: string): void => {
+    setSearch(value);
+    setPage(1);
+  };
+
+  const handleStatus = (value: ThirdPartyStatus): void => {
+    setStatus(value);
+    setPage(1);
+  };
+
+  const notify = (success: boolean, description: string): void => {
+    sendNotification({
+      title: success ? 'Proveedores' : 'No se pudo completar la operación',
+      description,
+      backgroundColor: success ? 'success' : 'error',
+    });
+  };
+
+  const save = async (
+    values: SupplierFormValues,
+    supplier: ThirdParty | null,
+  ): Promise<boolean> => {
+    const result = supplier
+      ? await mutations.updateThirdParty(supplier.id, toInput(values))
+      : await mutations.createThirdParty(toInput(values), toFlags(values));
+
+    notify(
+      Boolean(result?.success),
+      result?.success
+        ? 'Proveedor guardado'
+        : (result?.message ?? 'Error inesperado'),
+    );
+
+    return Boolean(result?.success);
+  };
+
+  const scheduleProfile = async (
+    supplier: ThirdParty,
+    values: SupplierFormValues,
+    validFrom: string,
+    reason: string,
+  ): Promise<boolean> => {
+    const result = await mutations.scheduleTaxProfile(supplier.id, {
+      ...toFlags(values),
+      validFrom,
+      reason,
+    });
+
+    notify(
+      Boolean(result?.success),
+      result?.success
+        ? `Perfil tributario programado desde ${validFrom}`
+        : (result?.message ?? 'Error inesperado'),
+    );
+
+    return Boolean(result?.success);
+  };
+
+  const toggleArchive = async (supplier: ThirdParty): Promise<void> => {
+    const isActive = supplier.status === 'ACTIVE';
+
+    const result = isActive
+      ? await mutations.archiveThirdParty(supplier.id)
+      : await mutations.restoreThirdParty(supplier.id);
+
+    notify(
+      Boolean(result?.success),
+      result?.success
+        ? isActive
+          ? 'Proveedor archivado'
+          : 'Proveedor restaurado'
+        : (result?.message ?? 'Error inesperado'),
+    );
+  };
+
+  const renderTaxProfile = (supplier: ThirdParty): JSX.Element => {
+    const profile = supplier.currentProfile;
+
+    if (!profile) {
+      return (
+        <StatusTag label="Sin perfil tributario" size="sm" tone="pending" />
+      );
+    }
+
+    return (
+      <div className={styles.tags}>
+        <StatusTag
+          label={
+            profile.vatResponsible
+              ? 'Responsable de IVA'
+              : 'No responsable de IVA'
+          }
+          size="sm"
+          tone={profile.vatResponsible ? 'success' : 'pending'}
+        />
+
+        {profile.simpleRegime && (
+          <StatusTag label="SIMPLE" size="sm" tone="progress" />
+        )}
+
+        {profile.largeTaxpayer && (
+          <StatusTag label="Gran contribuyente" size="sm" tone="progress" />
+        )}
+
+        {profile.selfWithholder && (
+          <StatusTag label="Autorretenedor" size="sm" tone="progress" />
+        )}
+      </div>
+    );
+  };
+
+  const renderActions = (supplier: ThirdParty): JSX.Element => {
+    const isActive = supplier.status === 'ACTIVE';
+
+    const archiveOperation = isActive
+      ? 'archiveThirdParty'
+      : 'restoreThirdParty';
+
+    return (
+      <div className={styles.actions}>
+        {canOperation('updateThirdParty') && (
+          <button
+            aria-label={`Editar ${supplier.name}`}
+            className={styles.link}
+            disabled={mutations.saving}
+            onClick={() =>
+              setDialog({
+                mode: 'edit',
+                supplier,
+              })
+            }
+            type="button"
+          >
+            <Icon icon="IconEdit" size={25} color="var(--color-primary-red)" />
+          </button>
+        )}
+
+        {canOperation(archiveOperation) && (
+          <button
+            aria-label={`${
+              isActive ? 'Archivar' : 'Restaurar'
+            } ${supplier.name}`}
+            className={styles.link}
+            disabled={mutations.saving}
+            onClick={() => {
+              void toggleArchive(supplier);
+            }}
+            type="button"
+          >
+            <Icon icon={isActive ? 'IconArchive' : 'IconRestore'} size={25} color="var(--color-primary-red)" />
+
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const renderBody: ComponentProps<typeof Table>['renderBody'] = (
+    data: ThirdParty[],
+    _titles,
+    indexFirstElem,
+  ) => {
+    return data.map((supplier, index) => {
+      const row = indexFirstElem + index;
+
+      const document = [
+        supplier.docType,
+        `${supplier.docNumber}${
+          supplier.dv != null && supplier.dv !== '' ? `-${supplier.dv}` : ''
+        }`,
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      return (
+        <div className={styles.supplierRow} key={supplier.id} role="row">
+          <TableCell row={row} col={0}>
+            <div className={styles.cellContent}>
+              <Text weight="bold">{supplier.name}</Text>
+
+              {supplier.tradeName && (
+                <Text color="gray-dark" size="sm">
+                  {supplier.tradeName}
+                </Text>
+              )}
+            </div>
+          </TableCell>
+
+          <TableCell row={row} col={1}>
+            <Text>{document}</Text>
+          </TableCell>
+
+          <TableCell row={row} col={2}>
+            <div className={styles.cellContent}>
+              {supplier.contactName && (
+                <Text weight="bold" size="sm">
+                  {supplier.contactName}
+                </Text>
+              )}
+
+              {supplier.phone && <Text size="sm">{supplier.phone}</Text>}
+
+              {supplier.email && (
+                <Text color="gray-dark" size="sm">
+                  {supplier.email}
+                </Text>
+              )}
+
+              {!supplier.contactName && !supplier.phone && !supplier.email && (
+                <Text color="gray-dark" size="sm">
+                  Sin contacto
+                </Text>
+              )}
+            </div>
+          </TableCell>
+
+          <TableCell row={row} col={3}>
+            <Text>
+              {supplier.paymentTermDays
+                ? `${supplier.paymentTermDays} días`
+                : 'Contado'}
+            </Text>
+          </TableCell>
+
+          <TableCell row={row} col={4}>
+            {renderTaxProfile(supplier)}
+          </TableCell>
+
+          <TableCell row={row} col={5}>
+            {renderActions(supplier)}
+          </TableCell>
+        </div>
+      );
+    });
+  };
+
+  return (
+    <section className={styles.page}>
+      <header className={styles.header}>
+        <div className={styles.heading}>
+          <Text as="h1" size="xl" weight="bold">
+            Proveedores
+          </Text>
+
+          <Text color="gray-dark">
+            Administra tus proveedores, condiciones de pago y responsabilidades
+            tributarias.
+          </Text>
+        </div>
+
+        {canOperation('createThirdParty') && (
+          <Button
+            primary
+            onClick={() => {
+              setDialog({ mode: 'create' });
+            }}
+          >
+            Nuevo proveedor
+          </Button>
+        )}
+      </header>
+
+      <div className={styles.toolbar}>
+        <InputQuery
+          dataForm={{ search }}
+          handleChange={(event) => {
+            handleSearch(event.target.value);
+          }}
+          placeholder="Buscar por nombre o documento"
+        />
+
+        <div
+          aria-label="Estado del proveedor"
+          className={styles.tabs}
+          role="group"
+        >
+          {(['ACTIVE', 'ARCHIVED'] as const).map((value) => (
+            <button
+              aria-pressed={status === value}
+              className={styles.tab}
+              key={value}
+              onClick={() => handleStatus(value)}
+              type="button"
+            >
+              {value === 'ACTIVE' ? 'Activos' : 'Archivados'}
+            </button>
+          ))}
+        </div>
+
+        <StatusTag
+          label={`${list.total} ${
+            list.total === 1 ? 'proveedor' : 'proveedores'
+          }`}
+          size="sm"
+          tone="progress"
+        />
+      </div>
+
+      {list.errorMessage && (
+        <p className={styles.error} role="alert">
+          {list.errorMessage}
+        </p>
+      )}
+
+      <div className={styles.tableContainer}>
+        <Table
+          titles={TABLE_COLUMNS}
+          data={list.items}
+          loading={busyList}
+          renderBody={renderBody}
+          pagination={tablePagination}
+          columnStorageKey="suppliers-table-layout-v1"
+          enableColumnDrag
+          enableColumnResize
+          enableKeyboardNav
+          enableColumnFormatting={false}
+          reorderBodyChildren
+        />
+
+        {busyList && (
+          <div className={styles.empty} role="status">
+            <Text color="gray-dark" size="sm">
+              Cargando proveedores...
+            </Text>
+          </div>
+        )}
+
+        {!busyList && !list.errorMessage && list.items.length === 0 && (
+          <div className={styles.empty} role="status">
+            <Text weight="bold">
+              {search
+                ? 'No encontramos proveedores'
+                : status === 'ARCHIVED'
+                  ? 'No hay proveedores archivados'
+                  : 'Aún no hay proveedores'}
+            </Text>
+
+            <Text color="gray-dark" size="sm">
+              {search
+                ? 'Intenta buscar por otro nombre o documento.'
+                : status === 'ARCHIVED'
+                  ? 'Los proveedores archivados aparecerán aquí.'
+                  : 'Agrega tu primer proveedor para comenzar.'}
+            </Text>
+          </div>
+        )}
+
+        {totalPages > 1 && (
+          <footer className={styles.pagination}>
+            <Text color="gray-dark" size="sm">
+              Mostrando {list.items.length > 0 ? (page - 1) * PAGE_SIZE + 1 : 0}
+              {' – '}
+              {list.items.length > 0
+                ? Math.min(
+                    (page - 1) * PAGE_SIZE + list.items.length,
+                    list.total,
+                  )
+                : 0}
+              {' de '}
+              {list.total} proveedores
+            </Text>
+
+            <Pagination
+              currentPage={Math.min(page, totalPages)}
+              items={paginationItems}
+              size="sm"
+              loading={busyList}
+              isVisableButtons
+              isVisableButtonLeft={page > 1}
+              isVisableButtonRight={page < totalPages}
+              handleOnClick={(value) => {
+                if (!busyList) {
+                  goToPage(value);
+                }
+              }}
+              handlePrevPage={() => {
+                if (!busyList && page > 1) {
+                  previousPage();
+                }
+              }}
+              handleNextPage={() => {
+                if (!busyList && page < totalPages) {
+                  nextPage();
+                }
+              }}
+            />
+          </footer>
+        )}
+      </div>
+
+      <SupplierDialog
+        onClose={() => setDialog(null)}
+        onScheduleProfile={scheduleProfile}
+        onSubmit={save}
+        state={dialog}
+        submitting={mutations.saving}
+      />
+    </section>
+  );
+};
