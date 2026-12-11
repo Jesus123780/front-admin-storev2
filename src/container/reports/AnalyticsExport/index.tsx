@@ -1,6 +1,8 @@
 'use client'
 
-import { useReportCatalog, useReportsExport } from 'npm-pkg-hook'
+import {
+ useReportCatalog, useReportsExport, useThirdParties
+} from 'npm-pkg-hook'
 import {
   ButtonSuccess,
   Column,
@@ -19,6 +21,7 @@ import {
 
 import { Context } from '@/context/Context'
 
+import { useAccess } from '../../../context/AccessContext'
 import { DEFAULT_TIME_ZONE, useStoreSettings } from '../../../hooks/useAppSettings'
 import { toYMD } from './helpers'
 import { RecentReportRequests } from './RecentReportRequests'
@@ -108,6 +111,9 @@ export const ReportDownloadsPanel: FC = () => {
   const [range, setRange] = useState<ReportDateRangeValue>(createDefaultRange)
   const [exportFormat, setExportFormat] = useState<ReportFormat>('XLSX')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [supplierId, setSupplierId] = useState('')
+  const { canOperation } = useAccess()
+  const suppliers = useThirdParties({ role: 'SUPPLIER', status: null, limit: 200, skip: !canOperation('thirdParties', 'QUERY') })
 
   const allReports = useMemo<ReportDefinition[]>(
     () => categories.flatMap((category) => category.reports),
@@ -173,7 +179,7 @@ export const ReportDownloadsPanel: FC = () => {
   const handleToggleReport = useCallback((reportId: string): void => {
     const report = reportsById.get(reportId)
     if (
-      report == null ||
+      report === null || report === undefined ||
       !report.enabled ||
       !report.supportedFormats.includes(exportFormat)
     ) {
@@ -224,9 +230,10 @@ export const ReportDownloadsPanel: FC = () => {
       format: exportFormat,
       startDate: toYMD(range.startDate),
       endDate: toYMD(range.endDate),
-      timezone: timeZone
+      timezone: timeZone,
+      filters: supplierId ? Object.fromEntries(Array.from(effectiveSelected).filter(id => id.startsWith('purchases.')).map(id => [id, { thirdPartyId: [supplierId] }])) : {}
     })
-  }, [canGenerate, effectiveSelected, exportFormat, range.endDate, range.startDate, submit, timeZone])
+  }, [canGenerate, effectiveSelected, exportFormat, range.endDate, range.startDate, submit, timeZone, supplierId])
 
   const showProgress = Boolean(
     activeJob && (
@@ -315,6 +322,10 @@ export const ReportDownloadsPanel: FC = () => {
           )}
       </section>
 
+      {Array.from(effectiveSelected).some(id => id.startsWith('purchases.')) && canOperation('thirdParties', 'QUERY') && <section className={styles.section}>
+        <label>Proveedor para los reportes de compras<select aria-label='Proveedor para reportes de compras' value={supplierId} onChange={event => setSupplierId(event.target.value)}><option value=''>Todos los proveedores</option>{suppliers.items.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>
+        {suppliers.errorMessage && <p role='alert'>{suppliers.errorMessage}</p>}
+      </section>}
       <section className={styles.section} aria-labelledby='report-format-title'>
         <Text
           as='h3'

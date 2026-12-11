@@ -10,6 +10,7 @@ import { useContext, useState } from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { PurchaseTrend } from '../PurchaseTrend'
 import styles from '../styles.module.css'
 import { CreditNoteForm } from './CreditNoteForm'
 import { InvoiceForm } from './InvoiceForm'
@@ -47,6 +48,7 @@ export const SupplierInvoicesView = () => {
         {canOperation('registerSupplierInvoice') && <Button onClick={() => setCreating(true)} primary>Registrar factura</Button>}
       </header>
 
+      {canOperation('purchaseTrend', 'QUERY') && <PurchaseTrend />}
       <div aria-label='Filtro' className={styles.tabs} role='tablist'>
         <button aria-selected={!onlyOpen} className={styles.tab} onClick={() => setOnlyOpen(false)} role='tab' type='button'>Todas</button>
         <button aria-selected={onlyOpen} className={styles.tab} onClick={() => setOnlyOpen(true)} role='tab' type='button'>Por pagar</button>

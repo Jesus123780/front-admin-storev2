@@ -11,6 +11,8 @@ import { useContext, useState } from 'react'
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import styles from '../styles.module.css'
+import { parseMoney } from './advance-applications'
+import { ApplyAdvanceDialog } from './ApplyAdvanceDialog'
 import { PayDialog } from './PayDialog'
 
 const money = (value: string) => `$ ${Number(value).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
@@ -24,6 +26,7 @@ export const PayablesView = () => {
   const { voidSupplierPayment, saving } = useSupplierPaymentMutations()
   const [paying, setPaying] = useState(false)
   const [detail, setDetail] = useState<SupplierPayment | null>(null)
+  const [applying, setApplying] = useState<SupplierPayment | null>(null)
   const [reason, setReason] = useState('')
 
   const voidIt = async (payment: SupplierPayment) => {
@@ -63,7 +66,7 @@ export const PayablesView = () => {
         <tbody>
           {payments.items.map(payment => (
             <tr className={styles.clickable} key={payment.id} onClick={() => setDetail(payment)}>
-              <td>{payment.number}</td><td>{payment.supplierName}</td><td>{payment.accountingDate}</td><td>{payment.method === 'CASH' ? 'Efectivo' : 'Banco'}</td>
+              <td><button type='button' className={styles.link} onClick={event => { event.stopPropagation(); setDetail(payment) }}>#{payment.number}</button></td><td>{payment.supplierName}</td><td>{payment.accountingDate}</td><td>{payment.method === 'CASH' ? 'Efectivo' : 'Banco'}</td>
               <td>{money(payment.amount)}</td><td>{money(payment.unapplied)}</td>
               <td><StatusTag label={payment.status === 'POSTED' ? 'Registrado' : 'Anulado'} size='sm' tone={payment.status === 'POSTED' ? 'success' : 'failed'} /></td>
             </tr>
@@ -72,6 +75,7 @@ export const PayablesView = () => {
         </tbody>
       </table>
 
+      {applying && <ApplyAdvanceDialog payment={applying} onClose={() => { setApplying(null); void payments.refetch(); void payables.refetch() }} />}
       <PayDialog onClose={() => setPaying(false)} show={paying} />
 
       <AwesomeModal btnCancel btnConfirm={false} cancel='Cerrar' customHeight='auto' header onHide={() => setDetail(null)} padding={0} show={detail !== null} size={styles.dialog} title={detail ? `Pago #${detail.number}` : ''}>
@@ -79,6 +83,7 @@ export const PayablesView = () => {
           <div className={styles.dialogBody}>
             <Text>{detail.supplierName} · {money(detail.amount)} · {detail.reference ?? 'sin referencia'}</Text>
             <ul>{detail.applications.map(item => <li key={item.id}>Factura #{item.invoiceNumber}: {money(item.amount)} ({item.status === 'ACTIVE' ? 'vigente' : 'revertido'})</li>)}</ul>
+            {detail.status === 'POSTED' && (parseMoney(detail.unapplied) ?? BigInt(0)) > BigInt(0) && canOperation('applySupplierAdvance') && <Button onClick={() => { setApplying(detail); setDetail(null) }}>Aplicar anticipo</Button>}
             {detail.voidReason && <Text color='gray-dark'>Anulado: {detail.voidReason}</Text>}
             {detail.status === 'POSTED' && canOperation('voidSupplierPayment') && (
               <div className={styles.actionsRow}>

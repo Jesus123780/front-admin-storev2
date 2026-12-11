@@ -32,6 +32,7 @@ import {
 } from './form';
 import styles from './styles.module.css';
 import { SupplierDialog, type SupplierDialogState } from './SupplierDialog';
+import { SupplierProductsDialog } from './SupplierProductsDialog';
 
 const PAGE_SIZE = 50;
 
@@ -100,6 +101,7 @@ export const SuppliersView = (): JSX.Element => {
 
   const [page, setPage] = useState(1);
 
+  const [productSupplier, setProductSupplier] = useState<ThirdParty | null>(null);
   const [dialog, setDialog] = useState<SupplierDialogState | null>(null);
 
   const list = useThirdParties({
@@ -282,6 +284,7 @@ export const SuppliersView = (): JSX.Element => {
 
     return (
       <div className={styles.actions}>
+        {canOperation('supplierProducts', 'QUERY') && <Button onClick={() => setProductSupplier(supplier)}>Productos</Button>}
         {canOperation('updateThirdParty') && (
           <button
             aria-label={`Editar ${supplier.name}`}
@@ -330,7 +333,7 @@ export const SuppliersView = (): JSX.Element => {
       const document = [
         supplier.docType,
         `${supplier.docNumber}${
-          supplier.dv != null && supplier.dv !== '' ? `-${supplier.dv}` : ''
+          supplier.dv !== null && supplier.dv !== undefined && supplier.dv !== '' ? `-${supplier.dv}` : ''
         }`,
       ]
         .filter(Boolean)
@@ -552,6 +555,7 @@ export const SuppliersView = (): JSX.Element => {
         )}
       </div>
 
+      {productSupplier && <SupplierProductsDialog supplier={productSupplier} onClose={() => setProductSupplier(null)} />}
       <SupplierDialog
         onClose={() => setDialog(null)}
         onScheduleProfile={scheduleProfile}
