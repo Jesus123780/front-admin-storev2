@@ -15,7 +15,7 @@ import {
  attachRealtimeHub, closeRealtimeHub, REALTIME_PATH 
 } from '../../../src/server/realtime/realtimeHub'
 import {
- type BackendHandle, BackendStartAbortedError, parseReadyLine, startBackendProcess 
+ type BackendHandle, BackendStartAbortedError, DB_LOCKED_CODE, parseDbLockedLine, parseReadyLine, startBackendProcess 
 } from '../services/startBackend'
 import { startNextJSServer } from '../services/startNextServer'
 import { lanIpv4, watchLanAddress } from './networkDiscovery'
@@ -228,6 +228,21 @@ describe('backend process lifecycle', () => {
     await expect(startBackendProcess({ executable: node, env: env({}), spawnProcess: spawnProcess as never, signal: controller.signal }))
       .rejects.toBeInstanceOf(BackendStartAbortedError)
     expect(spawnProcess).not.toHaveBeenCalled()
+  })
+
+  it('parses only valid DB_LOCKED lines', () => {
+    expect(parseDbLockedLine('POS_DB_LOCKED {"pid":87253,"startedAt":"x"}')).toEqual({ pid: 87253, startedAt: 'x' })
+    expect(parseDbLockedLine('POS_DB_LOCKED {"pid":0}')).toBeNull()
+    expect(parseDbLockedLine('POS_DB_LOCKED {oops')).toBeNull()
+    expect(parseDbLockedLine('other')).toBeNull()
+  })
+
+  it('rejects with DB_LOCKED_CODE and the owner when another server holds the database', async () => {
+    await expect(startBackendProcess({
+      executable: node,
+      env: { ...process.env },
+      spawnProcess: spawnFake(env({ FAKE_DB_LOCKED_BY: '87253' }))
+    })).rejects.toMatchObject({ code: DB_LOCKED_CODE, lockOwner: { pid: 87253 } })
   })
 
   it('rejects when the backend dies before READY', async () => {
@@ -466,6 +481,28 @@ describe('ServiceOrchestrator', () => {
     const inUse = fail('EADDRINUSE')
     await makeOrchestrator(file, env({}), { startNext: stubNext, startBackend: inUse }).start()
     expect(inUse).toHaveBeenCalledTimes(2)
+  })
+
+  it('exposes a locked-database start failure and starts again on retryBackend()', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'pos-orch-')), 'services.json')
+    const locked = Object.assign(new Error('locked'), { code: DB_LOCKED_CODE, lockOwner: { pid: 87253, startedAt: null } })
+    let calls = 0
+    const startBackend = jest.fn(async () => {
+      calls++
+      if (calls === 1) {throw locked}
+      return fakeHandle(4131).handle
+    })
+    const orchestrator = makeOrchestrator(file, env({}), { startNext: stubNext, startBackend })
+    const first = await orchestrator.start()
+    expect(first.backendUrl).toBe('')
+    expect(orchestrator.backendStartFailure()).toMatchObject({ code: DB_LOCKED_CODE, lockOwner: { pid: 87253 } })
+    const second = await orchestrator.retryBackend()
+    expect(second.backendUrl).toBe('http://localhost:4131')
+    expect(orchestrator.backendStartFailure()).toBeUndefined()
+    // Already running: no second backend.
+    await orchestrator.retryBackend()
+    expect(startBackend).toHaveBeenCalledTimes(2)
+    await orchestrator.stop()
   })
 
   it('stop() resolves while a WebSocket client is connected (Cmd+Q / quitAndInstall)', async () => {

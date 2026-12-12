@@ -4,7 +4,9 @@ import {
   newPurchaseRequestKey, type SupplierInvoice, useCashSessions, useSupplierPaymentMutations, useThirdParties
 } from 'npm-pkg-hook'
 import { useSupplierInvoices } from 'npm-pkg-hook'
-import { AwesomeModal, Text } from 'pkg-components'
+import {
+  AwesomeModal, Button, InputHooks, Text
+} from 'pkg-components'
 import {
   type FormEvent, useContext, useEffect, useId, useRef, useState
 } from 'react'
@@ -17,7 +19,7 @@ export const PayDialog = ({ show, onClose }: { show: boolean, onClose: () => voi
   const formId = useId()
   const { sendNotification } = useContext(Context)
   const requestKey = useRef(newPurchaseRequestKey())
-  const suppliers = useThirdParties({ role: 'SUPPLIER', limit: 200 })
+  const suppliers = useThirdParties({ role: 'SUPPLIER', limit: 200, skip: !show })
   const sessions = useCashSessions(show)
   const { paySupplier, saving } = useSupplierPaymentMutations()
   const [thirdPartyId, setThirdPartyId] = useState('')
@@ -39,6 +41,7 @@ export const PayDialog = ({ show, onClose }: { show: boolean, onClose: () => voi
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    if (saving) {return}
     const applications = Object.entries(applied).filter(([, value]) => Number(value) > 0).map(([invoiceId, value]) => ({ invoiceId, amount: value }))
     const result = await paySupplier(requestKey.current, { thirdPartyId, method, amount, sessionId: method === 'CASH' ? sessionId : null, reference: reference || null, applications })
     sendNotification({
@@ -54,13 +57,13 @@ export const PayDialog = ({ show, onClose }: { show: boolean, onClose: () => voi
       borderRadius='12px' btnCancel btnConfirm cancel='Cancelar' confirm='Registrar pago' customHeight='auto' header hideOnConfirm={false} padding={0}
       disabled={saving || !thirdPartyId || !amount || (method === 'CASH' && !sessionId)}
       onConfirm={() => { const form = document.getElementById(formId); if (form instanceof HTMLFormElement) {form.requestSubmit()} }}
-      onHide={onClose} show={show} size={styles.dialog} title='Pagar a proveedor'
+      onHide={onClose} preventClose={saving} show={show} size={styles.dialog} title='Pagar a proveedor'
     >
       <form className={styles.dialogBody} id={formId} onSubmit={submit}>
         <div className={styles.grid}>
           <label className={styles.field}>
             <span>Proveedor*</span>
-            <select onChange={event => { setThirdPartyId(event.target.value); setApplied({}) }} required value={thirdPartyId}>
+            <select disabled={suppliers.loading} onChange={event => { setThirdPartyId(event.target.value); setApplied({}) }} required value={thirdPartyId}>
               <option value=''>Selecciona…</option>
               {suppliers.items.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
             </select>
@@ -84,8 +87,12 @@ export const PayDialog = ({ show, onClose }: { show: boolean, onClose: () => voi
           <label className={styles.field}><span>Valor*</span><input inputMode='decimal' onChange={event => setAmount(event.target.value.replace(',', '.'))} required value={amount} /></label>
           <label className={styles.field}><span>Referencia / soporte</span><input maxLength={200} onChange={event => setReference(event.target.value)} value={reference} /></label>
         </div>
+        {suppliers.errorMessage && <div className={styles.actionsRow}>
+          <Text role='alert' color='error'>{suppliers.errorMessage}</Text>
+          <Button type='button' onClick={() => { void suppliers.refetch() }}>Reintentar</Button>
+        </div>}
         <Text as='h4' size='md' weight='bold'>Abonar a facturas</Text>
-        <table className={styles.table}>
+        <div className={styles.tableScroll}><table className={styles.table}>
           <thead><tr><th>Factura</th><th>Vence</th><th>Saldo</th><th>Abono</th></tr></thead>
           <tbody>
             {openInvoices.map(invoice => (
@@ -93,12 +100,12 @@ export const PayDialog = ({ show, onClose }: { show: boolean, onClose: () => voi
                 <td>#{invoice.number} · {[invoice.docPrefix, invoice.docNumber].filter(Boolean).join('-')}</td>
                 <td>{invoice.dueDate}</td>
                 <td>{invoice.balance}</td>
-                <td><input aria-label={`Abono a la factura ${invoice.number}`} inputMode='decimal' onChange={event => setApplied(current => ({ ...current, [invoice.id]: event.target.value.replace(',', '.') }))} value={applied[invoice.id] ?? ''} /></td>
+                <td><InputHooks name={`payment-${invoice.id}`} aria-label={`Abono a la factura ${invoice.number}`} onChange={event => setApplied(current => ({ ...current, [invoice.id]: event.target.value.replace(',', '.') }))} value={applied[invoice.id] ?? ''} /></td>
               </tr>
             ))}
             {thirdPartyId && openInvoices.length === 0 && <tr><td className={styles.empty} colSpan={4}>Sin facturas por pagar: el pago queda como anticipo</td></tr>}
           </tbody>
-        </table>
+        </table></div>
         <Text color='gray-dark' size='sm'>Lo que no abones a facturas queda como anticipo del proveedor. En efectivo, el dinero sale de la caja seleccionada (debe ser tuya y estar abierta).</Text>
       </form>
     </AwesomeModal>

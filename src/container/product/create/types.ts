@@ -69,6 +69,14 @@ export interface FoodComponentMemoProps {
     pId?: string
     /** Formulario embebido en otra pantalla: no lee ni escribe `food` en la URL. */
     embedded?: boolean
+    lockInitialStock?: boolean
+    detailsContent?: React.ReactNode
+    detailsError?: string
+    hasContextDraft?: boolean
+    requestExitRef?: React.Ref<() => void>
+    onExit?: () => void
+    onResetDraft?: () => void
+    exitDisabled?: boolean
     open: boolean
     values?: {
         ProDescription?: string

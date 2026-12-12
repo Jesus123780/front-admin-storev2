@@ -27,6 +27,9 @@
       ],
       "exact-cart-totals": [
         "./node_modules/npm-pkg-hook/node_modules/exact-cart-totals/dist/index.d.ts"
+      ],
+      "react": [
+        "./node_modules/@types/react/index.d.ts"
       ]
     },
     "target": "ES2017"

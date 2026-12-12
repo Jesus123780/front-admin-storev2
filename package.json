@@ -189,6 +189,8 @@
     "url": "git+https://github.com/Jesus123780/front-admin-storev2.git"
   },
   "scripts": {
+    "css:audit": "npm exec --yes --package=check-unused-css@0.5.7 -- check-unused-css src",
+    "css:audit:fallow": "npm exec --yes --package=fallow@3.56.0 -- fallow health --css --report-only --no-cache",
     "build": "run-s next:build electron:compile electron:build",
     "electron:compile": "node -e \"require('node:fs').rmSync('build', { recursive: true, force: true })\" && tsup",
     "check": "npm run lint && npm run type-check",

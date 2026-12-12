@@ -216,7 +216,7 @@ export default function RefundsPage () {
     ...(overRemaining ? ['La selección supera lo que queda por reembolsar'] : [])
   ]
 
-  const { confirmLeave } = useFinancialLeaveGuard({
+  const { requestLeave, leaveDialog } = useFinancialLeaveGuard({
     busy: working,
     dirty: Boolean(reason.trim() || Object.keys(quantities).length > 0 || attempt)
   })
@@ -246,6 +246,10 @@ export default function RefundsPage () {
   }
 
   function search (reference: string) {
+    if (attempt === null && reference !== searched) {
+      requestLeave(() => switchSale(reference));
+      return;
+    }
     if (attempt !== null) {
       // Misma venta: se conserva el intento (y su llave y su fallo); solo se actualizan los datos.
       if (reference === searched) {
@@ -254,7 +258,11 @@ export default function RefundsPage () {
       }
       // Otra venta: descartar el intento sin verificarlo puede duplicar la devolución; se pide explícitamente.
       if (!window.confirm(ATTEMPT_LEAVE_MESSAGE)) {return}
-    } else if (reference !== searched && !confirmLeave()) {return}
+    }
+    switchSale(reference);
+  }
+
+  function switchSale (reference: string) {
     setSearched(reference)
     resetForm()
     setScope('SELECTED'); setCashSessionId(null); setCashLost(false)
@@ -453,6 +461,7 @@ export default function RefundsPage () {
   const status = saleStatus(refunds, refundLines.summary?.remainingRefundableMinor ?? null, accountingData?.confirmedRefundMinor ?? null)
 
   return <main ref={pageRef} className={styles.page} aria-busy={loading || working}>
+    {leaveDialog}
     {/* Dos columnas desde arriba: trabajo a la izquierda (venta, pasos, productos, historial) y el resumen
         fijo a la derecha, para no dejar la columna derecha vacía bajo la cabecera. */}
     <div className={styles.workspace} data-aside={preview ? 'true' : 'false'}>

@@ -31,13 +31,6 @@
   flex: none;
 }
 
-.role_meta {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-md);
-}
-
 .meta_text {
   color: var(--color-text-gray-light);
   font-size: var(--font-size-xs);
@@ -80,14 +73,6 @@
   color: var(--color-text-error);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-normal);
-  margin: var(--spacing-none);
-}
-
-.muted {
-  color: var(--color-text-gray-light);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-normal);
-  line-height: var(--line-height-md);
   margin: var(--spacing-none);
 }
 

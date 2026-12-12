@@ -88,16 +88,6 @@
   white-space: nowrap;
 }
 
-.toggle_label {
-  align-items: center;
-  color: var(--color-text-gray-light);
-  cursor: pointer;
-  display: inline-flex;
-  font-size: var(--font-size-sm);
-  gap: var(--spacing-xs);
-  user-select: none;
-}
-
 /* ---------- Confirmation modal ---------- */
 
 .confirm {

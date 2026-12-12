@@ -7,11 +7,19 @@ import {
   useThirdParty
 } from 'npm-pkg-hook'
 import {
-  AwesomeModal, Checkbox, InputHooks, StatusTag, Text
+  AlertInfo,
+  AwesomeModal,
+  Checkbox,
+  Icon,
+  InputDate,
+  InputHooks,
+  NewSelect as SelectInput,
+  Text,
+  Tooltip
 } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/molecules/Modal/helpers'
 import {
-  type FormEvent, useEffect, useId, useState
+  type CSSProperties, type FormEvent, useEffect, useId, useState
 } from 'react'
 
 import {
@@ -30,6 +38,10 @@ interface SupplierDialogProps {
 }
 
 const yes = (value: boolean): string => (value ? 'Sí' : 'No')
+const PERSON_OPTIONS = [
+  { value: 'JURIDICA', label: 'Jurídica' },
+  { value: 'NATURAL', label: 'Natural' }
+]
 
 /** Historial de responsabilidades tributarias: append-only, cada versión con su vigencia. */
 const ProfileHistory = ({ profiles }: { profiles: ThirdPartyTaxProfile[] }) => {
@@ -81,9 +93,11 @@ export const SupplierDialog = ({ state, submitting, onClose, onSubmit, onSchedul
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    if (submitting || (flagsChanged && (!profileChange.validFrom || !profileChange.reason.trim()))) {return}
     const saved = await onSubmit(values, supplier)
     if (saved && supplier && flagsChanged && profileChange.validFrom && profileChange.reason.trim()) {
-      await onScheduleProfile(supplier, values, profileChange.validFrom, profileChange.reason)
+      const scheduled = await onScheduleProfile(supplier, values, profileChange.validFrom, profileChange.reason)
+      if (!scheduled) {return}
       await refetch()
     }
     if (saved) {onClose()}
@@ -111,22 +125,35 @@ export const SupplierDialog = ({ state, submitting, onClose, onSubmit, onSchedul
     >
       <form className={styles.dialogBody} id={formId} onSubmit={submit}>
         <div className={styles.grid}>
-          <label className={styles.field}>
-            <span>Tipo de persona</span>
-            <select name='kind' onChange={onText} value={values.kind}>
-              <option value='JURIDICA'>Jurídica</option>
-              <option value='NATURAL'>Natural</option>
-            </select>
-          </label>
-          <label className={styles.field}>
-            <span>Tipo de documento</span>
-            <select name='docType' onChange={onText} value={values.docType}>
-              {THIRD_PARTY_DOC_TYPES.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
-            </select>
-          </label>
-          <InputHooks name='docNumber' onChange={onText}  required title='Número de documento*' value={values.docNumber} />
+          <div className={styles.field}>
+            <SelectInput
+              autoSelectDefault={false}
+              getOptionLabel={option => option.label}
+              getOptionValue={option => option.value}
+              name='kind'
+              onValueChange={value => set('kind', String(value) as SupplierFormValues['kind'])}
+              options={PERSON_OPTIONS}
+              style={{ '--ns-height': '68px' } as CSSProperties}
+              title='Tipo de persona'
+              value={values.kind}
+            />
+          </div>
+          <div className={styles.field}>
+            <SelectInput
+              autoSelectDefault={false}
+              getOptionLabel={option => option.label}
+              getOptionValue={option => option.value}
+              name='docType'
+              onValueChange={value => set('docType', String(value) as SupplierFormValues['docType'])}
+              options={[...THIRD_PARTY_DOC_TYPES]}
+              style={{ '--ns-height': '68px' } as CSSProperties}
+              title='Tipo de documento'
+              value={values.docType}
+            />
+          </div>
+          <InputHooks name='docNumber' onChange={onText} required title='N.º de documento*' value={values.docNumber} />
           {values.docType === 'NIT' && (
-            <InputHooks info={dvPreview ? `Calculado: ${dvPreview}` : 'Se calcula al guardar'} name='dv' onChange={onText} range={{ min: 0, max: 1 }} title='DV' value={values.dv} />
+            <InputHooks info={dvPreview ? `Vista previa: ${dvPreview}. Se valida al guardar.` : 'Se calcula y valida al guardar'} name='dv' onChange={onText} range={{ min: 0, max: 1 }} title='Dígito de verificación' value={values.dv} />
           )}
           <InputHooks name='name' onChange={onText} required title='Razón social o nombre*' value={values.name} />
           <InputHooks name='tradeName' onChange={onText} title='Nombre comercial' value={values.tradeName} />
@@ -140,32 +167,64 @@ export const SupplierDialog = ({ state, submitting, onClose, onSubmit, onSchedul
         <InputHooks name='notes' onChange={onText} title='Notas' value={values.notes} />
         <Checkbox checked={values.isCustomer} id='supplier-is-customer' label='También es cliente' name='isCustomer' onChange={event => set('isCustomer', event.target.checked)} />
 
-        <Text as='h4' size='md' weight='bold'>Responsabilidades tributarias (RUT)</Text>
-        <div className={styles.flags}>
-          {TAX_FLAG_LABELS.map(flag => (
-            <Checkbox
-              checked={values[flag.key]}
-              id={`supplier-${flag.key}`}
-              key={flag.key}
-              label={`${flag.label} · ${flag.hint}`}
-              name={flag.key}
-              onChange={event => set(flag.key, event.target.checked)}
-            />
-          ))}
+        <div className={styles.taxHeading}>
+          <Text as='h4' size='md' weight='bold'>Responsabilidades tributarias (RUT)</Text>
+          <Tooltip portal position='top' text='Usa el RUT vigente del proveedor para registrar estas responsabilidades. Si modificas una al editar, el cambio requiere fecha de inicio y motivo; el historial conserva los perfiles anteriores.'>
+            <button aria-label='Ayuda sobre responsabilidades tributarias' className={styles.tooltipTrigger} type='button'><Icon color='currentColor' icon='IconInfo' size={16} /></button>
+          </Tooltip>
         </div>
         {flagsChanged && (
-          <div className={styles.notice} role='note'>
-            <StatusTag label='Cambio tributario' size='sm' tone='pending' />
-            <span>Las facturas anteriores conservan el perfil de su fecha. Indica desde cuándo aplica el cambio.</span>
+          <div className={styles.taxChange} role='note'>
+            <div className={styles.taxChangeBanner}>
+              <AlertInfo
+                message='Las facturas anteriores conservan el perfil tributario que tenían. Indica desde qué fecha aplica la nueva información y explica el cambio.'
+                size='sm'
+                title='Cambio tributario pendiente'
+                type='warning'
+              />
+            </div>
             <div className={styles.grid}>
               <label className={styles.field}>
-                <span>Vigente desde*</span>
-                <input onChange={event => setProfileChange(current => ({ ...current, validFrom: event.target.value }))} type='date' value={profileChange.validFrom} />
+                <span className={styles.fieldLabelWithHelp}>
+                  Vigente desde*
+                  <Tooltip portal position='top' text='Fecha desde la que el nuevo perfil tributario debe aplicarse a las operaciones futuras.'>
+                    <button aria-label='Ayuda: fecha de vigencia' className={styles.tooltipTrigger} type='button'><Icon color='currentColor' icon='IconInfo' size={15} /></button>
+                  </Tooltip>
+                </span>
+                <InputDate
+                  date={profileChange.validFrom ? new Date(`${profileChange.validFrom}T12:00:00`) : null}
+                  id='supplier-tax-valid-from'
+                  onChange={date => {
+                    const year = date.getFullYear()
+                    const month = String(date.getMonth() + 1).padStart(2, '0')
+                    const day = String(date.getDate()).padStart(2, '0')
+                    setProfileChange(current => ({ ...current, validFrom: `${year}-${month}-${day}` }))
+                  }}
+                  placeholder='Selecciona fecha'
+                  style={{ width: '100%', height: '68px' }}
+                  value={profileChange.validFrom ? new Date(`${profileChange.validFrom}T12:00:00`) : null}
+                />
               </label>
-              <InputHooks name='reason' onChange={event => setProfileChange(current => ({ ...current, reason: event.target.value }))} required title='Motivo*' value={profileChange.reason} />
+              <InputHooks info='Describe brevemente el cambio; este texto quedará en el historial.' name='reason' onChange={event => setProfileChange(current => ({ ...current, reason: event.target.value }))} required title='Motivo del cambio*' value={profileChange.reason} />
             </div>
           </div>
         )}
+        <div className={styles.flags}>
+          {TAX_FLAG_LABELS.map(flag => (
+            <div className={styles.flagItem} key={flag.key}>
+              <Checkbox
+                checked={values[flag.key]}
+                id={`supplier-${flag.key}`}
+                label={flag.label}
+                name={flag.key}
+                onChange={event => set(flag.key, event.target.checked)}
+              />
+              <Tooltip portal position='top' text={`${flag.hint}. Verifica la responsabilidad en el RUT del proveedor antes de marcarla.`}>
+                <button aria-label={`Ayuda: ${flag.label}`} className={styles.tooltipTrigger} type='button'><Icon color='currentColor' icon='IconInfo' size={15} /></button>
+              </Tooltip>
+            </div>
+          ))}
+        </div>
         <ProfileHistory profiles={profiles} />
       </form>
     </AwesomeModal>

@@ -46,7 +46,7 @@ export const PayablesView = () => {
       </header>
 
       {payables.errorMessage && <p className={styles.error} role='alert'>{payables.errorMessage}</p>}
-      <table className={styles.table}>
+      <div className={styles.tableScroll}><table className={styles.table}>
         <thead><tr><th>Proveedor</th><th>Al día</th><th>1–30</th><th>31–60</th><th>61–90</th><th>+90</th><th>Total</th><th>Anticipos</th><th>Contabilidad</th></tr></thead>
         <tbody>
           {payables.items.map(row => (
@@ -58,10 +58,10 @@ export const PayablesView = () => {
           ))}
           {!payables.loading && payables.items.length === 0 && <tr><td className={styles.empty} colSpan={9}>No hay saldos con proveedores</td></tr>}
         </tbody>
-      </table>
+      </table></div>
 
       <Text as='h2' size='lg' weight='bold'>Pagos</Text>
-      <table className={styles.table}>
+      <div className={styles.tableScroll}><table className={styles.table}>
         <thead><tr><th>#</th><th>Proveedor</th><th>Fecha</th><th>Medio</th><th>Valor</th><th>Anticipo</th><th>Estado</th></tr></thead>
         <tbody>
           {payments.items.map(payment => (
@@ -73,7 +73,7 @@ export const PayablesView = () => {
           ))}
           {!payments.loading && payments.items.length === 0 && <tr><td className={styles.empty} colSpan={7}>No hay pagos</td></tr>}
         </tbody>
-      </table>
+      </table></div>
 
       {applying && <ApplyAdvanceDialog payment={applying} onClose={() => { setApplying(null); void payments.refetch(); void payables.refetch() }} />}
       <PayDialog onClose={() => setPaying(false)} show={paying} />

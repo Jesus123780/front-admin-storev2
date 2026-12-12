@@ -68,10 +68,6 @@
   overflow: hidden;
 }
 
-.table_scroll {
-  overflow-x: auto;
-}
-
 .table {
   border-collapse: collapse;
   font-size: var(--font-size-sm);
@@ -123,20 +119,6 @@
   justify-content: flex-end;
 }
 
-.link_button {
-  background: none;
-  border: none;
-  color: var(--color-text-black);
-  cursor: pointer;
-  font: inherit;
-  padding: 0;
-  text-align: left;
-}
-
-.link_button:hover {
-  color: var(--color-primary-red);
-}
-
 .empty_state {
   align-items: center;
   display: flex;
@@ -144,18 +126,6 @@
   gap: var(--spacing-xs);
   padding: var(--spacing-3xl) var(--spacing-xl);
   text-align: center;
-}
-
-.visually_hidden {
-  border: 0;
-  clip: rect(0 0 0 0);
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  padding: 0;
-  position: absolute;
-  white-space: nowrap;
-  width: 1px;
 }
 
 /* ---------- Dialogs ---------- */
@@ -207,25 +177,6 @@
   gap: var(--spacing-xs);
   min-width: 0;
   padding: var(--spacing-md);
-}
-
-.activity_tag {
-  align-self: flex-start;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.activity_text {
-  margin: 0;
-}
-
-.activity_loading,
-.activity_actions {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm);
 }
 
 .field {

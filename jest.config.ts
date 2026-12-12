@@ -24,6 +24,7 @@ const config: Config = {
     '^exact-cart-totals$': cartTotals,
     '\\.(css|scss|sass)$': 'identity-obj-proxy',
     '^swiper/css.*$': 'identity-obj-proxy',
+    '^gridstackcore/styles$': 'identity-obj-proxy',
 
     // 👇 assets
     '\\.(jpg|jpeg|png|gif|webp|svg)$': '<rootDir>/__mocks__/fileMock.js',
@@ -52,6 +53,7 @@ const config: Config = {
 
     // 👇 MOCK de gridstack
     '^gridstack$': '<rootDir>/__mocks__/gridstack.js',
+    '^gridstackcore$': '<rootDir>/__mocks__/gridstackcore.js',
 
     '^npm-pkg-hook(.*)$': '<rootDir>/__mocks__/npm-pkg-hook-mock.js',
   },

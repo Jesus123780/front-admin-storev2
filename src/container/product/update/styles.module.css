@@ -12,15 +12,6 @@
 }
 
 /* Enlace público del producto bajo el QR: se parte en varias líneas en pantallas estrechas. */
-.product_link {
-  display: block;
-  max-width: 256px;
-  margin-top: var(--spacing-sm, 0.5rem);
-  font-size: 0.75rem;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  color: var(--color-primary-red, #ea1d2c);
-}
 
 /* Ayuda del campo en flujo normal: el `info` de InputHooks es absoluto y se monta sobre lo que sigue. */
 .barcode_hint {

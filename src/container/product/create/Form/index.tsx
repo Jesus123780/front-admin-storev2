@@ -75,6 +75,7 @@ export const FormProduct = ({
     <Column as='form' className={styles.form} onSubmit={(event: React.FormEvent) => event.preventDefault()}>
       <div className={styles.field}>
         <InputHooks
+          aria-label='Nombre del producto'
           tabIndex={0}
           error={Boolean(fieldErrors.names)}
           maxLength={NAME_MAX_LENGTH}

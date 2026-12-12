@@ -4,15 +4,36 @@ import {
   newPurchaseRequestKey, useGoodsReceiptMutations, useInventoryValuations, useProductsFood
 } from 'npm-pkg-hook'
 import {
- Button, InputHooks, Text 
+  Button,
+  EmptyData,
+  InputHooks,
+  NumberFormat,
+  Section,
+  StatusTag,
+  Table,
+  TableCell,
+  type TableTitleColumn,
+  Text
 } from 'pkg-components'
 import {
-  useContext, useMemo, useRef, useState
+  useContext,
+  useMemo,
+  useRef,
+  useState
 } from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import styles from '../styles.module.css'
+
+const valuationColumns: TableTitleColumn[] = [
+  { id: 'product', key: 'name', name: 'Producto', width: '1.5fr', minWidth: 160, sortable: true },
+  { id: 'stock', key: 'quantity', name: 'Existencias', width: '.7fr', minWidth: 100, justify: 'flex-end', sortable: true, dataType: 'number' },
+  { id: 'value', key: 'value', name: 'Valor', width: '.9fr', minWidth: 120, justify: 'flex-end', sortable: true, dataType: 'number' },
+  { id: 'average', key: 'averageCost', name: 'Costo promedio', width: '.9fr', minWidth: 130, justify: 'flex-end', sortable: true, dataType: 'number' },
+  { id: 'status', key: 'status', name: 'Estado', width: '1fr', minWidth: 150, sortable: true },
+  { id: 'initialCost', key: 'initialCost', name: 'Costo unitario inicial', width: '1fr', minWidth: 170, sortable: false, draggable: false }
+]
 
 const money = (value: string | null) => (value === null ? '—' : `$ ${Number(value).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`)
 
@@ -21,15 +42,27 @@ export const InventoryValuationView = () => {
   const { sendNotification } = useContext(Context)
   const { canOperation } = useAccess()
   const [search, setSearch] = useState('')
-  const [products] = useProductsFood({ search: search.trim() || null, max: 50, callback: () => undefined })
+  const [products, productState] = useProductsFood({ search: search.trim() || null, max: 50, callback: () => undefined })
   const units = useMemo(() => (products as Array<{ pId: string }>).map(product => ({ unitType: 'PRODUCT' as const, unitId: product.pId })), [products])
   const valuations = useInventoryValuations(units)
   const { openInventoryValuation, saving } = useGoodsReceiptMutations()
   const requestKey = useRef(newPurchaseRequestKey())
   const [costs, setCosts] = useState<Record<string, string>>({})
 
-  const byId = new Map(valuations.items.map(item => [item.unitId, item]))
+  const byId = useMemo(() => new Map(valuations.items.map(item => [item.unitId, item])), [valuations.items])
   const pending = Object.entries(costs).filter(([id, value]) => value.trim() && byId.get(id)?.opened === false)
+  const rows = useMemo(() => (products as Array<{ pId: string, pName: string }>).map(product => {
+    const valuation = byId.get(product.pId)
+    return {
+      id: product.pId,
+      name: product.pName,
+      quantity: valuation?.qtyOnHand ?? null,
+      value: valuation?.value ?? null,
+      averageCost: valuation?.averageCost ?? null,
+      status: !valuation ? '—' : !valuation.opened ? 'Sin costo' : valuation.costSource === 'PROVISIONAL' ? 'Costo provisional' : 'Valorado',
+      valuation
+    }
+  }), [products, byId])
 
   const submit = async () => {
     const result = await openInventoryValuation(requestKey.current, pending.map(([unitId, unitCost]) => ({ unitType: 'PRODUCT', unitId, unitCost: unitCost.trim() })))
@@ -51,28 +84,34 @@ export const InventoryValuationView = () => {
         {canOperation('openInventoryValuation') && <Button disabled={saving || pending.length === 0} onClick={() => { void submit() }} primary>Valorar {pending.length || ''} productos</Button>}
       </header>
       <InputHooks name='valuationSearch' onChange={event => setSearch(event.target.value)} title='Buscar producto' value={search} />
-      <table className={styles.table}>
-        <thead><tr><th>Producto</th><th>Existencias</th><th>Valor</th><th>Costo promedio</th><th>Estado</th><th>Costo unitario inicial</th></tr></thead>
-        <tbody>
-          {(products as Array<{ pId: string, pName: string }>).map(product => {
-            const item = byId.get(product.pId)
-            return (
-              <tr key={product.pId}>
-                <td>{product.pName}</td>
-                <td>{item?.qtyOnHand ?? '—'}</td>
-                <td>{money(item?.value ?? null)}</td>
-                <td>{money(item?.averageCost ?? null)}</td>
-                <td>{!item ? '—' : !item.opened ? 'Sin costo' : item.costSource === 'PROVISIONAL' ? 'Costo provisional (falta factura)' : 'Valorado'}</td>
-                <td>
-                  {item && !item.opened && item.qtyOnHand > 0 && (
-                    <input aria-label={`Costo unitario de ${product.pName}`} inputMode='decimal' onChange={event => setCosts(current => ({ ...current, [product.pId]: event.target.value.replace(',', '.') }))} value={costs[product.pId] ?? ''} />
-                  )}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+      <Table
+        titles={valuationColumns}
+        data={rows}
+        loading={productState.loading || valuations.loading}
+        enableKeyboardNav
+        enableColumnResize
+        enableColumnDrag
+        columnStorageKey='venty.purchases.valuation.table.v1'
+        renderBody={(data: typeof rows, titles: TableTitleColumn[]) => data.map((row, rowIndex) => (
+          <Section key={row.id} columnWidth={titles}>
+            <TableCell row={rowIndex} col={0}>{row.name}</TableCell>
+            <TableCell row={rowIndex} col={1}><span className={styles.receiptNumber}>{row.quantity ?? '—'}</span></TableCell>
+            <TableCell row={rowIndex} col={2}><span className={styles.receiptNumber}><NumberFormat value={row.value} /></span></TableCell>
+            <TableCell row={rowIndex} col={3}><span className={styles.receiptNumber}><NumberFormat value={row.averageCost} /></span></TableCell>
+            <TableCell row={rowIndex} col={4}>
+              {row.valuation && <StatusTag label={row.status} size='sm' tone={!row.valuation.opened ? 'failed' : row.valuation.costSource === 'PROVISIONAL' ? 'review' : 'success'} />}
+              {!row.valuation && '—'}
+            </TableCell>
+            <TableCell row={rowIndex} col={5}>
+              {row.valuation && !row.valuation.opened && row.valuation.qtyOnHand > 0 && (
+                <InputHooks aria-label={`Costo unitario de ${row.name}`} name={`initial-cost-${row.id}`} onChange={event => setCosts(current => ({ ...current, [row.id]: event.target.value.replace(',', '.') }))} placeholder='Costo por unidad' range={{ min: 0.01, max: 999999999999 }} type='number' value={costs[row.id] ?? ''} />
+              )}
+            </TableCell>
+          </Section>
+        ))}
+      />
+      {!productState.loading && !productState.error && rows.length === 0 && <EmptyData height={180} title={search ? 'No encontramos productos' : 'No hay productos para valorar'} variant={search ? 'surprised' : 'empty'} width={240} />}
+      {productState.error && <Text color='error'>{productState.error.message}</Text>}
       <Text color='gray-dark' size='sm'>El costo inicial se contabiliza contra patrimonio (apertura de inventario). Valida las cifras con tu contador.</Text>
     </section>
   )

@@ -1,13 +1,16 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import {
   type ThirdParty,
   type ThirdPartyStatus,
   useThirdParties,
   useThirdPartyMutations,
+  useUser,
 } from 'npm-pkg-hook';
 import {
   Button,
+  CopyToClipboard,
   Icon,
   InputQuery,
   Pagination,
@@ -19,6 +22,7 @@ import {
 import {
   type ComponentProps,
   type JSX,
+  type ReactNode,
   useContext,
   useEffect,
   useMemo,
@@ -35,6 +39,16 @@ import { SupplierDialog, type SupplierDialogState } from './SupplierDialog';
 import { SupplierProductsDialog } from './SupplierProductsDialog';
 
 const PAGE_SIZE = 50;
+
+const CopyableValue = ({ value, label, icon, children }: { value: string, label: string, icon?: string, children: ReactNode }): JSX.Element => (
+  <div className={styles.copyableValue}>
+    {icon && <Icon color='var(--color-icons-gray, #717171)' icon={icon} size={14} />}
+    {children}
+    <div className={styles.copyValueAction}>
+      <CopyToClipboard compact copiedMessage='Copiado' label={`Copiar ${label}`} showText={false} text={value} />
+    </div>
+  </div>
+)
 
 const TABLE_COLUMNS: ComponentProps<typeof Table>['titles'] = [
   {
@@ -78,8 +92,8 @@ const TABLE_COLUMNS: ComponentProps<typeof Table>['titles'] = [
   {
     id: 'actions',
     name: 'Acciones',
-    width: '180px',
-    minWidth: 160,
+    width: '224px',
+    minWidth: 224,
     justify: 'center',
     sortable: false,
     draggable: false,
@@ -93,8 +107,13 @@ const TABLE_COLUMNS: ComponentProps<typeof Table>['titles'] = [
  * versionado, archivo y restauración.
  */
 export const SuppliersView = (): JSX.Element => {
+  const router = useRouter();
   const { sendNotification } = useContext(Context);
-  const { canOperation } = useAccess();
+  const { canOperation, storeId } = useAccess();
+  const [sessionUser] = useUser('');
+  const sessionUserId = (sessionUser as { id?: string | null } | null | undefined)?.id;
+  // Mismo ámbito que leen órdenes y facturas: comercio y usuario de la sesión.
+  const catalogPrefillKey = storeId && sessionUserId ? `supplier-catalog-purchase-prefill:${storeId}:${sessionUserId}` : null;
 
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<ThirdPartyStatus>('ACTIVE');
@@ -103,6 +122,20 @@ export const SuppliersView = (): JSX.Element => {
 
   const [productSupplier, setProductSupplier] = useState<ThirdParty | null>(null);
   const [dialog, setDialog] = useState<SupplierDialogState | null>(null);
+
+  const startPurchaseFromCatalog = (unitIds: string[]) => {
+    if (!productSupplier || unitIds.length === 0 || !catalogPrefillKey) {return;}
+    sessionStorage.setItem(catalogPrefillKey, JSON.stringify({ flow: 'ORDER', thirdPartyId: productSupplier.id, unitIds }));
+    setProductSupplier(null);
+    router.push('/purchases/orders?catalog=1');
+  };
+
+  const startDirectPurchaseFromCatalog = (unitIds: string[]) => {
+    if (!productSupplier || unitIds.length === 0 || !catalogPrefillKey) {return;}
+    sessionStorage.setItem(catalogPrefillKey, JSON.stringify({ flow: 'DIRECT', thirdPartyId: productSupplier.id, unitIds }));
+    setProductSupplier(null);
+    router.push('/purchases/invoices?catalog=1');
+  };
 
   const list = useThirdParties({
     search,
@@ -244,32 +277,32 @@ export const SuppliersView = (): JSX.Element => {
 
     if (!profile) {
       return (
-        <StatusTag label="Sin perfil tributario" size="sm" tone="pending" />
+        <CopyableValue icon='IconInfo' label={`perfil tributario de ${supplier.name}`} value="Sin perfil tributario">
+          <StatusTag label="Sin perfil tributario" size="sm" tone="pending" />
+        </CopyableValue>
       );
     }
 
     return (
       <div className={styles.tags}>
-        <StatusTag
-          label={
-            profile.vatResponsible
-              ? 'Responsable de IVA'
-              : 'No responsable de IVA'
-          }
-          size="sm"
-          tone={profile.vatResponsible ? 'success' : 'pending'}
-        />
+        <CopyableValue icon='IconInvoice' label={`responsabilidad de IVA de ${supplier.name}`} value={profile.vatResponsible ? 'Responsable de IVA' : 'No responsable de IVA'}>
+          <StatusTag
+            label={profile.vatResponsible ? 'Responsable de IVA' : 'No responsable de IVA'}
+            size="sm"
+            tone={profile.vatResponsible ? 'success' : 'pending'}
+          />
+        </CopyableValue>
 
         {profile.simpleRegime && (
-          <StatusTag label="SIMPLE" size="sm" tone="progress" />
+          <CopyableValue icon='IconLedgerEntry' label={`régimen tributario de ${supplier.name}`} value="SIMPLE"><StatusTag label="SIMPLE" size="sm" tone="progress" /></CopyableValue>
         )}
 
         {profile.largeTaxpayer && (
-          <StatusTag label="Gran contribuyente" size="sm" tone="progress" />
+          <CopyableValue icon='IconUser' label={`clasificación tributaria de ${supplier.name}`} value="Gran contribuyente"><StatusTag label="Gran contribuyente" size="sm" tone="progress" /></CopyableValue>
         )}
 
         {profile.selfWithholder && (
-          <StatusTag label="Autorretenedor" size="sm" tone="progress" />
+          <CopyableValue icon='IconLedgerEntry' label={`retención de ${supplier.name}`} value="Autorretenedor"><StatusTag label="Autorretenedor" size="sm" tone="progress" /></CopyableValue>
         )}
       </div>
     );
@@ -343,34 +376,36 @@ export const SuppliersView = (): JSX.Element => {
         <div className={styles.supplierRow} key={supplier.id} role="row">
           <TableCell row={row} col={0}>
             <div className={styles.cellContent}>
-              <Text weight="bold">{supplier.name}</Text>
+              <CopyableValue icon='IconUser' label={`nombre de ${supplier.name}`} value={supplier.name}>
+                <Text weight="bold">{supplier.name}</Text>
+              </CopyableValue>
 
               {supplier.tradeName && (
-                <Text color="gray-dark" size="sm">
-                  {supplier.tradeName}
-                </Text>
+                <CopyableValue icon='IconStore' label={`nombre comercial de ${supplier.name}`} value={supplier.tradeName}>
+                  <Text color="gray-dark" size="sm">{supplier.tradeName}</Text>
+                </CopyableValue>
               )}
             </div>
           </TableCell>
 
           <TableCell row={row} col={1}>
-            <Text>{document}</Text>
+            <CopyableValue icon='IconFingerPrint' label={`documento de ${supplier.name}`} value={document}><Text>{document}</Text></CopyableValue>
           </TableCell>
 
           <TableCell row={row} col={2}>
             <div className={styles.cellContent}>
               {supplier.contactName && (
-                <Text weight="bold" size="sm">
-                  {supplier.contactName}
-                </Text>
+                <CopyableValue icon='IconUser' label={`contacto de ${supplier.name}`} value={supplier.contactName}>
+                  <Text weight="bold" size="sm">{supplier.contactName}</Text>
+                </CopyableValue>
               )}
 
-              {supplier.phone && <Text size="sm">{supplier.phone}</Text>}
+              {supplier.phone && <CopyableValue icon='IconPhone' label={`teléfono de ${supplier.name}`} value={supplier.phone}><Text size="sm">{supplier.phone}</Text></CopyableValue>}
 
               {supplier.email && (
-                <Text color="gray-dark" size="sm">
-                  {supplier.email}
-                </Text>
+                <CopyableValue icon='IconEmail' label={`correo de ${supplier.name}`} value={supplier.email}>
+                  <Text color="gray-dark" size="sm">{supplier.email}</Text>
+                </CopyableValue>
               )}
 
               {!supplier.contactName && !supplier.phone && !supplier.email && (
@@ -382,11 +417,10 @@ export const SuppliersView = (): JSX.Element => {
           </TableCell>
 
           <TableCell row={row} col={3}>
-            <Text>
-              {supplier.paymentTermDays
-                ? `${supplier.paymentTermDays} días`
-                : 'Contado'}
-            </Text>
+            {(() => {
+              const paymentTerm = supplier.paymentTermDays ? `${supplier.paymentTermDays} días` : 'Contado';
+              return <CopyableValue icon='time' label={`plazo de pago de ${supplier.name}`} value={paymentTerm}><Text>{paymentTerm}</Text></CopyableValue>;
+            })()}
           </TableCell>
 
           <TableCell row={row} col={4}>
@@ -555,7 +589,7 @@ export const SuppliersView = (): JSX.Element => {
         )}
       </div>
 
-      {productSupplier && <SupplierProductsDialog supplier={productSupplier} onClose={() => setProductSupplier(null)} />}
+      {productSupplier && <SupplierProductsDialog onStartDirectPurchase={canOperation('registerDirectPurchase') ? startDirectPurchaseFromCatalog : undefined} onStartPurchase={canOperation('createPurchaseOrder') ? startPurchaseFromCatalog : undefined} supplier={productSupplier} onClose={() => setProductSupplier(null)} />}
       <SupplierDialog
         onClose={() => setDialog(null)}
         onScheduleProfile={scheduleProfile}

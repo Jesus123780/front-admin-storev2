@@ -93,15 +93,25 @@ const nextConfig = {
 
   transpilePackages: ['npm-pkg-hook', 'pkg-components'],
 
-  // Importa solo los módulos usados del barrel de pkg-components: evita que el CSS
-  // de TODOS sus componentes se emita duplicado en cada chunk (layout.css, page.css).
+  // Importa solo los módulos usados de los barrels enlazados: evita que el CSS de TODOS
+  // los componentes de pkg-components se emita en cada chunk (layout.css, page.css) y que
+  // en desarrollo (condición `development` → src/index.ts) el layout arrastre todos los
+  // hooks de npm-pkg-hook con xlsx, lodash y qrcode (~19 MB por página).
   experimental: {
-    optimizePackageImports: ['pkg-components']
+    optimizePackageImports: ['pkg-components', 'npm-pkg-hook']
   },
 
   // The floating dev badge covered the mobile footer ("Inicio"). Build/runtime
   // errors still open the error overlay; only the idle badge is hidden.
   devIndicators: false,
+
+  // Solo `next dev`: cada ruta compila bajo demanda (~3–10 s con los paquetes enlazados en
+  // fuente) y por defecto se descarta tras 60 s sin uso, así que volver a ella recompilaba.
+  // Se mantienen compiladas 30 min y hasta 40 rutas (más RAM del servidor de desarrollo).
+  onDemandEntries: {
+    maxInactiveAge: 30 * 60 * 1000,
+    pagesBufferLength: 40,
+  },
 
   env: {
     NEXTAUTH_URL: process.env.NEXTAUTH_URL,

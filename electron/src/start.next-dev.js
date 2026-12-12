@@ -78,9 +78,56 @@ const waitOn = spawn(
   },
 );
 
+/**
+ * Rutas que se compilan en segundo plano al arrancar, para que la primera navegación no
+ * espere la compilación bajo demanda. POS_DEV_WARMUP=false lo desactiva;
+ * POS_DEV_WARMUP_ROUTES="/a,/b" reemplaza la lista.
+ */
+const DEFAULT_WARMUP_ROUTES = [
+  '/dashboard',
+  '/orders',
+  '/sales',
+  '/tables',
+  '/inventory',
+  '/categories',
+  '/configuration',
+  '/finance/cash',
+  '/finance/taxes',
+  '/analytics/dashboard',
+  '/suppliers',
+  '/rewards',
+];
+
+async function warmUpRoutes() {
+  if (process.env.POS_DEV_WARMUP === 'false' || typeof fetch !== 'function') return;
+
+  const routes = (process.env.POS_DEV_WARMUP_ROUTES || '')
+    .split(',')
+    .map((route) => route.trim())
+    .filter(Boolean);
+  const list = routes.length > 0 ? routes : DEFAULT_WARMUP_ROUTES;
+  const started = Date.now();
+
+  // Una a una: compilar varias rutas a la vez satura webpack y retrasa la que el usuario abre.
+  for (const route of list) {
+    if (shuttingDown || server.exitCode !== null) return;
+    try {
+      const response = await fetch(`${URL}${route}`, { redirect: 'manual' });
+      await response.arrayBuffer();
+    } catch {
+      // Una ruta que falla no impide calentar las demás; el error real aparece al abrirla.
+    }
+  }
+
+  if (!shuttingDown) {
+    console.log(`\nRutas precompiladas (${list.length}) en ${((Date.now() - started) / 1000).toFixed(1)} s\n`);
+  }
+}
+
 waitOn.once('close', (code) => {
   if (code === 0 && server.exitCode === null && !shuttingDown) {
     openBrowser();
+    void warmUpRoutes();
     return;
   }
 

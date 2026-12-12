@@ -112,13 +112,6 @@
 .row:hover td { background: var(--color-neutral-gray-light); }
 .row[aria-busy='true'] td { opacity: 0.6; }
 
-.colClient { min-width: 220px; }
-.colContact { width: 150px; }
-.colStatus { width: 110px; }
-.colDate { width: 120px; }
-.colNote { min-width: 160px; max-width: 260px; }
-.colActions { width: 1%; white-space: nowrap; }
-
 .clientCell { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .clientText { display: grid; min-width: 0; }
 .avatar {
@@ -160,11 +153,6 @@
   .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 12px 0; border-bottom: 1px solid var(--color-neutral-gray-light); }
   .row td { display: block; padding: 0; border: none; min-width: 0; width: auto; max-width: none; }
   .row td[data-label]::before { content: none; }
-  .colClient { grid-column: 1; }
-  .colActions { grid-column: 2; grid-row: 1; width: auto; }
-  .colStatus { grid-column: 1; }
-  .colContact, .colDate, .colNote { grid-column: 1 / -1; font-size: 0.8125rem; color: var(--color-primary-red); }
-  .colDate::before, .colContact::before, .colNote::before { content: attr(data-label) ': '; color: var(--color-primary-red); }
 }
 
 /* ---------- Estados ---------- */

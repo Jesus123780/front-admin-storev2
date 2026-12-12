@@ -10,14 +10,14 @@ import React, {
 
 import styles from './cash-management.layout.module.css';
 
-export type PaymentSetupMethod = Pick<FinancialMethod, 'payId' | 'name' | 'financialKind' | 'state'>;
-export const FINANCIAL_KINDS: Array<{ value: FinancialKind; label: string; help: string }> = [
-    { value: 'CASH', label: 'Efectivo', help: 'Entra físicamente a la caja y puede requerir vuelto.' },
-    { value: 'BANK_TRANSFER', label: 'Transferencia', help: 'Llega a una cuenta; no suma efectivo físico.' },
-    { value: 'CARD', label: 'Tarjeta', help: 'Pago procesado por datáfono o pasarela.' },
-    { value: 'DIGITAL_WALLET', label: 'Billetera digital', help: 'Pago recibido por una billetera electrónica.' },
-    { value: 'OTHER', label: 'Otro', help: 'Otro medio con origen financiero identificado.' },
-    { value: 'UNKNOWN', label: 'Sin clasificar', help: 'Debes clasificarlo antes de poder cobrar.' }
+export type PaymentSetupMethod = Pick<FinancialMethod, 'payId' | 'name' | 'description' | 'financialKind' | 'state'>;
+export const FINANCIAL_KINDS: Array<{ value: FinancialKind; label: string }> = [
+    { value: 'CASH', label: 'Efectivo' },
+    { value: 'BANK_TRANSFER', label: 'Transferencia' },
+    { value: 'CARD', label: 'Tarjeta' },
+    { value: 'DIGITAL_WALLET', label: 'Billetera digital' },
+    { value: 'OTHER', label: 'Otro' },
+    { value: 'UNKNOWN', label: 'Sin clasificar' }
 ];
 interface CashPaymentSetupProps {
     methods: PaymentSetupMethod[];
@@ -68,7 +68,7 @@ export function CashPaymentSetup({ methods, selectedIds, onSelectedChange, onCla
                                 {isOpening ? (
                                     <CheckboxCube id={`${uid}-payment-${method.payId}`} size='sm' label={method.name} checked={chosen} disabled={disabled || (!valid && !chosen)} onChange={() => toggle(method.payId)} />
                                 ) : <Text as='strong' font='semibold'>{method.name}</Text>}
-                                <Text as='small' color='gray'>{kind?.help ?? 'Clasificación desconocida'}</Text>
+                                <Text as='small' color='gray'>{method.description ?? 'Sin descripción configurada en Finanzas → Medios de pago.'}</Text>
                             </div>
                             {isOpening ? (
                                 <StatusTag size='sm' tone={valid ? 'progress' : 'expired'} label={method.state !== 'active' ? 'Inactivo' : kind?.label ?? 'No disponible'} />

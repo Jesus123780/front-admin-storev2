@@ -418,25 +418,19 @@ li + li > .group {
   left: 0;
 }
 
-@media (max-width: 960px) {
+@container app-header (max-width: 920px) {
   .inHeader .trigger {
     min-height: 44px;
-    gap: 4px;
-    padding: 4px 7px 4px 4px;
-  }
-
-  .inHeader .roleTag {
-    margin: 0;
-    padding: 3px;
+    min-width: 44px;
+    justify-content: center;
+    padding: 4px;
   }
 
   .inHeader .trigger > .chevron {
     display: none;
   }
 
-  .inHeader .triggerName,
-  .inHeader .triggerHint,
-  .inHeader .trigger .roleTagLabel > span:last-child {
+  .inHeader .triggerText {
     position: absolute;
     width: 1px;
     height: 1px;

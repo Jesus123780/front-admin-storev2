@@ -20,6 +20,7 @@ import {
   safeStorage,
   shell
 } from 'electron'
+import log from 'electron-log'
 
 import { attachRealtimeHub } from '../../src/server/realtime/realtimeHub'
 import { readRuntimeConfig } from '../../src/server/runtime/runtimeConfig'
@@ -29,13 +30,18 @@ import { ServiceRegistry } from './runtime/serviceRegistry'
 import {
  createWindowReloader, isAbortedNavigation, type WindowReloader 
 } from './runtime/windowReloader'
-import { initializeAutoUpdater } from './services/autoUpdater'
 import { authCallbackPage, type AuthCallbackStatus } from './services/authCallbackPage'
+import { initializeAutoUpdater } from './services/autoUpdater'
+import { resolveDbLock } from './services/dbLockRecovery'
 import {
-  findProtocolUrl, handoffPageUrl, HANDOFF_PROTOCOL, parseHandoffUrl
+  findProtocolUrl, HANDOFF_PROTOCOL, handoffPageUrl, parseHandoffUrl
 } from './services/desktopHandoff'
 import { DesktopWhatsapp } from './services/desktopWhatsapp'
-import { backendExecutable } from './services/startBackend'
+import { backendExecutable, DB_LOCKED_CODE } from './services/startBackend'
+
+// Main-process console (runtime/log events, orchestrator, services) also goes to main.log:
+// without this, start failures such as a locked database left no trace in the log file.
+Object.assign(console, log.functions)
 
 dotenv.config()
 
@@ -210,13 +216,36 @@ const startServices = async (): Promise<void> => {
   // the background and onEndpointsChanged reloads the window once it is ready.
   endpoints = await orchestrator.startFrontend()
   whatsapp?.start()
-  void orchestrator.startBackend().then((ready) => {
+  void orchestrator.startBackend().then(async (ready) => {
     logEvent('orchestrator', 'services_ready', {
       frontendUrl: ready.frontendUrl,
       backendUrl: ready.backendUrl,
       lanUrl: ready.lanUrl
     })
+    await recoverLockedDatabase()
   })
+}
+
+/**
+ * The backend refuses to start while another live server uses the same SQLite file
+ * (typically a development server). Instead of leaving the window without a backend,
+ * tell the user which process it is and offer to stop it and start again.
+ */
+const recoverLockedDatabase = async (): Promise<void> => {
+  for (;;) {
+    const failure = orchestrator?.backendStartFailure()
+    if (shuttingDown || !orchestrator || failure?.code !== DB_LOCKED_CODE || !failure.lockOwner) {return}
+    const retry = await resolveDbLock(failure.lockOwner, {
+      ask: async (prompt) => {
+        const options = { type: 'warning' as const, ...prompt, defaultId: 0, cancelId: prompt.buttons.length - 1, noLink: true }
+        const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
+        const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options)
+        return response
+      }
+    })
+    if (!retry || shuttingDown) {return}
+    await orchestrator.retryBackend()
+  }
 }
 
 const installLanMenu = (): void => {

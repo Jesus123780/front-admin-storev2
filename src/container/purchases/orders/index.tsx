@@ -1,12 +1,14 @@
 'use client'
 
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
   PURCHASE_ORDER_STATUS_LABEL,
   type PurchaseOrder,
   type PurchaseOrderInput,
   type PurchaseOrderStatus,
   usePurchaseOrderMutations,
-  usePurchaseOrders
+  usePurchaseOrders,
+  useUser
 } from 'npm-pkg-hook'
 import {
   AwesomeModal,
@@ -22,7 +24,9 @@ import {
   type JSX,
   type ReactNode,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState
 } from 'react'
 
@@ -296,14 +300,20 @@ const renderOrderLines = (
  * por sí mismas.
  */
 export const PurchaseOrdersView = (): JSX.Element => {
+  const router = useRouter()
+  const searchParams = useSearchParams()
   const { sendNotification } = useContext(Context)
-  const { canOperation } = useAccess()
+  const { canOperation, ready, storeId } = useAccess()
+  const [sessionUser] = useUser('')
+  const sessionUserId = (sessionUser as { id?: string | null } | null | undefined)?.id
+  // Mismo ámbito con que lo escribe el catálogo del proveedor: comercio y usuario de la sesión.
+  const catalogPrefillKey = storeId && sessionUserId ? `supplier-catalog-purchase-prefill:${storeId}:${sessionUserId}` : null
 
   const [status, setStatus] =
     useState<PurchaseOrderStatus | null>(null)
 
   const [editing, setEditing] =
-    useState<{ order: PurchaseOrder | null } | null>(null)
+    useState<{ order: PurchaseOrder | null, prefill?: { thirdPartyId: string, unitIds: string[] } } | null>(null)
 
   const [detail, setDetail] =
     useState<PurchaseOrder | null>(null)
@@ -315,6 +325,34 @@ export const PurchaseOrdersView = (): JSX.Element => {
 
   const list = usePurchaseOrders({ status })
   const mutations = usePurchaseOrderMutations()
+
+  // Cada dirección se atiende una sola vez: un cambio de identidad de las dependencias no vuelve a crear el prefill ni reinicia el formulario.
+  const handledQuery = useRef<string | null>(null)
+  const queryKey = searchParams.toString()
+
+  useEffect(() => {
+    if (handledQuery.current === queryKey) {return}
+    if (searchParams.get('catalog') !== '1') { handledQuery.current = queryKey; return }
+    // Permisos o sesión aún cargando: se decide cuando estén disponibles.
+    if (!ready || !catalogPrefillKey) {return}
+    handledQuery.current = queryKey
+    // Sin permiso no se abre el formulario: se limpia la selección y la dirección.
+    const raw = canOperation('createPurchaseOrder') ? sessionStorage.getItem(catalogPrefillKey) : null
+    if (raw) {
+      try {
+        const value = JSON.parse(raw) as { flow?: unknown, thirdPartyId?: unknown, unitIds?: unknown }
+        // La selección para compra directa pertenece a otro formulario.
+        if (value.flow === 'ORDER' && typeof value.thirdPartyId === 'string' && Array.isArray(value.unitIds) && value.unitIds.every(id => typeof id === 'string')) {
+          setEditing({ order: null, prefill: { thirdPartyId: value.thirdPartyId, unitIds: value.unitIds as string[] } })
+          return
+        }
+      } catch {
+        sendNotification({ title: 'No se pudo recuperar la selección', description: 'Abre la orden de compra y agrega los productos nuevamente.', backgroundColor: 'warning' })
+      }
+    }
+    sessionStorage.removeItem(catalogPrefillKey)
+    router.replace('/purchases/orders')
+  }, [canOperation, catalogPrefillKey, queryKey, ready, router, searchParams, sendNotification])
 
   const blocked = list.loading || mutations.saving
 
@@ -684,9 +722,16 @@ export const PurchaseOrdersView = (): JSX.Element => {
       {/* Creación y edición */}
 
       <PurchaseOrderForm
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setEditing(null)
+          if (editing?.prefill) {
+            if (catalogPrefillKey) {sessionStorage.removeItem(catalogPrefillKey)}
+            router.replace('/purchases/orders')
+          }
+        }}
         onSubmit={save}
         order={editing?.order ?? null}
+        prefill={editing?.prefill}
         show={editing !== null}
         submitting={mutations.saving}
       />

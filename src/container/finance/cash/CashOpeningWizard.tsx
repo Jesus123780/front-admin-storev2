@@ -4,7 +4,7 @@ import type {
  CashRegister, FinancialKind, FinancialMethod 
 } from 'npm-pkg-hook';
 import {
- AlertInfo, Button, CashDenominationCounter, countCashMinor, formatCashMinor, InputHooks, NewSelect, Stepper, Text 
+ AlertInfo, Button, CashDenominationCounter, countCashMinor, formatCashMinor, Icon, InputHooks, NewSelect, Stepper, Text, Tooltip 
 } from 'pkg-components';
 import React, {
  useId, useMemo, useState 
@@ -45,6 +45,44 @@ interface CashOpeningWizardProps {
     onSubmit: () => Promise<unknown> | void;
 }
 const STEPS = ['Contar efectivo', 'Medios de pago', 'Origen y confirmar'];
+
+interface StepTitleProps {
+    icon: string;
+    title: string;
+    help: string;
+}
+
+/** Título de paso con icono y ayuda contextual. */
+const StepTitle = ({ icon, title, help }: StepTitleProps) => (
+    <div className={styles.stepTitle}>
+        <span aria-hidden='true' className={styles.stepIcon}><Icon color='currentColor' icon={icon} size={18} /></span>
+        <Text as='h3' font='semibold'>{title}</Text>
+        <Tooltip portal position='top' text={help}>
+            <button aria-label={`Ayuda: ${title}`} className={styles.tooltipTrigger} type='button'><Icon color='currentColor' icon='IconInfo' size={16} /></button>
+        </Tooltip>
+    </div>
+);
+
+interface MetricProps {
+    icon: string;
+    label: string;
+    help: string;
+    value: string;
+}
+
+/** Métrica con icono y tooltip explicativo. */
+const Metric = ({ icon, label, help, value }: MetricProps) => (
+    <div className={styles.metricCard}>
+        <div className={styles.metricLabel}>
+            <Icon color='currentColor' icon={icon} size={16} />
+            <Text as='small' color='gray'>{label}</Text>
+            <Tooltip portal position='top' text={help}>
+                <button aria-label={`Ayuda: ${label}`} className={styles.tooltipTrigger} type='button'><Icon color='currentColor' icon='IconInfo' size={14} /></button>
+            </Tooltip>
+        </div>
+        <strong>{value}</strong>
+    </div>
+);
 export function CashOpeningWizard({ register, counts, onCountsChange, methods, selectedPaymentIds, onSelectedPaymentChange, canClassify, onClassify, onManageMethods, methodsReady, source, onSourceChange, previousSessionId, previousRetainedMinor, previousReady, forcePrevious = false, reference, onReferenceChange, notes, onNotesChange, disabled = false, submitting = false, serverError, onValidationError, onSubmit }: CashOpeningWizardProps) {
     const titleId = useId();
     const [step, setStep] = useState<OpeningStep>(0);
@@ -120,13 +158,13 @@ export function CashOpeningWizard({ register, counts, onCountsChange, methods, s
             {step === 0 && (
                 <div className={styles.stepContent}>
                     <div className={styles.stepIntro}>
-                        <Text as='h3' font='semibold'>Cuenta el dinero real</Text>
+                        <StepTitle icon='IconBanknote' title='Cuenta el dinero real' help='Registra billetes y monedas que tienes físicamente. No copies la base sugerida.' />
                         <Text as='p' color='gray'>No copies la base sugerida: registra las cantidades de billetes y monedas que tienes físicamente.</Text>
                     </div>
                     <div className={styles.metrics}>
-                        <div><Text as='small' color='gray'>Base mínima</Text><strong>{formatCashMinor(register.minimumFloatMinor)}</strong></div>
-                        <div><Text as='small' color='gray'>Base sugerida</Text><strong>{formatCashMinor(register.defaultFloatMinor)}</strong></div>
-                        <div><Text as='small' color='gray'>Total contado</Text><strong>{formatCashMinor(countedMinor)}</strong></div>
+                        <Metric icon='IconLock' label='Base mínima' help='No se puede abrir el turno con menos de este monto.' value={formatCashMinor(register.minimumFloatMinor)} />
+                        <Metric icon='IconWallet' label='Base sugerida' help='Monto que se propone dejar en la caja al abrir.' value={formatCashMinor(register.defaultFloatMinor)} />
+                        <Metric icon='IconCashRegister' label='Total contado' help='Suma de lo que estás contando ahora.' value={formatCashMinor(countedMinor)} />
                     </div>
                     <div className={styles.denominationContainer}>
                         <CashDenominationCounter value={counts} onChange={onCountsChange} disabled={disabled || submitting} />
@@ -134,12 +172,15 @@ export function CashOpeningWizard({ register, counts, onCountsChange, methods, s
                 </div>
             )}
             {step === 1 && (
+                <div className={styles.stepContent}>
+                    <StepTitle icon='IconWallet' title='Medios de pago del turno' help='Marca los medios que aceptarás en este turno. Solo los marcados aparecen en el POS.' />
                 <CashPaymentSetup methods={methods} selectedIds={selectedPaymentIds} onSelectedChange={onSelectedPaymentChange} mode='opening' disabled={disabled || submitting || !methodsReady} canClassify={canClassify} onClassify={onClassify} onManageMethods={onManageMethods} />
+                </div>
             )}
             {step === 2 && (
                 <div className={styles.stepContent}>
                     <div className={styles.stepIntro}>
-                        <Text as='h3' font='semibold'>Documenta el origen de la base</Text>
+                        <StepTitle icon='IconInvoice' title='Documenta el origen de la base' help='Indica de dónde sale el fondo inicial. Es obligatorio para la trazabilidad del turno.' />
                         <Text as='p' color='gray'>Este dinero no es una venta. Para mantener trazabilidad, registra de dónde proviene.</Text>
                     </div>
                     <div className={styles.originGrid}>
@@ -164,9 +205,9 @@ export function CashOpeningWizard({ register, counts, onCountsChange, methods, s
                         <aside className={styles.openingReview}>
                             <Text as='h3' font='semibold'>Resumen del turno</Text>
                             <dl>
-                                <div><dt>Caja</dt><dd>{register.name}</dd></div>
-                                <div><dt>Fondo inicial</dt><dd>{formatCashMinor(countedMinor)}</dd></div>
-                                <div><dt>Medios habilitados</dt><dd>{availableNames.length} seleccionados</dd></div>
+                                <div><dt><Icon color='currentColor' icon='IconCashRegister' size={14} /> Caja</dt><dd>{register.name}</dd></div>
+                                <div><dt><Icon color='currentColor' icon='IconBanknote' size={14} /> Fondo inicial</dt><dd>{formatCashMinor(countedMinor)}</dd></div>
+                                <div><dt><Icon color='currentColor' icon='IconWallet' size={14} /> Medios habilitados</dt><dd>{availableNames.length} seleccionados</dd></div>
                             </dl>
                             <ul className={styles.reviewMethods}>{availableNames.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul>
                             <Text as='p' color='gray'>Esta selección se guardará en la sesión. Solo los medios elegidos aparecerán en el POS.</Text>
@@ -177,14 +218,14 @@ export function CashOpeningWizard({ register, counts, onCountsChange, methods, s
             {visibleIssue && <AlertInfo type='error' message={visibleIssue.message} />}
             {serverError && <AlertInfo type='error' message={serverError} />}
             <footer className={styles.wizardActions}>
-                <Button type='button' title='Volver' primary={false} className={styles.secondary} onClick={() => moveTo(step - 1)} disabled={step === 0 || disabled || submitting}>Volver</Button>
+                <Tooltip portal position='top' text={step === 0 ? 'Estás en el primer paso.' : 'Regresa al paso anterior. Tus datos se conservan.'}><Button type='button' title='Volver' primary={false} className={styles.secondary} onClick={() => moveTo(step - 1)} disabled={step === 0 || disabled || submitting}><Icon color='currentColor' icon='IconArrowLeft' size={14} /> Volver</Button></Tooltip>
                 <Text as='small' color='gray'>Los datos se conservan al cambiar de paso.</Text>
                 {step < 2 ? (
-                    <Button type='button' title='Continuar' primary className={styles.primary} onClick={() => moveTo(step + 1)} disabled={disabled || submitting}>Continuar</Button>
+                    <Tooltip portal position='top' text='Pasa al siguiente paso. Tus datos se conservan.'><Button type='button' title='Continuar' primary className={styles.primary} onClick={() => moveTo(step + 1)} disabled={disabled || submitting}>Continuar <Icon color='currentColor' icon='IconArrowRight' size={14} /></Button></Tooltip>
                 ) : (
-                    <Button type='button' title='Confirmar apertura' primary className={styles.primary} onClick={submit} disabled={disabled || submitting} loading={submitting}>
+                    <Tooltip portal position='top' text={disabled ? 'Revisa los avisos de la caja: algún dato impide abrir el turno.' : `Registra la apertura con ${formatCashMinor(countedMinor)} como fondo inicial.`}><Button type='button' title='Confirmar apertura' primary className={styles.primary} onClick={submit} disabled={disabled || submitting} loading={submitting}>
                         {submitting ? 'Registrando apertura…' : `Confirmar apertura · ${formatCashMinor(countedMinor)}`}
-                    </Button>
+                    </Button></Tooltip>
                 )}
             </footer>
         </section>

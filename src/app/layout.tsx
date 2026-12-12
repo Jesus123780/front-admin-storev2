@@ -5,6 +5,7 @@
 import 'pkg-components/globals'
 import './user-preferences.css'
 
+import dynamic from 'next/dynamic'
 import { usePathname } from 'next/navigation'
 import Script from 'next/script'
 import { ErrorBoundary } from 'pkg-components'
@@ -13,7 +14,6 @@ import { useEffect, useState } from 'react'
 import { ElectronUpdateModal } from '@/components/ElectronUpdateModal'
 import { LoadingProvider } from '@/components/Loader/Context/Context'
 import { Loader } from '@/components/Loader/index'
-import { MemoLayout } from '@/container/Layout'
 import Context from '@/context/Context'
 import { VISUAL_PREFERENCES_BOOT_SCRIPT } from '@/utils/preferences/userPreferences'
 import { isWithoutLayout } from '@/utils/routes/layoutlessRoutes'
@@ -21,6 +21,12 @@ import { isWithoutLayout } from '@/utils/routes/layoutlessRoutes'
 import Auth from '../../apollo/Auth'
 import ApolloClientProvider from './providers/ApolloProvider'
 import QueryProvider from './providers/QueryProvider'
+
+// Public routes do not render the admin shell or need its component styles.
+const MemoLayout = dynamic(
+  () => import('@/container/Layout').then(module => module.MemoLayout),
+  { loading: () => <Loader /> }
+)
 
 export default function RootLayout({
   children

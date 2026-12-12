@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  buildRequestedMetricIds,
   buildSalesPeriodFilter,
   buildSalesTrendModel,
   type DashboardFilterInput,
@@ -11,6 +12,7 @@ import {
   type SalesPeriodPreset,
   type SalesTrendMode,
   toLocalYMD,
+  useDashboardMetricCatalog,
   useDateFormat,
   useSalesTrend
 } from 'npm-pkg-hook'
@@ -39,9 +41,13 @@ import {
   PREVIOUS_SERIES_ID,
   PREVIOUS_STYLE
 } from './config'
+import styles from './financialMetrics.module.css'
+import { FinancialMetricsPanel } from './FinancialMetricsPanel'
 import {
   bucketAxisLabel, bucketTooltipLabel, rangeDays, rangeLabel
 } from './labels'
+import { ProfitabilityTable } from './ProfitabilityTable'
+import { useFinancialSelection } from './useFinancialSelection'
 
 /** The period is owned by the host screen (the dashboard's global filter). */
 const HOST_PERIOD = 'host'
@@ -102,11 +108,25 @@ export const SalesTrendChart = ({
   )
   const activeFilter = period === HOST_PERIOD ? filter : ownFilter ?? undefined
 
+  // The server catalog drives the financial metrics. Without it (or without a
+  // selection) the request is the previous one and the view is unchanged.
+  const [catalog] = useDashboardMetricCatalog()
+  const financial = useFinancialSelection(catalog)
+  const requestedMetrics = useMemo(
+    () => buildRequestedMetricIds(financial.selected, catalog),
+    [financial.selected, catalog]
+  )
+
   const [trend, {
     loading, error, refetch, refreshing, isOffline
-  }] = useSalesTrend(activeFilter ?? {}, { granularity, skip: !activeFilter })
+  }] = useSalesTrend(activeFilter ?? {}, { granularity, skip: !activeFilter, metrics: requestedMetrics })
 
-  const model = useMemo(() => buildSalesTrendModel(trend, mode), [trend, mode])
+  // A payload fetched before the metrics were requested carries none: do not read it as "no figure".
+  const hasFinancialPayload = Array.isArray(trend?.metrics)
+  const model = useMemo(
+    () => buildSalesTrendModel(trend, mode, catalog, hasFinancialPayload ? requestedMetrics : []),
+    [trend, mode, catalog, hasFinancialPayload, requestedMetrics]
+  )
 
   const formatValue = useCallback((metric: Pick<SalesMetric, 'unit'>, value: number | null): string => {
     if (value === null) {return '—'}
@@ -317,7 +337,7 @@ export const SalesTrendChart = ({
   const emptyChart = !model || model.isEmpty
   const showBars = allowBars && chartType === 'bar' && !emptyChart && primary !== null && active.length > 0
 
-  return (
+  const card = (
     <MetricTrendCard
       breakdown={hasPayload
         ? {
@@ -409,5 +429,36 @@ export const SalesTrendChart = ({
         />
           )}
     </MetricTrendCard>
+  )
+
+  if (catalog.length === 0) {return card}
+
+  const financialStatus = requestedMetrics.length === 0 || hasFinancialPayload
+    ? 'ready'
+    : error ? (isOffline ? 'offline' : 'error') : 'loading'
+  const showProfitability = catalog.some((definition) => definition.group === 'PROFITABILITY')
+
+  return (
+    <div className={styles.stack}>
+      {card}
+      <FinancialMetricsPanel
+        catalog={catalog}
+        compare={compare}
+        currency={currency}
+        errorMessage={customIncomplete ? undefined : error?.message}
+        labels={labels}
+        model={model}
+        onRetry={() => { void refetch() }}
+        onToggle={financial.toggle}
+        periodLabel={periodLabel}
+        refreshing={refreshing}
+        selected={financial.selected}
+        status={financialStatus}
+        tooltipLabels={tooltipLabels}
+        trend={hasFinancialPayload ? trend : undefined}
+        warning={financial.warning}
+      />
+      {showProfitability && <ProfitabilityTable currency={currency} filter={activeFilter} />}
+    </div>
   )
 }

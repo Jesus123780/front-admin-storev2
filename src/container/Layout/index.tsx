@@ -104,6 +104,11 @@ const Categories = dynamic(() => import('../categories').then(module => module.C
 const Clients = dynamic(() => import('../clients').then(module => module.Clients))
 const CreateSales = dynamic(() => import('../orders/create').then(module => module.CreateSales))
 
+const preloadCreateSales = () => {
+  // Webpack comparte la descarga con el import del componente dinámico.
+  void import('../orders/create').catch(() => undefined)
+}
+
 /**
  * Monta CreateSales cuando el modal se abrió alguna vez O cuando una página
  * (catálogo de productos) registró su hueco para el punto de venta embebido;
@@ -1207,6 +1212,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           userSubscription={userSubscription}
           salesOpen={salesOpen}
           canCreateSale={canCreateSale}
+          onSalesIntent={preloadCreateSales}
           settingsHref={settingsHref}
           showOrders={canSeeOrders}
           showActivity={canSeeNotifications || canSeeFinance}
@@ -1215,7 +1221,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           setSalesOpen={setSalesOpen}
           theme={theme}
           toggleTheme={handleToggleTheme}
-          levelSlot={idStore && !temporaryStoreSession ? <MerchantLevelHeader compact={isTablet} /> : undefined}
+          levelSlot={idStore && !temporaryStoreSession ? <MerchantLevelHeader key={dataUser?.id} compact={isTablet} paused={salesOpen} /> : undefined}
           storeSlot={(
             <StoreSwitcher
               controller={storeSwitch}

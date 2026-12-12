@@ -53,7 +53,12 @@ jest.mock('npm-pkg-hook', () => ({
   useSaleCancellationFollowUps: () => ({ followUps, loading: false, error: undefined, refetch: followUpsRefetch }),
   useSaleCancellationLedger: () => ({ rows: [], summary: null, loading: false, error: undefined, refetch: jest.fn() })
 }))
+// useFinancialLeaveGuard navega en cliente con el router de la app.
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }))
 jest.mock('pkg-components', () => ({
+  AwesomeModal: jest.requireActual('pkg-components/stories/molecules/Modal').AwesomeModal,
+  Button: ({ children, primary, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean }) => <button {...props} data-primary={primary ? 'true' : undefined}>{children}</button>,
+  Text: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
   ...jest.requireActual('pkg-components/utils/numberLocale'),
   RefundProductList: jest.requireActual('pkg-components/stories/organisms/RefundProductList').RefundProductList,
   AlertInfo: jest.requireActual('pkg-components/stories/molecules/AlertInfo').AlertInfo,

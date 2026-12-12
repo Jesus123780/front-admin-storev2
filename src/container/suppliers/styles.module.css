@@ -88,16 +88,15 @@
   color: var(--color-feedback-error-dark, #b00020);
 }
 
-.pager {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-  justify-content: flex-end;
-}
-
 .dialog {
   max-width: 860px;
   width: 95vw;
+}
+
+.dialogFullWidth[role='dialog'] {
+  max-width: none;
+  min-width: 0;
+  width: 100%;
 }
 
 .dialogBody {
@@ -135,6 +134,57 @@
   gap: 8px;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
 }
+
+.taxHeading,
+.fieldLabelWithHelp {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.taxHeading { justify-content: space-between; }
+
+.flagItem {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tooltipTrigger {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-icons-gray, #666);
+  cursor: help;
+  display: inline-flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  min-height: 28px;
+  min-width: 28px;
+  padding: 4px;
+}
+
+.tooltipTrigger:focus-visible {
+  outline: 2px solid var(--color-secondary-blue, #236bfe);
+  outline-offset: 2px;
+}
+
+.taxChange {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.taxChangeBanner {
+  background: var(--color-background, #fff);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.fieldLabelWithHelp { justify-content: space-between; }
 
 .notice {
   background: var(--color-feedback-warning-light, #fff8e1);
@@ -193,7 +243,7 @@
 .supplierRow {
   display: grid;
   grid-template-columns: var(--table-grid-template);
-  align-items: stretch;
+  align-items: center;
   min-width: 0;
   border-bottom: 1px solid rgba(128, 128, 128, 0.12);
   transition: background-color 160ms ease;
@@ -207,6 +257,8 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
+  /* Las etiquetas ocupan su contenido, no el ancho de la columna. */
+  align-items: flex-start;
   gap: 4px;
   width: 100%;
   min-width: 0;
@@ -225,20 +277,49 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 12px;
+  flex-wrap: nowrap;
+  gap: 6px;
   width: 100%;
+  white-space: nowrap;
+}
+
+.actions > * {
+  flex: 0 0 auto;
+}
+
+.copyableValue {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.copyableValue > :first-child {
+  flex: 0 0 auto;
+}
+
+.copyValueAction {
+  display: inline-flex;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
 }
 
 .link {
+  align-items: center;
   background: transparent;
   border: none;
   cursor: pointer;
+  display: inline-flex;
+  height: 36px;
+  justify-content: center;
   font: inherit;
-  padding: 6px;
+  padding: 4px;
   color: inherit;
   border-radius: 6px;
   transition: background-color 160ms ease;
+  width: 36px;
 }
 
 .link:hover:not(:disabled) {
@@ -289,4 +370,76 @@
   .link {
     transition: none;
   }
+}
+
+
+/* El stepper de producto administra su propio scroll; el modal solo reserva su altura. */
+.productCreationBody {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  gap: 8px;
+  overflow: hidden;
+  padding: 0 16px;
+}
+
+.productSupplierDetails {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-neutral-gray);
+}
+
+.productCommercialGrid {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+}
+
+.productCreationBody > :last-child {
+  flex: 1 1 0;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+}
+
+@media (max-width: 768px) {
+  .productCreationBody {
+    padding: 0 8px;
+  }
+
+  .productSupplierDetails {
+    padding-inline: 8px;
+  }
+
+  .productCommercialGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Formulario de condiciones de compra: una vista propia, con campos de la misma altura. */
+.linkForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.linkFormGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.linkFormActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }

@@ -1,81 +1,121 @@
 import {
- act, render, screen 
+  act, render, screen
 } from '@testing-library/react'
 
 import { MerchantLevelHeader } from './MerchantLevelHeader'
 
-const mockSummary = jest.fn()
+const mockQuery = jest.fn()
 const mockAccess = jest.fn()
-let signal: ((event: { topics: string[] }) => void) | null = null
-const refetch = jest.fn(() => Promise.resolve())
+const mockClient = { query: mockQuery }
 
-jest.mock('npm-pkg-hook', () => ({
-  useRewardsLevelSummary: (...args: unknown[]) => mockSummary(...args),
-  useCashRealtime: (_store: string, _enabled: boolean, onSignal: (event: { topics: string[] }) => void) => { signal = onSignal }
-}))
+jest.mock('@apollo/client', () => ({ useApolloClient: () => mockClient }))
+jest.mock('npm-pkg-hook', () => {
+  const { gql } = jest.requireActual('@apollo/client')
+  return { REWARDS_LEVEL_SUMMARY: gql`query RewardsLevelSummary { rewardsProfile { storeId } }` }
+})
 jest.mock('@/context/AccessContext', () => ({ useAccess: () => mockAccess() }))
 jest.mock('pkg-components', () => ({
-  MerchantLevelChip: ({ level, xp, next, remainingXp, attention, compact }: { level: { name: string }; xp: string; next: { name: string } | null; remainingXp: string | null; attention: string | null; compact: boolean }) => (
+  MerchantLevelChip: ({ level, xp, next, remainingXp, attention, compact }: { level: { name: string }, xp: string, next: { name: string } | null, remainingXp: string | null, attention: string | null, compact: boolean }) => (
     <a href='/rewards'>{`${level.name} ${xp} XP → ${next?.name ?? '-'} faltan ${remainingXp ?? '-'} ${attention ?? 'ok'}${compact ? ' compacto' : ''}`}</a>
   )
 }))
 
-const profile = (features: Array<{ key: string; state: string }> = [{ key: 'whatsapp.access', state: 'PROVISIONAL' }], storeId = 'a') => ({
-  data: { rewardsProfile: { storeId, xp: '1500', pausedXp: '0', remainingXp: '3500', progressBasisPoints: 0, level: { code: 'silver', name: 'Plata', color: '#999', icon: 'medal' }, next: { code: 'gold', name: 'Oro' }, features } },
-  refetch
+const profile = (features: Array<{ key: string, state: string }> = [{ key: 'whatsapp.access', state: 'PROVISIONAL' }], storeId = 'a') => ({
+  data: { rewardsProfile: { storeId, xp: '1500', pausedXp: '0', remainingXp: '3500', progressBasisPoints: 0, level: { code: 'silver', name: 'Plata', color: '#999', icon: 'medal' }, next: { code: 'gold', name: 'Oro' }, features } }
 })
+
+const advance = async (ms: number) => {
+  await act(async () => { jest.advanceTimersByTime(ms) })
+}
 
 beforeEach(() => {
   jest.useFakeTimers()
-  refetch.mockClear()
+  mockQuery.mockReset().mockResolvedValue(profile())
   mockAccess.mockReturnValue({ storeId: 'a', can: () => true })
 })
 afterEach(() => jest.useRealTimers())
 
-it('shows the backend level, XP and distance to the next level', () => {
-  mockSummary.mockReturnValue(profile())
-  render(<MerchantLevelHeader />)
+it('reads once after startup, with no polling or refresh on focus', async () => {
+  const { rerender } = render(<MerchantLevelHeader />)
+  expect(mockQuery).not.toHaveBeenCalled()
+  await advance(2_000)
+  expect(mockQuery).toHaveBeenCalledTimes(1)
+  expect(mockQuery).toHaveBeenCalledWith(expect.objectContaining({
+    fetchPolicy: 'no-cache',
+    context: expect.objectContaining({ rewardsScope: 'a', queryDeduplication: false })
+  }))
   expect(screen.getByRole('link').textContent).toBe('Plata 1.500 XP → Oro faltan 3.500 ok')
-})
-
-it('flags benefits in grace period or paused, paused first', () => {
-  mockSummary.mockReturnValue(profile([{ key: 'a', state: 'GRACE_PERIOD' }]))
-  const { rerender } = render(<MerchantLevelHeader />)
-  expect(screen.getByRole('link').textContent).toContain('GRACE_PERIOD')
-  mockSummary.mockReturnValue(profile([{ key: 'a', state: 'GRACE_PERIOD' }, { key: 'b', state: 'RESTRICTED' }]))
+  rerender(<MerchantLevelHeader compact paused />)
+  expect(screen.getByRole('link').textContent).toContain('compacto')
   rerender(<MerchantLevelHeader compact />)
-  expect(screen.getByRole('link').textContent).toContain('RESTRICTED compacto')
+  act(() => { window.dispatchEvent(new Event('focus')) })
+  await advance(120_000)
+  expect(mockQuery).toHaveBeenCalledTimes(1)
 })
 
-it('signals paused XP after the only sale was refunded (current level already lowered by the backend)', () => {
-  const p = profile([{ key: 'a', state: 'PROVISIONAL' }])
-  mockSummary.mockReturnValue({ ...p, data: { rewardsProfile: { ...p.data.rewardsProfile, xp: '0', pausedXp: '100', level: { code: 'beginner', name: 'Principiante', color: '#999', icon: 'seed' }, next: { code: 'iron', name: 'Hierro' }, remainingXp: '100' } } })
-  render(<MerchantLevelHeader />)
-  expect(screen.getByRole('link').textContent).toBe('Principiante 0 XP → Hierro faltan 100 XP_PAUSED')
-})
-
-it('is hidden without settings.read, while loading or for another store, and never queries without permission', () => {
-  mockAccess.mockReturnValue({ storeId: 'a', can: () => false })
-  mockSummary.mockReturnValue(profile())
+it('defers the read when the POS opens before the background load', async () => {
   const { rerender } = render(<MerchantLevelHeader />)
-  expect(screen.queryByRole('link')).toBeNull()
-  expect(mockSummary).toHaveBeenLastCalledWith('a', false)
-  mockAccess.mockReturnValue({ storeId: 'a', can: () => true })
-  mockSummary.mockReturnValue({ data: undefined, refetch })
+  await advance(1_000)
+  rerender(<MerchantLevelHeader paused />)
+  await advance(60_000)
+  expect(mockQuery).not.toHaveBeenCalled()
   rerender(<MerchantLevelHeader />)
-  expect(screen.queryByRole('link')).toBeNull()
-  mockSummary.mockReturnValue(profile(undefined, 'b'))
-  rerender(<MerchantLevelHeader />)
+  await advance(2_000)
+  expect(mockQuery).toHaveBeenCalledTimes(1)
+})
+
+it('does not query without settings.read', async () => {
+  mockAccess.mockReturnValue({ storeId: 'a', can: () => false })
+  render(<MerchantLevelHeader />)
+  await advance(60_000)
+  expect(mockQuery).not.toHaveBeenCalled()
   expect(screen.queryByRole('link')).toBeNull()
 })
 
-it('refreshes shortly after a committed sale signal, not on other topics', () => {
-  mockSummary.mockReturnValue(profile())
+it('discards results from the previous store after switching', async () => {
+  let resolvePrevious: ((result: ReturnType<typeof profile>) => void) | undefined
+  mockQuery.mockReturnValueOnce(new Promise(resolve => { resolvePrevious = resolve }))
+  const { rerender } = render(<MerchantLevelHeader />)
+  await advance(2_000)
+  mockAccess.mockReturnValue({ storeId: 'b', can: () => true })
+  mockQuery.mockResolvedValueOnce(profile([{ key: 'a', state: 'RESTRICTED' }], 'b'))
+  rerender(<MerchantLevelHeader />)
+  await act(async () => { resolvePrevious?.(profile()) })
+  expect(screen.queryByRole('link')).toBeNull()
+  await advance(2_000)
+  expect(mockQuery).toHaveBeenCalledTimes(2)
+  expect(mockQuery).toHaveBeenLastCalledWith(expect.objectContaining({
+    context: expect.objectContaining({ rewardsScope: 'b' })
+  }))
+  expect(screen.getByRole('link').textContent).toContain('RESTRICTED')
+})
+
+it('shows paused XP from the backend', async () => {
+  const p = profile()
+  mockQuery.mockResolvedValue({ data: { rewardsProfile: { ...p.data.rewardsProfile, xp: '0', pausedXp: '100' } } })
   render(<MerchantLevelHeader />)
-  act(() => { signal?.({ topics: ['SESSION'] }) })
-  act(() => { jest.advanceTimersByTime(3_000) })
-  expect(refetch).not.toHaveBeenCalled()
-  act(() => { signal?.({ topics: ['SALES'] }); signal?.({ topics: ['SALES', 'PAYMENTS'] }) })
-  act(() => { jest.advanceTimersByTime(3_000) })
-  expect(refetch).toHaveBeenCalledTimes(1)
+  await advance(2_000)
+  expect(screen.getByRole('link').textContent).toContain('XP_PAUSED')
+})
+
+it('stays out of Apollo refetches of active queries', async () => {
+  const {
+    ApolloClient, ApolloLink, InMemoryCache, Observable
+  } = jest.requireActual<typeof import('@apollo/client')>('@apollo/client')
+  const operations: string[] = []
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(operation => new Observable(observer => {
+      operations.push(operation.operationName)
+      observer.next(profile())
+      observer.complete()
+    }))
+  })
+  mockQuery.mockImplementation(options => client.query(options))
+
+  render(<MerchantLevelHeader />)
+  await advance(2_000)
+  await act(async () => { await client.refetchQueries({ include: 'active' }) })
+  expect(operations).toEqual(['RewardsLevelSummary'])
+  client.stop()
 })

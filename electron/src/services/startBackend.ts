@@ -6,6 +6,20 @@ import { logEvent } from '../runtime/log'
 
 /** Must match front-back-server/src/shared/infrastructure/runtime/orchestration.ts */
 export const READY_PREFIX = 'POS_READY '
+/** Must match front-back-server/src/shared/infrastructure/runtime/orchestration.ts */
+export const DB_LOCKED_PREFIX = 'POS_DB_LOCKED '
+/** Error code of a start refused because another live server holds the database. */
+export const DB_LOCKED_CODE = 'POS_DB_LOCKED'
+
+export interface DbLockOwner {
+  pid: number
+  startedAt: string | null
+}
+
+/** Start failure; `lockOwner` is set when the code is DB_LOCKED_CODE. */
+export interface BackendStartError extends NodeJS.ErrnoException {
+  lockOwner?: DbLockOwner
+}
 
 export interface BackendReady {
   pid: number
@@ -79,6 +93,17 @@ export const parseReadyLine = (line: string): BackendReady | null => {
   }
 }
 
+export const parseDbLockedLine = (line: string): DbLockOwner | null => {
+  if (!line.startsWith(DB_LOCKED_PREFIX)) {return null}
+  try {
+    const data = JSON.parse(line.slice(DB_LOCKED_PREFIX.length)) as { pid?: unknown, startedAt?: unknown }
+    if (typeof data.pid !== 'number' || !Number.isInteger(data.pid) || data.pid <= 0) {return null}
+    return { pid: data.pid, startedAt: typeof data.startedAt === 'string' ? data.startedAt : null }
+  } catch {
+    return null
+  }
+}
+
 /** Only error codes of backend diagnostics are surfaced (no payloads, no secrets). */
 const DIAGNOSTIC = /\b(EADDRINUSE|EACCES|ECONNREFUSED|ENOENT|SQLITE_[A-Z]+)\b/
 
@@ -109,6 +134,7 @@ export function startBackendProcess(options: StartBackendOptions): Promise<Backe
   })
 
   let lastDiagnostic: string | undefined
+  let lockOwner: DbLockOwner | undefined
   const stderr = createInterface({ input: child.stderr })
   // 'exit' can precede the last stderr lines: wait for the stream (bounded).
   const stderrDrained = new Promise<void>((resolve) => {
@@ -116,6 +142,12 @@ export function startBackendProcess(options: StartBackendOptions): Promise<Backe
     void exited.then(() => setTimeout(resolve, 500).unref())
   })
   stderr.on('line', (line) => {
+    const owner = parseDbLockedLine(line)
+    if (owner) {
+      lockOwner = owner
+      logEvent('backend', 'db_locked', { ownerPid: owner.pid, ownerStartedAt: owner.startedAt })
+      return
+    }
     const match = DIAGNOSTIC.exec(line)
     if (match) {
       lastDiagnostic = match[1]
@@ -176,8 +208,11 @@ export function startBackendProcess(options: StartBackendOptions): Promise<Backe
     })
     void Promise.all([exited, stderrDrained]).then(([code]) => {
       // Exposes e.g. EADDRINUSE so the caller retries on another port only when it helps.
-      const error: NodeJS.ErrnoException = new Error(`El backend terminó antes de estar disponible (código ${code ?? 'n/a'})`)
-      if (lastDiagnostic) {error.code = lastDiagnostic}
+      const error: BackendStartError = new Error(`El backend terminó antes de estar disponible (código ${code ?? 'n/a'})`)
+      if (lockOwner) {
+        error.code = DB_LOCKED_CODE
+        error.lockOwner = lockOwner
+      } else if (lastDiagnostic) {error.code = lastDiagnostic}
       fail(error)
     })
   })

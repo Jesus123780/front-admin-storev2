@@ -28,6 +28,42 @@
     box-sizing: border-box;
 }
 
+/* En modales embebidos el ancho útil depende del contenedor, no del viewport. */
+.food_component_embedded {
+    container-type: inline-size;
+}
+
+.food_component_embedded .product_details {
+    grid-template-areas:
+        'form stock'
+        'extras side';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container (min-width: 1080px) {
+    .food_component_embedded .product_details {
+        grid-template-areas:
+            'form stock side'
+            'form stock extras';
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(220px, 0.72fr);
+    }
+
+    .food_component_embedded .product_side {
+        position: static;
+    }
+}
+
+@container (max-width: 640px) {
+    .food_component_embedded .product_details {
+        grid-template-areas: 'form' 'stock' 'side' 'extras';
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .food_component_embedded .product_side {
+        position: static;
+    }
+}
+
 /* =========================================================
    STEP HEADER (sticky top)
    ========================================================= */

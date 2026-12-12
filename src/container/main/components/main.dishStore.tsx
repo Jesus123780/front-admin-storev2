@@ -5,13 +5,7 @@ import {
     useStore,
     useUser
 } from 'npm-pkg-hook'
-import {
- Column,
- Divider,
- getGlobalStyle,
- Row,
- Text
-} from 'pkg-components'
+import { Text } from 'pkg-components'
 import React, { useCallback } from 'react'
 
 import styles from '../styles.module.css'
@@ -51,36 +45,31 @@ export const DishStore = () => {
         value: nameStore ?? 'Store',
       })
     return (
-        <div onClick={handleCardClick} className={styles.main__card}>
+        <div onClick={handleCardClick} className={styles.main__card} role="button" tabIndex={0}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleCardClick() } }}
+        >
             <div className={styles['main__user-email']}>
                 <div
+                    aria-hidden="true"
                     className={styles.image_profile}
                     style={{
                         backgroundColor: bgColor,
-                        fontSize: `${Math.round(60 / 100 * 37)}px`,
                         color: color,
-                        boxShadow: '0px 3px 8px rgba(18, 18, 18, 0.04), 0px 1px 1px rgba(18, 18, 18, 0.02)',
                         borderColor: `${borderColor}50`,
-                        borderWidth: 1,
-                        borderStyle: 'solid',
                     }}
                 >
                     {displayText}
                 </div>
-                <Column>
-                    <Row>
-                        <Text size="xl" weight="bold">
-                            Bienvenido,{' '}
-                            <Text size="md" weight="light">
-                                {storeName || ''}
-                            </Text>
-                        </Text>
-                    </Row>
-                    <Divider marginTop={getGlobalStyle('--spacing-sm')} />
-                    <Text color="gray">{userEmail ?? email}</Text>
-                </Column>
+                <div className={styles.main__info}>
+                    <Text size="sm" color="gray">Bienvenido</Text>
+                    <Text size="xl" weight="bold" className={styles.main__store} title={storeName ?? ''}>
+                        {storeName || ''}
+                    </Text>
+                    <Text size="sm" color="gray" className={styles.main__email} title={userEmail ?? email ?? ''}>
+                        {userEmail ?? email}
+                    </Text>
+                </div>
             </div>
-
         </div>
     )
 }

@@ -34,7 +34,7 @@ import {
 import InputHooks from 'pkg-components/stories/molecules/Inputs/InputHooks/InputHooks';
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst';
 import React, {
- memo, useContext, useEffect, useRef, useState
+ memo, useContext, useEffect, useImperativeHandle, useRef, useState
 } from 'react';
 
 import { CatalogGallery, type CatalogGalleryHandle } from '@/components/CatalogGallery';
@@ -42,8 +42,8 @@ import { CatalogGallery, type CatalogGalleryHandle } from '@/components/CatalogG
 import { Context } from '../../../context/Context';
 import { Categories } from '../../categories';
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems';
-import { backendErrorFields, translateProductResult } from './backendErrors';
 import { useProductPricing } from '../tax/useProductPricing';
+import { backendErrorFields, translateProductResult } from './backendErrors';
 import { FormProduct } from './Form';
 import { StepActionButton } from './StepActionButton';
 import {
@@ -118,6 +118,14 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     names,
     pId,
     embedded = false,
+    lockInitialStock = false,
+    detailsContent,
+    detailsError,
+    hasContextDraft,
+    requestExitRef,
+    onExit,
+    onResetDraft,
+    exitDisabled = false,
     STEPS,
     stock,
     tagsProps,
@@ -386,7 +394,9 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
      * Closes the product workflow and clears its query parameters.
      */
     const cancelAll = () => {
+        if (exitDisabled) {return;}
         resetFlow();
+        if (onExit) {onExit(); return;}
         setShowComponentModal(false);
         handleClick(false);
     };
@@ -517,6 +527,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         });
         // Valores, nombre, inventario, tags, identificador y paso (hook del formulario).
         resetProductForm?.();
+        onResetDraft?.();
         setActive(STEPS.PRODUCT);
     };
 
@@ -525,6 +536,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         const createAnother = finishModeRef.current === 'another';
         resetFlow();
         if (createAnother) {return;}
+        if (onExit) {onExit(); return;}
         setShowComponentModal(false);
         handleClick(false);
     };
@@ -742,6 +754,10 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
 
     /** Guarda Detalles según corresponda: crear, actualizar o nada. */
     const saveDetails = async (): Promise<boolean> => {
+        if (!productKey && detailsError) {
+            notifyWarning(detailsError);
+            return false;
+        }
         const action = detailsAction(productKey, detailsDirty);
         if (action === 'none') {return true;}
         if (isOffline()) {
@@ -788,6 +804,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
 
     /** Último paso: guarda la disponibilidad y cierra, o deja listo otro producto. */
     const finishFlow = (mode: 'close' | 'another'): Promise<void | undefined> => submitLock.run(async () => {
+        if (exitDisabled) {return;}
         if (!currentValidation.isValid) {
             revealStep(active);
             notifyWarning(currentValidation.firstError ?? 'Completa los campos requeridos.');
@@ -822,6 +839,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
      * ------------------------------------------------------------- */
     const isProductCreated = productKey !== null;
     const hasDraft =
+        hasContextDraft ||
         `${names ?? ''}`.trim() !== '' ||
         (toAmount(values?.ProPrice) ?? 0) > 0 ||
         `${values?.ProDescription ?? ''}`.trim() !== '';
@@ -831,13 +849,15 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
 
     const handleRequestExit = () => {
         // Retomar no bloquea la salida: aún no hay nada editable que perder.
-        if (isSaving) {return;}
+        if (isSaving || exitDisabled) {return;}
         if (hasUnsavedChanges) {
             setOpenAlertClose(true);
             return;
         }
         cancelAll();
     };
+
+    useImperativeHandle(requestExitRef, () => handleRequestExit);
 
     const exitCopy = isProductCreated
         ? {
@@ -945,8 +965,9 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                         // Con el producto creado el inventario no se cambia desde aquí: el backend
                         // solo lo mueve por entradas, ventas o ajustes de inventario.
                         disabled={isProductCreated}
+                        initialStockLocked={lockInitialStock}
                         handleCheckStock={handleCheckStock}
-                        onStockChange={handleChangeStock}
+                        onStockChange={lockInitialStock ? undefined : handleChangeStock}
                         onValidityChange={setStockConfigValid}
                         stock={stock ?? 0}
                         manageStock={checkStock}
@@ -1282,7 +1303,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
 
     return (
         <>
-            <div className={styles.food_component}>
+            <div className={`${styles.food_component} ${embedded ? styles.food_component_embedded : ''}`}>
                 <AwesomeModal
                     customHeight="70vh"
                     footer={false}
@@ -1350,6 +1371,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                 </div>
 
                 <main className={styles.container_steps}>
+                    {!resuming && active === STEPS.PRODUCT && detailsContent}
                     {resuming ? (
                         <div className={styles.resume_state} role="status" aria-live="polite">
                             <Text size="md" color="gray-dark">
@@ -1370,8 +1392,8 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                 <footer className={styles.container_steps_actions}>
                     <div className={styles.actions_secondary}>
                         {pathname !== '/products' && (
-                            <Button onClick={handleRequestExit}>
-                                {isProductCreated ? 'Terminar luego' : 'Cancelar'}
+                            <Button disabled={isSaving || exitDisabled} onClick={handleRequestExit}>
+                                {onExit ? 'Volver al catálogo' : isProductCreated ? 'Terminar luego' : 'Cancelar'}
                             </Button>
                         )}
 
@@ -1395,7 +1417,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                         )}
 
                         {isLastStep && (
-                            <Button disabled={isBusy} onClick={() => { void finishFlow('another'); }}>
+                            <Button disabled={isBusy || exitDisabled} onClick={() => { void finishFlow('another'); }}>
                                 Guardar y crear otro producto
                             </Button>
                         )}
@@ -1403,7 +1425,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                         <StepActionButton
                             label={currentButton.label}
                             busyLabel={currentButton.busyLabel}
-                            busy={isBusy}
+                            busy={isBusy || (isLastStep && exitDisabled)}
                             final={isLastStep}
                             onClick={handleContinue}
                         />

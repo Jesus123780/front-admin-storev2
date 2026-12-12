@@ -5,6 +5,7 @@ import { REALTIME_PATH } from '../../../src/server/realtime/realtimeHub'
 import { startLanGateway } from '../services/lanGateway'
 import {
   type BackendHandle,
+  type BackendStartError,
   type StartBackendOptions,
   startBackendProcess
 } from '../services/startBackend'
@@ -67,6 +68,7 @@ export class ServiceOrchestrator {
   private readonly restarts = new Map<string, number[]>()
   private realtime?: { close: () => Promise<void> }
   private backendStart?: Promise<RuntimeEndpoints>
+  private lastStartError?: BackendStartError
   private previousPorts?: ReturnType<ServiceRegistry['previousPorts']>
   private stopLanWatch?: () => void
   private lanEnabled: boolean
@@ -136,11 +138,30 @@ export class ServiceOrchestrator {
     return this.backendStart
   }
 
+  /** Why the last backend start failed (e.g. DB_LOCKED_CODE with its owner); undefined once running. */
+  backendStartFailure(): BackendStartError | undefined {
+    return this.backend ? undefined : this.lastStartError
+  }
+
+  /** Starts the backend again after a failed start (e.g. the user stopped the server holding the database). */
+  retryBackend(): Promise<RuntimeEndpoints> {
+    if (this.stopping || this.backend) {return Promise.resolve(this.endpoints())}
+    const pending = this.backendStart
+    this.backendStart = (async () => {
+      await pending?.catch(() => undefined)
+      // A concurrent start may have succeeded meanwhile: never launch a second backend.
+      if (this.stopping || this.backend) {return this.endpoints()}
+      return this.launchInitialBackend(true)
+    })()
+    return this.backendStart
+  }
+
   private async launchInitialBackend(notify: boolean): Promise<RuntimeEndpoints> {
     const previous = this.previousPorts ?? this.deps.registry.previousPorts()
     try {
       await this.launchBackend(previous.backend, previous['print-manager'])
-    } catch {
+    } catch (error) {
+      this.lastStartError = error as BackendStartError
       // The window stays open; the page gets backendUrl null and, on the
       // desktop, makes no backend requests (no fallback to the build-time
       // port, which could belong to another program). Logged by launchBackend.
@@ -287,6 +308,7 @@ export class ServiceOrchestrator {
           signal: this.lifecycle.signal
         })
         this.backend = handle
+        this.lastStartError = undefined
         const backendUrl = `http://localhost:${handle.port}`
         this.deps.runtimeEnv.POS_BACKEND_URL = backendUrl
         registry.upsert({ id: 'backend', protocol: 'http', host: this.host, port: handle.port, internalUrl: backendUrl, status: 'ready', pid: handle.pid })
@@ -341,7 +363,8 @@ export class ServiceOrchestrator {
       await previous?.stop()
       try {
         await this.launchBackend(previous?.port, previous?.printManagerPort)
-      } catch {
+      } catch (error) {
+        this.lastStartError = error as BackendStartError
         // Logged by launchBackend; endpoints now carry backendUrl ''.
         delete this.deps.runtimeEnv.POS_BACKEND_URL
       }

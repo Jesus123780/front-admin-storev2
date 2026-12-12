@@ -1,49 +1,148 @@
-.modal { width: min(1040px, 96vw); max-width: 96vw; }
-.form { min-width: 0; }
-.body { padding: 8px 24px 24px; display: flex; flex-direction: column; gap: 24px; max-height: calc(85dvh - 150px); overflow-y: auto; }
-.intro { display: flex; align-items: center; gap: 12px; }
-.badge, .count { border-radius: 20px; background: #f2f3f5; padding: 5px 10px; color: #51565f; font-size: 12px; }
-.section { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-.section legend { padding: 0 0 16px; font-size: 16px; font-weight: 600; }
-.grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
-.field { display: flex; flex-direction: column; gap: 7px; min-width: 0; font-size: 13px; }
-.field small { color: #757575; font-size: 12px; font-weight: normal; margin-left: 4px; }
-.field input, .field select, .field textarea { width: 100%; box-sizing: border-box; min-width: 0; min-height: 44px; border: 1px solid #d8dbe0; border-radius: 8px; padding: 10px 12px; background: var(--color-neutral-white, #fff); color: inherit; font: inherit; }
-.field textarea { resize: vertical; }
-.field input:focus-visible, .field select:focus-visible, .field textarea:focus-visible, .results button:focus-visible { outline: 2px solid var(--color-primary-red, #ea1d2c); outline-offset: 2px; }
-.results { border: 1px solid #e4e6ea; border-radius: 10px; max-height: 220px; overflow-y: auto; }
-.results p { padding: 12px; margin: 0; }
-.results button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 14px; border: 0; border-bottom: 1px solid #f1f2f4; background: white; text-align: left; cursor: pointer; font: inherit; }
-.results button:hover { background: #faf5f5; }
-.results strong { color: var(--color-primary-red, #ea1d2c); white-space: nowrap; font-size: 13px; }
-.empty { border: 1px dashed #d8dbe0; background: #fafbfc; border-radius: 12px; text-align: center; padding: 32px 16px; color: #555b65; }
-.empty strong { color: #252a34; }
-.empty p { margin: 10px 0 6px; }
-.empty span { font-size: 13px; }
-.lines { display: flex; flex-direction: column; gap: 12px; }
-.line { border: 1px solid #e4e6ea; border-radius: 12px; padding: 16px; }
-.lineHeading { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 16px; overflow-wrap: anywhere; }
-.lineFields { display: grid; grid-template-columns: 90px minmax(140px, 1fr) minmax(140px, 1fr) minmax(100px, auto); align-items: end; gap: 12px; }
-.lineAmount { display: flex; flex-direction: column; gap: 12px; min-height: 65px; text-align: right; font-variant-numeric: tabular-nums; }
-.lineAmount span { font-size: 13px; color: #666; }
-.line details { margin-top: 14px; font-size: 12px; color: #666; }
-.line summary { cursor: pointer; padding: 5px 0; }
-.line details[open] .field { margin-top: 10px; }
-.summary { background: #f7f8fa; border: 1px solid #e7e9ed; border-radius: 12px; padding: 20px; display: grid; grid-template-columns: 1fr auto; gap: 14px; }
-.summary > div { display: flex; flex-direction: column; gap: 6px; }
-.summary span, .summary p { font-size: 13px; color: #656b75; }
-.summary p { grid-column: 1 / -1; margin: 0; line-height: 1.5; }
-.summaryAmount { text-align: right; font-variant-numeric: tabular-nums; }
-.summaryAmount strong { font-size: 24px; color: #20242d; }
-.footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-top: 1px solid #eceef1; }
-.footer > div { display: flex; gap: 10px; }
-@media (max-width: 640px) {
-  .body { padding: 8px 16px 20px; max-height: calc(88dvh - 190px); gap: 20px; }
-  .intro { align-items: flex-start; }
-  .grid { grid-template-columns: 1fr; }
-  .lineFields { grid-template-columns: 1fr 1fr; }
-  .summary { grid-template-columns: 1fr; }
-  .summaryAmount { text-align: left; }
-  .footer { align-items: stretch; flex-direction: column; padding: 14px 16px; gap: 10px; }
-  .footer > div { justify-content: flex-end; }
+.modal[role='dialog'] {
+  width: min(1040px, calc(100% - 24px));
+  min-width: 0;
+  max-height: min(880px, calc(100dvh - 24px));
+}
+
+.form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 20px 16px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.section legend { padding: 0 0 8px; font-weight: 600; }
+.legendHint { margin-inline-start: 6px; }
+.grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 12px; }
+.dateField :global([aria-haspopup='dialog']) label { position: static; font-size: .875rem; }
+.lines, .field, .lineAmount, .summary { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lines { gap: 10px; }
+
+.line {
+  --po-r: 8px;
+  --po-trace: rgb(220 38 38 / 70%);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-neutral-gray, #e5e5e5);
+  border-radius: var(--po-r);
+}
+
+.lineHeading, .inline, .option, .footer, .actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lineHeading, .option, .footer { justify-content: space-between; }
+.lineHeading > :first-child, .option > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.lineHeading > :last-child, .option > :last-child { flex-shrink: 0; }
+.option { width: 100%; }
+.inline { flex-wrap: wrap; }
+/* Los controles comparten la línea base: la etiqueta de cantidad queda arriba y los campos alineados abajo. */
+.lineFields { display: grid; grid-template-columns: minmax(132px, 180px) minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, .8fr); gap: 10px; align-items: end; }
+.lineFields .field { justify-content: flex-end; min-height: 68px; }
+.lineAmount { justify-content: center; min-height: 68px; }
+.lineAmount { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.footer {
+  flex: 0 0 auto;
+  padding: 10px 20px;
+  border-top: 1px solid var(--color-neutral-gray, #e5e5e5);
+}
+
+.summary { font-variant-numeric: tabular-nums; }
+.actions { justify-content: flex-end; flex-wrap: wrap; }
+
+@media (max-width: 680px) {
+  .body, .footer { padding-inline: 12px; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .lineFields { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .lineAmount { min-height: 0; }
+  .footer { align-items: stretch; flex-direction: column; }
+}
+
+/*
+ * Contorno animado de la línea activa (recién agregada o con el foco dentro). Mismo trazo que la tarjeta de
+ * pedidos de pkg-components: dos líneas parten de puntos opuestos, justo después de la curva de la esquina
+ * (--po-r), y se revelan con clip-path sobre un borde completo que conserva el radio. Polígonos de 6 puntos
+ * en todos los fotogramas para interpolar. Tarjeta horizontal: la superior avanza a la derecha y baja; la
+ * inferior avanza a la izquierda y sube.
+ */
+.line::before,
+.line::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--po-trace);
+  border-radius: var(--po-r);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.line:is([data-selected='true'], :focus-within) { border-color: transparent; }
+
+.line:is([data-selected='true'], :focus-within)::before,
+.line:is([data-selected='true'], :focus-within)::after {
+  visibility: visible;
+  animation-duration: 700ms;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+.line:is([data-selected='true'], :focus-within)::before { animation-name: po-trace-top; }
+.line:is([data-selected='true'], :focus-within)::after { animation-name: po-trace-bottom; }
+
+/* El contorno ya marca el foco: sin anillo duplicado dentro del selector de cantidad. */
+.line:is([data-selected='true'], :focus-within) .field :is(input, button):focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+@keyframes po-trace-top {
+  0% { clip-path: polygon(var(--po-r) 0, var(--po-r) 0, var(--po-r) var(--po-r), var(--po-r) var(--po-r), var(--po-r) var(--po-r), var(--po-r) var(--po-r)); }
+  55% { clip-path: polygon(var(--po-r) 0, 100% 0, 100% var(--po-r), calc(100% - var(--po-r)) var(--po-r), calc(100% - var(--po-r)) var(--po-r), var(--po-r) var(--po-r)); }
+  100% { clip-path: polygon(var(--po-r) 0, 100% 0, 100% 100%, calc(100% - var(--po-r)) 100%, calc(100% - var(--po-r)) var(--po-r), var(--po-r) var(--po-r)); }
+}
+
+@keyframes po-trace-bottom {
+  0% { clip-path: polygon(calc(100% - var(--po-r)) 100%, calc(100% - var(--po-r)) 100%, calc(100% - var(--po-r)) calc(100% - var(--po-r)), calc(100% - var(--po-r)) calc(100% - var(--po-r)), calc(100% - var(--po-r)) calc(100% - var(--po-r)), calc(100% - var(--po-r)) calc(100% - var(--po-r))); }
+  55% { clip-path: polygon(calc(100% - var(--po-r)) 100%, 0 100%, 0 calc(100% - var(--po-r)), var(--po-r) calc(100% - var(--po-r)), var(--po-r) calc(100% - var(--po-r)), calc(100% - var(--po-r)) calc(100% - var(--po-r))); }
+  100% { clip-path: polygon(calc(100% - var(--po-r)) 100%, 0 100%, 0 0, var(--po-r) 0, var(--po-r) calc(100% - var(--po-r)), calc(100% - var(--po-r)) calc(100% - var(--po-r))); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line:is([data-selected='true'], :focus-within)::before,
+  .line:is([data-selected='true'], :focus-within)::after {
+    animation: none;
+    clip-path: none;
+  }
+
+  /* Un solo pseudo basta para el contorno completo. */
+  .line:is([data-selected='true'], :focus-within)::after { visibility: hidden; }
 }

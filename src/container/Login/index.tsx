@@ -25,7 +25,7 @@ import { SecurityNote } from '@/components/SecurityNote'
 import { getDeviceId } from '../../../apollo/getDeviceId'
 import pkg from '../../../package.json'
 import { Context } from '../../context/Context'
-import { backendBaseUrl } from '../../utils/network/backendUrl'
+import { backendBaseUrl, isDesktopBackendUnavailable } from '../../utils/network/backendUrl'
 import { buildSessionCookies, type SessionResponseData } from '../../utils/session/buildSessionCookies'
 import { safeNextPath, withNext } from '../../utils/session/nextPath'
 import { useSetSession } from '../../utils/session/useSetSession'
@@ -134,7 +134,9 @@ const getFriendlyErrorMessage = (error: unknown): string => {
   }
 
   if (/backend url is not configured/i.test(message)) {
-    return 'El servicio de autenticación no está configurado correctamente.'
+    return isDesktopBackendUnavailable()
+      ? 'El servidor local de la aplicación no está disponible. Cierra otros servidores que usen la misma base de datos y vuelve a abrir la aplicación.'
+      : 'El servicio de autenticación no está configurado correctamente.'
   }
 
   return (

@@ -211,7 +211,7 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
   }, [sendNotification, storageKey])
 
   const working = sale.busy || submitting
-  useFinancialLeaveGuard({ busy: working, dirty: Boolean(reason.trim() || details.trim() || attempt) })
+  const { leaveDialog } = useFinancialLeaveGuard({ busy: working, dirty: Boolean(reason.trim() || details.trim() || attempt) })
   const editLocked = working || attempt !== null || !storageReady || storageError
 
   function resetForm () {
@@ -390,6 +390,7 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
   </header>
 
   return <main className={styles.page} aria-busy={sale.loading || working}>
+    {leaveDialog}
     <div className={styles.workspace} data-aside={section === 0 && view !== null ? 'true' : 'false'}>
       <div className={styles.primaryColumn}>
         {header}

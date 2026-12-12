@@ -31,10 +31,8 @@ export const Devices = () => {
     fetchDeviceId()
   }, [])
 
-  // Pass the deviceId to useDevices hook once it is loaded
-  const { data, loading: dataLoading } = useDevices({
-    currentDevice: deviceId
-  })
+  // The current device is marked by the list component with `deviceId`; the hook takes no arguments.
+  const { data, loading: dataLoading } = useDevices()
 
   return (
     <DevicesComponents

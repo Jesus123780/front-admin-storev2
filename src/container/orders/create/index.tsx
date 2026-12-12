@@ -7,7 +7,6 @@ import {
   ConfigurationScope,
   useAmountInput,
   useFilterConfigs,
-  useGetAllPaymentMethods,
   useGetClients,
   useGetResolvedConfiguration,
   useInventoryCommitmentLocator,
@@ -234,8 +233,6 @@ export const CreateSales = ({
   const [printInfo, setPrintInfo] = useState<(ReceiptPrintPlan & { code: string, status: ReceiptPrintStatus }) | null>(null)
   const downloadLockRef = useRef(false)
   const [dataClientes, { loading: loadingClients }] = useGetClients()
-  const [fetchMoreLoader, setFetchMoreLoader] = useState(false)
-  const fetchMoreLockRef = useRef(false)
   const [isPrinting, setIsPrinting] = useState(false)
   const componentRef = useRef<HTMLDivElement | null>(null)
   const promiseResolveRef = useRef<(() => void) | null>(null)
@@ -330,12 +327,12 @@ export const CreateSales = ({
     dataProduct,
     delivery,
     dispatch,
-    fetchMore,
     loadingRegisterSale,
     handleChange,
     handleProduct,
     handleSubmit: submitSale,
     loading,
+    loadingProduct,
     modalItem,
     oneProductToComment,
     handleAddAllProductsToCart,
@@ -352,9 +349,7 @@ export const CreateSales = ({
     handlePageChange,
     setDelivery,
     setModalItem,
-    setShowMore,
     setPrint,
-    showMore,
     handleComment,
     totalProductPrice,
     values,
@@ -439,6 +434,7 @@ export const CreateSales = ({
     deliveryCheckoutEnabled: true,
     cashManagementEnabled: true,
     cashPollingEnabled: false,
+    productsPageSize: 40,
     discountPolicy,
     disabled: false,
     router,
@@ -863,36 +859,6 @@ export const CreateSales = ({
 
   const isLoading = loadingRegisterSale || loading || isSubmitting || isPrinting
 
-  const fetchMoreProducts = async () => {
-    if (fetchMoreLockRef.current || !productsFood?.length) { return }
-    fetchMoreLockRef.current = true
-    setFetchMoreLoader(true)
-    const nextMax = showMore + 100
-    try {
-      await fetchMore({
-        variables: { max: nextMax, min: 0 },
-        updateQuery: (previousResult, { fetchMoreResult }) => {
-          const incoming = fetchMoreResult?.productFoodsAll ?? []
-          if (!incoming.length) { return previousResult }
-          const existing = previousResult?.productFoodsAll ?? []
-          const seen = new Set(existing.map(item => item.pId))
-          const additions = incoming.filter(item => {
-            if (seen.has(item.pId)) { return false }
-            seen.add(item.pId)
-            return true
-          })
-          return { ...previousResult, ...fetchMoreResult, productFoodsAll: [...existing, ...additions] }
-        }
-      })
-      setShowMore(nextMax)
-    } catch {
-      sendNotification({ title: 'Error al cargar productos', description: 'Intenta nuevamente.', backgroundColor: 'error' })
-    } finally {
-      fetchMoreLockRef.current = false
-      setFetchMoreLoader(false)
-    }
-  }
-
   const handleDecrementClick = (producto) => {
     dispatch({ type: 'REMOVE_PRODUCT', payload: producto })
   }
@@ -953,15 +919,7 @@ export const CreateSales = ({
   const handlePrint = async () => {
     if (confirmedCode) { await printConfirmedSale(confirmedCode) }
   }
-  const { data: paymentMethodsData } = useGetAllPaymentMethods()
-
-  const legacyPaymentMethods = useMemo(() => (paymentMethodsData ?? []).map(method => ({
-    id: method.payId,
-    name: method.name,
-    icon: method.icon
-  })), [paymentMethodsData])
-
-  const paymentMethods = checkoutPaymentMethods ?? legacyPaymentMethods
+  const paymentMethods = checkoutPaymentMethods
 
   // Selecciona "Efectivo" por defecto en cuanto cargan los métodos de pago y
   // aún no hay ninguno elegido. Esto resalta la tarjeta y, sobre todo, deja
@@ -1603,7 +1561,6 @@ export const CreateSales = ({
         data={data}
         dataClientes={dataClientes}
         dispatch={dispatch}
-        fetchMoreProducts={fetchMoreProducts}
         handleChange={handleChange}
         handleComment={handleComment}
         handleChangeFilter={handleChangeFilter}
@@ -1619,7 +1576,7 @@ export const CreateSales = ({
         isLoading={isLoading}
         isSubmittingSale={paymentBusy || pendingRecovery || isOpeningCash}
         loadingClients={loadingClients}
-        loadingProduct={loading || fetchMoreLoader}
+        loadingProduct={loadingProduct}
         numberFormat={numberFormat}
         onClick={(producto) => {
           return selectProduct(producto)

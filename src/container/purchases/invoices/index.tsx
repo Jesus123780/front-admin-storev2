@@ -1,32 +1,81 @@
 'use client'
 
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
-  DEDUCT_REASON_LABEL, SUPPLIER_DOC_KIND_LABEL, type SupplierInvoice, useSupplierInvoiceMutations, useSupplierInvoices
+  DEDUCT_REASON_LABEL, SUPPLIER_DOC_KIND_LABEL, type SupplierInvoice, useSupplierInvoiceMutations, useSupplierInvoices,
+  useUser
 } from 'npm-pkg-hook'
 import {
   AwesomeModal, Button, StatusTag, Text
 } from 'pkg-components'
-import { useContext, useState } from 'react'
+import {
+  useContext, useEffect, useRef, useState
+} from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import { PurchaseTrend } from '../PurchaseTrend'
 import styles from '../styles.module.css'
 import { CreditNoteForm } from './CreditNoteForm'
-import { InvoiceForm } from './InvoiceForm'
+import { InvoiceForm, type InvoicePrefill } from './InvoiceForm'
 
 const money = (value: string) => `$ ${Number(value).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
 /** Facturas de proveedor: cuentas por pagar (2205) e IVA descontable. */
 export const SupplierInvoicesView = () => {
+  const router = useRouter()
+  const searchParams = useSearchParams()
   const { sendNotification } = useContext(Context)
-  const { canOperation } = useAccess()
+  const { canOperation, ready, storeId } = useAccess()
+  const [sessionUser] = useUser('')
+  const sessionUserId = (sessionUser as { id?: string | null } | null | undefined)?.id
+  // Mismo ámbito con que lo escribe el catálogo del proveedor: comercio y usuario de la sesión.
+  const catalogPrefillKey = storeId && sessionUserId ? `supplier-catalog-purchase-prefill:${storeId}:${sessionUserId}` : null
   const [onlyOpen, setOnlyOpen] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [prefill, setPrefill] = useState<InvoicePrefill | null>(null)
   const [detail, setDetail] = useState<SupplierInvoice | null>(null)
   const [reason, setReason] = useState('')
   const list = useSupplierInvoices({ onlyOpen })
   const { voidSupplierInvoice, saving } = useSupplierInvoiceMutations()
+
+  // Cada dirección se atiende una sola vez: un cambio de identidad de las dependencias no vuelve a crear el prefill ni reinicia el formulario.
+  const handledQuery = useRef<string | null>(null)
+  const queryKey = searchParams.toString()
+
+  useEffect(() => {
+    if (handledQuery.current === queryKey) {return}
+    const thirdPartyId = searchParams.get('supplier')
+    const receiptId = searchParams.get('receipt')
+    if (thirdPartyId && receiptId) {
+      if (canOperation('registerSupplierInvoice')) {
+        handledQuery.current = queryKey
+        setPrefill({ thirdPartyId, receiptId })
+        setCreating(true)
+      }
+      return
+    }
+    if (searchParams.get('catalog') !== '1') { handledQuery.current = queryKey; return }
+    // Permisos o sesión aún cargando: se decide cuando estén disponibles.
+    if (!ready || !catalogPrefillKey) {return}
+    handledQuery.current = queryKey
+    // Sin permiso no se abre el formulario: se limpia la selección y la dirección.
+    const raw = canOperation('registerDirectPurchase') ? sessionStorage.getItem(catalogPrefillKey) : null
+    if (raw) {
+      try {
+        const value = JSON.parse(raw) as { flow?: unknown, thirdPartyId?: unknown, unitIds?: unknown }
+        if (value.flow === 'DIRECT' && typeof value.thirdPartyId === 'string' && Array.isArray(value.unitIds) && value.unitIds.every(id => typeof id === 'string')) {
+          setPrefill({ thirdPartyId: value.thirdPartyId, unitIds: value.unitIds as string[] })
+          setCreating(true)
+          return
+        }
+      } catch {
+        sendNotification({ title: 'No se pudo recuperar la selección', description: 'Abre el formulario de compra directa y agrega los productos nuevamente.', backgroundColor: 'warning' })
+      }
+    }
+    sessionStorage.removeItem(catalogPrefillKey)
+    router.replace('/purchases/invoices')
+  }, [canOperation, catalogPrefillKey, queryKey, ready, router, searchParams, sendNotification])
 
   const voidIt = async (invoice: SupplierInvoice) => {
     const result = await voidSupplierInvoice(invoice.id, reason)
@@ -56,7 +105,7 @@ export const SupplierInvoicesView = () => {
 
       {list.errorMessage && <p className={styles.error} role='alert'>{list.errorMessage}</p>}
 
-      <table className={styles.table}>
+      <div className={styles.tableScroll}><table className={styles.table}>
         <thead><tr><th>#</th><th>Proveedor</th><th>Documento</th><th>Emisión</th><th>Vence</th><th>Total</th><th>Saldo</th><th>Estado</th></tr></thead>
         <tbody>
           {list.items.map(invoice => (
@@ -73,9 +122,16 @@ export const SupplierInvoicesView = () => {
           ))}
           {!list.loading && list.items.length === 0 && <tr><td className={styles.empty} colSpan={8}>No hay facturas</td></tr>}
         </tbody>
-      </table>
+      </table></div>
 
-      <InvoiceForm onClose={() => setCreating(false)} show={creating} />
+      {creating && <InvoiceForm onClose={() => {
+        setCreating(false)
+        if (prefill) {
+          if (catalogPrefillKey) {sessionStorage.removeItem(catalogPrefillKey)}
+          router.replace('/purchases/invoices')
+        }
+        setPrefill(null)
+      }} prefill={prefill} show />}
 
       <AwesomeModal btnCancel btnConfirm={false} cancel='Cerrar' customHeight='auto' header onHide={() => setDetail(null)} padding={0} show={detail !== null} size={styles.dialog} title={detail ? `Factura #${detail.number}` : ''}>
         {detail && (

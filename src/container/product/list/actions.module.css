@@ -243,15 +243,6 @@
   list-style: none;
 }
 
-.list_item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-sm);
-  color: var(--color-text-black);
-  font-size: 0.8125rem;
-}
-
 .list_meta {
   flex: none;
   color: var(--color-text-gray-light);

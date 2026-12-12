@@ -36,6 +36,8 @@ export interface StockSettingsProps {
   /** Stock escrito o ajustado con − / + (entero >= 0). */
   onStockChange?: (stock: number) => void
   onValidityChange?: (valid: boolean) => void
+  /** Bloquea el stock inicial. Ningún flujo lo activa hoy: desde proveedor empieza en 0 y sigue editable para existencias previas. */
+  initialStockLocked?: boolean
 }
 
 const fmt = (value: number): string => formatNumber(value)
@@ -57,7 +59,8 @@ export const StockSettings = ({
   onChange,
   onStockChange,
   onValidityChange,
-  handleCheckStock
+  handleCheckStock,
+  initialStockLocked = false
 }: StockSettingsProps) => {
   const [enabled, setEnabled] = useState(manageStock)
   const [minInput, setMinInput] = useState(String(minStock))
@@ -180,20 +183,20 @@ export const StockSettings = ({
             <span className={styles.stepNumber} aria-hidden='true'>1</span>
             <div className={styles.stepBody}>
               <span className={styles.stepTitle}>¿Cuántas unidades tienes hoy?</span>
-              <p className={styles.helper}>Escribe la cantidad o ajústala con − y +.</p>
+              <p className={styles.helper}>{initialStockLocked ? 'Las unidades se registran al confirmar la recepción de compra.' : 'Escribe la cantidad o ajústala con − y +.'}</p>
               <QuantityButton
                 editable
                 padding='4px 8px'
                 min={0}
                 max={STOCK_MAX}
                 quantity={current}
-                disabled={disabled || !onStockChange}
+                disabled={disabled || initialStockLocked || !onStockChange}
                 inputAriaLabel='Unidades disponibles'
                 handleDecrement={() => { changeStock(current - 1) }}
                 handleIncrement={() => { changeStock(current + 1) }}
                 onChangeQuantity={changeStock}
               />
-              {current === 0 && (
+              {current === 0 && !initialStockLocked && (
                 <p className={[styles.note, styles.noteDanger].join(' ')} role='status'>
                   Con 0 unidades el producto se mostrará como agotado.
                 </p>
