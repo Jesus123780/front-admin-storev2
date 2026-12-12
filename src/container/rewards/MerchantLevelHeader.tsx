@@ -1,15 +1,15 @@
 'use client'
 
-import { useRewardsLevelSummary } from 'npm-pkg-hook'
+import { useApolloClient } from '@apollo/client'
+import { REWARDS_LEVEL_SUMMARY, type RewardsLevelSummary } from 'npm-pkg-hook'
 import { MerchantLevelChip } from 'pkg-components'
+import { useEffect, useState } from 'react'
 
 import { useAccess } from '@/context/AccessContext'
-import { useRefreshOnSales } from '@/hooks/useRefreshOnSales'
 
 import { displayInteger } from './progress'
 
-/** After a committed sale the backend evaluates Rewards in ~1.5 s (debounce) — refresh right after. */
-const AFTER_SALE_MS = 2_500
+const BACKGROUND_LOAD_MS = 2_000
 
 /** XP and counts are whole numbers, never money. */
 const integer = (value: string | number | null | undefined): string => displayInteger(value ?? 0)
@@ -19,15 +19,47 @@ const integer = (value: string | number | null | undefined): string => displayIn
  * Hidden without `settings.read`, while loading the first time or when the profile is unavailable,
  * so it never blocks or delays the POS.
  */
-export function MerchantLevelHeader({ compact = false }: { compact?: boolean }) {
+export function MerchantLevelHeader({ compact = false, paused = false }: { compact?: boolean, paused?: boolean }) {
   const { storeId, can } = useAccess()
-  const enabled = Boolean(storeId) && can('settings', 'read')
-  const query = useRewardsLevelSummary(storeId ?? '', enabled)
-  const { refetch } = query
-  useRefreshOnSales(storeId, enabled, refetch, AFTER_SALE_MS)
+  if (!storeId || !can('settings', 'read')) {return null}
+  return <MerchantLevelSnapshot key={storeId} storeId={storeId} compact={compact} paused={paused} />
+}
 
-  const profile = query.data?.rewardsProfile
-  if (!enabled || !profile || profile.storeId !== storeId) {return null}
+function MerchantLevelSnapshot({ storeId, compact, paused }: { storeId: string, compact: boolean, paused: boolean }) {
+  const client = useApolloClient()
+  const [profile, setProfile] = useState<RewardsLevelSummary | null>()
+
+  useEffect(() => {
+    if (paused || profile !== undefined) {return undefined}
+
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      // A one-off read stays out of the POS's active-query refreshes.
+      void client.query<{ rewardsProfile: RewardsLevelSummary }>({
+        query: REWARDS_LEVEL_SUMMARY,
+        fetchPolicy: 'no-cache',
+        errorPolicy: 'none',
+        context: {
+          rewardsScope: storeId,
+          queryDeduplication: false,
+          fetchOptions: { signal: controller.signal }
+        }
+      }).then(({ data }) => {
+        if (!controller.signal.aborted) {
+          setProfile(data?.rewardsProfile?.storeId === storeId ? data.rewardsProfile : null)
+        }
+      }).catch(() => {
+        if (!controller.signal.aborted) {setProfile(null)}
+      })
+    }, BACKGROUND_LOAD_MS)
+
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [client, paused, profile, storeId])
+
+  if (!profile) {return null}
   const states = new Set(profile.features.map(f => f.state))
   const attention = states.has('RESTRICTED') ? 'RESTRICTED' : states.has('GRACE_PERIOD') ? 'GRACE_PERIOD' : profile.pausedXp !== '0' ? 'XP_PAUSED' : null
   return (

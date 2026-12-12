@@ -1,5 +1,4 @@
 import { useDashboardComponents } from 'npm-pkg-hook';
-import { placeNewComponent } from 'pkg-components';
 import type {
   ComponentType,
   Dispatch,
@@ -16,6 +15,9 @@ import {
   useState,
 } from 'react';
 
+import {
+ DASHBOARD_COLS, findPlacement, type LayoutNode
+} from '../helpers/dashboardLayout';
 import { COMPONENT_MAP } from '../helpers/widgetCatalog';
 import type { DashboardComponent } from './types';
 
@@ -87,16 +89,9 @@ const ComponentsContext = createContext<ComponentsContextValue>(DEFAULT);
 
 export const useComponents = () => useContext(ComponentsContext);
 
-const DEFAULT_COLS = 12;
-
 const DEFAULT_NODE_WIDTH = 3;
 
 const DEFAULT_NODE_HEIGHT = 4;
-
-const PLACE_OPTIONS = {
-  maxDepth: 20,
-  maxRows: 200,
-} as const;
 
 const makeId = () =>
   `comp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -117,15 +112,35 @@ const buildComponentPayload = (
   };
 };
 
-const buildLayoutSnapshot = (components: GridComponent[]) =>
+const buildLayoutSnapshot = (components: GridComponent[]): LayoutNode[] =>
   components.map((c) => ({
-    i: c.id,
+    id: c.id,
+    key: c.componentKey ?? c.key,
     x: toFiniteNumber(c.x, 0),
     y: toFiniteNumber(c.y, 0),
     w: c.w,
     h: c.h,
     static: c.static,
   }));
+
+/**
+ * Where a new widget goes: the explicit coordinates when the caller gives all of them,
+ * otherwise the planner picks its preferred size and the best free spot of the layout.
+ */
+const placeWidget = (
+  id: string,
+  componentKey: string | undefined,
+  components: GridComponent[],
+  opts?: Partial<ComponentOptions>
+) => {
+  const explicit = [opts?.x, opts?.y, opts?.w, opts?.h].every(
+    (value) => typeof value === 'number' && Number.isFinite(value)
+  );
+  const spot = explicit
+    ? { x: opts?.x as number, y: opts?.y as number, w: opts?.w as number, h: opts?.h as number }
+    : findPlacement(buildLayoutSnapshot(components), componentKey, DASHBOARD_COLS, { w: opts?.w, h: opts?.h });
+  return { i: id, ...spot, static: opts?.static ?? false };
+};
 
 const buildGridComponentFromPlacement = ({
   id,
@@ -322,31 +337,17 @@ export const ComponentsContextProvider: FC<{
       }
       const id = makeId();
       const title = opts?.title ?? componentKey ?? 'New component';
-      const nodeHint = {
-        i: id,
-        x: opts?.x ?? 0,
-        y: typeof opts?.y === 'number' ? opts.y : 0,
-        w: opts?.w ?? DEFAULT_NODE_WIDTH,
-        h: opts?.h ?? DEFAULT_NODE_HEIGHT,
-        static: opts?.static ?? false,
-      };
       try {
-        const baseLayout = buildLayoutSnapshot(components);
-        const { success, placedNode } = placeNewComponent.placeNewComponent(
-          baseLayout,
-          nodeHint,
-          DEFAULT_COLS,
-          PLACE_OPTIONS
-        );
+        const placedNode = placeWidget(id, componentKey, components, opts);
         const added = buildGridComponentFromPlacement({
           id,
           key: componentKey,
           title,
           moved: opts?.moved ?? false,
           staticValue: opts?.static ?? false,
-          placedNode: success && placedNode ? placedNode : undefined,
-          fallbackW: nodeHint.w,
-          fallbackH: nodeHint.h,
+          placedNode,
+          fallbackW: placedNode.w,
+          fallbackH: placedNode.h,
         });
         const componentToAlias = componentKey ? componentMap[componentKey] : undefined;
         setComponentMap((prev) => ({
@@ -382,31 +383,17 @@ export const ComponentsContextProvider: FC<{
       }
       const id = makeId();
       const title = opts?.title ?? key;
-      const nodeHint = {
-        i: id,
-        x: opts?.x ?? 0,
-        y: typeof opts?.y === 'number' ? opts.y : 0,
-        w: opts?.w ?? DEFAULT_NODE_WIDTH,
-        h: opts?.h ?? DEFAULT_NODE_HEIGHT,
-        static: opts?.static ?? false,
-      };
       try {
-        const baseLayout = buildLayoutSnapshot(components);
-        const { success, placedNode } = placeNewComponent.placeNewComponent(
-          baseLayout,
-          nodeHint,
-          DEFAULT_COLS,
-          PLACE_OPTIONS
-        );
+        const placedNode = placeWidget(id, key, components, opts);
         const added = buildGridComponentFromPlacement({
           id,
           key,
           title,
           moved: opts?.moved ?? false,
           staticValue: opts?.static ?? false,
-          placedNode: success && placedNode ? placedNode : undefined,
-          fallbackW: nodeHint.w,
-          fallbackH: nodeHint.h,
+          placedNode,
+          fallbackW: placedNode.w,
+          fallbackH: placedNode.h,
         });
         setComponentMap((prev) => ({
           ...prev,

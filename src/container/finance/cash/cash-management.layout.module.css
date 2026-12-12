@@ -671,7 +671,7 @@
 }
 /* Un selector abierto (foco dentro) se pinta sobre los ítems siguientes. */
 .paymentItem:focus-within {
-  z-index: 10000;
+  z-index: 20;
 }
 .paymentItem::before,
 .paymentItem::after {

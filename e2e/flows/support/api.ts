@@ -1,3 +1,5 @@
+import http from 'node:http'
+
 /**
  * Minimal client for the isolated E2E backend (setup only; tests use the UI).
  */
@@ -5,15 +7,25 @@ export const backendUrl = (): string => process.env.E2E_BACKEND_URL ?? 'http://l
 
 export const PASSWORD = 'Clave-segura-1'
 
-const post = async (path: string, body: unknown, headers: Record<string, string> = {}) => {
-  const response = await fetch(`${backendUrl()}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify(body)
+// node:http sin tiempo límite de cabeceras (fetch corta a los 300 s; crear un comercio puede tardar más con carga).
+const post = (path: string, body: unknown, headers: Record<string, string> = {}): Promise<{ status: number, json: any }> =>
+  new Promise((resolve, reject) => {
+    const payload = JSON.stringify(body)
+    const request = http.request(`${backendUrl()}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), ...headers }
+    }, response => {
+      const chunks: Buffer[] = []
+      response.on('data', chunk => chunks.push(chunk as Buffer))
+      response.on('end', () => {
+        let json: any = null
+        try { json = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { json = null }
+        resolve({ status: response.statusCode ?? 0, json })
+      })
+    })
+    request.on('error', reject)
+    request.end(payload)
   })
-  const json = await response.json().catch(() => null) as any
-  return { status: response.status, json }
-}
 
 export const register = async (name: string, email: string): Promise<string> => {
   const { status, json } = await post('/api/auth/register', { name, email, password: PASSWORD })

@@ -53,6 +53,7 @@ const config: Config = {
 
     // 👇 MOCK de gridstack
     '^gridstack$': '<rootDir>/__mocks__/gridstack.js',
+    '^gridstackcore$': '<rootDir>/__mocks__/gridstackcore.js',
 
     '^npm-pkg-hook(.*)$': '<rootDir>/__mocks__/npm-pkg-hook-mock.js',
   },

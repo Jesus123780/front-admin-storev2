@@ -1,10 +1,11 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { AwesomeModal, getGlobalStyle } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import React from 'react'
 
-import { Product } from '../../../product'
+const Product = dynamic(() => import('../../../product').then(module => module.Product))
 
 export interface CreateProductDrawerProps {
   /** Visible cuando el operador decidió crear el producto escaneado. */

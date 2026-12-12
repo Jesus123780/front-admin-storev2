@@ -101,6 +101,9 @@ export interface AppContextState {
   setAlertBox: (err: ContainerToastProps | null) => void
 }
 
+const isSaleOpenInUrl = (params: Pick<URLSearchParams, 'get'> | null) =>
+  params?.get('saleOpen') === 'true' || params?.get('sale') === 'true'
+
 /**
  * Default initial context.
  */
@@ -240,7 +243,7 @@ const Provider = ({ children }: ProviderProps) => {
   const [
     salesOpen,
     setSalesOpenModal
-  ] = useState<boolean>(false)
+  ] = useState(() => isSaleOpenInUrl(searchParams))
   const [pendingOrderToOpen, setPendingOrderToOpen] = useState<string | null>(null)
 
   const [
@@ -360,8 +363,11 @@ const Provider = ({ children }: ProviderProps) => {
   const handleClick = useCallback(
     (index: number | boolean) => {
       const food = searchParams?.get?.('food')
+      // Solo al cerrar (false o toggle del mismo índice) se limpia `food`;
+      // al abrir, quien abre el modal es dueño de esa query.
+      const isClosing = index === false || index === show
 
-      if (food) {
+      if (food && isClosing) {
         const newParams = new URLSearchParams(
           searchParams.toString()
         )
@@ -381,7 +387,7 @@ const Provider = ({ children }: ProviderProps) => {
         previous === index ? false : index
       )
     },
-    [pathname, router, searchParams]
+    [pathname, router, searchParams, show]
   )
 
   /**
@@ -461,68 +467,30 @@ const Provider = ({ children }: ProviderProps) => {
     []
   )
 
-  /**
-   * Opens/closes sales and keeps the URL synchronized.
-   *
-   * IMPORTANT:
-   * Do not execute router.push inside a state updater.
-   * React can evaluate state updater functions while rendering,
-   * and navigation inside them can cause:
-   *
-   * "Cannot update a component (Router) while rendering
-   * a different component (Provider)".
-   *
-   * Calculate the next value first, update the state,
-   * and perform navigation separately.
-   *
-   * @param value Optional forced state.
-   */
-  const setSalesOpen = useCallback(
-    (value?: boolean) => {
-      const next =
-        typeof value === 'boolean'
-          ? value
-          : !salesOpen
+  /** The POS is a client overlay. Keep history without requesting a new route. */
+  const setSalesOpen = useCallback((value?: boolean) => {
+    const url = new URL(window.location.href)
+    const next = value ?? !isSaleOpenInUrl(url.searchParams)
+    setSalesOpenModal(next)
+    if (!next) {setPendingOrderToOpen(null)}
 
-      // Update React state without side effects in an updater.
-      setSalesOpenModal(next)
-      if (!next) {setPendingOrderToOpen(null)}
+    if (next) {
+      url.searchParams.set('saleOpen', 'true')
+    } else {
+      url.searchParams.delete('sale')
+      url.searchParams.delete('saleOpen')
+    }
 
-      // Build the URL independently of the state update.
-      const newParams = new URLSearchParams(
-        searchParams?.toString() || ''
-      )
-
-      if (next) {
-        newParams.set('saleOpen', 'true')
-      } else {
-        newParams.delete('saleOpen')
-      }
-
-      const queryStr = newParams.toString()
-
-      const url = queryStr
-        ? `${pathname}?${queryStr}`
-        : pathname || '/'
-
-      // Navigation takes place outside the state updater.
-      router.push(url)
-    },
-    [
-      pathname,
-      router,
-      searchParams,
-      salesOpen
-    ]
-  )
+    if (url.href !== window.location.href) {
+      window.history.pushState(null, '', url)
+    }
+  }, [])
 
   /**
    * Synchronizes sales state with URL.
    */
   useEffect(() => {
-    const isSaleOpen =
-      searchParams?.get('sale') === 'true' ||
-      searchParams?.get('saleOpen') === 'true'
+    const isSaleOpen = isSaleOpenInUrl(searchParams)
 
     setSalesOpenModal(isSaleOpen)
     if (!isSaleOpen) {setPendingOrderToOpen(null)}

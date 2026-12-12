@@ -1,6 +1,8 @@
 'use client'
 
-import { gql, useQuery } from '@apollo/client'
+import {
+ gql, useApolloClient, useQuery, type WatchQueryOptions 
+} from '@apollo/client'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -40,6 +42,7 @@ import { useStoreSettings } from '../../../hooks/useAppSettings'
 import { useRefreshOnSales } from '../../../hooks/useRefreshOnSales'
 import { buildPaginationItems } from '../../management/helpers'
 import { DisableProductDialog } from '../disable/DisableProductDialog'
+import { productPagesFreshness } from './pageCache'
 import {
   BarcodeZoomModal,
   DAY_NAMES,
@@ -63,6 +66,8 @@ import {
 import styles from './styles.module.css'
 
 const PAGE_SIZE = 20
+
+type NextFetchPolicy = Extract<WatchQueryOptions['nextFetchPolicy'], (...args: never[]) => unknown>
 
 /**
  * Listado de inventario: paginado y buscado en el servidor (productFoodsAll),
@@ -408,16 +413,36 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     return () => clearTimeout(timer)
   }, [searchDraft, search])
 
-  const { data, previousData, loading, error, refetch } = useQuery<InventoryResult>(PRODUCTS_INVENTORY, {
-    variables: {
-      search: search || undefined,
-      page,
-      max: PAGE_SIZE,
-      categories: category ? [category] : [],
-      pState: isDisabledView ? DISABLED_STATE : undefined,
-      taxUnclassified: taxUnclassified || undefined
-    },
-    fetchPolicy: 'cache-and-network',
+  const apolloClient = useApolloClient()
+  const inventoryVariables = useMemo(() => ({
+    search: search || undefined,
+    page,
+    max: PAGE_SIZE,
+    categories: category ? [category] : [],
+    pState: isDisabledView ? DISABLED_STATE : undefined,
+    taxUnclassified: taxUnclassified || undefined
+  }), [search, page, category, isDisabledView, taxUnclassified])
+  const pageKeyOf = useCallback(
+    (variables: Record<string, unknown> | undefined) => productPagesFreshness.keyOf(storeId, variables),
+    [storeId]
+  )
+
+  // Cada página vive en la caché de Apollo (una entrada por variables). Una página pedida hace
+  // menos de PAGE_FRESH_MS se sirve sin red; si no, se pinta la caché y se revalida.
+  // Ambas opciones son estables: si cambiaran por render, useQuery re-observaría en cada render.
+  const [initialFetchPolicy] = useState(() => productPagesFreshness.policyFor(pageKeyOf(inventoryVariables)))
+  const nextFetchPolicy = useCallback<NextFetchPolicy>((_current, { reason, options }) => {
+    if (reason === 'variables-changed') {
+      return productPagesFreshness.policyFor(pageKeyOf(options.variables as Record<string, unknown>))
+    }
+    // Tras la respuesta, los cambios de caché (mutaciones) no disparan otra petición.
+    return 'cache-first'
+  }, [pageKeyOf])
+
+  const { data, previousData, loading, error, refetch: refetchPage } = useQuery<InventoryResult>(PRODUCTS_INVENTORY, {
+    variables: inventoryVariables,
+    fetchPolicy: initialFetchPolicy,
+    nextFetchPolicy,
     // Un fallo parcial (p. ej. reservas en mesa) no debe tumbar el listado: se pinta lo que llegó.
     errorPolicy: 'all',
     notifyOnNetworkStatusChange: true
@@ -434,6 +459,18 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
 
   // Sales, refunds and cancellations change "Vendidas", stock and the totals: reload them once the
   // backend confirms the commit (RxJS bus -> cashManagementChanged, topic SALES).
+  /** Una mutación deja obsoletas las demás páginas en caché: se revalidan al volver a ellas. */
+  const refetch = useCallback(() => {
+    productPagesFreshness.invalidateAll()
+    productPagesFreshness.markFresh(pageKeyOf(inventoryVariables))
+    return refetchPage()
+  }, [pageKeyOf, inventoryVariables, refetchPage])
+
+  // Si la petición falla, la página no queda marcada como fresca (se reintenta al volver).
+  useEffect(() => {
+    if (error) {productPagesFreshness.forget(pageKeyOf(inventoryVariables))}
+  }, [error, pageKeyOf, inventoryVariables])
+
   useRefreshOnSales(dataStore?.idStore, !isDisabledView, () => Promise.all([refetch(), refetchTotals()]))
 
   // Conserva el resultado anterior mientras llega otra página o búsqueda (sin parpadeo).
@@ -447,6 +484,19 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     if (data?.productFoodsAll?.pagination && !loading && page > totalPages) {setPage(totalPages)}
   }, [data, loading, page, totalPages])
   const totalRecords = Number(pagination.totalRecords) || 0
+  const paginationItems = useMemo(() => buildPaginationItems(totalPages), [totalPages])
+
+  // Precarga la página siguiente en la caché de Apollo: el clic en "siguiente" no espera red.
+  useEffect(() => {
+    if (loading || !data?.productFoodsAll?.pagination || page >= totalPages) {return}
+    const nextVariables = { ...inventoryVariables, page: page + 1 }
+    const nextKey = pageKeyOf(nextVariables)
+    if (productPagesFreshness.isFresh(nextKey)) {return}
+    productPagesFreshness.markFresh(nextKey)
+    apolloClient
+      .query({ query: PRODUCTS_INVENTORY, variables: nextVariables, fetchPolicy: 'network-only', errorPolicy: 'all' })
+      .catch(() => { productPagesFreshness.forget(nextKey) })
+  }, [apolloClient, data, loading, page, totalPages, inventoryVariables, pageKeyOf])
   const initialLoading = loading && !source
   // Con errorPolicy 'all' el error puede venir junto a datos: solo es fallo de carga si no hay datos.
   const loadFailed = Boolean(error) && !source?.productFoodsAll
@@ -548,7 +598,9 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     const target = deleteTarget
     setDeleteTarget(null)
     if (target && detailId === target.pId) {setDetailId(null)}
-    // La lista se refresca con la invalidación de caché de useDisableProduct (queries activas).
+    // La lista se refresca con la invalidación de caché de useDisableProduct (queries activas);
+    // las demás páginas en caché quedan obsoletas.
+    productPagesFreshness.invalidateAll()
     notify(true, result.message)
   }
 
@@ -1090,8 +1142,8 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
             isVisableButtonLeft={page > 1}
             isVisableButtonRight={page < totalPages}
             isVisableButtons
-            items={buildPaginationItems(totalPages)}
-            loading={loading}
+            items={paginationItems}
+            loading={initialLoading}
             size='sm'
           />
         </footer>

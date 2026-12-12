@@ -569,6 +569,23 @@ export const Store: React.FC = () => {
     )
 
   /**
+   * Opens a modal without toggling it: the context's handleClick
+   * closes the modal when it receives the index already active.
+   *
+   * @param {ModalKey} key - Modal to open.
+   * @returns {void}
+   */
+  const openModal =
+    useCallback(
+      (key: ModalKey): void => {
+        if (show !== key) {
+          handleClick(key)
+        }
+      },
+      [handleClick, show]
+    )
+
+  /**
    * Opens a product modal and synchronizes
    * its product ID in the URL.
    *
@@ -596,7 +613,7 @@ export const Store: React.FC = () => {
           pId: productId
         })
 
-        handleClick(1)
+        openModal(1)
 
         syncModalQuery(
           'food',
@@ -610,7 +627,7 @@ export const Store: React.FC = () => {
         )
       },
       [
-        handleClick,
+        openModal,
         handleGetOneProduct,
         syncModalQuery
       ]
@@ -662,7 +679,7 @@ export const Store: React.FC = () => {
         /**
          * Preserve the original modal opening event.
          */
-        handleClick(number)
+        openModal(number)
 
         /**
          * Synchronize only the active modal query.
@@ -683,7 +700,7 @@ export const Store: React.FC = () => {
         }
       },
       [
-        handleClick,
+        openModal,
         sendNotification,
         syncModalQuery
       ]
@@ -744,7 +761,7 @@ export const Store: React.FC = () => {
     }
 
     // Abrir el modal.
-    handleClick(number)
+    openModal(number)
 
     // Normalizar únicamente las queries booleanas.
     const normalizedValue =
@@ -1044,10 +1061,10 @@ const handleUpdateImageProduct = useCallback(
          * product modal remains active while
          * delete flow is executed.
          */
-        handleClick(1)
+        openModal(1)
       },
       [
-        handleClick,
+        openModal,
         handleDelete
       ]
     )
@@ -1321,8 +1338,12 @@ const handleUpdateImageProduct = useCallback(
     5: <TableSeating />
   }
 
+  // `show` is global context state: it survives navigation and other
+  // flows change it. The modal is open only when its query is in the URL
+  // (`?food=<pId>`, `?categories=true`, ...).
   const currentModalKey =
-    isModalKey(show)
+    isModalKey(show) &&
+    Boolean(searchParams.get(MODAL_QUERY[show]))
       ? show
       : null
 

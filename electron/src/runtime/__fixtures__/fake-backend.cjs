@@ -3,6 +3,10 @@
 const http = require('node:http')
 
 if (process.env.FAKE_EXIT_BEFORE_READY === '1') process.exit(3)
+if (process.env.FAKE_DB_LOCKED_BY) {
+  process.stderr.write(`POS_DB_LOCKED ${JSON.stringify({ pid: Number(process.env.FAKE_DB_LOCKED_BY), startedAt: '2026-12-12T08:20:32.471Z' })}\n`, () => process.exit(1))
+  return
+}
 
 const server = http.createServer((req, res) => {
   res.setHeader('Content-Type', 'application/json')

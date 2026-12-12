@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import {
  AwesomeModal, Button, Text
 } from 'pkg-components'
@@ -28,7 +29,10 @@ interface PendingLeave {
 export function useFinancialLeaveGuard ({ busy, dirty }: { busy: boolean, dirty: boolean }) {
   const state = useRef({ busy, dirty })
   state.current = { busy, dirty }
+  // Set once a link navigation is confirmed, so the browser prompt does not fire a second time.
+  const leaving = useRef(false)
   const { sendNotification } = useContext(Context)
+  const router = useRouter()
   const [pending, setPending] = useState<PendingLeave | null>(null)
 
   const notifyBusy = useCallback(() => {
@@ -51,6 +55,7 @@ export function useFinancialLeaveGuard ({ busy, dirty }: { busy: boolean, dirty:
   useEffect(() => {
     if (!guarded) {return undefined}
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (leaving.current) {return}
       event.preventDefault()
       // Legacy browsers need a non-empty returnValue to show the prompt.
       event.returnValue = ''
@@ -67,7 +72,11 @@ export function useFinancialLeaveGuard ({ busy, dirty }: { busy: boolean, dirty:
       if (!state.current.busy && !state.current.dirty) {return}
       event.preventDefault()
       event.stopPropagation()
-      requestLeave(() => { window.location.assign(url.href) })
+      // Client-side navigation keeps the Apollo cache and app state (as next/link did).
+      requestLeave(() => {
+        leaving.current = true
+        router.push(`${url.pathname}${url.search}${url.hash}`)
+      })
     }
     window.addEventListener('beforeunload', onBeforeUnload)
     document.addEventListener('click', onClick, true)
@@ -75,7 +84,7 @@ export function useFinancialLeaveGuard ({ busy, dirty }: { busy: boolean, dirty:
       window.removeEventListener('beforeunload', onBeforeUnload)
       document.removeEventListener('click', onClick, true)
     }
-  }, [guarded, requestLeave])
+  }, [guarded, requestLeave, router])
 
   const leaveDialog = (
     <AwesomeModal
@@ -96,6 +105,10 @@ export function useFinancialLeaveGuard ({ busy, dirty }: { busy: boolean, dirty:
           onClick={() => {
             const next = pending
             setPending(null)
+            if (state.current.busy) {
+              notifyBusy()
+              return
+            }
             next?.run()
           }}
         >

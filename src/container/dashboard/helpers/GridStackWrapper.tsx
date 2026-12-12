@@ -13,13 +13,16 @@ import {
     GridStack,
     Icon,
     Row,
+    Text,
     ToggleSwitch,
+    Tooltip,
 } from 'pkg-components';
 import React, {
     FunctionComponent,
     useContext,
     useEffect,
     useMemo,
+    useRef,
     useState,
 } from 'react';
 
@@ -30,6 +33,10 @@ import { Loading } from '../components';
 import { useComponents } from '../context';
 import { AddComponentModal } from './AddComponentModal';
 import { widgetInfo } from './dashboardCatalog';
+import {
+    arrangeLayout, DASHBOARD_COLS, DEFAULT_METRICS, findPlacement, type GridMetrics, type LayoutNode, layoutStats, sizeModel
+} from './dashboardLayout';
+import { measureWidgets, WIDGET_MARKER_ATTR } from './dashboardMeasure';
 import { COMPONENT_MAP } from './widgetCatalog';
 
 interface GridStackLayoutItem {
@@ -53,8 +60,34 @@ interface UpdatePayloadItem {
 type GridCoordinates = UpdatePayloadItem['coordinates'];
 
 // Vertical gap leaves room for the widget titles shown above each card.
-const GRID_MARGIN: [number, number] = [10, 24];
-const GRID_PADDING: [number, number] = [0, 24];
+const GRID_MARGIN: [number, number] = [10, 28];
+const GRID_PADDING: [number, number] = [0, 28];
+const GRID_ROW_HEIGHT = 40;
+
+/** Geometry the planner uses to convert measured px into grid cells. */
+const GRID_METRICS: GridMetrics = {
+    ...DEFAULT_METRICS,
+    cols: DASHBOARD_COLS,
+    rowPx: GRID_ROW_HEIGHT,
+    marginX: GRID_MARGIN[0],
+    marginY: GRID_MARGIN[1],
+};
+
+type WidgetComponent = React.ComponentType<Record<string, unknown>>;
+
+/**
+ * Wraps a widget in a `display: contents` marker so the planner can find and measure it
+ * without changing its layout (no extra box, its height: 100% still resolves to the cell).
+ */
+const withWidgetMarker = (id: string, Widget: WidgetComponent): WidgetComponent => {
+    const Marked: WidgetComponent = (props) => (
+        <div {...{ [WIDGET_MARKER_ATTR]: id }} style={{ display: 'contents' }}>
+            <Widget {...props} />
+        </div>
+    );
+    Marked.displayName = `DashboardWidget(${id})`;
+    return Marked;
+};
 
 interface ControlledGridProps {
     items: {
@@ -163,6 +196,26 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
     const { canOperation } = useAccess();
     const canEditDashboard = canOperation('updateDashboardComponent');
     const [showAddModal, setShowAddModal] = useState(false);
+    // Layout before the last automatic arrangement, to undo it while editing.
+    const [previousLayout, setPreviousLayout] = useState<LayoutNode[] | null>(null);
+    const gridRef = useRef<HTMLDivElement>(null);
+
+    // Marked components keep a stable identity per (id, component): a new identity would remount the widget.
+    const markerCache = useRef(new Map<string, { source: WidgetComponent; marked: WidgetComponent }>());
+    const markedComponentMap = useMemo(() => {
+        const next: Record<string, WidgetComponent> = {};
+        for (const [id, source] of Object.entries(componentMap)) {
+            const cached = markerCache.current.get(id);
+            if (cached && cached.source === source) {
+                next[id] = cached.marked;
+                continue;
+            }
+            const marked = withWidgetMarker(id, source);
+            markerCache.current.set(id, { source, marked });
+            next[id] = marked;
+        }
+        return next;
+    }, [componentMap]);
 
     const [localLayout, setLocalLayout] = useState(
         items.map((item) => {
@@ -280,6 +333,7 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
         setEditMode((prev) => {
             const newMode = !prev;
             if (!newMode) {
+                setPreviousLayout(null);
                 sendNotification({
                     title: 'Changes saved',
                     description: 'Your dashboard changes were saved successfully',
@@ -307,18 +361,21 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
 
         if (!result.success) {
             sendNotification({
-                title: 'Error registering component',
-                description: result.reason || 'An unknown error occurred while registering the component',
+                title: 'No se pudo agregar',
+                description: result.reason || 'Ocurrió un error al agregar el componente',
                 backgroundColor: 'error',
             });
-            return;
+            return null;
         }
 
+        // The undo snapshot does not include the new widget.
+        setPreviousLayout(null);
         sendNotification({
-            title: 'Component added',
-            description: `${key} was added to the dashboard`,
+            title: 'Componente agregado',
+            description: `"${widgetInfo(key).title}" se ubicó en el mejor espacio libre del dashboard`,
             backgroundColor: 'success',
         });
+        return result.added as Partial<GridCoordinates> | undefined ?? null;
     };
 
     const handleAddFromCatalog = async (key: string) => {
@@ -332,8 +389,9 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
             return;
         }
 
-        // Optimistic UI: add to the local grid first.
-        handleRegisterComponent(key, component);
+        // Optimistic UI: add to the local grid first. The planner picks its size and the best free spot.
+        const placed = handleRegisterComponent(key, component);
+        if (!placed) { return; }
 
         // Persist in the database so it survives a reload / refetch.
         // `coordinates.name` carries the component key, which is how the mapper
@@ -342,10 +400,11 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
             const result = await createDashboardComponent({
                 title: key,
                 coordinates: {
-                    x: 0,
-                    y: 0,
-                    w: 3,
-                    h: 4,
+                    // Persist the computed placement: a refetch must not move the widget to (0,0).
+                    x: placed.x ?? 0,
+                    y: placed.y ?? 0,
+                    w: placed.w ?? 3,
+                    h: placed.h ?? 4,
                     name: key,
                     id: key,
                     title: key,
@@ -359,7 +418,10 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
                     description: result.message || 'El componente no se guardó en la base de datos',
                     backgroundColor: 'error',
                 });
+                return;
             }
+            // The spec size is an estimate: once rendered, fit it to its real content.
+            fitRenderedWidget(key);
         } catch (error) {
             sendNotification({
                 title: 'Error al guardar',
@@ -383,7 +445,8 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
             return;
         }
 
-        // Optimistic UI: quitar del estado local primero.
+        // Optimistic UI: quitar del estado local primero. El snapshot de deshacer ya no aplica.
+        setPreviousLayout(null);
         setComponents((prev) => prev.filter((comp) => comp.id !== target.id));
         removeComponentInstance(target.id);
 
@@ -414,6 +477,119 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
                 backgroundColor: 'error',
             });
         }
+    };
+
+    const layoutSnapshot = useMemo<LayoutNode[]>(
+        () => items.map((item) => ({
+            id: item.id,
+            key: item.componentKey ?? item.key,
+            x: item.x ?? 0,
+            y: item.y ?? 0,
+            w: item.w ?? 3,
+            h: item.h ?? 4,
+            static: !!item.static,
+        })),
+        [items]
+    );
+    const stats = useMemo(() => layoutStats(layoutSnapshot), [layoutSnapshot]);
+
+    // Latest values for callbacks that run after a delay (a closure would keep a stale layout).
+    const latest = useRef({ items, layoutSnapshot });
+    latest.current = { items, layoutSnapshot };
+    // One pending fit per widget key: adding a second widget must not cancel the first one's fit.
+    const fitTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+    useEffect(() => {
+        const timers = fitTimers.current;
+        return () => {
+            timers.forEach((timer) => clearTimeout(timer));
+            timers.clear();
+        };
+    }, []);
+
+    /**
+     * After a widget is added: waits until it is rendered (its module loads lazily), measures
+     * its real height curve and moves it to the best free spot with the size its content needs.
+     */
+    const fitRenderedWidget = (key: string, attempt = 0) => {
+        const pending = fitTimers.current.get(key);
+        if (pending) { clearTimeout(pending); }
+        fitTimers.current.set(key, setTimeout(() => {
+            fitTimers.current.delete(key);
+            const { items: currentItems, layoutSnapshot: snapshot } = latest.current;
+            const target = [...currentItems].reverse().find((item) => (item.componentKey ?? item.key) === key);
+            const marker = target
+                ? gridRef.current?.querySelector(`[${WIDGET_MARKER_ATTR}="${CSS.escape(target.id)}"]`)
+                : null;
+            if (!target || !marker?.firstElementChild) {
+                if (attempt < 20) { fitRenderedWidget(key, attempt + 1); }
+                return;
+            }
+            const { measurements, metrics } = measureWidgets(gridRef.current, [target.id], GRID_METRICS);
+            const measurement = measurements[target.id];
+            if (!measurement) { return; }
+            const model = sizeModel(key, measurement, target.w, metrics);
+            const others = snapshot.filter((node) => node.id !== target.id);
+            const spot = findPlacement(others, key, DASHBOARD_COLS, undefined, metrics, model);
+            if (spot.x === target.x && spot.y === target.y && spot.w === target.w && spot.h === target.h) { return; }
+            applyLayout([{ id: target.id, key, ...spot }]);
+        }, attempt === 0 ? 900 : 300));
+    };
+
+    /**
+     * Applies coordinates to the local grid and persists them in one update. A repeated id
+     * (instances of one key after a refetch) is applied once: to its first component only.
+     */
+    const applyLayout = (nodes: LayoutNode[]) => {
+        const byId = new Map<string, LayoutNode>();
+        nodes.forEach((node) => { if (!byId.has(node.id)) { byId.set(node.id, node); } });
+        setComponents((prev) => {
+            const applied = new Set<string>();
+            return prev.map((comp) => {
+                const node = applied.has(comp.id) ? undefined : byId.get(comp.id);
+                if (!node) { return comp; }
+                applied.add(comp.id);
+                const coords = { x: node.x, y: node.y, w: node.w, h: node.h };
+                const componentKey = comp.componentKey ?? comp.key ?? comp.title ?? undefined;
+                return { ...comp, ...coords, component: createComponentPayload(componentKey, coords, comp.id) };
+            });
+        });
+        updateComponent([...byId.values()].map((node) => ({
+            id: node.id,
+            coordinates: { x: node.x, y: node.y, w: node.w, h: node.h },
+        })));
+    };
+
+    const handleArrange = () => {
+        if (layoutSnapshot.length === 0) { return; }
+        setPreviousLayout(layoutSnapshot);
+        // Real content sizes calibrate each widget: no box much larger or smaller than what it shows.
+        const { measurements, metrics } = measureWidgets(
+            gridRef.current,
+            layoutSnapshot.map((node) => node.id),
+            GRID_METRICS
+        );
+        applyLayout(arrangeLayout(layoutSnapshot, DASHBOARD_COLS, measurements, metrics));
+        sendNotification({
+            title: 'Dashboard organizado',
+            description: 'Cada widget tomó su tamaño recomendado y el mejor espacio libre. Puedes deshacerlo.',
+            backgroundColor: 'success',
+        });
+    };
+
+    const handleUndoArrange = () => {
+        if (!previousLayout) { return; }
+        setPreviousLayout(null);
+        // The snapshot is only valid for the same widgets: never restore over a newer layout.
+        const idsOf = (layout: LayoutNode[]) => layout.map((node) => node.id).sort().join('\u0000');
+        if (idsOf(previousLayout) !== idsOf(layoutSnapshot)) {
+            sendNotification({
+                title: 'No se pudo deshacer',
+                description: 'Los widgets del dashboard cambiaron desde la última organización',
+                backgroundColor: 'error',
+            });
+            return;
+        }
+        applyLayout(previousLayout);
     };
 
     const gridItems = useMemo(
@@ -460,10 +636,29 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
                     style={{ width: 'max-content', alignItems: 'center', whiteSpace: 'nowrap' }}
                     size='small'
                 />
-                <Row justifyContent='flex-end'>
+                <Row justifyContent='flex-end' alignItems='center' gap='md'>
+                    {editMode && (
+                        <>
+                            <Text size='sm' color='gray' aria-live='polite'>
+                                {stats.widgets} widgets · {stats.usage}% del espacio aprovechado
+                                {stats.overlaps > 0 ? ` · ${stats.overlaps} solapados` : ''}
+                            </Text>
+                            {previousLayout && (
+                                <Button onClick={handleUndoArrange} border='gray' title='Deshacer organización'>
+                                    Deshacer
+                                </Button>
+                            )}
+                            <Tooltip portal position='bottom' text='Calcula el tamaño recomendado de cada widget y los acomoda sin huecos ni solapes, respetando el orden actual.'>
+                                <Button onClick={handleArrange} border='gray' title='Organizar automáticamente' disabled={stats.widgets === 0}>
+                                    Organizar automáticamente
+                                </Button>
+                            </Tooltip>
+                        </>
+                    )}
                     <Button
                         onClick={() => setShowAddModal(true)}
                         border='gray'
+                        title='Agregar o quitar widgets'
                     >
                         <Icon icon='IconGrid' size={20} />
                     </Button>
@@ -483,14 +678,15 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
 
             <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
 
+            <div ref={gridRef}>
             <GridStack
                 items={gridItems as GridItem[]}
-                cols={15}
+                cols={DASHBOARD_COLS}
                 radio={8}
-                rowHeight={40}
+                rowHeight={GRID_ROW_HEIGHT}
                 margin={GRID_MARGIN}
                 containerPadding={GRID_PADDING}
-                componentMap={componentMap as GridItem['component']}
+                componentMap={markedComponentMap as GridItem['component']}
                 onLayoutChange={handleLayoutChange}
                 snapEnabled
                 snapThreshold={8}
@@ -517,6 +713,7 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
                 removeZoneLabel='Suelta aquí para eliminar el widget'
                 onRemove={(item: GridItem) => { void removeComponent(item.i); }}
             />
+            </div>
 
             <div style={{ display: 'none' }}>
                 <button onClick={handleBreakpointChange}>simulateBreakpointChange</button>

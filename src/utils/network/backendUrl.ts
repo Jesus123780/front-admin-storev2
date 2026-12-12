@@ -18,6 +18,17 @@ declare global {
  * The host is swapped for the page host when the app is opened from another
  * LAN device, so `localhost` never points at the wrong machine.
  */
+/**
+ * Desktop app whose local backend is not running (failed start, e.g. another server holds the
+ * database). Distinguishes "unavailable" from a misconfigured web build.
+ */
+export const isDesktopBackendUnavailable = (): boolean => {
+  if (typeof window === 'undefined') {return false}
+  const runtime = window.__POS_RUNTIME__
+  const desktop = runtime?.lanEnabled !== undefined && runtime?.lanEnabled !== null
+  return desktop && !runtime?.backendUrl
+}
+
 export const backendBaseUrl = (): string => {
   const runtime =
     typeof window === 'undefined'

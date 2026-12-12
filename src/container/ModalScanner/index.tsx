@@ -1,8 +1,13 @@
+import dynamic from 'next/dynamic'
 import {
- AwesomeModal, BarcodeScanner, Button, getGlobalStyle, Row, Text 
+  AwesomeModal, Button, getGlobalStyle, Row, Text
 } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import React from 'react'
+
+const BarcodeScanner = dynamic(
+  () => import('pkg-components/stories/organisms/BarcodeScanner').then(module => module.BarcodeScanner)
+)
 
 interface ModalScannerProps {
     show?: boolean | string | number
