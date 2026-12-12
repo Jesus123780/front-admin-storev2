@@ -8,14 +8,14 @@ import { gql } from './api'
 export const createPaidSale = async (
   token: string,
   store: string,
-  options: { run: string, tag: string, price: number, quantity?: number, productName: string }
+  options: { run: string, tag: string, price: number, quantity?: number, productName: string, unitCost?: string }
 ): Promise<string> => (await createPaidSaleDetailed(token, store, options)).code
 
 /** Same as createPaidSale; also returns the open cash session (refunds and cancellations need it). */
 export const createPaidSaleDetailed = async (
   token: string,
   store: string,
-  { run, tag, price, quantity = 1, productName }: { run: string, tag: string, price: number, quantity?: number, productName: string }
+  { run, tag, price, quantity = 1, productName, unitCost }: { run: string, tag: string, price: number, quantity?: number, productName: string, unitCost?: string }
 ): Promise<{ code: string, sessionId: string }> => {
   const product = await gql<{ updateProductFoods: { success: boolean, message: string, data: { pId: string } | null } }>(
     'mutation($input: InputProductFood){ updateProductFoods(input:$input){ success message data { pId } } }',
@@ -24,6 +24,14 @@ export const createPaidSaleDetailed = async (
   )
   if (!product.updateProductFoods.success || !product.updateProductFoods.data) {throw new Error(`product: ${product.updateProductFoods.message}`)}
   const pId = product.updateProductFoods.data.pId
+
+  // Costo conocido: se valora el stock inicial del producto (apertura valorada) antes de vender.
+  if (unitCost) {
+    const opening = await gql<{ openInventoryValuation: { success: boolean, message: string | null } }>(
+      'mutation($key:String!,$lines:[InventoryOpeningLineInput!]!){ openInventoryValuation(idempotencyKey:$key, lines:$lines){ success message } }',
+      { key: `open-cost-${tag}-${run}`, lines: [{ unitType: 'PRODUCT', unitId: pId, unitCost }] }, token, store)
+    if (!opening.openInventoryValuation.success) {throw new Error(`opening: ${opening.openInventoryValuation.message}`)}
+  }
 
   const methods = await gql<{ getFinancialPaymentMethods: Array<{ payId: string, financialKind: string }> }>(
     '{ getFinancialPaymentMethods { payId financialKind } }', {}, token, store)

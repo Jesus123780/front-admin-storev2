@@ -54,6 +54,9 @@ jest.mock('npm-pkg-hook', () => ({
   useSaleCancellationLedger: () => ({ rows: [], summary: null, loading: false, error: undefined, refetch: jest.fn() })
 }))
 jest.mock('pkg-components', () => ({
+  AwesomeModal: jest.requireActual('pkg-components/stories/molecules/Modal').AwesomeModal,
+  Button: ({ children, primary: _primary, title: _title, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean, title?: string }) => <button {...props}>{children}</button>,
+  Text: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
   ...jest.requireActual('pkg-components/utils/numberLocale'),
   RefundProductList: jest.requireActual('pkg-components/stories/organisms/RefundProductList').RefundProductList,
   AlertInfo: jest.requireActual('pkg-components/stories/molecules/AlertInfo').AlertInfo,

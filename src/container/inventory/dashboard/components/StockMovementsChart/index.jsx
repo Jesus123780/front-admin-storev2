@@ -1,11 +1,12 @@
 'use client'
 
-import { getGlobalStyle, Text } from 'pkg-components'
+import {
+ getGlobalStyle, Text, TrendChart 
+} from 'pkg-components'
 import PropTypes from 'prop-types'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
 import { formatCount, formatDate } from '../../utils/format'
-import { TrendAreaChart } from '../TrendAreaChart'
 import styles from './styles.module.css'
 
 const DEFAULT_TIMEZONE = 'America/Bogota'
@@ -17,27 +18,29 @@ const DEFAULT_TIMEZONE = 'America/Bogota'
  * differentiable.
  */
 const SERIES_DEFS = [
-  { key: 'TotalIn', label: 'Entradas', token: '--color-feedback-success-dark' },
-  { key: 'TotalOut', label: 'Salidas', token: '--color-campaigns-orange' },
-  { key: 'TotalAdjustment', label: 'Ajustes', token: '--color-icons-secondary' }
+  { key: 'TotalIn', label: 'Entradas', token: '--color-feedback-success-dark', dash: 'solid' },
+  { key: 'TotalOut', label: 'Salidas', token: '--color-campaigns-orange', dash: 'dashed' },
+  { key: 'TotalAdjustment', label: 'Ajustes', token: '--color-icons-secondary', dash: 'dotted' }
 ]
 
 /**
- * Coerces an API value into a finite, non-negative integer.
+ * Reads an API value as a finite number, keeping its sign. A value that is
+ * not a number is unknown (`null`), never a movement of zero.
  *
  * @param {unknown} value - Raw value from the stock-movements hook.
- * @returns {number} A safe non-negative number (0 when invalid).
+ * @returns {number|null} The number, or null when it is not one.
  */
-const toSafeCount = (value) => {
+const toCount = (value) => {
+  if (value === null || value === undefined || value === '') { return null }
   const numeric = Number(value)
-  return Number.isFinite(numeric) && numeric > 0 ? numeric : 0
+  return Number.isFinite(numeric) ? numeric : null
 }
 
 /**
  * Stock movements widget. Renders the three inventory movement types (entradas,
- * salidas, ajustes) as overlaid area/line series using the shared
- * {@link TrendAreaChart}, replacing the previous lightweight-charts
- * `ChartComponent` while keeping the same data source (`useStockMovements`).
+ * salidas, ajustes) as series of the shared `TrendChart` engine from
+ * `pkg-components`, keeping the same data source (`useStockMovements`). The
+ * totals in the header double as the legend and toggle each series.
  *
  * Counts are whole numbers, so values are formatted with {@link formatCount}
  * (no currency, no decimals). X-axis labels are derived from each point's date
@@ -57,6 +60,11 @@ export const StockMovementsChart = ({
   timezone = DEFAULT_TIMEZONE,
   className = ''
 }) => {
+  const [hidden, setHidden] = useState([])
+
+  const toggle = (key) =>
+    setHidden((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key]))
+
   const { labels, series, totals, hasData } = useMemo(() => {
     const rows = Array.isArray(chartData)
       ? chartData.filter((row) => row && typeof row.date === 'string' && row.date.trim())
@@ -68,20 +76,23 @@ export const StockMovementsChart = ({
     }))
 
     const nextSeries = SERIES_DEFS.map((def) => ({
-      key: def.key,
+      id: def.key,
       label: def.label,
       color: getGlobalStyle(def.token),
-      values: rows.map((row) => toSafeCount(row[def.key]))
+      dash: def.dash,
+      unit: 'count',
+      values: rows.map((row) => toCount(row[def.key])),
+      formatValue: (value) => formatCount(value)
     }))
 
     const nextTotals = nextSeries.map((serie) => ({
-      key: serie.key,
+      key: serie.id,
       label: serie.label,
       color: serie.color,
-      total: serie.values.reduce((accumulator, value) => accumulator + value, 0)
+      total: serie.values.reduce((accumulator, value) => accumulator + (value ?? 0), 0)
     }))
 
-    const anyValue = nextSeries.some((serie) => serie.values.some((value) => value > 0))
+    const anyValue = nextSeries.some((serie) => serie.values.some((value) => value !== null && value !== 0))
 
     return {
       labels: nextLabels,
@@ -109,30 +120,41 @@ export const StockMovementsChart = ({
         {hasData && (
           <ul aria-label='Totales por tipo de movimiento' className={styles.legend}>
             {totals.map((item) => (
-              <li className={styles.legendItem} key={item.key}>
-                <span
-                  aria-hidden='true'
-                  className={styles.legendDot}
-                  style={{ backgroundColor: item.color }}
-                />
-                <Text as='span' className={styles.legendLabel} size='sm'>
-                  {item.label}
-                </Text>
-                <Text as='span' className={styles.legendValue} size='sm' weight={700}>
-                  {formatCount(item.total)}
-                </Text>
+              <li className={styles.legendEntry} key={item.key}>
+                <button
+                  aria-pressed={!hidden.includes(item.key)}
+                  className={styles.legendItem}
+                  onClick={() => toggle(item.key)}
+                  title={hidden.includes(item.key) ? `Mostrar ${item.label}` : `Ocultar ${item.label}`}
+                  type='button'
+                >
+                  <span
+                    aria-hidden='true'
+                    className={styles.legendDot}
+                    style={{ backgroundColor: item.color }}
+                  />
+                  <Text as='span' className={styles.legendLabel} size='sm'>
+                    {item.label}
+                  </Text>
+                  <Text as='span' className={styles.legendValue} size='sm' weight={700}>
+                    {formatCount(item.total)}
+                  </Text>
+                </button>
               </li>
             ))}
           </ul>
         )}
       </header>
 
-      <TrendAreaChart
+      <TrendChart
         ariaLabel='Gráfico de entradas, salidas y ajustes de inventario'
-        emptyMessage='No hay movimientos de inventario para el periodo seleccionado.'
-        formatValue={formatCount}
-        labels={labels}
+        emptyDescription='No hay movimientos de inventario para el periodo seleccionado.'
+        emptyTitle='Sin movimientos de inventario'
+        hiddenSeriesIds={hidden}
+        labels={hasData ? labels : []}
+        onHiddenSeriesChange={setHidden}
         series={series}
+        showLegend={false}
       />
     </section>
   )

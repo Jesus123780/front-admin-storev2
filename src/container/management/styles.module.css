@@ -88,16 +88,6 @@
   white-space: nowrap;
 }
 
-.toggle_label {
-  align-items: center;
-  color: var(--color-text-gray-light);
-  cursor: pointer;
-  display: inline-flex;
-  font-size: var(--font-size-sm);
-  gap: var(--spacing-xs);
-  user-select: none;
-}
-
 /* ---------- Confirmation modal ---------- */
 
 .confirm {
@@ -106,23 +96,6 @@
   flex-direction: column;
   gap: var(--spacing-lg);
   text-align: center;
-}
-
-.confirm_icon {
-  align-items: center;
-  background-color: var(--color-feedback-error-light);
-  border-radius: var(--border-radius-full);
-  display: flex;
-  height: 4rem;
-  justify-content: center;
-  width: 4rem;
-}
-
-.confirm_actions {
-  display: flex;
-  gap: var(--spacing-md);
-  justify-content: center;
-  width: 100%;
 }
 
 .muted {

@@ -16,6 +16,7 @@ export interface FiscalVersion {
   tradeName?: string | null
   incResponsible?: boolean | null
   vatResponsible?: boolean | null
+  exemptProducer?: boolean | null
   previousTaxRegime?: string | null
   status?: FiscalVersionStatus | string | null
   createdAt?: string | null
@@ -31,6 +32,7 @@ export interface LegalProfileView {
   isFranchise: boolean
   incResponsible?: boolean | null
   vatResponsible?: boolean | null
+  exemptProducer?: boolean | null
   versions: FiscalVersion[]
 }
 
@@ -41,6 +43,7 @@ export interface LegalProfileUpdateInput {
   tradeName: string | null
   incResponsible: boolean | null
   vatResponsible: boolean | null
+  exemptProducer: boolean | null
   effectiveFrom: string | null
   reason: string
 }
@@ -68,6 +71,7 @@ export const toDraft = (view: LegalProfileView | null | undefined): SettingsValu
   taxRegime: view?.taxRegime ?? UNDECLARED,
   vatResponsible: toTriState(view?.vatResponsible),
   incResponsible: toTriState(view?.incResponsible),
+  exemptProducer: toTriState(view?.exemptProducer),
   isFranchise: view?.isFranchise === true,
   tradeName: view?.tradeName ?? ''
 })
@@ -126,6 +130,17 @@ export const buildLegalSections = (personType?: string | null): SettingsSectionS
         description: legalEntity
           ? 'Restaurantes y bares: una persona jurídica siempre responde por el impuesto al consumo.'
           : 'Restaurantes y bares: solo una persona natural con ingresos del año anterior inferiores a 3.500 UVT y un solo establecimiento deja de cobrarlo.'
+      },
+      {
+        key: 'exemptProducer',
+        label: 'Productor de bienes exentos',
+        type: 'select',
+        options: [
+          { label: 'Sin declarar', value: UNDECLARED },
+          { label: 'Sí, produce bienes exentos de IVA', value: YES },
+          { label: 'No, solo los comercializa', value: NO }
+        ],
+        description: 'Solo el productor declara ventas exentas. Si solo los comercializas, los productos clasificados como exentos se venden como excluidos de IVA.'
       },
       {
         key: 'isFranchise',
@@ -204,6 +219,7 @@ export const draftChanges = (view: LegalProfileView | null | undefined, draft: S
     ['taxRegime', 'Régimen tributario', regimeName],
     ['vatResponsible', 'Responsable de IVA', value => triStateName(value, 'Según el régimen')],
     ['incResponsible', 'Responsable del impuesto al consumo', value => triStateName(value, 'Sin declarar')],
+    ['exemptProducer', 'Productor de bienes exentos', value => triStateName(value, 'Sin declarar')],
     ['isFranchise', 'Opera como franquicia', yesNo],
     ['tradeName', 'Nombre comercial', textOrEmpty]
   ]
@@ -257,6 +273,7 @@ export const toUpdateInput = (draft: SettingsValues, reason: string, effectiveFr
   tradeName: String(draft.tradeName ?? '').trim() || null,
   incResponsible: fromTriState(draft.incResponsible),
   vatResponsible: draft.taxRegime === SIMPLE_REGIME ? fromTriState(draft.vatResponsible) : null,
+  exemptProducer: fromTriState(draft.exemptProducer),
   effectiveFrom,
   reason: reason.trim()
 })
@@ -276,6 +293,32 @@ const STATUS_LABELS: Record<string, string> = {
 export const versionStatusLabel = (status?: string | null): string => STATUS_LABELS[String(status)] ?? 'Sin estado'
 
 /**
+ * Cambios programados que aún no rigen.
+ * @param versions versiones del perfil fiscal.
+ * @returns cantidad de versiones programadas.
+ */
+export const scheduledVersionsCount = (versions: FiscalVersion[]): number =>
+  versions.filter(version => version.status === 'SCHEDULED').length
+
+/**
+ * Aviso previo: un cambio inmediato anula los cambios programados pendientes.
+ * @param count cambios programados pendientes.
+ * @returns texto para el usuario.
+ */
+export const supersededWarning = (count: number): string => count === 1
+  ? 'Si aplicas el cambio ahora, se anulará 1 cambio programado pendiente.'
+  : `Si aplicas el cambio ahora, se anularán ${count} cambios programados pendientes.`
+
+/**
+ * Resultado: cambios programados que el back anuló al aplicar un cambio inmediato.
+ * @param count cambios anulados.
+ * @returns texto para el usuario.
+ */
+export const supersededResult = (count: number): string => count === 1
+  ? 'Se anuló 1 cambio programado pendiente.'
+  : `Se anularon ${count} cambios programados pendientes.`
+
+/**
  * Resumen de lo que fija una versión.
  * @param version versión del perfil fiscal.
  * @returns texto para el historial.
@@ -286,6 +329,8 @@ export const versionSummary = (version: FiscalVersion): string => {
   if (version.vatResponsible === true) {parts.push('responsable de IVA')}
   if (version.incResponsible === false) {parts.push('no responsable de INC')}
   if (version.incResponsible === true) {parts.push('responsable de INC')}
+  if (version.exemptProducer === true) {parts.push('productor de exentos')}
+  if (version.exemptProducer === false) {parts.push('no productor de exentos')}
   if (version.isFranchise) {parts.push('franquicia')}
   return parts.join(' · ')
 }

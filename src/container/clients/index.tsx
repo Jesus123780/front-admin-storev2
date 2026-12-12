@@ -9,6 +9,7 @@ import {
 
 import { useAccess } from '../../context/AccessContext'
 import { Context } from '../../context/Context'
+import { buildPaginationItems } from '../management/helpers'
 import { type ClientConfirmAction,ClientConfirmDialog } from './components/ClientConfirmDialog'
 import { ClientDialog, type ClientDialogState } from './components/ClientDialog'
 import { ClientsHeader } from './components/ClientsHeader'
@@ -17,7 +18,6 @@ import {
 } from './components/ClientsStates'
 import { ClientsTable } from './components/ClientsTable'
 import { ClientsToolbar } from './components/ClientsToolbar'
-import { buildPaginationItems } from './filters'
 import {
  type ClientRouteStatus,clientsPath, DEFAULT_CLIENT_STATUS 
 } from './route'
@@ -165,7 +165,7 @@ export const ClientsView = ({ status = DEFAULT_CLIENT_STATUS }: { status?: Clien
               handleNextPage={() => list.actions.goToPage(list.page + 1)}
               handleOnClick={list.actions.goToPage}
               handlePrevPage={() => list.actions.goToPage(list.page - 1)}
-              items={buildPaginationItems(list.page, list.totalPages)}
+              items={buildPaginationItems(list.totalPages)}
               isVisableButtonLeft={list.page > 1}
               isVisableButtonRight={list.page < list.totalPages}
               isVisableButtons

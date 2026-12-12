@@ -7,7 +7,31 @@ import { EMPLOYEE_SALES_ANALYTICS, EmployeeSalesPanel } from './EmployeeSalesPan
 
 jest.mock('pkg-components', () => ({
   AlertInfo: ({ message }: { message: string }) => <p>{message}</p>,
-  formatExactMoney: (minor: bigint) => minor.toString()
+  formatExactMoney: (minor: bigint) => minor.toString(),
+  TREND_COLORS: { green: 'green', blue: 'blue', red: 'red' },
+  RankingChart: ({ ariaLabel, items, showShare }: {
+    ariaLabel: string
+    items: Array<{ label: string, value: number, detail: string }>
+    showShare?: boolean
+  }) => (
+    <ol aria-label={ariaLabel} data-share={showShare ? 'yes' : 'no'}>
+      {items.map(item => <li key={item.label}><span>{item.label}</span><span>{`${item.value}|${item.detail}`}</span></li>)}
+    </ol>
+  ),
+  TrendChart: ({ ariaLabel, labels, series, getTooltipRows }: {
+    ariaLabel: string
+    labels: string[]
+    series: Array<{ label: string, values: number[], unit: string }>
+    getTooltipRows?: (index: number) => Array<{ label: string, value: string }>
+  }) => (
+    <figure aria-label={ariaLabel} data-testid='trend-chart'>
+      {labels.map((label, index) => (
+        <span key={label}>
+          {`${label}|${series[0].label}|${series[0].unit}|${series[0].values[index]}|${getTooltipRows?.(index).map(row => `${row.label}=${row.value}`).join(',') ?? ''}`}
+        </span>
+      ))}
+    </figure>
+  )
 }))
 
 const response = {
@@ -40,6 +64,13 @@ it('muestra ventas, productos y razones registradas, y vuelve a consultar al cam
   expect(screen.getByText('Pedido equivocado')).toBeInTheDocument()
   expect(screen.getByText('Efectivo')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Ventas por hora' })).toBeInTheDocument()
+  // Rankings go through the shared RankingChart, with the exact figure as text.
+  expect(screen.getByRole('list', { name: 'Productos más vendidos' })).toHaveTextContent('Arepa3|3 unidades')
+  expect(screen.getByRole('list', { name: 'Medios de pago' })).toHaveAttribute('data-share', 'yes')
+  expect(screen.getByRole('list', { name: /Motivos de devolución/ })).toHaveTextContent('Pedido equivocado1|1 · 1000000')
+  // Both time series go through the shared TrendChart: sales as counts, exact amount in the tooltip.
+  expect(screen.getByRole('figure', { name: 'Ventas por día' })).toHaveTextContent('|Ventas|count|2|Mercancía=3000000')
+  expect(screen.getByRole('figure', { name: 'Ventas por hora' })).toHaveTextContent('14:00|Ventas|count|2|')
 
   fireEvent.click(screen.getByRole('button', { name: '7 días' }))
   expect(await screen.findByText(/No hay ventas con cobro confirmado/)).toBeInTheDocument()

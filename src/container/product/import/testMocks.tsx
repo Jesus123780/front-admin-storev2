@@ -1,0 +1,29 @@
+import React from 'react'
+
+/** Dobles de pkg-components para las pruebas del asistente: mismos nombres accesibles, sin estilos. */
+export const pkgComponentsMock = {
+  Button: ({ children, primary, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean }) => { void primary; return <button {...props}>{children}</button> },
+  Checkbox: ({ checked, label, onChange, disabled }: { checked: boolean, label: string, disabled?: boolean, onChange: () => void }) => (
+    <label><input checked={checked} disabled={disabled} type='checkbox' onChange={onChange} />{label}</label>
+  ),
+  formatNumber: (value: number) => String(value),
+  Icon: () => null,
+  InputDate: ({ label, date, disabled, onChange }: { label: string, date?: Date | null, disabled?: boolean, onChange: (date: Date) => void }) => (
+    <input aria-label={label} disabled={disabled} type='date' value={date ? date.toLocaleDateString('sv-SE') : ''} onChange={event => onChange(new Date(`${event.target.value}T12:00:00`))} />
+  ),
+  InputHooks: ({ title, value, onChange, disabled, 'aria-label': label }: { title: string, value: string, disabled?: boolean, 'aria-label'?: string, onChange: (event: React.ChangeEvent<HTMLInputElement>) => void }) => (
+    <input aria-label={label ?? title} disabled={disabled} value={value} onChange={onChange} />
+  ),
+  NewSelect: ({ options = [], value, onValueChange, ariaLabel, disabled }: { options: Array<{ value: string, label: string }>, value: string, onValueChange: (value: string) => void, ariaLabel: string, disabled?: boolean }) => (
+    <select aria-label={ariaLabel} disabled={disabled} value={value} onChange={event => onValueChange(event.target.value)}>
+      <option value=''>Selecciona…</option>
+      {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+    </select>
+  ),
+  NumberFormat: ({ value }: { value: string }) => <span>{`$${value}`}</span>,
+  StatusTag: ({ label }: { label: string }) => <span>{label}</span>,
+  Text: ({ children, as, weight, color, size, ...props }: React.HTMLAttributes<HTMLSpanElement> & { as?: string, weight?: string, color?: string, size?: string }) => {
+    void as; void weight; void color; void size
+    return <span {...props}>{children}</span>
+  }
+}

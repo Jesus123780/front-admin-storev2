@@ -49,6 +49,24 @@ jest.mock('pkg-components', () => ({
     : null
 }))
 
+describe('GeneralSettings: aviso de tarifas por renovar (C6)', () => {
+  afterEach(() => { settings.values.taxEnabled = true })
+
+  it('con impuestos activos muestra el aviso que devuelve el catálogo', async () => {
+    impactQuery.mockImplementationOnce(async () => ({ data: { taxCategories: [{ code: 'INC_BOLSA', label: 'Impuesto a la bolsa plástica', alert: 'RENEWAL_DUE', alertUntil: '2026-12-31' }] } }) as never)
+    render(<GeneralSettings />)
+    expect(await screen.findByText(/certificada hasta el 31 de diciembre de 2026/)).toBeTruthy()
+  })
+
+  it('con impuestos desactivados no consulta ni avisa', async () => {
+    settings.values.taxEnabled = false
+    impactQuery.mockClear()
+    render(<GeneralSettings />)
+    await waitFor(() => { expect(screen.queryByText(/certificada hasta/)).toBeNull() })
+    expect(impactQuery).not.toHaveBeenCalled()
+  })
+})
+
 describe('GeneralSettings: confirmación de cambios fiscales (R4.07/H6)', () => {
   beforeEach(() => { settings.onChange.mockClear(); settings.resetKeys.mockClear() })
 
@@ -98,6 +116,8 @@ describe('GeneralSettings: confirmación de cambios fiscales (R4.07/H6)', () => 
     impactQuery.mockClear()
     render(<GeneralSettings />)
     fireEvent.click(screen.getByText('restablecer copias'))
-    expect(impactQuery).not.toHaveBeenCalled()
+    // La única consulta permitida es la del aviso de tarifas (C6), que no lleva `change`.
+    const simulations = impactQuery.mock.calls.filter(([options]) => (options as { variables?: { change?: unknown } })?.variables?.change !== undefined)
+    expect(simulations).toHaveLength(0)
   })
 })

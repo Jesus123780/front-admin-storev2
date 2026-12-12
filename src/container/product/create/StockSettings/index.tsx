@@ -1,6 +1,8 @@
 'use client'
 
-import { CheckboxCube, QuantityButton, StockLevel, formatNumber } from 'pkg-components'
+import {
+ CheckboxCube, formatNumber,QuantityButton, StockLevel 
+} from 'pkg-components'
 import {
   useEffect,
   useState
@@ -9,6 +11,7 @@ import {
 import {
   computeStockInsights,
   parseQuantity,
+  STOCK_MAX,
   suggestMaximum,
   suggestMinimum
 } from './stockMath'
@@ -33,6 +36,8 @@ export interface StockSettingsProps {
   /** Stock escrito o ajustado con − / + (entero >= 0). */
   onStockChange?: (stock: number) => void
   onValidityChange?: (valid: boolean) => void
+  /** Bloquea el stock inicial. Ningún flujo lo activa hoy: desde proveedor empieza en 0 y sigue editable para existencias previas. */
+  initialStockLocked?: boolean
 }
 
 const fmt = (value: number): string => formatNumber(value)
@@ -54,7 +59,8 @@ export const StockSettings = ({
   onChange,
   onStockChange,
   onValidityChange,
-  handleCheckStock
+  handleCheckStock,
+  initialStockLocked = false
 }: StockSettingsProps) => {
   const [enabled, setEnabled] = useState(manageStock)
   const [minInput, setMinInput] = useState(String(minStock))
@@ -72,14 +78,21 @@ export const StockSettings = ({
   const minimum = parseQuantity(minInput)
   const maximum = hasMaximum ? parseQuantity(maxInput) : null
 
-  const minError = enabled && minimum === null
-    ? 'Ingresa un número entero mayor o igual a cero.'
-    : null
+  const overLimit = `No puede superar ${fmt(STOCK_MAX)} unidades.`
+  const minError = !enabled
+    ? null
+    : minimum === null
+      ? 'Ingresa un número entero mayor o igual a cero.'
+      : minimum > STOCK_MAX
+        ? overLimit
+        : null
 
   const maxError = !enabled || !hasMaximum
     ? null
     : maximum === null || maximum === 0
       ? 'Ingresa un máximo mayor que cero.'
+      : maximum > STOCK_MAX
+        ? overLimit
       : minimum !== null && maximum < minimum
         ? `El máximo debe ser al menos ${fmt(minimum)} (tu stock mínimo).`
         : null
@@ -170,19 +183,20 @@ export const StockSettings = ({
             <span className={styles.stepNumber} aria-hidden='true'>1</span>
             <div className={styles.stepBody}>
               <span className={styles.stepTitle}>¿Cuántas unidades tienes hoy?</span>
-              <p className={styles.helper}>Escribe la cantidad o ajústala con − y +.</p>
+              <p className={styles.helper}>{initialStockLocked ? 'Las unidades se registran al confirmar la recepción de compra.' : 'Escribe la cantidad o ajústala con − y +.'}</p>
               <QuantityButton
                 editable
                 padding='4px 8px'
                 min={0}
+                max={STOCK_MAX}
                 quantity={current}
-                disabled={disabled || !onStockChange}
+                disabled={disabled || initialStockLocked || !onStockChange}
                 inputAriaLabel='Unidades disponibles'
                 handleDecrement={() => { changeStock(current - 1) }}
                 handleIncrement={() => { changeStock(current + 1) }}
                 onChangeQuantity={changeStock}
               />
-              {current === 0 && (
+              {current === 0 && !initialStockLocked && (
                 <p className={[styles.note, styles.noteDanger].join(' ')} role='status'>
                   Con 0 unidades el producto se mostrará como agotado.
                 </p>

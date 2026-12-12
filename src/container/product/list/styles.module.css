@@ -23,11 +23,13 @@
 
 .kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--spacing-md);
 }
 
 .kpi {
+  min-width: 0;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -44,9 +46,12 @@
 
 .kpi_value {
   color: var(--color-text-black);
-  font-size: 1.5rem;
+  overflow: hidden;
+  font-size: clamp(1rem, 8cqi, 1.5rem);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kpi_warning {
@@ -67,12 +72,9 @@
 }
 
 .search {
-  display: flex;
   flex: 1 1 20rem;
-  align-items: center;
-  gap: var(--spacing-sm);
+  min-width: 0;
   min-height: 44px;
-  padding: 0 var(--spacing-md);
   border: var(--border-width-xs) solid var(--color-neutral-gray);
   border-radius: var(--border-radius-sm);
   background: var(--color-base-white);
@@ -83,15 +85,11 @@
   box-shadow: 0 0 0 3px var(--color-primary-red-bg);
 }
 
-.search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: none;
+.search > form,
+.search > form > div {
+  height: 100%;
+  min-height: 42px;
   background: transparent;
-  color: var(--color-text-black);
-  font: inherit;
-  font-size: 0.875rem;
 }
 
 .select {
@@ -104,6 +102,18 @@
   color: var(--color-text-black);
   font: inherit;
   font-size: 0.875rem;
+}
+
+.filter_check {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.filter_check:focus-within {
+  outline: 2px solid var(--color-primary-red);
+  outline-offset: 1px;
 }
 
 .select:focus-visible {
@@ -245,6 +255,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
+  overflow: hidden;
   min-height: 68px;
   padding: var(--spacing-sm) var(--spacing-md);
 }
@@ -305,13 +316,6 @@
   text-align: end;
 }
 
-.mono {
-  color: var(--color-text-black);
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-}
-
 .muted {
   color: var(--color-text-gray-light);
   font-size: 0.75rem;
@@ -364,8 +368,7 @@
   background: var(--color-neutral-gray-light);
 }
 
-.icon_action:focus-visible,
-.link_button:focus-visible {
+.icon_action:focus-visible {
   outline: 2px solid var(--color-primary-red);
   outline-offset: 2px;
 }
@@ -395,18 +398,6 @@
   align-items: center;
   gap: var(--spacing-xs);
   padding: var(--spacing-3xl) var(--spacing-lg);
-}
-
-.link_button {
-  margin-top: var(--spacing-sm);
-  padding: 6px 14px;
-  border: var(--border-width-xs) solid var(--color-primary-red);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-primary-red);
-  font: inherit;
-  font-size: 0.8125rem;
-  cursor: pointer;
 }
 
 .footer {
@@ -440,20 +431,6 @@
 }
 
 /* Código de barras compacto: se adapta al ancho de la celda sin desbordar */
-.mini_barcode {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  margin: 0;
-}
-
-/* El SVG trae ancho fijo: se escala solo en horizontal (proporción de módulos intacta) */
-.mini_barcode svg {
-  display: block;
-  max-width: 100%;
-  height: 24px;
-}
-
 /* Etiquetas de la columna "Detalles" (envío, adicionales, horario, destacado) */
 .chips {
   display: flex;
@@ -474,40 +451,6 @@
 }
 
 /* Celda "Código": barras + ampliar arriba; número y SKU en líneas propias */
-.code_cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  min-width: 0;
-}
-
-.code_bars {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  min-width: 0;
-}
-
-.code_value,
-.code_sku {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.code_value {
-  color: var(--color-text-black);
-  font-size: 0.75rem;
-}
-
-.code_sku {
-  color: var(--color-text-gray-light);
-  font-size: 0.6875rem;
-}
-
 /* Comprometido en mesas por encima de lo físico */
 .stock_shortage {
   color: var(--color-feedback-error-dark, #c62828);

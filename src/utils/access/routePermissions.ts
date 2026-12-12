@@ -35,6 +35,8 @@ export const ROUTE_VIEWS: readonly RouteRule[] = [
   { prefix: '/products', views: ['products'] },
   { prefix: '/inventory', views: ['inventory'] },
   { prefix: '/clients', views: ['clients'] },
+  { prefix: '/suppliers', views: ['suppliers'] },
+  { prefix: '/purchases', views: ['purchases'] },
   { prefix: '/analytics/export', views: ['reports'], action: 'export' },
   { prefix: '/analytics', views: ['reports'] },
   { prefix: '/sales', views: ['reports'] },

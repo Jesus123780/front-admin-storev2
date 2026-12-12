@@ -8,9 +8,10 @@ import {
   Icon,
   Tag
 } from 'pkg-components'
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 
 import styles from './Optional.module.css'
+import { scrollWithinParent } from './scrollWithinParent'
 
 type OptionalId = string | number
 
@@ -48,6 +49,8 @@ type OptionalProps = {
     handleAddOptional?: (params: HandleAddOptionalParams) => unknown
   } | null
   handleDeleteItemSubOptional?: (item: any) => void
+  /** Sub-opción a señalar (llegada desde una venta): se desplaza hasta ella y anima su borde una vez. */
+  highlightSubOptionalId?: string | null
 }
 
 export const Optional = ({
@@ -64,9 +67,26 @@ export const Optional = ({
       }
     }
   },
-  handleDeleteItemSubOptional = () => undefined
+  handleDeleteItemSubOptional = () => undefined,
+  highlightSubOptionalId = null
 }: OptionalProps) => {
   const componentId = React.useId()
+  const rowRefs = useRef<Map<string, HTMLElement>>(new Map())
+  // Id señalado mientras dura la animación; después se limpia para poder repetirla.
+  const [foundId, setFoundId] = useState<string | null>(null)
+  const hasTarget = highlightSubOptionalId !== null && (dataOptional ?? []).some(group =>
+    (group.ExtProductFoodsSubOptionalAll ?? []).some(sub => String(sub.opSubExPid) === String(highlightSubOptionalId)))
+
+  useEffect(() => {
+    if (!hasTarget || highlightSubOptionalId === null) {return}
+    const id = String(highlightSubOptionalId)
+    const node = rowRefs.current.get(id)
+    if (node) {scrollWithinParent(node)}
+    setFoundId(id)
+    const timer = window.setTimeout(() => { setFoundId(null) }, 2200)
+
+    return () => { window.clearTimeout(timer) }
+  }, [hasTarget, highlightSubOptionalId])
   const handleAddOptional = handlersPropsOptional?.handleAddOptional
 
   return (
@@ -115,7 +135,11 @@ export const Optional = ({
               const optionName = z.OptionalSubProName || 'opción'
 
               return (
-                <div key={z.opSubExPid} className={styles.optionalOption}>
+                <div
+                  key={z.opSubExPid}
+                  ref={node => { if (node) {rowRefs.current.set(String(z.opSubExPid), node)} else {rowRefs.current.delete(String(z.opSubExPid))} }}
+                  className={`${styles.optionalOption} ${foundId === String(z.opSubExPid) ? styles.optionalOptionFound : ''}`.trim()}
+                >
                   <div className={styles.optionalOptionInfo}>
                     <h4 className={styles.optionalOptionName}>
                       {z.OptionalSubProName}

@@ -7,13 +7,14 @@ import {
 } from 'react'
 
 import { useStoreSettings } from '../../../../../../hooks/useAppSettings'
-import { GET_CONFIRMED_RECEIPT } from '../../../../create/receipt/queries'
-import { createInvoiceSnapshot } from '../../../../create/sale-invoice-snapshot'
+import { loadOrderReportInput } from '../../../../report/load-order-report'
+import { buildOrderReport } from '../../../../report/report-model'
 
 /**
- * Descarga el PDF de una venta confirmada con el mismo flujo que la pantalla
- * de venta generada: consulta el comprobante en el servidor y lo renderiza.
- * Lanza un Error con mensaje legible si no es posible.
+ * Descarga el PDF con el detalle COMPLETO de la venta: datos, cliente, productos, desglose financiero, impuestos,
+ * domicilio, pagos (quién cobró), devoluciones, historial financiero, cambios de estado, contabilidad y notas.
+ * Cada fuente se consulta por separado: si una falla o no hay permiso, el PDF se genera igual y la sección lo indica.
+ * Lanza un Error con mensaje legible solo si la venta misma no se puede consultar.
  */
 export const useOrderReceiptPdf = (pCodeRef: string) => {
   const apollo = useApolloClient()
@@ -28,17 +29,13 @@ export const useOrderReceiptPdf = (pCodeRef: string) => {
     lock.current = true
     setDownloading(true)
     try {
-      const { data } = await apollo.query({
-        query: GET_CONFIRMED_RECEIPT,
-        variables: { pCodeRef },
-        fetchPolicy: 'no-cache',
-        context: { queryDeduplication: false }
+      const input = await loadOrderReportInput(apollo, {
+        reference: pCodeRef,
+        idStore: dataStore.idStore,
+        texts: { header: settings.receiptHeader, footer: settings.receiptFooter }
       })
-      const response = data?.getOneSalesStore
-      if (!response?.success || !response.data) { throw new Error(response?.message || 'No se pudo consultar la venta.') }
-      const invoice = createInvoiceSnapshot(response.data, pCodeRef, dataStore.idStore)
-      const { downloadConfirmedReceipt } = await import('../../../../create/receipt/download-pdf')
-      await downloadConfirmedReceipt(invoice, { header: settings.receiptHeader, footer: settings.receiptFooter })
+      const { downloadOrderReport } = await import('../../../../report/OrderReportPdf')
+      await downloadOrderReport(buildOrderReport(input))
     } finally {
       lock.current = false
       setDownloading(false)

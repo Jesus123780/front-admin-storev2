@@ -1,5 +1,12 @@
 import { type NextRequest, NextResponse } from 'next/server'
 
+import {
+  DASHBOARD_PAGE,
+  START_PAGE_COOKIE,
+  START_PAGE_DONE_COOKIE,
+  startPageFromCookie
+} from './utils/startPage'
+
 const ROUTES_WITHOUT_LAYOUT = new Set([
   '/', 
   '/login', 
@@ -10,12 +17,13 @@ const ROUTES_WITHOUT_LAYOUT = new Set([
   '/merchant/success',
   '/login/password',
   '/login/qr',
+  '/handoff',
 ])
 
 /** Public pages rendered without the admin layout (no session required). */
 const PUBLIC_PREFIXES_WITHOUT_LAYOUT = ['/invitation/', '/reset-password/', '/access/']
 
-const SECRET_URL_PREFIXES = ['/access/', '/reset-password/', '/invitation/']
+const SECRET_URL_PREFIXES = ['/access/', '/reset-password/', '/invitation/', '/handoff']
 
 export function middleware(request: NextRequest) {
   const merchant = request.cookies.get('merchant')
@@ -29,6 +37,17 @@ export function middleware(request: NextRequest) {
     const loginUrl = new URL('/login', request.url)
     if (hadSession) {loginUrl.searchParams.set('session', 'expired')} // Indicar que la sesión expiró
     return NextResponse.redirect(loginUrl)
+  }
+
+  // Página de inicio personal: la decide el servidor en el primer aterrizaje de la sesión
+  // (sin render previo del dashboard). El permiso del destino lo valida su AccessGuard.
+  if (merchant && pathname === DASHBOARD_PAGE && !request.cookies.get(START_PAGE_DONE_COOKIE)) {
+    const startPage = startPageFromCookie(request.cookies.get(START_PAGE_COOKIE)?.value)
+    if (startPage && startPage !== DASHBOARD_PAGE) {
+      const redirect = NextResponse.redirect(new URL(startPage, request.url))
+      redirect.cookies.set(START_PAGE_DONE_COOKIE, '1', { path: '/', sameSite: 'lax' })
+      return redirect
+    }
   }
 
   // Si la ruta no usa layout, añadir el header

@@ -1,9 +1,11 @@
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 
+import { START_PAGE_DONE_COOKIE } from '../../../utils/startPage'
+
 export async function POST() {
   try {
-    const ARRAY_COOKIES = ['merchant', String(process.env.NEXT_PUBLIC_SESSION_NAME)];
+    const ARRAY_COOKIES = ['merchant', String(process.env.NEXT_PUBLIC_SESSION_NAME), START_PAGE_DONE_COOKIE];
     const cookieStore = await cookies()
 
     for (const cookieName of ARRAY_COOKIES) {

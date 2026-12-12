@@ -14,19 +14,47 @@
   border: 1px solid var(--color-neutral-gray-silver);
   box-shadow: var(--box-shadow-2xs);
   cursor: pointer;
-  display: grid;
-  grid-template-columns: auto 1fr;
+  display: flex;
   height: 100%;
+  min-width: 0;
   padding: 1.25rem;
   position: relative;
-  transition: all 0.5s ease;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
   width: 100%;
 }
 
+.main__card:hover {
+  border-color: var(--color-neutral-gray);
+  box-shadow: var(--box-shadow-xs, var(--box-shadow-2xs));
+}
+
+.main__card:focus-visible {
+  outline: 2px solid var(--color-primary-red);
+  outline-offset: 2px;
+}
+
 .main__user-email {
+  align-items: center;
   display: flex;
-  gap: 0.25rem;
-  overflow: hidden;
+  gap: 1rem;
+  min-width: 0;
+  width: 100%;
+}
+
+.main__info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.main__store,
+.main__email {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .image_profile {
@@ -39,37 +67,10 @@
   display: flex;
   justify-content: center;
   font-weight: bold;
-  margin-right: 1.25rem;
-}
-
-.main__store-info {
-  margin-top: 1.25rem;
-  position: relative;
-}
-
-.main__store-button {
-  padding: 0.3125rem;
-  width: 100%;
-  justify-content: center;
-}
-
-.main__store-initials {
-  align-items: center;
-  background-color: var(--color-base-white);
-  border-radius: 50%;
-  border: 1px solid var(--color-neutral-gray-dark);
-  bottom: -160px;
-  color: var(--color-neutral-gray-dark);
-  display: flex;
-  font-size: 1.5rem;
-  font-weight: bold;
-  height: 50px;
-  justify-content: center;
-  left: 0;
-  margin: auto;
-  position: absolute;
-  right: 0;
-  width: 50px;
+  font-size: 1.25rem;
+  border-width: 1px;
+  border-style: solid;
+  box-shadow: 0px 3px 8px rgba(18, 18, 18, 0.04), 0px 1px 1px rgba(18, 18, 18, 0.02);
 }
 
 .qrCard {
@@ -77,18 +78,4 @@
   display: flex;
   height: 100%;
   justify-content: center;
-}
-
-.goal_chart_action {
-  display: flex;
-  justify-content: flex-end;
-  align-items: end;
-}
-
-.goal_chart_action_button {
-  margin-left: 0.625rem;
-  padding: 0.0667rem;
-  color: var(--color-base-white);
-  border-radius: 4px;
-  cursor: pointer;
 }

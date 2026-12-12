@@ -1,5 +1,5 @@
 import {
- DOCUMENTS_BY_PERSON, MAX_SECONDARY_ACTIVITIES, type PersonTypeId 
+ DOCUMENTS_BY_PERSON, MAX_SECONDARY_ACTIVITIES, type PersonTypeId, SIMPLE_REGIME 
 } from './constants'
 
 export interface MerchantForm {
@@ -13,6 +13,10 @@ export interface MerchantForm {
   legalRepresentative?: string
   legalRepresentativeDocument?: string
   taxRegime?: string
+  /** C1: '' = según el régimen; 'true' | 'false' solo en Régimen Simple. */
+  vatResponsible?: string
+  /** D-11: '' = sin declarar; 'true' | 'false' (persona jurídica no puede 'false'). */
+  incResponsible?: string
   catStore?: string
   primaryActivity?: string
   secondaryActivities?: string[]
@@ -94,6 +98,10 @@ export const validateMerchantStep = (
     if (form.personType === 'JURIDICA' && form.taxRegime === 'NO_RESPONSABLE_IVA') {
       errors.taxRegime = 'Una persona jurídica no puede ser no responsable de IVA'
     }
+    // Mismas reglas que el back (C2): la no responsabilidad de impuesto al consumo es solo de personas naturales.
+    if (form.personType === 'JURIDICA' && form.incResponsible === 'false') {
+      errors.incResponsible = 'Una persona jurídica siempre es responsable del impuesto al consumo'
+    }
   }
 
   if (step === MERCHANT_STEPS.ACTIVITY) {
@@ -133,6 +141,19 @@ export const formatAddress = (roadName: string | undefined, form: MerchantForm):
 }
 
 /** Construye el `IStore` (incluye `legal`) para `newRegisterStore`. */
+const triState = (value?: string): boolean | null => value === 'true' ? true : value === 'false' ? false : null
+
+/**
+ * Responsabilidades declaradas en el alta. La de IVA solo se envía en Régimen Simple (en los demás la
+ * fija el régimen); la de impuesto al consumo, tal como se eligió. Sin elección → null (sin declarar).
+ * @param form formulario del alta.
+ * @returns campos `vatResponsible` e `incResponsible` de la entrada legal.
+ */
+export const declaredResponsibilities = (form: MerchantForm): { vatResponsible: boolean | null, incResponsible: boolean | null } => ({
+  vatResponsible: form.taxRegime === SIMPLE_REGIME ? triState(form.vatResponsible) : null,
+  incResponsible: triState(form.incResponsible)
+})
+
 export const buildRegisterInput = (params: {
   form: MerchantForm
   location: MerchantLocation
@@ -171,6 +192,7 @@ export const buildRegisterInput = (params: {
       legalRepresentative: isJuridica ? text(form.legalRepresentative) : null,
       legalRepresentativeDocument: isJuridica ? onlyDigits(form.legalRepresentativeDocument) : null,
       taxRegime: form.taxRegime,
+      ...declaredResponsibilities(form),
       primaryActivity: form.primaryActivity,
       secondaryActivities: form.secondaryActivities ?? [],
       acceptTerms: Boolean(form.acceptTerms),

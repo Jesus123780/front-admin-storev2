@@ -34,3 +34,23 @@ export const taxRegimesFor = (personType?: string) =>
 
 /** RUT: 1 principal + 1 secundaria + 2 "otras" => 3 adicionales. */
 export const MAX_SECONDARY_ACTIVITIES = 3
+
+/** Régimen en el que la responsabilidad de IVA se declara aparte (art. 437 par. 4 ET). */
+export const SIMPLE_REGIME = 'REGIMEN_SIMPLE'
+
+/** Responsabilidad de IVA dentro del Régimen Simple. '' = según el régimen (se asume que cobra IVA). */
+export const VAT_RESPONSIBILITY_OPTIONS = [
+  { id: 'true', name: 'Sí, cobro IVA' },
+  { id: 'false', name: 'No: solo tienda pequeña, minimercado, micromercado o peluquería' }
+] as const
+
+/**
+ * Responsabilidad del impuesto al consumo (restaurantes y bares). Solo una persona natural puede
+ * declararse no responsable (art. 512-13 ET).
+ * @param personType NATURAL | JURIDICA.
+ * @returns opciones del selector.
+ */
+export const incResponsibilityOptionsFor = (personType?: string) => [
+  { id: 'true', name: 'Sí, cobro impuesto al consumo' },
+  ...(personType === 'JURIDICA' ? [] : [{ id: 'false', name: 'No: ingresos del año anterior por debajo del tope y un solo local' }])
+]

@@ -21,60 +21,15 @@
     border-right: none;
 }
 
-.wrapper__filter {
-    display: flex;
-    position: relative;
-    flex: 3 1;
-    align-items: center;
-    transition: all 0.2s ease-in-out, border 0ms;
-    padding: 1.25rem 1rem 0;
-    border-bottom: 0;
-    margin-top: 0;
-    width: 100%;
-    border: none;
-    border-radius: 4px;
-    outline: none;
-}
-
-.wrapper__filter__wrapper {
-    display: flex;
-    position: relative;
-    flex: 3 1;
-    align-items: center;
-    padding: 1.25rem 1rem 0;
-    margin: 1.25rem 0;
-    width: 100%;
-    border: 1px solid #f2f2f2;
-    background-color: var(--color-base-white);
-    border-radius: 4px;
-    height: 62px;
-    padding: 0;
-    outline: none;
-}
-
 @media only screen and (max-width: 960px) {
     .wrapper {
         padding: 0px;
     }
     .container {
-        overflow: hidden auto;
+        /* clip (no hidden/auto): no crea contenedor de scroll, así el título
+           sticky de las categorías sigue al scroll del layout. */
+        overflow-x: clip;
         position: relative;
     }
 }
 /* Confirmación de eliminación de producto */
-.confirm_dialog {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-
-.confirm_icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background-color: rgb(234 29 44 / 8%);
-}

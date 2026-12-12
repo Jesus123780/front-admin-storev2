@@ -9,7 +9,7 @@ import {
   usePaginatedCategories
 } from 'npm-pkg-hook'
 import {
- AwesomeModal, EmptyData, formatNumber,getGlobalStyle, Icon, Pagination, RippleButton, StatusTag, type StatusTone, Table, TableCell, Text 
+ AwesomeModal, EmptyData, formatNumber,getGlobalStyle, HeaderSteps, Icon, SearchBar, Pagination, RippleButton, StatusTag, type StatusTone, Table, TableCell, Text 
 } from 'pkg-components'
 import React, {
   useCallback,
@@ -121,6 +121,8 @@ const STATUS_LABELS: Record<StatusFilter, string> = {
   inactive: 'Inactivas',
   archived: 'Archivadas'
 }
+
+const STATUS_KEYS = Object.keys(STATUS_LABELS) as StatusFilter[]
 
 const EDIT_CATEGORY_PRODUCT = gql`
   mutation EditOneCategoryProduct(
@@ -837,7 +839,7 @@ export const Categories: React.FC<CategoriesProps> = ({
   const canDeleteCategory = canOperation('archiveCategoryProduct')
   const canRestoreCategory = canOperation('restoreCategoryProduct')
 
-  const searchRef = useRef<HTMLInputElement>(null)
+  const focusSearch = () => document.getElementById(`${uid}-search`)?.focus()
 
   const mutationLockRef = useRef(false)
   const refreshLockRef = useRef(false)
@@ -1047,7 +1049,7 @@ export const Categories: React.FC<CategoriesProps> = ({
     setSearchDraft('')
     setSearch('')
     goToPage(1)
-    searchRef.current?.focus()
+    focusSearch()
   }
 
   const clearFilters = () => {
@@ -1055,7 +1057,7 @@ export const Categories: React.FC<CategoriesProps> = ({
     setSearch('')
     setStatus(defaultStatus)
     goToPage(1)
-    searchRef.current?.focus()
+    focusSearch()
   }
 
   const changeStatus = (value: StatusFilter) => {
@@ -1609,44 +1611,13 @@ export const Categories: React.FC<CategoriesProps> = ({
 
           {/* Status navigation */}
 
-          <div
-            className={styles.statusNavigation}
-            role='group'
-            aria-label='Filtrar categorías por estado'
-          >
-            {(
-              Object.keys(STATUS_LABELS) as StatusFilter[]
-            ).map(value => (
-              <button
-                key={value}
-                type='button'
-                aria-pressed={status === value}
-                onClick={() => changeStatus(value)}
-                className={[
-                  styles.statusTab,
-                  status === value
-                    ? styles.statusTabActive
-                    : ''
-                ].filter(Boolean).join(' ')}
-              >
-                <Text
-                  size='md'
-                  font='medium'
-                  weight={500}
-                  color='inherit'
-                  noWrap
-                >
-                  {STATUS_LABELS[value]}
-                </Text>
-
-                {value === status && !busyList && !error && (
-                  <span className={styles.tabCount}>
-                    {NUMBER_FORMATTER.format(totalRecords)}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
+          <HeaderSteps
+            active={STATUS_KEYS.indexOf(status)}
+            ariaLabel='Filtrar categorías por estado'
+            badges={STATUS_KEYS.map(value => value === status && !busyList && !error ? NUMBER_FORMATTER.format(totalRecords) : null)}
+            setActive={index => changeStatus(STATUS_KEYS[index])}
+            steps={STATUS_KEYS.map(value => STATUS_LABELS[value])}
+          />
 
           {/* Toolbar */}
 
@@ -1656,54 +1627,18 @@ export const Categories: React.FC<CategoriesProps> = ({
             aria-label='Buscar categorías'
           >
             <div className={styles.searchField}>
-              <label
-                htmlFor={`${uid}-search`}
-                className={styles.srOnly}
-              >
-                Buscar categoría
-              </label>
-
-              <span
-                className={styles.searchIcon}
-                aria-hidden='true'
-              >
-                <Icon
-                  icon='IconSearch'
-                  size={20}
-                  color='currentColor'
-                  style={{ cursor: 'inherit' }}
-                />
-              </span>
-
-              <input
-                ref={searchRef}
-                id={`${uid}-search`}
-                type='search'
-                className={styles.searchInput}
+              <SearchBar
+                clearLabel='Limpiar búsqueda'
+                formAriaLabel='Buscar categorías'
+                handleChange={value => setSearchDraft(value)}
+                inputId={`${uid}-search`}
+                ariaLabel='Buscar categoría'
+                loading={busyList}
+                onClear={clearSearch}
+                padding='0'
                 placeholder='Buscar por nombre o descripción...'
-                autoComplete='off'
                 value={searchDraft}
-                onChange={event => {
-                  setSearchDraft(event.target.value)
-                }}
               />
-
-              {searchDraft && (
-                <button
-                  type='button'
-                  className={styles.clearSearch}
-                  aria-label='Limpiar búsqueda'
-                  onClick={clearSearch}
-                >
-                  <span aria-hidden='true'>
-                    <Icon
-                      icon='IconClose'
-                      size={16}
-                      color='currentColor'
-                    />
-                  </span>
-                </button>
-              )}
             </div>
 
             <div className={styles.toolbarActions}>

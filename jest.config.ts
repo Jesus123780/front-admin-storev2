@@ -24,6 +24,7 @@ const config: Config = {
     '^exact-cart-totals$': cartTotals,
     '\\.(css|scss|sass)$': 'identity-obj-proxy',
     '^swiper/css.*$': 'identity-obj-proxy',
+    '^gridstackcore/styles$': 'identity-obj-proxy',
 
     // 👇 assets
     '\\.(jpg|jpeg|png|gif|webp|svg)$': '<rootDir>/__mocks__/fileMock.js',

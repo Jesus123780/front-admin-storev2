@@ -163,6 +163,44 @@ export function countByColumn (orders: readonly OrderRecord[], columns: readonly
   return counts
 }
 
+/** Exact totals of the server (getSalesStoreBoard) for one column. */
+export interface ServerColumnCount { count: number; refundPending: number }
+
+/**
+ * Board metrics from the server totals (every sale of the filters, not only the loaded pages).
+ * Same rules as buildOrderBoard: a column filter restricts them; unclassified orders count only
+ * when no column filter is active.
+ */
+export function metricsFromCounts (
+  columns: readonly BoardColumn[],
+  counts: Readonly<Record<string, ServerColumnCount | undefined>>,
+  unclassified: ServerColumnCount,
+  selectedColumnIds: readonly string[] = []
+): OrderBoardMetrics {
+  const selected = new Set(selectedColumnIds)
+  const metrics: OrderBoardMetrics = { total: 0, toManage: 0, concluded: 0, refunded: 0, rejected: 0, refundPending: 0 }
+  for (const column of columns) {
+    if (selected.size && !selected.has(column.id)) { continue }
+    const { count = 0, refundPending = 0 } = counts[column.id] ?? {}
+    metrics.total += count
+    metrics.refundPending += refundPending
+    if (column.category === 'INTERNAL') { metrics.toManage += count }
+    if (isConcludedColumn(column)) { metrics.concluded += count }
+    if (column.kind === 'DERIVED') { metrics.refunded += count }
+    if (isRejectedColumn(column)) { metrics.rejected += count }
+  }
+  if (!selected.size) {
+    metrics.total += unclassified.count
+    metrics.refundPending += unclassified.refundPending
+  }
+
+  return metrics
+}
+
+/** Server sort of the board for a view sort. */
+export const serverSortOf = (sort: OrdersSort): 'NEWEST' | 'OLDEST' | 'AMOUNT_DESC' | 'AMOUNT_ASC' =>
+  sort === 'oldest' ? 'OLDEST' : sort === 'amount-desc' ? 'AMOUNT_DESC' : sort === 'amount-asc' ? 'AMOUNT_ASC' : 'NEWEST'
+
 /**
  * Whether a card may be dropped from `source` into `target`. Mirrors the backend:
  *  - derived columns never receive cards; RECHAZADA cards never leave (itemsDraggable=false);

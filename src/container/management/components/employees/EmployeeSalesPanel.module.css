@@ -14,7 +14,6 @@
 
 .caption,
 .metrics dt,
-.axis,
 .chartData {
   color: var(--color-text-gray-dark);
   font-size: var(--font-size-xs);
@@ -86,31 +85,7 @@
   font-size: var(--font-size-md);
 }
 
-.plot {
-  height: 112px;
-  display: flex;
-  align-items: stretch;
-  gap: 1px;
-  border-bottom: 1px solid var(--color-neutral-gray);
-}
-
-.plot > span {
-  display: flex;
-  align-items: flex-end;
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.column {
-  display: block;
-  width: 100%;
-  background: var(--color-background-primary);
-  border-radius: 2px 2px 0 0;
-}
-
-.axis,
-.chartData li,
-.ranking li > div:first-child {
+.chartData li {
   display: flex;
   justify-content: space-between;
   gap: var(--spacing-sm);
@@ -123,8 +98,7 @@
   font-size: var(--font-size-xs);
 }
 
-.chartData,
-.ranking {
+.chartData {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -137,28 +111,4 @@
 
 .chartData li {
   padding-block: var(--spacing-xs);
-}
-
-.ranking li {
-  padding-block: var(--spacing-xs);
-  overflow-wrap: anywhere;
-}
-
-.ranking strong {
-  flex-shrink: 0;
-  font-size: var(--font-size-xs);
-}
-
-.track {
-  height: 5px;
-  margin-top: var(--spacing-xs);
-  border-radius: var(--border-radius-full);
-  background: var(--color-neutral-gray-light);
-  overflow: hidden;
-}
-
-.track > span {
-  display: block;
-  height: 100%;
-  background: var(--color-background-primary);
 }

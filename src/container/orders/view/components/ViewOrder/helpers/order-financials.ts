@@ -2,10 +2,11 @@ import { getNumberCurrency } from 'pkg-components'
 import type {
  OrderTotalRow, SaleCalculatedExtra, SaleCalculatedLine, SaleFinancials, SummaryEffect, TotalUnit 
 } from '../../types/order'
+import { glossary, glossaryEntry } from '../../../../../finance/financialGlossary'
 import {
  decimalParts,formatCOP, formatPercent, moneyMinor 
 } from './order-format'
-export interface DisplayRow { key: string; label: string; text: string; effect: SummaryEffect; unit: TotalUnit }
+export interface DisplayRow { key: string; label: string; text: string; effect: SummaryEffect; unit: TotalUnit; hint?: string }
 const normalizeLabel = (v: string) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9%]/g, '')
 const legacyKeys: Record<string,string> = { subtotal:'subtotal', extras:'totalExtras', impuestos:'totalVat', descuentos:'totalDiscounts', total:'grandTotal', descuentoglobal:'globalDiscountValue', 'descuentoaplicado%':'globalDiscountPercent', descuentoaplicado:'globalDiscountPercent', totalcondescuento:'grandTotalAfterGlobalDiscount', totalapagar:'payableTotal' }
 const discountKeys = new Set(['discountAmount','globalDiscountValue','totalDiscounts'])
@@ -17,7 +18,8 @@ function makeRow(row: OrderTotalRow, key: string, effect: SummaryEffect, currenc
   const v = rowValue(row)
   let text = unit === 'PERCENT' ? formatPercent(v) : formatCOP(v, currency)
   if (effect === 'SUBTRACT' && unit === 'MONEY' && (moneyMinor(v) ?? BigInt(0)) > BigInt(0) && text !== '—') {text = `− ${text}`}
-  return { key, label, text, unit, effect }
+  const g = glossary(key)
+  return { key, label: g?.label ?? label, text, unit, effect, ...(g?.hint ? { hint: g.hint } : {}) }
 }
 export function getSummary(f?: SaleFinancials | null, legacy?: (OrderTotalRow | null)[] | null) {
   const currency = getNumberCurrency()
@@ -35,21 +37,38 @@ export function getSummary(f?: SaleFinancials | null, legacy?: (OrderTotalRow | 
       const TAX_KEYS = new Set(['totalVat', 'taxIncluded', 'taxAdded'])
       const at = rows.findIndex((r: DisplayRow) => TAX_KEYS.has(r.key))
       const taxRows: DisplayRow[] = []
-      if (isPositiveMoney(tax.addedTotal)) {taxRows.push({ key: 'taxAdded', label: 'Impuestos (sumados al precio)', text: formatCOP(tax.addedTotal, currency), effect: 'ADD', unit: 'MONEY' })}
-      if (isPositiveMoney(tax.includedTotal)) {taxRows.push({ key: 'taxIncluded', label: 'Impuestos incluidos en los precios', text: formatCOP(tax.includedTotal, currency), effect: 'INFO', unit: 'MONEY' })}
+      if (isPositiveMoney(tax.addedTotal)) {taxRows.push({ key: 'taxAdded', label: glossaryEntry('taxAdded').label, hint: glossaryEntry('taxAdded').hint, text: formatCOP(tax.addedTotal, currency), effect: 'ADD', unit: 'MONEY' })}
+      if (isPositiveMoney(tax.includedTotal)) {taxRows.push({ key: 'taxIncluded', label: glossaryEntry('taxIncluded').label, hint: glossaryEntry('taxIncluded').hint, text: formatCOP(tax.includedTotal, currency), effect: 'INFO', unit: 'MONEY' })}
       const kept = rows.filter((r: DisplayRow) => !TAX_KEYS.has(r.key))
       kept.splice(at < 0 ? kept.length : at, 0, ...taxRows)
       rows.splice(0, rows.length, ...kept)
     }
     // Never infer from legacy rows when a structured financial response exists.
     const final = formatCOP(f.exact?.payableTotal ?? f.payableTotal,currency)
-    return { rows, final, finalLabel: f.source === 'persisted' ? 'Total de la venta' : 'Total de referencia', mode: trusted ? 'verified' as const : 'review' as const }
+    // THIRD_PARTY_DIRECT: the customer pays the provider straight; it is outside the POS collection (payableTotal).
+    // The amounts come already settled by the server (summary rows): nothing is added or recomputed here.
+    const externalRow = summary.find(r => r.key === 'externalDeliveryPayment')
+    const customerRow = summary.find(r => r.key === 'customerTotal')
+    const external = trusted && externalRow && isPositiveMoney(rowValue(externalRow))
+      ? { amount: formatCOP(rowValue(externalRow), currency), customerTotal: customerRow ? formatCOP(rowValue(customerRow), currency) : null }
+      : null
+    const shownRows = external ? rows.filter(r => r.key !== 'externalDeliveryPayment' && r.key !== 'customerTotal') : rows
+    // Collected for a provider: "Importe de terceros" is the same money as the delivery line, so it is one line
+    // that says whose it is instead of two identical amounts.
+    if (summary.some(r => r.key === 'thirdPartyPayable')) {
+      const third = glossaryEntry('deliveryThird')
+      for (let i = shownRows.length - 1; i >= 0; i--) {
+        if (shownRows[i].key === 'thirdPartyPayable') shownRows.splice(i, 1)
+        else if (shownRows[i].key === 'delivery') shownRows[i] = { ...shownRows[i], label: third.label, hint: third.hint }
+      }
+    }
+    return { rows: shownRows, final, finalLabel: f.source === 'persisted' ? glossaryEntry('saleTotal').label : 'Total de referencia', finalHint: glossaryEntry('saleTotal').hint, mode: trusted ? 'verified' as const : 'review' as const, external }
   }
   const source = (legacy ?? []).filter((r): r is OrderTotalRow => Boolean(r))
   const keyed = source.map(r => ({ r,key:r.key || legacyKeys[normalizeLabel(r.name)] || '' }))
   const final = keyed.find(x => x.key === 'payableTotal') ?? keyed.find(x => x.key === 'grandTotalAfterGlobalDiscount') ?? keyed.find(x => x.key === 'grandTotal')
   const rows = keyed.filter(x => x !== final).map(({ r,key },index) => makeRow(r,key || `legacy-${index}`,discountKeys.has(key) ? 'SUBTRACT' : key==='totalExtras' || key==='globalDiscountPercent' ? 'INFO' : key==='subtotal'||key==='grandTotal'?'TOTAL':'ADD',currency,key==='subtotal'?'Subtotal (incluye extras)':key==='totalExtras'?'Complementos (incluidos)':undefined))
-  return { rows, final:final ? makeRow(final.r,final.key,'TOTAL',currency).text : '—', finalLabel:'Total informado', mode:'legacy' as const }
+  return { rows, final:final ? makeRow(final.r,final.key,'TOTAL',currency).text : '—', finalLabel:'Total informado', finalHint: '', mode:'legacy' as const, external: null }
 }
 /** Join only by sale-line ID. Duplicate/missing identities are not guessable. */
 export function indexUnique<T extends {id:string}>(items?: readonly (T | null)[] | null): Map<string,T> {

@@ -6,20 +6,20 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ProductStatus,
-  useDeleteProductsFood,
   useRestockProduct,
   useStore,
   useUpdateManageStock,
   useUpdateStatusProduct
 } from 'npm-pkg-hook'
 import {
-  Barcode,
+  CheckboxCubeToMemo,
   EmptyData,
   getGlobalStyle,
   Icon,
   MiniCardProduct,
   type ModalOrigin,
   Pagination,
+  SearchBar,
   Section,
   StatusTag,
   type StatusTone,
@@ -37,13 +37,14 @@ import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import { usePosEmbed } from '../../../context/PosEmbedContext'
 import { useStoreSettings } from '../../../hooks/useAppSettings'
+import { useRefreshOnSales } from '../../../hooks/useRefreshOnSales'
 import { buildPaginationItems } from '../../management/helpers'
+import { DisableProductDialog } from '../disable/DisableProductDialog'
 import {
   BarcodeZoomModal,
   DAY_NAMES,
-  DeleteProductModal,
+  DETAIL_CHILD_MODAL_Z_INDEX,
   discountPercent,
-  ExpandBarcodeButton,
   FALLBACK_IMAGE,
   formatCount,
   formatMoney,
@@ -55,6 +56,7 @@ import {
   RestockModal,
   RowActionsMenu
 } from './ProductActions'
+import { ProductCode } from './ProductCode'
 import {
   reservedOf, sellableOf, shortageOf, type StockStatus, stockStatusOf
 } from './stock'
@@ -186,6 +188,7 @@ interface InventoryColumn {
   key: string
   name: string
   width?: string
+  minWidth?: number
   justify?: 'flex-start' | 'flex-end' | 'center'
   sortable?: boolean
   draggable?: boolean
@@ -194,17 +197,17 @@ interface InventoryColumn {
 }
 
 const BASE_COLUMNS: InventoryColumn[] = [
-  { id: 'product', key: 'product', name: 'Producto', width: '2.4fr' },
-  { id: 'code', key: 'code', name: 'Código', width: '1.5fr' },
-  { id: 'category', key: 'category', name: 'Categoría', width: '1fr' },
-  { id: 'price', key: 'price', name: 'Precio', width: '1fr', justify: 'flex-end' },
-  { id: 'sold', key: 'sold', name: 'Vendidas', width: '0.8fr', justify: 'flex-end' },
-  { id: 'info', key: 'info', name: 'Detalles', width: '1.4fr' },
-  { id: 'value', key: 'value', name: 'Valor en stock', width: '1fr', justify: 'flex-end' },
-  { id: 'stock', key: 'stock', name: 'Existencias', width: '1.8fr' },
-  { id: 'status', key: 'status', name: 'Stock', width: '0.9fr' },
-  { id: 'updated', key: 'updated', name: 'Actualizado', width: '0.9fr' },
-  { id: 'actions', key: 'actions', name: 'Acciones', width: '168px', justify: 'flex-end' }
+  { id: 'product', key: 'product', name: 'Producto', width: '2.4fr', minWidth: 240 },
+  { id: 'code', key: 'code', name: 'Código', width: '1.5fr', minWidth: 150 },
+  { id: 'category', key: 'category', name: 'Categoría', width: '1fr', minWidth: 130 },
+  { id: 'price', key: 'price', name: 'Precio', width: '1fr', minWidth: 130, justify: 'flex-end' },
+  { id: 'sold', key: 'sold', name: 'Vendidas', width: '0.8fr', minWidth: 100, justify: 'flex-end' },
+  { id: 'info', key: 'info', name: 'Detalles', width: '1.4fr', minWidth: 190 },
+  { id: 'value', key: 'value', name: 'Valor en stock', width: '1fr', minWidth: 170, justify: 'flex-end' },
+  { id: 'stock', key: 'stock', name: 'Existencias', width: '1.8fr', minWidth: 220 },
+  { id: 'status', key: 'status', name: 'Stock', width: '0.9fr', minWidth: 120 },
+  { id: 'updated', key: 'updated', name: 'Actualizado', width: '0.9fr', minWidth: 140 },
+  { id: 'actions', key: 'actions', name: 'Acciones', width: '168px', minWidth: 168, justify: 'center' }
 ]
 
 // Columnas fijas: sin ordenar, arrastrar ni redimensionar.
@@ -350,6 +353,7 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
   const canRestock = canOperation('restockProduct', 'MUTATION')
   const canManageStock = canOperation('updateManageStock', 'MUTATION')
   const canRestore = canOperation('updateStatusProduct')
+  const canWriteOff = canOperation('adjustInventoryStock', 'MUTATION')
   // Enlace al producto en la tienda: /dashboard/{tienda}/{idStore}?food={pId}.
   const [dataStore] = useStore() as unknown as [{ storeName?: string | null, idStore?: string | null } | null]
   const storeSlug = String(dataStore?.storeName ?? '').trim().replace(/\s+/g, '-')
@@ -363,7 +367,6 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
   }
 
   // Acciones con los hooks de pkg-hook.
-  const { handleDelete, loading: deleting } = useDeleteProductsFood({ sendNotification })
   const [restockProduct] = useRestockProduct()
   // La tupla del hook tiene un tipo de unión; se fija la firma de la función.
   const [updateManageStock] = useUpdateManageStock() as unknown as [
@@ -382,8 +385,10 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     (input: { pId: string, pState: number }) => Promise<{ success?: boolean, message?: string } | null>
   ]
 
-  const [searchDraft, setSearchDraft] = useState('')
-  const [search, setSearch] = useState('')
+  // Enlazable con ?search=<pId|nombre> (p. ej. desde el detalle de una venta): arranca ya filtrado.
+  const initialSearch = useSearchParams()?.get('search')?.trim() ?? ''
+  const [searchDraft, setSearchDraft] = useState(initialSearch)
+  const [search, setSearch] = useState(initialSearch)
   const [category, setCategory] = useState('')
   const [status, setStatus] = useState<StockFilter>('')
   // R4.01 (PRD-19): "Sin categoría fiscal" (taxCode null, heredan la de la tienda). Enlazable desde
@@ -422,10 +427,14 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     { fetchPolicy: 'cache-first' }
   )
 
-  const { data: totalsData } = useQuery<{ getTotalProductsInStock?: number | null, getTotalProductsSold?: number | null }>(
+  const { data: totalsData, refetch: refetchTotals } = useQuery<{ getTotalProductsInStock?: number | null, getTotalProductsSold?: number | null }>(
     INVENTORY_TOTALS,
     { fetchPolicy: 'cache-and-network', errorPolicy: 'all', skip: isDisabledView }
   )
+
+  // Sales, refunds and cancellations change "Vendidas", stock and the totals: reload them once the
+  // backend confirms the commit (RxJS bus -> cashManagementChanged, topic SALES).
+  useRefreshOnSales(dataStore?.idStore, !isDisabledView, () => Promise.all([refetch(), refetchTotals()]))
 
   // Conserva el resultado anterior mientras llega otra página o búsqueda (sin parpadeo).
   const source = data ?? previousData
@@ -534,14 +543,13 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     if (response?.success) {await refetch()}
   }
 
-  const confirmDelete = async () => {
-    if (!deleteTarget) {return}
-    const result = await handleDelete({ pId: deleteTarget.pId, pState: 1 } as never)
-    if (result !== null) {
-      setDeleteTarget(null)
-      if (detailId === deleteTarget.pId) {setDetailId(null)}
-      await refetch()
-    }
+  /** El servidor ya desactivó el producto (y dio de baja su inventario si se pidió): solo se refresca la vista. */
+  const onProductDisabled = (result: { message: string }) => {
+    const target = deleteTarget
+    setDeleteTarget(null)
+    if (target && detailId === target.pId) {setDetailId(null)}
+    // La lista se refresca con la invalidación de caché de useDisableProduct (queries activas).
+    notify(true, result.message)
   }
 
   const restoreProduct = async (product: InventoryProduct) => {
@@ -650,23 +658,12 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         )
       case 'code':
         return (
-          <div className={styles.code_cell}>
-            {product.ProBarCode
-              ? (
-                <>
-                  <div className={styles.code_bars}>
-                    <Barcode className={styles.mini_barcode} height={24} moduleWidth={1} showValue={false} value={product.ProBarCode} />
-                    <ExpandBarcodeButton
-                      label={`Ampliar código de barras de ${product.pName}`}
-                      onExpand={origin => setZoom({ product, origin })}
-                    />
-                  </div>
-                  <span className={styles.code_value} title={product.ProBarCode}>{product.ProBarCode}</span>
-                </>
-                )
-              : <span className={styles.mono}>Sin código de barras</span>}
-            {product.pCode && <span className={styles.code_sku} title={`SKU ${product.pCode}`}>SKU {product.pCode}</span>}
-          </div>
+          <ProductCode
+            barcode={product.ProBarCode}
+            name={product.pName}
+            sku={product.pCode}
+            onExpand={origin => setZoom({ product, origin })}
+          />
         )
       case 'category': {
         const name = product.carProId ? categoryNames.get(product.carProId) : undefined
@@ -898,7 +895,7 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         </div>
         <div className={styles.kpi}>
           <span className={styles.kpi_label}>Valor en stock</span>
-          <strong className={styles.kpi_value}>{formatMoney(summary.value)}</strong>
+          <strong className={styles.kpi_value} title={formatMoney(summary.value)}>{formatMoney(summary.value)}</strong>
         </div>
         <div className={styles.kpi}>
           <span className={styles.kpi_label}>Stock bajo / agotados</span>
@@ -915,17 +912,19 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
       )}
 
       <section className={styles.toolbar} aria-label='Filtros de productos' ref={scrollRef}>
-        <label className={styles.search}>
-          <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconSearch' size={18} />
-          <input
-            aria-label='Buscar productos'
+        <div className={styles.search}>
+          <SearchBar
+            ariaLabel='Buscar productos'
+            clearLabel='Limpiar búsqueda'
+            formAriaLabel='Buscar productos'
+            handleChange={value => setSearchDraft(value)}
+            loading={typing || refreshing}
+            onClear={() => setSearchDraft('')}
+            padding='0'
             placeholder='Buscar por nombre o código…'
-            type='search'
             value={searchDraft}
-            onChange={event => setSearchDraft(event.target.value)}
           />
-          {(typing || refreshing) && <span className={styles.spinner} aria-hidden='true' />}
-        </label>
+        </div>
         <select
           aria-label='Filtrar por categoría'
           className={styles.select}
@@ -945,14 +944,15 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         >
           {STATUS_FILTERS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
-        <label className={styles.select} title='Productos que heredan la categoría de impuesto por defecto de la tienda'>
-          <input
+        <div className={`${styles.select} ${styles.filter_check}`} title='Productos que heredan la categoría de impuesto por defecto de la tienda'>
+          <CheckboxCubeToMemo
             checked={taxUnclassified}
-            type='checkbox'
+            id='products-tax-unclassified'
+            label='Sin categoría fiscal'
+            size='sm'
             onChange={event => { setTaxUnclassified(event.target.checked); setPage(1) }}
           />
-          {' '}Sin categoría fiscal
-        </label>
+        </div>
         <div className={styles.layout_switch} role='group' aria-label='Vista del listado'>
           <button
             aria-pressed={layout === 'table'}
@@ -1122,11 +1122,12 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         onClose={() => setRestockTarget(null)}
         onConfirm={units => { void confirmRestock(units) }}
       />
-      <DeleteProductModal
-        loading={Boolean(deleting)}
+      <DisableProductDialog
+        canWriteOff={canWriteOff}
         product={deleteTarget}
+        zIndex={DETAIL_CHILD_MODAL_Z_INDEX}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={() => { void confirmDelete() }}
+        onDisabled={onProductDisabled}
       />
     </main>
   )

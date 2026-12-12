@@ -27,9 +27,7 @@ import {
 import {
   AwesomeModal,
   getGlobalStyle,
-  Icon,
-  SearchBar,
-  Text
+  SearchBar
 } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import { ProductFood } from 'pkg-components/stories/pages/GenerateSales/types'
@@ -42,16 +40,18 @@ import React, {
   useState
 } from 'react'
 
-import { UploadFilesProducts } from '../../container/product/create/uploadFilesProducts'
+import { ProductImportWizard } from '../../container/product/import'
+import { useAccess } from '../../context/AccessContext'
 import { Context } from '../../context/Context'
 import { Categories } from '../categories'
 import { Product } from '../product'
+import { DisableProductDialog } from '../product/disable/DisableProductDialog'
 import { ProductView } from '../product/view/product'
 import { TableSeating } from '../seating'
 import { Banner } from './banner'
 import { DeleteStore } from './deleteStore'
 import { ButtonsAction } from './options/index'
-import { StickyBoundaryCategories } from './StickyBoundaryCategories'
+import { type ProductCategory, StickyBoundaryCategories } from './StickyBoundaryCategories'
 import styles from './styles.module.css'
 import { TransferOwnership } from './transferOwnership'
 
@@ -115,7 +115,7 @@ const MODAL_TITLE: Record<ModalKey, string> = {
   1: 'Ver productos',
   2: 'Categorías',
   3: 'Producto',
-  4: 'Crear multiples productos',
+  4: 'Importar productos',
   5: 'Crear mesas'
 }
 
@@ -313,17 +313,8 @@ export const Store: React.FC = () => {
     ...searchFilter
   })
 
-  const {
-    handleDelete,
-    loading: loadingDeleteProduct
-  } = useDeleteProductsFood({
-    sendNotification,
-    onSuccess: () => {
-      handleClick(false)
-      handleCleanQuery('food')
-      setAlertModal(false)
-    }
-  })
+  const { handleDelete } = useDeleteProductsFood({ sendNotification })
+  const { canOperation } = useAccess()
 
   const {
     handleCheck:
@@ -1325,11 +1316,7 @@ const handleUpdateImageProduct = useCallback(
     2: <Categories />,
     3: <Product />,
     4: (
-      <UploadFilesProducts
-        handleClick={
-          handleClick
-        }
-      />
+      <ProductImportWizard />
     ),
     5: <TableSeating />
   }
@@ -1435,8 +1422,11 @@ const handleUpdateImageProduct = useCallback(
         />
 
         <StickyBoundaryCategories
+          // El producto del catálogo (pkg-hook) y el de las tarjetas
+          // (pkg-components) son tipos distintos con la misma forma en runtime;
+          // difieren en null/undefined y en campos propios del flujo de venta.
           data={
-            categoriesWithProduct
+            categoriesWithProduct as ProductCategory[] | undefined
           }
           enablePagination={
             searchQuery.trim() === ''
@@ -1512,41 +1502,19 @@ const handleUpdateImageProduct = useCallback(
           : null}
       </AwesomeModal>
 
-      {/* Confirmación de eliminación: va DESPUÉS del modal del producto y en su
-          misma capa para quedar encima (antes quedaba oculta detrás). */}
-      <AwesomeModal
-        btnCancel
-        btnConfirm
-        cancel='Cancelar'
-        confirm={loadingDeleteProduct ? 'Eliminando…' : 'Eliminar'}
-        customHeight='auto'
-        disabled={loadingDeleteProduct}
-        footer
-        header={false}
-        hideOnConfirm={false}
-        onCancel={() => { setAlertModal(false) }}
-        onConfirm={() => {
-          void handleDelete({ pId, pState: 1 })
-        }}
-        onHide={() => { setAlertModal(false) }}
-        padding='24px'
-        question={false}
-        show={alertModal && currentModalKey === 1}
-        size={MODAL_SIZES.small}
+      {/* Confirmación de eliminación: va DESPUÉS del modal del producto y en su misma capa para quedar encima.
+          Muestra el inventario del producto y de sus complementos y deja conservarlo o darlo de baja. */}
+      <DisableProductDialog
+        canWriteOff={canOperation('adjustInventoryStock', 'MUTATION')}
+        product={alertModal && currentModalKey === 1 && pId != null ? { pId: String(pId), pName: product?.pName } : null}
         zIndex={getGlobalStyle('--z-index-modal')}
-      >
-        <div className={styles.confirm_dialog} role='alertdialog' aria-labelledby='delete-product-view-title'>
-          <span className={styles.confirm_icon} aria-hidden='true'>
-            <Icon icon='IconDelete' size={22} color={getGlobalStyle('--color-icons-primary')} />
-          </span>
-          <Text as='h2' id='delete-product-view-title' size='xl' weight='bold'>
-            {`¿Eliminar «${product?.pName ?? 'este producto'}»?`}
-          </Text>
-          <Text as='p' size='sm' color='gray-dark'>
-            Dejará de aparecer en tus productos, en tu tienda y en el inventario.
-          </Text>
-        </div>
-      </AwesomeModal>
+        onClose={() => { setAlertModal(false) }}
+        onDisabled={() => {
+          handleClick(false)
+          handleCleanQuery('food')
+          setAlertModal(false)
+        }}
+      />
     </div>
   )
 }

@@ -33,6 +33,7 @@
     "executableName": "NextJSElectronJ",
     "files": [
       "build",
+      "!**/node_modules/{three,three-stdlib,stats-gl,@react-three}/**",
       {
         "filter": [
           "!**/.env",
@@ -75,7 +76,15 @@
           "to": "front-back-server-mac-${arch}"
         }
       ]
-    }
+    },
+    "protocols": [
+      {
+        "name": "POS app",
+        "schemes": [
+          "pos-app"
+        ]
+      }
+    ]
   },
   "dependencies": {
     "@apollo/client": "3.13.5",
@@ -95,7 +104,7 @@
     "dotenv": "16.5.0",
     "electron-log": "5.3.4",
     "electron-updater": "6.8.11",
-    "exact-cart-totals": "file:vendor/exact-cart-totals-16.0.0.tgz",
+    "exact-cart-totals": "17.0.0",
     "express": "5.1.0",
     "get-port-please": "3.1.2",
     "google-auth-library": "9.15.1",
@@ -106,8 +115,6 @@
     "lodash": "4.17.21",
     "next": "15.2.4",
     "npm": "^12.2.2",
-    "npm-pkg-hook": "file:vendor/npm-pkg-hook-1.14.8-rewards.10.tgz",
-    "pkg-components": "file:vendor/pkg-components-2.4.50-rewards.13.tgz",
     "qr.js": "0.0.0",
     "react": "19.0.0",
     "react-dom": "19.0.0",
@@ -160,7 +167,9 @@
     "lint-staged": "15.5.2",
     "mock-stdin": "1.0.0",
     "nodemon": "3.1.4",
+    "npm-pkg-hook": "1.14.8",
     "npm-run-all": "4.1.5",
+    "pkg-components": "2.4.52",
     "postcss": "8.4.41",
     "tailwindcss": "3.4.7",
     "ts-jest": "29.4.5",
@@ -180,6 +189,8 @@
     "url": "git+https://github.com/Jesus123780/front-admin-storev2.git"
   },
   "scripts": {
+    "css:audit": "npm exec --yes --package=check-unused-css@0.5.7 -- check-unused-css src",
+    "css:audit:fallow": "npm exec --yes --package=fallow@3.56.0 -- fallow health --css --report-only --no-cache",
     "build": "run-s next:build electron:compile electron:build",
     "electron:compile": "node -e \"require('node:fs').rmSync('build', { recursive: true, force: true })\" && tsup",
     "check": "npm run lint && npm run type-check",

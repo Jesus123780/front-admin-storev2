@@ -33,6 +33,7 @@ import styles from './Refunds.module.css'
 import {
   heroMinor, type RefundQuote, RefundSummary
 } from './RefundSummary'
+import { useFitScrollParent } from './useFitScrollParent'
 import { useRefundCashOptions } from './useRefundCashOptions'
 
 /** Largo máximo del motivo (igual que el límite que validaba el textarea nativo). */
@@ -120,6 +121,8 @@ export default function RefundsPage () {
   // Líneas que el servidor rechazó por inventario (REFUND_STOCK_*): mensaje por shoppingCartId.
   const [stockFailures, setStockFailures] = useState<Readonly<Record<string, string>>>({})
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const pageRef = useRef<HTMLElement | null>(null)
+  useFitScrollParent(pageRef)
   const cashHeading = useRef<HTMLHeadingElement | null>(null)
   const productsHeading = useRef<HTMLHeadingElement | null>(null)
   const reasonHeading = useRef<HTMLHeadingElement | null>(null)
@@ -127,7 +130,7 @@ export default function RefundsPage () {
   const historyHeading = useRef<HTMLHeadingElement | null>(null)
 
   const {
-    preview, refunds, busy, loading, error, refresh, quoteCash, cashOptions, findRefundByKey, request, confirmExternal, cancel
+    preview, refunds, busy, loading, error, refresh, quoteCash, quote: quoteSelection, cashOptions, findRefundByKey, request, confirmExternal, cancel
   } = useSaleRefunds(searched)
   const refundLines = useSaleRefundLines(searched)
   const accounting = useSaleRefundAccounting(searched)
@@ -178,12 +181,25 @@ export default function RefundsPage () {
     let cancelled = false
     const timer = setTimeout(() => {
       quoteCash({ saleReference: searched, scope, items, defaultDisposition, cashSessionId })
-        .then(result => { if (!cancelled) {setEstimate(result.representable ? { key: estimateKey, amountMinor: result.amountMinor, cashMinor: result.cashMinor, roundingMinor: result.roundingMinor } : null)} })
+        .then(result => { if (!cancelled) {setEstimate(result.representable ? { key: estimateKey, amountMinor: result.amountMinor, cashMinor: result.cashMinor, roundingMinor: result.roundingMinor, taxes: result.taxes } : null)} })
         .catch(() => { if (!cancelled) {setEstimate(null)} })
     }, 400)
     return () => { cancelled = true; clearTimeout(timer) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canEstimate, estimateKey])
+  // Tarjeta o transferencia: el servidor también cotiza la selección (importe y desglose fiscal) sin caja ni redondeo.
+  const canEstimateExternal = !cash && searched !== '' && hasSelection && invalidLines.length === 0 && fullConflicts.length === 0
+  useEffect(() => {
+    if (!canEstimateExternal) {setEstimate(null); return}
+    let cancelled = false
+    const timer = setTimeout(() => {
+      quoteSelection({ saleReference: searched, scope, items, defaultDisposition })
+        .then(result => { if (!cancelled) {setEstimate({ key: estimateKey, amountMinor: result.amountMinor, cashMinor: result.amountMinor, roundingMinor: null, taxes: result.taxes })} })
+        .catch(() => { if (!cancelled) {setEstimate(null)} })
+    }, 400)
+    return () => { cancelled = true; clearTimeout(timer) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canEstimateExternal, estimateKey])
   const working = busy || quoting || verifying
   const remainingMinor = parseMinor(refundLines.summary?.remainingRefundableMinor)
   const quotedMinor = armed && review !== null ? parseMinor(review.amountMinor) : null
@@ -200,7 +216,7 @@ export default function RefundsPage () {
     ...(overRemaining ? ['La selección supera lo que queda por reembolsar'] : [])
   ]
 
-  const { confirmLeave } = useFinancialLeaveGuard({
+  const { requestLeave, leaveDialog } = useFinancialLeaveGuard({
     busy: working,
     dirty: Boolean(reason.trim() || Object.keys(quantities).length > 0 || attempt)
   })
@@ -230,6 +246,10 @@ export default function RefundsPage () {
   }
 
   function search (reference: string) {
+    if (attempt === null && reference !== searched) {
+      requestLeave(() => switchSale(reference));
+      return;
+    }
     if (attempt !== null) {
       // Misma venta: se conserva el intento (y su llave y su fallo); solo se actualizan los datos.
       if (reference === searched) {
@@ -238,7 +258,11 @@ export default function RefundsPage () {
       }
       // Otra venta: descartar el intento sin verificarlo puede duplicar la devolución; se pide explícitamente.
       if (!window.confirm(ATTEMPT_LEAVE_MESSAGE)) {return}
-    } else if (reference !== searched && !confirmLeave()) {return}
+    }
+    switchSale(reference);
+  }
+
+  function switchSale (reference: string) {
     setSearched(reference)
     resetForm()
     setScope('SELECTED'); setCashSessionId(null); setCashLost(false)
@@ -325,7 +349,7 @@ export default function RefundsPage () {
         setFailure(localFailure('Importe no entregable', 'El efectivo no se puede entregar con las denominaciones de esta caja. Elige otra caja.'))
         return
       }
-      setReview({ signature, amountMinor: quote.amountMinor, cashMinor: quote.cashMinor, roundingMinor: quote.roundingMinor })
+      setReview({ signature, amountMinor: quote.amountMinor, cashMinor: quote.cashMinor, roundingMinor: quote.roundingMinor, taxes: quote.taxes })
     } catch (cause) {
       setFailure(localFailure('No se pudo calcular el efectivo', cause instanceof Error && cause.message ? cause.message : 'Intenta de nuevo.'))
     } finally {
@@ -436,7 +460,8 @@ export default function RefundsPage () {
   const hero = heroMinor(cash, quote)
   const status = saleStatus(refunds, refundLines.summary?.remainingRefundableMinor ?? null, accountingData?.confirmedRefundMinor ?? null)
 
-  return <main className={styles.page} aria-busy={loading || working}>
+  return <main ref={pageRef} className={styles.page} aria-busy={loading || working}>
+    {leaveDialog}
     {/* Dos columnas desde arriba: trabajo a la izquierda (venta, pasos, productos, historial) y el resumen
         fijo a la derecha, para no dejar la columna derecha vacía bajo la cabecera. */}
     <div className={styles.workspace} data-aside={preview ? 'true' : 'false'}>

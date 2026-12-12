@@ -3,17 +3,12 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 
+import { FALLBACK_PLACEHOLDER_SVG, placeholderCandidates } from '@/server/images/placeholder'
+
 // Mantener la misma ubicación donde el backend almacena las imágenes.
 const baseImagePath = path.resolve(
   os.homedir(),
   process.env.PATH_EXTERNAL_OS || 'app_data'
-)
-
-const publicPlaceholderPath = path.join(
-  process.cwd(),
-  'public',
-  'images',
-  'placeholder-image.webp'
 )
 
 const mimeMap: Record<string, string> = {
@@ -180,33 +175,47 @@ const servePlaceholder = async (): Promise<Response> => {
 }
 
 /**
+ * Marcador mínimo cuando el archivo no está en ninguna ruta conocida. Nunca
+ * se responde vacío: el navegador lo mostraría como imagen rota.
+ */
+const serveFallbackPlaceholder = (): Response =>
+  new Response(FALLBACK_PLACEHOLDER_SVG, {
+    status: 200,
+    headers: {
+      'Content-Type': 'image/svg+xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
+      // SVG propio y estático; aun así, sin scripts ni recursos externos.
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    }
+  })
+
+/**
  * Lee y retorna la imagen placeholder desde public/images/.
+ *
+ * Prueba la carpeta de la app que publica el escritorio (app empaquetada) y la
+ * carpeta de trabajo (desarrollo y servidor web).
  */
 const servePlaceholderImage = async (): Promise<Response> => {
-  try {
-    const fileStats = await fs.promises.stat(publicPlaceholderPath)
+  for (const candidate of placeholderCandidates(process.env, process.cwd())) {
+    try {
+      const fileStats = await fs.promises.stat(candidate)
+      if (!fileStats.isFile()) { continue }
 
-    if (!fileStats.isFile()) {
-      return new Response(null, {
-        status: 204
+      // Se lee completo (pesa pocos KB): un stream que falla a mitad dejaría la imagen rota.
+      const body = await fs.promises.readFile(candidate)
+
+      return new Response(new Uint8Array(body), {
+        status: 200,
+        headers: new Headers({
+          'Content-Type': 'image/webp',
+          'Cache-Control': 'public, max-age=3600'
+        })
       })
+    } catch {
+      // Siguiente ruta candidata.
     }
-
-    const stream = fs.createReadStream(publicPlaceholderPath)
-
-    const headers = new Headers({
-      'Content-Type': 'image/webp',
-      'Cache-Control': 'public, max-age=3600'
-    })
-
-    return new Response(stream as unknown as BodyInit, {
-      status: 200,
-      headers
-    })
-
-  } catch {
-    return new Response(null, {
-      status: 204
-    })
   }
+
+  return serveFallbackPlaceholder()
 }

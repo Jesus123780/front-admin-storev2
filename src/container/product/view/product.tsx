@@ -22,7 +22,6 @@ import {
   Divider,
   getGlobalStyle,
   HeaderSteps,
-  ImageProductEdit,
   LoaderSubItem,
   NewSelect,
   numberFormat,
@@ -41,10 +40,12 @@ import React, {
  useEffect, useMemo, useState 
 } from 'react'
 
+import { CatalogGallery } from '@/components/CatalogGallery'
 import { CatalogImageViewer } from '@/components/CatalogGallery/Viewer'
 import { CommitmentsLocatorButton } from '@/components/CommitmentsLocatorButton'
 
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems'
+import { ProductInsights } from '../insights/ProductInsights'
 import styles from './styles.module.css'
 
 interface IProductViewProps {
@@ -166,7 +167,6 @@ export const ProductView: React.FC<IProductViewProps> = ({
   store = { city: { cName: '' } },
   tag = { nameTag: '' },
   showDessert,
-  propsUploadProductImage,
   setModal = () => { },
   onHideDessert = () => { },
   setShowDessert = (value) => value,
@@ -196,7 +196,6 @@ export const ProductView: React.FC<IProductViewProps> = ({
   createdAt = null,
   updatedAt = null,
   handleRestockProduct = () => false,
-  handleUpdateImageProduct = () => { },
   handleCheckStock = () => { },
   dissertProps = {},
   propsExtra = {}
@@ -204,6 +203,10 @@ export const ProductView: React.FC<IProductViewProps> = ({
   const router = useRouter()
   const productId = pId !== null && pId !== undefined ? String(pId) : null
   const [step, setStep] = useState(0)
+  /** Portada actual de la galería (null hasta que la pestaña Imagen la informa). */
+  const [galleryCoverSrc, setGalleryCoverSrc] = useState<string | null>(null)
+  // Otro producto en el mismo modal: no arrastra la portada del anterior.
+  useEffect(() => { setGalleryCoverSrc(null) }, [pId])
 
   /* ------------------------------ availability ------------------------------ */
   const { days: availableDays, availableToday } = useAvailableProductDays({ records: availability })
@@ -251,7 +254,7 @@ export const ProductView: React.FC<IProductViewProps> = ({
   }, [currentStock])
   const entry = Math.max(targetStock - stockFloor, 0)
 
-  const { movements, commitments, loading: loadingInventory, refetch: refetchInventory } = useProductInventory({ pId: productId, skip: !checkStock })
+  const { commitments, refetch: refetchInventory } = useProductInventory({ pId: productId, skip: !checkStock })
   const reserved = Number(reservedStock) || commitments.reduce((sum, item) => sum + item.outstanding, 0)
   const available = availableStock === null || availableStock === undefined ? Math.max(0, stockFloor - reserved) : Number(availableStock)
 
@@ -301,7 +304,10 @@ export const ProductView: React.FC<IProductViewProps> = ({
     { label: 'Actualizado', value: formatDate(updatedAt) }
   ].filter(({ value }) => value !== null && value !== undefined && String(value).trim() !== '')
 
-  const imageSrc = !ProImage || ProImage.startsWith('/images/placeholder-image.webp') ? '/images/placeholder-image.webp' : `/api/images/${ProImage}`
+  const savedImageSrc = !ProImage || ProImage.startsWith('/images/placeholder-image.webp') ? '/images/placeholder-image.webp' : `/api/images/${ProImage}`
+  // La galería informa su portada al cargar y en cada cambio: el encabezado y la vista previa
+  // la muestran al instante, sin esperar a que se refresque el producto.
+  const imageSrc = galleryCoverSrc ?? savedImageSrc
 
   return (
     <div className={styles.view}>
@@ -327,7 +333,7 @@ export const ProductView: React.FC<IProductViewProps> = ({
         </Column>
         <Row alignItems='center' style={{ gap: 8, width: 'auto' }}>
           <Button disabled={!productId} iconName='IconEdit' iconPosition='left' onClick={() => { if (productId) {router.push(`/products/edit?pId=${productId}`)} }} padding='6px 14px' fontSize='13px'>Editar</Button>
-          <Button iconName='IconPlus' iconPosition='left' onClick={() => { setModal() }} primary padding='6px 14px' fontSize='13px'>Adicionales</Button>
+          <Button iconName='IconPlus' iconPosition='left' onClick={() => { setStep(STEPS.length - 1); if (!modal) {setModal()} }} primary padding='6px 14px' fontSize='13px'>Adicionales</Button>
           <Button iconName='IconBox' iconPosition='left' onClick={() => { setShowDessert(!showDessert) }} primary padding='6px 14px' fontSize='13px'>Sobremesa</Button>
           <Button iconName='IconDelete' iconPosition='left' onClick={() => { setAlertModal(true) }} padding='6px 14px' fontSize='13px'>Eliminar</Button>
         </Row>
@@ -431,27 +437,7 @@ export const ProductView: React.FC<IProductViewProps> = ({
                   </>
                   )}
             </div>
-            {checkStock && (
-              <div className={styles.stack} style={{ gap: 8 }}>
-                <SectionTitle>Últimos movimientos</SectionTitle>
-                {loadingInventory && movements.length === 0
-                  ? <LoaderSubItem />
-                  : movements.length === 0
-                    ? <Text color='gray-dark' size='sm'>Sin movimientos registrados.</Text>
-                    : movements.map(movement => (
-                      <Row alignItems='center' className={styles.movement} key={movement.id}>
-                        <Column style={{ minWidth: 0, flex: 1 }}>
-                          <Text size='sm' weight='semibold'>{movement.label}</Text>
-                          {movement.reason && <Text color='gray-dark' size='xs'>{movement.reason}</Text>}
-                        </Column>
-                        <Text color='gray-dark' size='xs'>{formatDate(movement.createdAt)}</Text>
-                        <Text color={movement.delta < 0 ? 'error' : 'success'} size='sm' style={{ minWidth: 40, textAlign: 'right' }} weight='bold'>
-                          {movement.delta > 0 ? `+${movement.delta}` : movement.delta}
-                        </Text>
-                      </Row>
-                    ))}
-              </div>
-            )}
+            <ProductInsights pId={productId} showKardex={checkStock} />
           </div>
         )}
 
@@ -486,10 +472,20 @@ export const ProductView: React.FC<IProductViewProps> = ({
         {step === 3 && (
           <div className={styles.imageLayout}>
             <Image alt={pName || 'Producto'} className={styles.imagePreview} height={280} src={imageSrc} width={280} />
-            <div className={styles.stack} style={{ gap: 12 }}>
-              <ImageProductEdit {...propsUploadProductImage} />
-              <Button onClick={handleUpdateImageProduct} primary padding='6px 14px' fontSize='13px' width='100%'>Guardar imagen</Button>
-            </div>
+            {/* Misma galería que la edición del producto: varias imágenes, portada, orden y recorte.
+                Cada cambio se guarda al momento; la portada pasa a ser la imagen del producto. */}
+            {productId
+              ? (
+                <CatalogGallery
+                  aspect={10 / 9}
+                  entityId={productId}
+                  entityType='PRODUCT'
+                  itemName={pName || ''}
+                  title='Imágenes del producto'
+                  onCoverChange={setGalleryCoverSrc}
+                />
+                )
+              : <Text as='p' color='gray-dark' customSize='0.875rem'>Las imágenes estarán disponibles cuando cargue el producto.</Text>}
           </div>
         )}
 
@@ -507,7 +503,7 @@ export const ProductView: React.FC<IProductViewProps> = ({
         height='100%'
         onHide={() => onHideDessert()}
         show={showDessert}
-        size='100vw'
+        size='large'
         zIndex='999999999'
       >
         <div>

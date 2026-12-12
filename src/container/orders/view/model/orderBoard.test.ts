@@ -1,5 +1,5 @@
 import {
-  buildOrderBoard, canMoveBetween, countByColumn, flattenBoard, minorToMajor, moveTargetsFrom, reorderInternalColumns
+  buildOrderBoard, canMoveBetween, countByColumn, flattenBoard, metricsFromCounts, minorToMajor, moveTargetsFrom, reorderInternalColumns, serverSortOf
 } from './orderBoard'
 import {
  BOARD_COLUMNS, BOARD_STATUSES, REGRESSION_ORDERS 
@@ -114,5 +114,25 @@ describe('correcciones de la auditoría', () => {
     const filtered = buildOrderBoard([...REGRESSION_ORDERS, odd], BOARD_COLUMNS, BOARD_STATUSES, { selectedColumnIds: ['REFUNDED'] })
     expect(filtered.metrics.total).toBe(1)
     expect(filtered.unclassified).toEqual([])
+  })
+})
+
+describe('métricas desde los totales del servidor (tablero paginado)', () => {
+  const counts = {
+    'st-wait': { count: 120, refundPending: 0 }, 'st-accepted': { count: 30, refundPending: 0 },
+    'st-concluded': { count: 400000, refundPending: 7 }, REFUNDED: { count: 12, refundPending: 0 }, 'st-rejected': { count: 9, refundPending: 0 }
+  }
+  const unclassified = { count: 3, refundPending: 1 }
+
+  it('cuentan todas las ventas del filtro, no solo las páginas cargadas', () => {
+    expect(metricsFromCounts(BOARD_COLUMNS, counts, unclassified)).toEqual({ total: 400174, toManage: 150, concluded: 400000, refunded: 12, rejected: 9, refundPending: 8 })
+  })
+
+  it('con filtro de columnas solo suman las elegidas y no las sin clasificar', () => {
+    expect(metricsFromCounts(BOARD_COLUMNS, counts, unclassified, ['st-concluded', 'REFUNDED'])).toEqual({ total: 400012, toManage: 0, concluded: 400000, refunded: 12, rejected: 0, refundPending: 7 })
+  })
+
+  it('el orden de la vista se traduce al orden del servidor', () => {
+    expect(['newest', 'oldest', 'amount-desc', 'amount-asc'].map(s => serverSortOf(s as never))).toEqual(['NEWEST', 'OLDEST', 'AMOUNT_DESC', 'AMOUNT_ASC'])
   })
 })

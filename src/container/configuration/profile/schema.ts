@@ -1,5 +1,9 @@
 import type { SettingsSectionSchema, SettingsValues } from 'pkg-components'
 
+import { PRODUCTS_START_PAGE } from '../../../utils/startPage'
+
+export { normalizeStartPage, PRODUCTS_START_PAGE } from '../../../utils/startPage'
+
 /**
  * Personal preferences, ConfigurationScope.USER: the backend stores them under
  * the authenticated user id, so every employee keeps an isolated copy.
@@ -9,6 +13,7 @@ export const USER_PREFERENCES_COMPONENT = 'UserPreferences'
 export const USER_PREFERENCES_DEFAULTS: SettingsValues = {
   language: 'es',
   startPage: '/dashboard',
+  openInDesktop: false,
   fontScale: 'md',
   density: 'comfortable',
   reduceMotion: false,
@@ -39,8 +44,14 @@ export const USER_PREFERENCES_SECTIONS: SettingsSectionSchema[] = [
           { label: 'Dashboard', value: '/dashboard' },
           { label: 'Ventas', value: '/sales' },
           { label: 'Pedidos', value: '/orders' },
-          { label: 'Productos', value: '/products' }
+          { label: 'Productos', value: PRODUCTS_START_PAGE }
         ]
+      },
+      {
+        key: 'openInDesktop',
+        label: 'Abrir en la aplicación de escritorio',
+        description: 'Al iniciar sesión en el navegador, ofrece abrir la app instalada ya con tu sesión. El navegador pedirá confirmación.',
+        type: 'toggle'
       }
     ]
   },

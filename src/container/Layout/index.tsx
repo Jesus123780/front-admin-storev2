@@ -55,7 +55,8 @@ import {
   LateralModal,
   Orders,
   Plan,
-  Toast
+  ROUTES,
+  Toast,
 } from 'pkg-components'
 import React, {
   useCallback,
@@ -70,13 +71,14 @@ import packageJson from '../../../package.json'
 import { AccessProvider } from '../../context/AccessContext'
 import { BreadcrumbProvider } from '../../context/BreadcrumbContext'
 import { Context } from '../../context/Context'
-import { PosEmbedProvider } from '../../context/PosEmbedContext'
+import { PosEmbedProvider, usePosEmbed } from '../../context/PosEmbedContext'
 import { TableChargeProvider } from '../../context/TableChargeContext'
 import {
- isWithinQuietHours, useStoreSettings, useUserPreferences 
+ isWithinQuietHours, useStoreSettings, useUserPreferences
 } from '../../hooks/useAppSettings'
 import { storeImageUrl } from '../../utils/images/storeImageUrl'
 import { playChime } from '../../utils/preferences/notificationSound'
+import { useCatalogReference } from '../orders/catalog-reference/useCatalogReference'
 import { useDevServerStatus } from '../orders/view/hooks'
 import { MerchantLevelHeader } from '../rewards/MerchantLevelHeader'
 import { RewardsCelebrationHost } from '../rewards/RewardsCelebrationHost'
@@ -101,6 +103,21 @@ import WhatsAppMessageListener from './WhatsAppMessageListener'
 const Categories = dynamic(() => import('../categories').then(module => module.Categories))
 const Clients = dynamic(() => import('../clients').then(module => module.Clients))
 const CreateSales = dynamic(() => import('../orders/create').then(module => module.CreateSales))
+
+/**
+ * Monta CreateSales cuando el modal se abrió alguna vez O cuando una página
+ * (catálogo de productos) registró su hueco para el punto de venta embebido;
+ * sin esto la pestaña "Punto de venta" quedaba vacía hasta abrir el modal.
+ */
+const SalesHost = ({ hasOpenedSales, salesOpen, setSalesOpen }: {
+  hasOpenedSales: boolean
+  salesOpen: boolean
+  setSalesOpen: (value?: boolean) => void
+}): React.ReactElement | null => {
+  const { slot } = usePosEmbed()
+  if (!salesOpen && !hasOpenedSales && !slot) {return null}
+  return <CreateSales setShow={setSalesOpen} show={salesOpen} />
+}
 const Product = dynamic(() => import('../product').then(module => module.Product))
 const ScheduleTimings = dynamic(() => import('../schedule').then(module => module.ScheduleTimings))
 
@@ -377,6 +394,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // every catalog card shows what is still sellable.
   const seesAvailability = canAccess('orders', 'create') || canAccess('inventory', 'read') || canAccess('tables', 'read')
   const { status: availabilityStatus } = useInventoryAvailability({ storeId: idStore === '' ? null : idStore, skip: !seesAvailability })
+  const catalogReference = useCatalogReference()
   const canCreateSale = canAccess('orders', 'create')
   const canSeeSales = canAccess('orders', 'read') || canAccess('dashboard', 'read')
   const canSeeFinance = canAccess('finance', 'read') || canAccess('dashboard', 'read')
@@ -716,15 +734,21 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     )
   }, [router, setIsOpenOrder])
 
+  // Con ?saleOpen=true la venta está abierta: el panel de pedidos no debe abrirse ni quedar pendiente de reabrirse.
+  useEffect(() => {
+    if (salesOpen) {setIsOpenOrder(false)}
+  }, [salesOpen, setIsOpenOrder])
+
   const handleSetIsOpenOrder = useCallback((
     open?: boolean
   ): void => {
+    if (salesOpen && open !== false) {return}
     setIsOpenOrder(previous =>
       typeof open === 'boolean'
         ? open
         : !previous
     )
-  }, [setIsOpenOrder])
+  }, [salesOpen, setIsOpenOrder])
 
   // --------------------------------------------------
   // Delivery time
@@ -1076,11 +1100,13 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
         upsertGoal={handleUpsertGoal}
       />
 
+      {catalogReference.dialog}
+
       <Orders
         deliveryTimeMinutes={deliveryTimeMinutes}
         handleSetIsOpenOrder={handleSetIsOpenOrder}
         handleViewOrder={handleViewOrder}
-        isOpen={isOpenOrder}
+        isOpen={isOpenOrder && !salesOpen}
         orders={orders}
         loadOrderDetails={loadOrderDetails}
         loadOrderAdministrative={loadOrderAdministrative}
@@ -1092,25 +1118,35 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           setIsOpenOrder(false)
           router.push(`/management/employees/${encodeURIComponent(employeeId)}`)
         } : undefined}
-        onViewProduct={canAccess('products', 'update') ? productId => {
+        onViewProduct={canAccess('products', 'update') ? (productId, line) => {
           setIsOpenOrder(false)
-          router.push(`/products/edit?pId=${encodeURIComponent(productId)}`)
+          void catalogReference.openProduct(productId, {
+            name: line.name, reference: line.reference, image: line.image, unitPrice: line.unitPrice, originalUnitPrice: line.originalUnitPrice, catalogState: line.catalogState, description: line.description, barcode: line.barcode, quantity: line.quantity
+          })
         } : undefined}
-        onViewExtra={canAccess('products', 'update') ? productId => {
+        onViewOption={canAccess('products', 'update') ? (productId, option) => {
           setIsOpenOrder(false)
-          router.push(`/products/edit?pId=${encodeURIComponent(productId)}&open=extras`)
+          void catalogReference.openOption(productId, option)
+        } : undefined}
+        onViewExtra={canAccess('products', 'update') ? (productId, extraId, extra) => {
+          setIsOpenOrder(false)
+          void catalogReference.openExtra(productId, extraId, extra)
         } : undefined}
         onViewSession={canAccess('finance', 'read') ? sessionId => {
           setIsOpenOrder(false)
           router.push(`/finance/cash?tab=history&sessionId=${encodeURIComponent(sessionId)}`)
         } : undefined}
+        onViewSales={canAccess('reports', 'read') ? () => {
+          setIsOpenOrder(false)
+          router.push(ROUTES.orders)
+        } : undefined}
         onViewFinancialHistory={canAccess('finance', 'read') ? reference => {
           setIsOpenOrder(false)
-          router.push(`/orders/${encodeURIComponent(reference)}#order-financial-history`)
+          router.push(`${ROUTES.orders}/${encodeURIComponent(reference)}#order-financial-history`)
         } : undefined}
       />
 
-      <AlertBox err={error} />
+      {error && <AlertBox {...error} />}
 
       <Toast
         toastList={messagesToast.map(toast => ({
@@ -1255,10 +1291,11 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
             </StoreMembershipCheck>
           </BreadcrumbProvider>
 
-          {canCreateSale && (salesOpen || hasOpenedSales) && (
-            <CreateSales
-              setShow={setSalesOpen}
-              show={salesOpen}
+          {canCreateSale && (
+            <SalesHost
+              hasOpenedSales={hasOpenedSales}
+              salesOpen={salesOpen}
+              setSalesOpen={setSalesOpen}
             />
           )}
           </TableChargeProvider>
@@ -1275,7 +1312,8 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
             width: isTablet
               ? '100%'
               : widths[showModalComponent as keyof typeof widths],
-            height: heights[showModalComponent as keyof typeof heights]
+            height: heights[showModalComponent as keyof typeof heights],
+            ...(showModalComponent === 4 ? { display: 'flex', flexDirection: 'column', overflow: 'hidden' } : {})
           } as React.CSSProperties}
           direction='right'
         >

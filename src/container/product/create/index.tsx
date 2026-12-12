@@ -4,9 +4,11 @@ import {
  usePathname, useRouter, useSearchParams 
 } from 'next/navigation';
 import {
+    buildProductTaxInput,
     timeSuggestions,
     useDessert,
     useDessertWithPrice,
+    useEditProduct,
     useGetOneProductsFood,
     useLogout,
     useManageQueryParams,
@@ -22,17 +24,17 @@ import {
     Column,
     DaySelector,
     getGlobalStyle,
-    HeaderSteps,
     Icon,
     InputTags,
     MemoCardProductSimple,
     OptionalExtraProducts,
+    StepsNav,
     Text,
 } from 'pkg-components';
 import InputHooks from 'pkg-components/stories/molecules/Inputs/InputHooks/InputHooks';
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst';
 import React, {
- memo, useContext, useEffect, useRef, useState
+ memo, useContext, useEffect, useImperativeHandle, useRef, useState
 } from 'react';
 
 import { CatalogGallery, type CatalogGalleryHandle } from '@/components/CatalogGallery';
@@ -40,13 +42,33 @@ import { CatalogGallery, type CatalogGalleryHandle } from '@/components/CatalogG
 import { Context } from '../../../context/Context';
 import { Categories } from '../../categories';
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems';
+import { useProductPricing } from '../tax/useProductPricing';
+import { backendErrorFields, translateProductResult } from './backendErrors';
 import { FormProduct } from './Form';
 import { StepActionButton } from './StepActionButton';
+import {
+    buildDetailsUpdate,
+    createLatestRequest,
+    createSubmitLock,
+    detailsAction,
+    type DetailsSnapshot,
+    isDetailsDirty,
+    isResumingProduct,
+    resolvePrimaryAction,
+    resolveProductId,
+    resolveResumeOutcome,
+    resolveStepMove,
+    resolveStepStatuses,
+    snapshotDetails,
+    type StepFlowState,
+} from './stepFlow';
 import StockSettings from './StockSettings';
 import styles from './styles.module.css';
 import { FoodComponentMemoProps } from './types';
 import {
+    BARCODE_MAX_LENGTH,
     DetailsField,
+    SKU_MAX_LENGTH,
     StepValidation,
     toAmount,
     validateAvailability,
@@ -60,6 +82,7 @@ const titleHeaders = [
     'COMPLEMENTOS',
     'DISPONIBILIDAD',
 ];
+const STEP_TITLES = ['Detalles', 'Adicionales', 'Complementos', 'Disponibilidad'] as const;
 
 interface DayConfig {
     startTime: string;
@@ -94,6 +117,15 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     loading,
     names,
     pId,
+    embedded = false,
+    lockInitialStock = false,
+    detailsContent,
+    detailsError,
+    hasContextDraft,
+    requestExitRef,
+    onExit,
+    onResetDraft,
+    exitDisabled = false,
     STEPS,
     stock,
     tagsProps,
@@ -131,7 +163,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         searchParams,
     });
 
-    const { handleQuery, handleCleanQuery } = useManageQueryParams({
+    const { handleQuery } = useManageQueryParams({
         router,
         searchParams,
     });
@@ -151,6 +183,35 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     const [dayConfigs, setDayConfigs] = useState<Record<number, DayConfig>>({});
     const [stockConfigValid, setStockConfigValid] = useState(true);
     const [submitting, setSubmitting] = useState(false);
+    /** true tras intentar continuar con errores: desde ahí se muestran todos los mensajes del paso. */
+    const [attempted, setAttempted] = useState(false);
+    /** Último estado de Detalles que el backend confirmó (null = aún no hay nada guardado). */
+    const [savedDetails, setSavedDetails] = useState<DetailsSnapshot | null>(null);
+    /** Paso más avanzado visitado: los anteriores se muestran como completados. */
+    const [furthest, setFurthest] = useState(0);
+    /** Pasos cuyos errores ya se mostraron (para pintarlos en el encabezado). */
+    const [revealed, setRevealed] = useState<boolean[]>([]);
+    /** Cambia al reiniciar el formulario: remonta la galería sin imágenes pendientes. */
+    const [formEpoch, setFormEpoch] = useState(0);
+    /** Identificador de la URL que ya no corresponde al producto en curso. */
+    const [dismissedFood, setDismissedFood] = useState<string | null>(null);
+    /** La consulta del producto que se retoma falló (red): se ofrece reintentar. */
+    const [resumeFailed, setResumeFailed] = useState(false);
+    /** Cambia al reintentar: vuelve a consultar el producto que se retoma. */
+    const [resumeAttempt, setResumeAttempt] = useState(0);
+    const finishModeRef = useRef<'close' | 'another'>('close');
+    const submitLock = useRef(createSubmitLock()).current;
+    const latestProduct = useRef(createLatestRequest()).current;
+    // Las notificaciones de la edición las emite este flujo (un solo mensaje por acción).
+    const [editProductFoods] = useEditProduct({ sendNotification: () => undefined });
+    // El hook devuelve una tupla sin tipar: se fija aquí el contrato que usa este flujo.
+    const runEditProduct = editProductFoods as unknown as (options: { variables: { input: Record<string, unknown> } }) => Promise<{
+        data?: { editProductFoods?: { success?: boolean | null; message?: string | null } | null } | null;
+    }>;
+    const { resetProductForm, hydrateProductForm } = props as {
+        resetProductForm?: () => void;
+        hydrateProductForm?: (product: Record<string, unknown>) => void;
+    };
 
     const {
         dataTags,
@@ -333,18 +394,19 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
      * Closes the product workflow and clears its query parameters.
      */
     const cancelAll = () => {
+        if (exitDisabled) {return;}
+        resetFlow();
+        if (onExit) {onExit(); return;}
         setShowComponentModal(false);
         handleClick(false);
-        setActive(STEPS.PRODUCT);
-        handleCleanQuery('food');
-        handleCleanQuery('product');
     };
 
     /** Creates the input expected by the availability mutation. */
     const createFormInput = () => {
         return selectedDays.map((day: number | string) => ({
             idStore,
-            pId: pId || food,
+            // Siempre el producto en curso (nunca un identificador descartado de la URL).
+            pId: productId,
             dayAvailable: Number(day),
             startDate: dayConfigs[Number(day)]?.startTime,
             endDate: dayConfigs[Number(day)]?.endTime,
@@ -357,7 +419,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     ): Promise<void> => {
         // El producto debe existir antes de registrar su disponibilidad.
         // Sin un pId válido la mutación falla con un error de llave foránea.
-        if (input.length > 0 && !(pId || food)) {
+        if (input.length > 0 && !productId) {
             sendNotification({
                 description:
                     'No encontramos el producto. Guarda primero los datos del producto antes de configurar su disponibilidad.',
@@ -421,21 +483,40 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         }
     };
 
-    /** Resets the form after successfully saving the product. */
-    const sendSuccessNotification = () => {
-        setShowComponentModal(false);
-        handleClick(false);
-        setActive(0);
+    /**
+     * Quita `food` y `product` de la URL en una sola navegación (dos limpiezas
+     * seguidas parten de la misma URL y la segunda restauraría el parámetro) y
+     * deja de tratar ese identificador como producto en curso desde ya.
+     */
+    const clearProductQuery = () => {
+        // Embebido: la URL es de la pantalla anfitriona y `food` nunca se usó.
+        if (embedded) {return;}
+        if (food) {setDismissedFood(food);}
+        const query = new URLSearchParams(searchParams?.toString() ?? '');
+        if (!query.has('food') && !query.has('product')) {return;}
+        query.delete('food');
+        query.delete('product');
+        const queryString = query.toString();
+        router.replace(queryString ? `${pathname}?${queryString}` : `${pathname}`);
+    };
+
+    /**
+     * Deja el flujo como recién abierto: sin producto, identificadores,
+     * imágenes pendientes, validaciones ni estados del intento anterior.
+     */
+    const resetFlow = () => {
+        latestProduct.invalidate();
+        setAttempted(false);
+        setRevealed([]);
+        setFurthest(0);
+        setSavedDetails(null);
+        setResumeFailed(false);
+        setCoverPreview(null);
+        setFormEpoch((previous) => previous + 1);
         handleCleanSelectedDays();
-
-        setCheckAvailableDays({
-            availability: true,
-            noAvailability: false,
-        });
-
         setDayConfigs({});
         handleCleanData({});
-
+        clearProductQuery();
         setErrors({
             ProDescription: false,
             ProDescuento: false,
@@ -444,15 +525,33 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
             carProId: false,
             names: '',
         });
+        // Valores, nombre, inventario, tags, identificador y paso (hook del formulario).
+        resetProductForm?.();
+        onResetDraft?.();
+        setActive(STEPS.PRODUCT);
+    };
+
+    /** Tras guardar la disponibilidad: cierra el flujo o lo deja listo para otro producto. */
+    const sendSuccessNotification = () => {
+        const createAnother = finishModeRef.current === 'another';
+        resetFlow();
+        if (createAnother) {return;}
+        if (onExit) {onExit(); return;}
+        setShowComponentModal(false);
+        handleClick(false);
     };
 
     /* ---------------------------------------------------------------
      * Validación por paso: una sola fuente de verdad para el botón,
      * el resumen del footer y los mensajes inline.
      * ------------------------------------------------------------- */
-    const productId = pId || food;
+    // `food` descartado = producto de un flujo ya terminado o cancelado (la URL tarda un render en limpiarse).
+    const productId = resolveProductId({
+ pId, food, dismissedFood, embedded 
+});
     const taxCodes = taxCategories.map(({ code }) => code);
     const freeShipping = Boolean(check?.desc);
+    const pricing = useProductPricing({ taxCode: values?.taxCode, priceIncludesTax: values?.priceIncludesTax, price: values?.ProPrice });
 
     const stepValidation: Record<number, StepValidation> = {
         [STEPS.PRODUCT]: validateDetails({
@@ -460,6 +559,8 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
             values,
             freeShipping,
             taxCodes,
+            stock,
+            manageStock: Boolean(checkStock),
             stockConfigValid: !checkStock || stockConfigValid,
         }),
         [STEPS.DESSERTS]: validateExtras(listSetupError),
@@ -484,13 +585,31 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     const hasValue = (field: DetailsField): boolean => {
         if (field === 'names') {return `${names ?? ''}`.trim() !== '';}
         if (field === 'ProDescription') {return `${values?.ProDescription ?? ''}`.length > 0;}
-        if (field === 'stock') {return false;}
+        if (field === 'stock') {return Boolean(checkStock);}
+        if (field === 'ProBarCode' || field === 'pCode') {return `${values?.[field] ?? ''}`.trim() !== '';}
         const amount = toAmount(values?.[field]);
         return amount !== null && amount !== 0;
     };
-    const visibleDetailsErrors = Object.fromEntries(
-        Object.entries(detailsErrors).filter(([field]) => hasValue(field as DetailsField)),
-    ) as Partial<Record<DetailsField, string>>;
+    const visibleDetailsErrors = attempted
+        ? detailsErrors
+        : Object.fromEntries(
+            Object.entries(detailsErrors).filter(([field]) => hasValue(field as DetailsField)),
+        ) as Partial<Record<DetailsField, string>>;
+
+    /** Lleva el foco al primer campo con error del paso de detalles. */
+    const focusField = (field: string | undefined): void => {
+        if (!field) {return;}
+        const selector = field === 'stock'
+            ? '[aria-invalid="true"], input[aria-label="Unidades disponibles"]'
+            : `[name="${field}"]`;
+        window.requestAnimationFrame(() => {
+            const scope = document.querySelector<HTMLElement>(`.${styles.product_details}`) ?? document.body;
+            const target = scope.querySelector<HTMLElement>(selector);
+            if (!target) {return;}
+            target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            target.focus({ preventScroll: true });
+        });
+    };
 
     const notifyWarning = (description: string) => {
         sendNotification({
@@ -500,33 +619,85 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         });
     };
 
-    const submitDetails = async (): Promise<void> => {
+    /* ---------------------------------------------------------------
+     * Flujo por pasos: mismas reglas para el encabezado y el botón.
+     * ------------------------------------------------------------- */
+    const productKey = productId ? String(productId) : null;
+    const currentDetails = snapshotDetails({ names, values, freeShipping });
+    // Sin producto todo está por guardar; con producto, solo lo que difiere de lo último guardado.
+    const detailsDirty = productKey ? savedDetails !== null && isDetailsDirty(savedDetails, currentDetails) : true;
+    const isSaving = submitting || Boolean(loading) || Boolean(loaAvailable);
+    // Retomando un producto: hasta tener sus datos no se navega ni se guarda.
+    const resuming = isResumingProduct({ productId: productKey, savedDetails, saving: submitting });
+    const isBusy = isSaving || resuming;
+    const stepCount = titleHeaders.length;
+    const flowState: StepFlowState = {
+        active,
+        furthest: Math.max(furthest, active),
+        valid: titleHeaders.map((_, step) => stepValidation[step]?.isValid ?? true),
+        revealed,
+        productId: productKey,
+        detailsDirty,
+        busy: isBusy,
+    };
+    const stepStatuses = resolveStepStatuses(flowState);
+    const currentButton = resolvePrimaryAction({ active, productId: productKey, detailsDirty, stepCount });
+
+    // Lectura fresca dentro de respuestas asíncronas (evita cierres obsoletos).
+    const liveRef = useRef({
+ active, detailsDirty, productKey, resuming 
+});
+    liveRef.current = {
+ active, detailsDirty, productKey, resuming 
+};
+
+    const revealStep = (step: number) => {
+        setRevealed((previous) => {
+            const next = [...previous];
+            next[step] = true;
+            return next;
+        });
+        if (step === STEPS.PRODUCT) {setAttempted(true);}
+    };
+
+    const isOffline = (): boolean => typeof navigator !== 'undefined' && navigator.onLine === false;
+
+    /** Crea el producto. Nunca se llama si ya existe (no genera duplicados). */
+    const createProduct = async (): Promise<boolean> => {
         const response = await handleRegister();
         const result = response?.data?.updateProductFoods;
 
         if (!result?.success) {
-            const messages = (result?.errors ?? [])
-                .map((item: { message?: string }) => item?.message)
-                .filter(Boolean);
-
-            sendNotification({
-                backgroundColor: 'error',
-                title: 'Error',
-                description:
-                    messages.join(' ') ||
-                    result?.message ||
-                    'No fue posible guardar los datos del producto.',
-            });
-            return;
+            // Sin respuesta: el hook ya notificó el error de red; los datos siguen en el formulario.
+            if (result) {
+                sendNotification({
+                    backgroundColor: 'error',
+                    title: 'No se guardó el producto',
+                    description: translateProductResult(result),
+                });
+                // El backend es la fuente de verdad: si señala un campo, se enfoca.
+                focusField(backendErrorFields(result)[0]);
+            }
+            return false;
         }
 
+        setAttempted(false);
         sendNotification({
             backgroundColor: 'success',
             title: 'Éxito',
-            description: result.message,
+            description: translateProductResult(result, 'Producto creado correctamente.'),
         });
 
-        const createdId = result?.data?.pId;
+        const created = result?.data ?? {};
+        const createdId = created?.pId;
+        // Códigos generados por el backend: se muestran y pasan a ser lo guardado.
+        if (created?.pCode) {handleChange({ target: { name: 'pCode', value: created.pCode } } as never);}
+        if (created?.ProBarCode) {handleChange({ target: { name: 'ProBarCode', value: created.ProBarCode } } as never);}
+        setSavedDetails({
+            ...currentDetails,
+            ProBarCode: created?.ProBarCode ? `${created.ProBarCode}` : currentDetails.ProBarCode,
+        });
+
         if (createdId) {
             // Sube las imágenes elegidas (orden y portada) ahora que el producto existe.
             const imageError = await galleryRef.current?.commit(createdId) ?? null;
@@ -537,90 +708,162 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                     description: `${imageError} Puedes agregarlas al editar el producto.`,
                 });
             }
-            handleQuery('food', createdId);
+            // Embebido: el identificador vive en el formulario, no en la URL anfitriona.
+            if (!embedded) {handleQuery('food', createdId);}
         }
-
-        setActive(STEPS.DESSERTS);
+        return true;
     };
 
-    /** Avanza el paso actual solo si su validación pasa. */
-    const runStep = async (): Promise<void> => {
-        if (!currentValidation.isValid) {
-            notifyWarning(currentValidation.firstError ?? 'Completa los campos requeridos.');
+    /** Actualiza el producto existente con solo lo que cambió. */
+    const updateProduct = async (): Promise<boolean> => {
+        const input = buildDetailsUpdate(String(productKey), savedDetails, currentDetails, buildProductTaxInput(values as never));
+        if (!input) {
+            setSavedDetails(currentDetails);
+            return true;
+        }
+        try {
+            const response = await runEditProduct({ variables: { input } });
+            const result = response?.data?.editProductFoods;
+            if (!result?.success) {
+                sendNotification({
+                    backgroundColor: 'error',
+                    title: 'No se guardaron los cambios',
+                    description: translateProductResult(result, 'No fue posible guardar los cambios del producto.'),
+                });
+                return false;
+            }
+            setSavedDetails(currentDetails);
+            setAttempted(false);
+            sendNotification({
+                backgroundColor: 'success',
+                title: 'Éxito',
+                description: 'Cambios guardados.',
+            });
+            return true;
+        } catch (error) {
+            sendNotification({
+                backgroundColor: 'error',
+                title: 'No se guardaron los cambios',
+                description: error instanceof Error && error.message
+                    ? error.message
+                    : 'No fue posible guardar los cambios del producto.',
+            });
+            return false;
+        }
+    };
+
+    /** Guarda Detalles según corresponda: crear, actualizar o nada. */
+    const saveDetails = async (): Promise<boolean> => {
+        if (!productKey && detailsError) {
+            notifyWarning(detailsError);
+            return false;
+        }
+        const action = detailsAction(productKey, detailsDirty);
+        if (action === 'none') {return true;}
+        if (isOffline()) {
+            sendNotification({
+                backgroundColor: 'error',
+                title: 'Sin conexión',
+                description: 'No hay conexión a internet. Tus datos siguen aquí: vuelve a intentarlo cuando se restablezca.',
+            });
+            return false;
+        }
+        return action === 'create' ? createProduct() : updateProduct();
+    };
+
+    /**
+     * Única puerta de navegación entre pasos (encabezado, «Continuar» y «Volver»).
+     * El candado descarta dobles clics mientras hay un guardado en curso.
+     */
+    const goToStep = (target: number): Promise<void | undefined> => submitLock.run(async () => {
+        const decision = resolveStepMove(flowState, target);
+        if (!decision.allowed) {
+            const blocked = decision.blockedBy ?? active;
+            revealStep(blocked);
+            notifyWarning(stepValidation[blocked]?.firstError ?? decision.reason ?? 'Completa los campos requeridos.');
+            if (blocked === STEPS.PRODUCT && active === STEPS.PRODUCT) {
+                focusField(Object.keys(detailsErrors).find((field) => detailsErrors[field as DetailsField]));
+            }
+            return;
+        }
+        if (target === active) {return;}
+        if (target < active) {
+            setActive(target);
             return;
         }
 
-        switch (active) {
-            case STEPS.PRODUCT:
-                await submitDetails();
-                return;
-
-            case STEPS.DESSERTS:
-                if (!productId) {
-                    notifyWarning('No encontramos el producto. Vuelve a abrir el formulario.');
-                    return;
-                }
-                setActive(STEPS.COMPLEMENTS);
-                return;
-
-            case STEPS.COMPLEMENTS:
-                setActive(STEPS.AVAILABILITY);
-                return;
-
-            case STEPS.AVAILABILITY:
-                // Siempre disponible = sin registros de horarios específicos.
-                await handleRegisterAvailableProduct(
-                    check.noAvailability ? createFormInput() : [],
-                );
-                return;
-
-            default:
-        }
-    };
-
-    /** Ejecuta el paso bloqueando el botón hasta que termine (sin doble envío). */
-    const handleContinue = async (): Promise<void> => {
-        if (submitting) {return;}
         setSubmitting(true);
         try {
-            await runStep();
+            if (decision.requiresSave && !(await saveDetails())) {return;}
+            setFurthest((previous) => Math.max(previous, target));
+            setActive(target);
         } finally {
             setSubmitting(false);
         }
-    };
+    });
 
-    const stepButton: Record<number, { label: string; busyLabel: string }> = {
-        [STEPS.PRODUCT]: { label: 'Crear y continuar', busyLabel: 'Creando producto…' },
-        [STEPS.DESSERTS]: { label: 'Continuar', busyLabel: 'Cargando…' },
-        [STEPS.COMPLEMENTS]: { label: 'Continuar', busyLabel: 'Cargando…' },
-        [STEPS.AVAILABILITY]: { label: 'Guardar y finalizar', busyLabel: 'Guardando…' },
-    };
+    /** Último paso: guarda la disponibilidad y cierra, o deja listo otro producto. */
+    const finishFlow = (mode: 'close' | 'another'): Promise<void | undefined> => submitLock.run(async () => {
+        if (exitDisabled) {return;}
+        if (!currentValidation.isValid) {
+            revealStep(active);
+            notifyWarning(currentValidation.firstError ?? 'Completa los campos requeridos.');
+            return;
+        }
+        if (isOffline()) {
+            sendNotification({
+                backgroundColor: 'error',
+                title: 'Sin conexión',
+                description: 'No hay conexión a internet. Vuelve a intentarlo cuando se restablezca.',
+            });
+            return;
+        }
+        finishModeRef.current = mode;
+        setSubmitting(true);
+        try {
+            // Siempre disponible = sin registros de horarios específicos.
+            await handleRegisterAvailableProduct(check.noAvailability ? createFormInput() : []);
+        } finally {
+            finishModeRef.current = 'close';
+            setSubmitting(false);
+        }
+    });
 
-    const currentButton = stepButton[active] ?? stepButton[STEPS.DESSERTS];
-    const isBusy = submitting || Boolean(loading) || Boolean(loaAvailable);
+    const isLastStep = active === stepCount - 1;
+    const handleContinue = (): void => {
+        void (isLastStep ? finishFlow('close') : goToStep(active + 1));
+    };
 
     /* ---------------------------------------------------------------
-     * Salida del flujo: confirma solo cuando hay algo que perder.
+     * Salida del flujo: confirma solo cuando hay cambios sin guardar.
      * ------------------------------------------------------------- */
-    const isProductCreated = active !== STEPS.PRODUCT;
+    const isProductCreated = productKey !== null;
     const hasDraft =
+        hasContextDraft ||
         `${names ?? ''}`.trim() !== '' ||
         (toAmount(values?.ProPrice) ?? 0) > 0 ||
         `${values?.ProDescription ?? ''}`.trim() !== '';
+    // Horario específico elegido pero aún sin guardar (solo se guarda al finalizar).
+    const availabilityPending = isProductCreated && Boolean(check?.noAvailability) && selectedDays.length > 0;
+    const hasUnsavedChanges = isProductCreated ? detailsDirty || availabilityPending : hasDraft;
 
     const handleRequestExit = () => {
-        if (isProductCreated || hasDraft) {
+        // Retomar no bloquea la salida: aún no hay nada editable que perder.
+        if (isSaving || exitDisabled) {return;}
+        if (hasUnsavedChanges) {
             setOpenAlertClose(true);
             return;
         }
         cancelAll();
     };
 
+    useImperativeHandle(requestExitRef, () => handleRequestExit);
+
     const exitCopy = isProductCreated
         ? {
-            title: '¿Terminar más tarde?',
-            body: `«${names || 'Tu producto'}» ya está creado. Los adicionales, complementos y disponibilidad que no hayas guardado podrás configurarlos después editando el producto.`,
-            confirm: 'Salir',
+            title: '¿Salir sin guardar los cambios?',
+            body: `«${names || 'Tu producto'}» ya está creado, pero hay cambios que no se han guardado y se perderán. Podrás seguir configurándolo al editarlo.`,
+            confirm: 'Salir sin guardar',
             cancel: 'Seguir configurando',
         }
         : {
@@ -630,25 +873,101 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
             cancel: 'Seguir editando',
         };
 
+    // Recarga o cierre de la pestaña con cambios sin guardar: el navegador pide confirmación.
     useEffect(() => {
-        if (active === STEPS.COMPLEMENTS) {
-            handleGetOneProduct({
-                pId: pId ?? food,
+        if (!hasUnsavedChanges) {return undefined;}
+        const warn = (event: BeforeUnloadEvent) => {
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [hasUnsavedChanges]);
+
+    /** No se pudo cargar el producto que se retoma: se avisa y se deja reintentar. */
+    const notifyResumeFailed = () => {
+        setResumeFailed(true);
+        sendNotification({
+            backgroundColor: 'error',
+            title: 'No se cargó el producto',
+            description: 'No fue posible cargar el producto. Revisa tu conexión e inténtalo de nuevo.',
+        });
+    };
+
+    const retryResume = () => {
+        setResumeFailed(false);
+        setResumeAttempt((previous) => previous + 1);
+    };
+
+    /**
+     * Sincroniza el formulario con el backend (fuente de verdad):
+     * - al entrar a Adicionales tras crear o guardar, y
+     * - al retomar un producto ya creado (p. ej. tras recargar con `?food=`).
+     * Solo se aplica la respuesta más reciente y nunca pisa cambios sin guardar.
+     */
+    useEffect(() => {
+        if (!productKey) {return;}
+        const resuming = savedDetails === null;
+        if (!resuming && active !== STEPS.DESSERTS && active !== STEPS.COMPLEMENTS) {return;}
+
+        const token = latestProduct.next();
+        // El hook expone la consulta como unión sin tipar: se fija el contrato que usa este flujo.
+        const fetchProduct = handleGetOneProduct as unknown as (food: { pId: string }) => Promise<
+            { data?: { productFoodsOne?: Record<string, unknown> | null } } | undefined
+        >;
+        void Promise.resolve(fetchProduct({ pId: productKey }))
+            .then((response) => {
+                if (!latestProduct.isLatest(token)) {return;}
+                const product = response?.data?.productFoodsOne;
+                const live = liveRef.current;
+                const outcome = resolveResumeOutcome(response, live.productKey);
+                if (outcome !== 'loaded' || !product) {
+                    // Sincronización de fondo: se conserva lo que hay en pantalla.
+                    if (!live.resuming) {return;}
+                    // El producto de la URL ya no existe o está deshabilitado: se descarta.
+                    if (outcome === 'missing' && !pId) {
+                        clearProductQuery();
+                        sendNotification({
+                            backgroundColor: 'warning',
+                            title: 'Producto no disponible',
+                            description: 'El producto que estabas configurando ya no existe o fue deshabilitado. Puedes crear uno nuevo.',
+                        });
+                        return;
+                    }
+                    notifyResumeFailed();
+                    return;
+                }
+                // El usuario volvió a Detalles y ya está editando: no se pisa lo que escribió.
+                if (live.active === STEPS.PRODUCT && live.detailsDirty) {return;}
+                hydrateProductForm?.(product);
+                setSavedDetails(snapshotDetails({
+                    names: `${product.pName ?? ''}`,
+                    values: product,
+                    freeShipping: Number(product.ProDelivery ?? 0) === 1,
+                }));
+            })
+            .catch(() => {
+                // Sin conexión o error de red: se conserva lo que hay en pantalla.
+                if (latestProduct.isLatest(token) && liveRef.current.resuming) {notifyResumeFailed();}
             });
-        }
-    }, [active]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [active, productKey, resumeAttempt]);
 
     const components: Record<number, React.ReactNode> = {
         0: (
-            <div className={styles.product_details}>
+            <div className={styles.product_details} data-stock={checkStock ? 'on' : 'off'}>
                 <div className={styles.product_form}>
                     <FormProduct {...propsForm} fieldErrors={visibleDetailsErrors} />
                 </div>
 
                 <div className={styles.product_stock}>
                     <StockSettings
+                        // Con el producto creado el inventario no se cambia desde aquí: el backend
+                        // solo lo mueve por entradas, ventas o ajustes de inventario.
+                        disabled={isProductCreated}
+                        initialStockLocked={lockInitialStock}
                         handleCheckStock={handleCheckStock}
-                        onStockChange={handleChangeStock}
+                        onStockChange={lockInitialStock ? undefined : handleChangeStock}
                         onValidityChange={setStockConfigValid}
                         stock={stock ?? 0}
                         manageStock={checkStock}
@@ -659,13 +978,23 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                             handleChange({ target: { name: 'maxStock', value: config.maxStock } });
                         }}
                     />
+                    {isProductCreated && (
+                        <p className={styles.locked_note} role="note">
+                            El inventario ya quedó registrado. Para cambiarlo usa el módulo de inventario o la edición del producto.
+                        </p>
+                    )}
+                    {isProductCreated && (
+                        <p className={styles.locked_note} role="note">
+                            El inventario ya quedó registrado. Para cambiarlo usa el módulo de inventario o la edición del producto.
+                        </p>
+                    )}
                 </div>
 
                 <div className={styles.product_extras}>
                     <section className={styles.extras_card}>
                         <CatalogGallery
                             ref={galleryRef}
-                            key={productId ? `product-${productId}` : 'new-product'}
+                            key={productId ? `product-${productId}` : `new-product-${formEpoch}`}
                             entityType="PRODUCT"
                             entityId={productId ? String(productId) : null}
                             itemName={names}
@@ -684,33 +1013,50 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                             Si los dejas vacíos se generan automáticamente.
                         </Text>
                         <div className={styles.codes_grid}>
-                            <InputHooks
-                                tabIndex={6}
-                                name="ProBarCode"
-                                onChange={handleChange}
-                                required={false}
-                                title="Código de barras"
-                                type="text"
-                                value={values?.ProBarCode ?? ''}
-                            />
-                            <InputHooks
-                                tabIndex={7}
-                                name="pCode"
-                                onChange={handleChange}
-                                required={false}
-                                title="SKU"
-                                type="text"
-                                value={values?.pCode ?? ''}
-                            />
+                            <div className={styles.code_field}>
+                                <InputHooks
+                                    tabIndex={6}
+                                    error={Boolean(visibleDetailsErrors.ProBarCode)}
+                                    maxLength={BARCODE_MAX_LENGTH}
+                                    name="ProBarCode"
+                                    onChange={handleChange}
+                                    required={false}
+                                    title="Código de barras"
+                                    type="text"
+                                    value={values?.ProBarCode ?? ''}
+                                />
+                                {visibleDetailsErrors.ProBarCode && (
+                                    <span className={styles.field_error} role="alert">{visibleDetailsErrors.ProBarCode}</span>
+                                )}
+                            </div>
+                            <div className={styles.code_field}>
+                                <InputHooks
+                                    tabIndex={7}
+                                    error={Boolean(visibleDetailsErrors.pCode)}
+                                    // El SKU se asigna al crear; después no se modifica desde este flujo.
+                                    disabled={isProductCreated}
+                                    maxLength={SKU_MAX_LENGTH}
+                                    name="pCode"
+                                    onChange={handleChange}
+                                    required={false}
+                                    title="SKU"
+                                    type="text"
+                                    value={values?.pCode ?? ''}
+                                />
+                                {visibleDetailsErrors.pCode && (
+                                    <span className={styles.field_error} role="alert">{visibleDetailsErrors.pCode}</span>
+                                )}
+                            </div>
                         </div>
                         <Text size="sm" color="gray-dark">
                             Barras: EAN-13, EAN-8, UPC, CODE128 o CODE39 · SKU: p. ej. HAM-000123
                         </Text>
-                        {Boolean(values?.ProBarCode) && (
+                        {Boolean(values?.ProBarCode) && !detailsErrors.ProBarCode && (
                             <div className={styles.barcode_preview}>
                                 <BarCodes value={`${values?.ProBarCode ?? ''}`} />
                             </div>
                         )}
+
                     </section>
 
                     <section className={styles.extras_card} aria-label="Tags del producto">
@@ -799,13 +1145,15 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                             tag={tags}
                             ProImage={coverPreview ?? '/images/dish-image-placeholder.png'}
                             pName={names}
-                            ProPrice={values.ProPrice}
-                            ProDescuento={values?.ProDescuento}
+                            // Precio final al consumidor: con el impuesto sumado, base + impuesto.
+                            ProPrice={detailsErrors.ProPrice ? 0 : (pricing.finalPrice ?? values.ProPrice)}
+                            // La vista previa refleja lo que se guardará: sin precio anterior
+                            // inválido y con domicilio gratis si se marcó «Envío gratis».
+                            ProDescuento={detailsErrors.ProDescuento ? 0 : values?.ProDescuento}
                             ProDescription={values.ProDescription}
-                            ValueDelivery={values.ValueDelivery}
+                            ValueDelivery={freeShipping ? 0 : values.ValueDelivery}
                         />
                     </div>
-
                 </aside>
             </div>
         ),
@@ -955,7 +1303,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
 
     return (
         <>
-            <div className={styles.food_component}>
+            <div className={`${styles.food_component} ${embedded ? styles.food_component_embedded : ''}`}>
                 <AwesomeModal
                     customHeight="70vh"
                     footer={false}
@@ -1012,23 +1360,45 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                 </AwesomeModal>
 
                 <div className={styles.header_steps_sticky}>
-                    <HeaderSteps active={active} steps={titleHeaders} />
+                    <StepsNav
+                        active={active}
+                        ariaLabel="Pasos del producto"
+                        busy={isBusy}
+                        onSelect={(step) => { void goToStep(step); }}
+                        statuses={stepStatuses}
+                        steps={STEP_TITLES}
+                    />
                 </div>
 
                 <main className={styles.container_steps}>
-                    {components[active] ?? null}
+                    {!resuming && active === STEPS.PRODUCT && detailsContent}
+                    {resuming ? (
+                        <div className={styles.resume_state} role="status" aria-live="polite">
+                            <Text size="md" color="gray-dark">
+                                {resumeFailed
+                                    ? 'No pudimos cargar el producto. Revisa tu conexión e inténtalo de nuevo.'
+                                    : 'Cargando producto…'}
+                            </Text>
+                            {resumeFailed && (
+                                <div className={styles.resume_actions}>
+                                    <Button onClick={resetFlow}>Crear un producto nuevo</Button>
+                                    <Button primary onClick={retryResume}>Reintentar</Button>
+                                </div>
+                            )}
+                        </div>
+                    ) : components[active] ?? null}
                 </main>
 
                 <footer className={styles.container_steps_actions}>
                     <div className={styles.actions_secondary}>
                         {pathname !== '/products' && (
-                            <Button onClick={handleRequestExit}>
-                                {isProductCreated ? 'Terminar luego' : 'Cancelar'}
+                            <Button disabled={isSaving || exitDisabled} onClick={handleRequestExit}>
+                                {onExit ? 'Volver al catálogo' : isProductCreated ? 'Terminar luego' : 'Cancelar'}
                             </Button>
                         )}
 
-                        {(active === STEPS.COMPLEMENTS || active === STEPS.AVAILABILITY) && (
-                            <Button onClick={() => setActive((previous) => previous - 1)}>
+                        {active > STEPS.PRODUCT && (
+                            <Button disabled={isBusy} onClick={() => { void goToStep(active - 1); }}>
                                 Volver
                             </Button>
                         )}
@@ -1046,12 +1416,17 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                             </p>
                         )}
 
+                        {isLastStep && (
+                            <Button disabled={isBusy || exitDisabled} onClick={() => { void finishFlow('another'); }}>
+                                Guardar y crear otro producto
+                            </Button>
+                        )}
+
                         <StepActionButton
                             label={currentButton.label}
                             busyLabel={currentButton.busyLabel}
-                            busy={isBusy}
-                            disabled={!currentValidation.isValid}
-                            final={active === STEPS.AVAILABILITY}
+                            busy={isBusy || (isLastStep && exitDisabled)}
+                            final={isLastStep}
                             onClick={handleContinue}
                         />
                     </div>

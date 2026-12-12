@@ -5,18 +5,16 @@ import {
 } from 'npm-pkg-hook';
 import {
     Button,
+    collisionModeType,
     Divider,
+    dragModeType,
     getGlobalStyle,
+    type GridItem,
+    GridStack,
     Icon,
     Row,
     ToggleSwitch,
 } from 'pkg-components';
-import GridStack from 'pkg-components/stories/organisms/grid_stack_react_pure_js_module/components/GridStack/GridStack';
-import { GridItem } from 'pkg-components/stories/organisms/grid_stack_react_pure_js_module/types/types';
-import {
-    collisionModeType,
-    dragModeType,
-} from 'pkg-components/stories/organisms/grid_stack_react_pure_js_module/types/useGrid.types';
 import React, {
     FunctionComponent,
     useContext,
@@ -31,6 +29,7 @@ import { useAccess } from '../../../context/AccessContext'
 import { Loading } from '../components';
 import { useComponents } from '../context';
 import { AddComponentModal } from './AddComponentModal';
+import { widgetInfo } from './dashboardCatalog';
 import { COMPONENT_MAP } from './widgetCatalog';
 
 interface GridStackLayoutItem {
@@ -53,8 +52,9 @@ interface UpdatePayloadItem {
 
 type GridCoordinates = UpdatePayloadItem['coordinates'];
 
-const GRID_MARGIN: [number, number] = [10, 10];
-const GRID_PADDING: [number, number] = [0, 10];
+// Vertical gap leaves room for the widget titles shown above each card.
+const GRID_MARGIN: [number, number] = [10, 24];
+const GRID_PADDING: [number, number] = [0, 24];
 
 interface ControlledGridProps {
     items: {
@@ -421,8 +421,12 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
             localLayout.map((item) => {
                 const normalized = normalizeItem(item);
 
+                const widgetKey = normalized.componentKey ?? normalized.key ?? normalized.title ?? '';
+
                 return {
                     ...normalized,
+                    // Readable name for the grid's title bar (keys are technical ids).
+                    title: widgetKey ? widgetInfo(widgetKey).title : normalized.title,
                     component:
                         normalized.component && Object.keys(normalized.component).length > 0
                             ? normalized.component
@@ -453,7 +457,7 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
                     label='Editar dashboard'
                     onChange={handleEditMode}
                     successColor='green'
-                    style={{ width: 'min-content' }}
+                    style={{ width: 'max-content', alignItems: 'center', whiteSpace: 'nowrap' }}
                     size='small'
                 />
                 <Row justifyContent='flex-end'>
@@ -508,6 +512,10 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
                 rollDuration={180}
                 rollStagger={12}
                 showGrid={editMode}
+                removable={editMode}
+                showTitles
+                removeZoneLabel='Suelta aquí para eliminar el widget'
+                onRemove={(item: GridItem) => { void removeComponent(item.i); }}
             />
 
             <div style={{ display: 'none' }}>

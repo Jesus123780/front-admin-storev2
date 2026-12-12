@@ -1,7 +1,9 @@
 'use client'
 
 import { gql, useQuery } from '@apollo/client'
-import { AlertInfo, formatExactMoney } from 'pkg-components'
+import {
+  AlertInfo, formatExactMoney, RankingChart, TREND_COLORS, TrendChart
+} from 'pkg-components'
 import { useState } from 'react'
 
 import styles from './EmployeeSalesPanel.module.css'
@@ -40,6 +42,8 @@ interface ChartPoint {
   label: string
   value: number
   detail: string
+  /** Exact amount of the point, already formatted (shown in the tooltip). */
+  amount?: string
 }
 
 const periods = [7, 30, 90]
@@ -51,22 +55,36 @@ const percent = (part: number, total: number) => new Intl.NumberFormat('es', {
   style: 'percent', maximumFractionDigits: 1
 }).format(total ? part / total : 0)
 
+/**
+ * Sales over time, drawn with the shared `TrendChart` engine. The plotted
+ * series is the number of sales; the exact amount of each point, when there
+ * is one, is read in the tooltip. The data table stays available below.
+ */
 function TimeChart({ title, points }: { title: string, points: ChartPoint[] }) {
-  const max = Math.max(1, ...points.map(point => point.value))
+  const hasAmounts = points.some(point => point.amount !== undefined)
   return (
     <div className={styles.chart}>
       <h3>{title}</h3>
-      <div className={styles.plot} aria-hidden='true'>
-        {points.map(point => (
-          <span key={point.label} title={`${point.label} · ${point.detail}`}>
-            <span className={styles.column} style={{ height: `${100 * point.value / max}%` }} />
-          </span>
-        ))}
-      </div>
-      <div className={styles.axis} aria-hidden='true'>
-        <span>{points[0]?.label}</span>
-        <span>{points.at(-1)?.label}</span>
-      </div>
+      <TrendChart
+        ariaLabel={title}
+        emptyDescription='No hay ventas registradas en el período.'
+        emptyTitle='Sin ventas'
+        getTooltipRows={hasAmounts
+          ? (index) => {
+              const amount = points[index]?.amount
+              return amount === undefined ? [] : [{ id: 'amount', label: 'Mercancía', value: amount }]
+            }
+          : undefined}
+        height={176}
+        labels={points.map(point => point.label)}
+        series={[{
+          id: 'sales',
+          label: 'Ventas',
+          values: points.map(point => point.value),
+          unit: 'count',
+          color: TREND_COLORS.green
+        }]}
+      />
       <details>
         <summary>Ver datos de {title.toLowerCase()}</summary>
         <ul className={styles.chartData}>
@@ -77,22 +95,27 @@ function TimeChart({ title, points }: { title: string, points: ChartPoint[] }) {
   )
 }
 
-function Ranking({ title, points, empty }: { title: string, points: ChartPoint[], empty: string }) {
-  const max = Math.max(1, ...points.map(point => point.value))
+/**
+ * Ranking of categories (products, payment methods, refund reasons), drawn
+ * with the shared `RankingChart` from `pkg-components`.
+ */
+function Ranking({ title, points, empty, color, showShare = false }: {
+  title: string
+  points: ChartPoint[]
+  empty: string
+  color: string
+  showShare?: boolean
+}) {
   return (
     <div className={styles.chart}>
       <h3>{title}</h3>
-      {!points.length && <p>{empty}</p>}
-      <ul className={styles.ranking}>
-        {points.map(point => (
-          <li key={point.label}>
-            <div><span>{point.label}</span><strong>{point.detail}</strong></div>
-            <div className={styles.track} aria-hidden='true'>
-              <span style={{ width: `${100 * point.value / max}%` }} />
-            </div>
-          </li>
-        ))}
-      </ul>
+      <RankingChart
+        ariaLabel={title}
+        color={color}
+        emptyMessage={empty}
+        items={points.map(point => ({ label: point.label, value: point.value, detail: point.detail }))}
+        showShare={showShare}
+      />
     </div>
   )
 }
@@ -117,19 +140,22 @@ function SalesResults({ result }: { result: Analytics }) {
       </dl>
       <div className={styles.charts}>
         <TimeChart title='Ventas por día' points={result.byDay.map(day => ({
-          label: dateLabel(day.date), value: day.count, detail: `${day.count} ventas · ${money(day.amountMinor)}`
+          label: dateLabel(day.date),
+          value: day.count,
+          detail: `${day.count} ventas · ${money(day.amountMinor)}`,
+          amount: money(day.amountMinor)
         }))} />
         <TimeChart title='Ventas por hora' points={result.byHour.map(hour => ({
           label: `${String(hour.hour).padStart(2, '0')}:00`, value: hour.count, detail: `${hour.count} ventas`
         }))} />
-        <Ranking title='Productos más vendidos' empty='Sin productos registrados.' points={result.products.map(product => ({
+        <Ranking title='Productos más vendidos' color={TREND_COLORS.green} empty='Sin productos registrados.' points={result.products.map(product => ({
           label: product.label, value: product.count, detail: `${product.count} unidades`
         }))} />
-        <Ranking title='Medios de pago' empty='Sin medios de pago registrados.' points={result.paymentMethods.map(method => ({
+        <Ranking title='Medios de pago' color={TREND_COLORS.blue} showShare empty='Sin medios de pago registrados.' points={result.paymentMethods.map(method => ({
           label: method.label, value: Number(method.amountMinor), detail: money(method.amountMinor)
         }))} />
         {refunds && (
-          <Ranking title={`Motivos de devolución · ${refunds.count} · ${money(refunds.amountMinor)}`}
+          <Ranking title={`Motivos de devolución · ${refunds.count} · ${money(refunds.amountMinor)}`} color={TREND_COLORS.red}
             empty='Sin devoluciones confirmadas para estas ventas en el período.' points={refunds.reasons.map(reason => ({
               label: reason.label, value: reason.count, detail: `${reason.count} · ${money(reason.amountMinor)}`
             }))} />

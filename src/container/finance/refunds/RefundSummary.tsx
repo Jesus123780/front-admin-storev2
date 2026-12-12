@@ -1,20 +1,22 @@
 'use client'
 
 import type {
-  RefundAccounting, RefundCashOption, RefundPreview, SalePaymentEvidence, SaleRefundSummary
+  RefundAccounting, RefundCashOption, RefundCashQuote, RefundPreview, SalePaymentEvidence, SaleRefundSummary
 } from 'npm-pkg-hook'
 import {
   AmountHighlight, FinancialLedger, type FinancialLedgerRow
 } from 'pkg-components'
 import type { RefObject } from 'react'
 
+import { glossaryEntry } from '../financialGlossary'
+import { taxPortionRows } from '../taxPortionRows'
 import { cashName } from './RefundCashPicker'
 import { minorDecimal, parseMinor } from './refundMoney'
 import { RefundRoundingHelp } from './RefundRoundingHelp'
 import styles from './Refunds.module.css'
 
 /** Importes cotizados por el servidor para la selección revisada. */
-export interface RefundQuote { amountMinor: string, cashMinor: string, roundingMinor: string | null }
+export interface RefundQuote { amountMinor: string, cashMinor: string, roundingMinor: string | null, taxes?: RefundCashQuote['taxes'] }
 
 export interface RefundSummaryProps {
   preview: RefundPreview
@@ -38,6 +40,11 @@ const money = (key: string, label: string, minor: string | null | undefined, ext
   ({ key, label, value: minorDecimal(minor), unit: 'MONEY', effect: 'INFO', ...extra })
 const text = (key: string, label: string, value: string, extra: Partial<FinancialLedgerRow> = {}): FinancialLedgerRow =>
   ({ key, label, value, unit: 'TEXT', effect: 'INFO', ...extra })
+/** Rótulo y ayuda del glosario financiero compartido. */
+const term = (name: string): Pick<FinancialLedgerRow, 'label' | 'hint'> => {
+  const { label, hint } = glossaryEntry(name)
+  return { label, hint }
+}
 
 /**
  * Importe que recibe el cliente: el efectivo cotizado o el importe del proveedor. Nunca calculado aquí.
@@ -65,17 +72,18 @@ export function roundingOf (quote: RefundQuote | null): bigint | null {
  */
 export function currentRows ({ cash, quote }: Pick<RefundSummaryProps, 'cash' | 'quote'>): FinancialLedgerRow[] {
   const rows: FinancialLedgerRow[] = [quote !== null
-    ? money('selected', 'Selección cotizada', quote.amountMinor)
-    : text('selected', 'Selección cotizada', cash ? 'Se calcula al revisar' : 'La calcula el servidor al solicitar', { emphasis: 'muted' })]
+    ? money('selected', term('selection').label, quote.amountMinor, { hint: term('selection').hint })
+    : text('selected', term('selection').label, cash ? 'Se calcula al revisar' : 'La calcula el servidor al solicitar', { emphasis: 'muted', hint: term('selection').hint })]
+  rows.push(...taxPortionRows(quote?.taxes, 'selected'))
   const rounding = roundingOf(quote)
   if (cash && rounding !== null) {
     const abs = rounding < ZERO ? -rounding : rounding
-    rows.push(money('rounding', 'Ajuste de redondeo de efectivo', abs.toString(), { effect: rounding < ZERO ? 'SUBTRACT' : 'ADD' }))
+    rows.push(money('rounding', term('cashRounding').label, abs.toString(), { effect: rounding < ZERO ? 'SUBTRACT' : 'ADD', hint: term('cashRounding').hint }))
   }
   if (cash) {
     rows.push(quote !== null
-      ? money('cash', 'Total a entregar', quote.cashMinor, { effect: 'TOTAL' })
-      : text('cash', 'Total a entregar', '—', { effect: 'TOTAL' }))
+      ? money('cash', term('cashToHand').label, quote.cashMinor, { effect: 'TOTAL', hint: term('cashToHand').hint })
+      : text('cash', term('cashToHand').label, '—', { effect: 'TOTAL', hint: term('cashToHand').hint }))
   } else {
     rows.push(text('method', 'Método', 'Tarjeta o transferencia: se devuelve por el mismo medio y se confirma al recibir el abono'))
   }
@@ -89,16 +97,18 @@ export function currentRows ({ cash, quote }: Pick<RefundSummaryProps, 'cash' | 
  */
 export function historyRows ({ preview, accounting, summary }: Pick<RefundSummaryProps, 'preview' | 'accounting' | 'summary'>): FinancialLedgerRow[] {
   const rows: FinancialLedgerRow[] = [
-    money('original', 'Total de la venta', preview.merchandiseNetMinor),
-    money('confirmed', 'Ya devuelto', accounting?.confirmedRefundMinor, { effect: 'SUBTRACT' }),
-    money('pending', 'Pendiente de confirmación', accounting?.pendingRefundMinor, { emphasis: 'muted' }),
+    money('original', term('merchandiseSold').label, preview.merchandiseNetMinor, { hint: term('merchandiseSold').hint }),
+    money('confirmed', term('refunded').label, accounting?.confirmedRefundMinor, { effect: 'SUBTRACT', hint: term('refunded').hint }),
+    money('pending', term('refundPending').label, accounting?.pendingRefundMinor, { emphasis: 'muted', hint: term('refundPending').hint }),
     summary !== null
-      ? money('refundable', 'Aún reembolsable', summary.remainingRefundableMinor, { emphasis: 'strong' })
-      : text('refundable', 'Aún reembolsable', 'No disponible', { emphasis: 'strong' })
+      ? money('refundable', term('refundable').label, summary.remainingRefundableMinor, { emphasis: 'strong', hint: term('refundable').hint })
+      : text('refundable', term('refundable').label, 'No disponible', { emphasis: 'strong', hint: term('refundable').hint })
   ]
+  // Impuesto contenido en lo ya devuelto y en lo que aún se puede devolver (tarifa original de la venta).
+  rows.push(...taxPortionRows(accounting?.confirmedTaxes, 'confirmed'), ...taxPortionRows(preview.remainingTaxes, 'remaining'))
   // La base original no es lo que queda: solo como referencia cuando difiere.
   if (summary !== null && summary.originalRefundableMinor !== summary.remainingRefundableMinor) {
-    rows.push(money('base', 'Base original reembolsable', summary.originalRefundableMinor, { emphasis: 'muted' }))
+    rows.push(money('base', term('refundBase').label, summary.originalRefundableMinor, { emphasis: 'muted', hint: term('refundBase').hint }))
   }
   return rows
 }

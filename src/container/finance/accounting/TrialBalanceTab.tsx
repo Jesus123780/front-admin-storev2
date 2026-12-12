@@ -3,7 +3,9 @@ import { useTrialBalance } from 'npm-pkg-hook'
 import React from 'react'
 
 import cash from '../cash/styles.module.css'
-import { ACCOUNT_TYPE_LABEL, formatMoney, isZero } from './format'
+import {
+ ACCOUNT_TYPE_LABEL, formatMoney, isZero 
+} from './format'
 import styles from './styles.module.css'
 
 /** Trial balance: debits and credits per account, and whether the books balance. */
@@ -11,8 +13,8 @@ export function TrialBalanceTab ({ range, onOpenLedger }: { range: { from: strin
   const query = useTrialBalance(range)
   const balance = query.data?.trialBalance
 
-  if (query.error) return <p className={cash.error} role='alert'>No fue posible cargar el balance. {query.error.message}</p>
-  if (!balance) return <p className={styles.muted}>Cargando balance…</p>
+  if (query.error) {return <p className={cash.error} role='alert'>No fue posible cargar el balance. {query.error.message}</p>}
+  if (!balance) {return <p className={styles.muted}>Cargando balance…</p>}
 
   return (
     <section className={cash.card} aria-labelledby='trial-title'>

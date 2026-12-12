@@ -6,9 +6,11 @@ import {
 } from 'pkg-components'
 import type { RefObject } from 'react'
 
+import { glossaryEntry } from '../financialGlossary'
 import { cashName } from '../refunds/RefundCashPicker'
 import { minorDecimal } from '../refunds/refundMoney'
 import styles from '../refunds/Refunds.module.css'
+import { taxPortionRows } from '../taxPortionRows'
 import { FISCAL_LABELS, PHASE_LABELS } from './cancellationFlow'
 
 /** Efectivo cotizado por el servidor para «todo lo restante» con la caja elegida. */
@@ -30,6 +32,14 @@ const money = (key: string, label: string, minor: string | null | undefined, ext
   ({ key, label, value: minorDecimal(minor), unit: 'MONEY', effect: 'INFO', ...extra })
 const text = (key: string, label: string, value: string, extra: Partial<FinancialLedgerRow> = {}): FinancialLedgerRow =>
   ({ key, label, value, unit: 'TEXT', effect: 'INFO', ...extra })
+/** Rótulo y ayuda del glosario financiero compartido. */
+const term = (name: string): Pick<FinancialLedgerRow, 'label' | 'hint'> => {
+  const { label, hint } = glossaryEntry(name)
+  return { label, hint }
+}
+/** Rótulo del domicilio cobrado según la modalidad registrada en la venta. */
+const deliveryTerm = (c: NonNullable<SaleCancellationView['charges']>): string =>
+  nonZero(c.thirdPartyDeliveryMinor) ? 'deliveryThirdKept' : c.deliveryMode ? 'deliveryOwnKept' : 'deliveryKept'
 const check = (value: boolean | null, ok: string): string => value === null ? 'No aplica' : value ? ok : 'Pendiente'
 const nonZero = (minor: string | null | undefined): boolean => minor !== null && minor !== undefined && minor !== '0'
 
@@ -46,22 +56,27 @@ export function saleRows (view: SaleCancellationView): FinancialLedgerRow[] {
         money('excluded', 'Cargos excluidos', view.excludedChargesMinor, { emphasis: 'muted' })
       ]
     : [
-        money('merchandise', 'Mercancía', c.merchandiseMinor),
+        money('merchandise', 'Mercancía', c.merchandiseMinor, { hint: term('merchandiseSold').hint }),
         // Propina y domicilio se conservan: la cancelación solo devuelve la mercancía.
-        ...(nonZero(c.tipMinor) ? [money('tip', 'Propina · no se devuelve', c.tipMinor, { emphasis: 'muted' })] : []),
-        ...(nonZero(c.deliveryMinor) ? [money('delivery', 'Domicilio · no se devuelve', c.deliveryMinor, { emphasis: 'muted' })] : []),
+        ...(nonZero(c.tipMinor) ? [money('tip', term('tipKept').label, c.tipMinor, { emphasis: 'muted', hint: term('tipKept').hint })] : []),
+        // Domicilio cobrado: de un proveedor (recaudo para terceros) o propio; sin snapshot de modalidad, el rótulo genérico.
+        ...(nonZero(c.deliveryMinor) ? [money('delivery', term(deliveryTerm(c)).label, c.deliveryMinor, { emphasis: 'muted', hint: term(deliveryTerm(c)).hint })] : []),
+        // Domicilio externo: el cliente lo pagó al proveedor; no está en el cobro, solo se informa.
+        ...(nonZero(c.externalDeliveryMinor) ? [money('externalDelivery', term('deliveryExternalPaid').label, c.externalDeliveryMinor, { emphasis: 'muted', hint: term('deliveryExternalPaid').hint })] : []),
         ...(nonZero(c.unexplainedMinor) ? [money('unexplained', 'Diferencia sin explicar', c.unexplainedMinor)] : []),
-        ...(c.appliedMinor !== null ? [money('applied', 'Total cobrado', c.appliedMinor, { emphasis: 'strong' })] : []),
-        ...(nonZero(c.roundingMinor) ? [money('rounding', 'Redondeo de efectivo', c.roundingMinor, { emphasis: 'muted' })] : []),
+        ...(c.appliedMinor !== null ? [money('applied', term('chargedTotal').label, c.appliedMinor, { emphasis: 'strong', hint: term('chargedTotal').hint })] : []),
+        ...(nonZero(c.roundingMinor) ? [money('rounding', term('cancellationRounding').label, c.roundingMinor, { emphasis: 'muted', hint: term('cancellationRounding').hint })] : []),
         c.settledMinor !== null
-          ? money('settled', c.paymentKind === 'CASH' ? 'Efectivo recibido' : 'Recibido', c.settledMinor)
+          ? money('settled', c.paymentKind === 'CASH' ? term('cashReceived').label : term('received').label, c.settledMinor, { hint: c.paymentKind === 'CASH' ? term('cashReceived').hint : term('received').hint })
           : text('settled', 'Recibido', c.confirmedCollections === 1 ? 'Desconocido' : `${c.confirmedCollections} cobros confirmados`)
       ]
   return [
     ...charges,
-    money('confirmed', 'Devoluciones confirmadas', view.confirmedRefundMinor),
-    money('pending', 'Devoluciones pendientes', view.pendingRefundMinor),
-    view.verified ? money('net', 'Mercancía neta', view.effectiveMerchandiseMinor, { emphasis: 'strong' }) : text('net', 'Mercancía neta', 'No verificable todavía')
+    ...taxPortionRows(view.remainingTaxes, 'remaining'),
+    money('confirmed', term('refundsConfirmed').label, view.confirmedRefundMinor, { hint: term('refundsConfirmed').hint }),
+    money('pending', term('refundsPending').label, view.pendingRefundMinor, { hint: term('refundsPending').hint }),
+    ...taxPortionRows(view.confirmedTaxes, 'confirmed'),
+    view.verified ? money('net', term('merchandiseNetAfter').label, view.effectiveMerchandiseMinor, { emphasis: 'strong', hint: term('merchandiseNetAfter').hint }) : text('net', 'Mercancía neta', 'No verificable todavía')
   ]
 }
 

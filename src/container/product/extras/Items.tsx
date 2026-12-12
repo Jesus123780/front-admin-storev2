@@ -13,10 +13,12 @@ import {
 import React, {
   useEffect,
   useLayoutEffect,
-  useRef
+  useRef,
+  useState
 } from 'react'
 
 import styles from './items.module.css'
+import { scrollWithinParent } from './scrollWithinParent'
 
 interface ExtraItem {
   exPid?: string | number | null
@@ -69,6 +71,14 @@ interface ItemsProps<T extends ExtraItem = ExtraItem> {
   renderImage?: (extra: T, index: number) => React.ReactNode
   /** When provided, «Editar» opens this editor instead of the inline one. */
   onEditExtra?: (extra: T) => void
+  /** Solo muestra la tarjeta (sin editar, eliminar ni cantidad): registros históricos. */
+  readOnly?: boolean
+  /** Línea secundaria bajo el nombre (mismo estilo que «Disponibles»). */
+  renderNote?: (extra: T) => React.ReactNode
+  /** Acciones de la fila en modo `readOnly` (p. ej. «Restaurar»). */
+  renderActions?: (extra: T) => React.ReactNode
+  /** Complemento a señalar: se desplaza hasta él y se anima su borde una vez. */
+  highlightExPid?: string | number | null
 }
 
 /**
@@ -93,8 +103,15 @@ const Items = <T extends ExtraItem = ExtraItem>({
   handleLineChange,
   handleEdit,
   renderImage,
-  onEditExtra
+  onEditExtra,
+  readOnly = false,
+  renderNote,
+  renderActions,
+  highlightExPid = null
 }: ItemsProps<T>) => {
+  // Id señalado mientras dura la animación; después se limpia para poder repetirla.
+  const [foundId, setFoundId] = useState<string | null>(null)
+  const hasHighlightTarget = highlightExPid !== null && dataExtra.some(item => String(item?.exPid) === String(highlightExPid))
   // Inline editing is available only when the hook wiring is provided.
   const canInlineEdit = Boolean(handleLineChange && handleEdit && handleSelect)
   /**
@@ -102,6 +119,18 @@ const Items = <T extends ExtraItem = ExtraItem>({
    * Se utilizan para calcular los cambios de posición.
    */
   const itemRefs = useRef<Map<string, HTMLElement>>(new Map())
+
+  useEffect(() => {
+    if (!hasHighlightTarget || highlightExPid === null) {return}
+    const id = String(highlightExPid)
+    const node = itemRefs.current.get(id)
+    if (node) {scrollWithinParent(node)}
+    setFoundId(id)
+    // Dura lo que la animación completa (trazo, desvanecido y rebote).
+    const timer = window.setTimeout(() => { setFoundId(null) }, 2200)
+
+    return () => { window.clearTimeout(timer) }
+  }, [hasHighlightTarget, highlightExPid])
 
   /**
    * Almacena la posición anterior de cada elemento.
@@ -191,6 +220,7 @@ const Items = <T extends ExtraItem = ExtraItem>({
         const canFocusQuantity = !editing && !disabled && Boolean(setQuantity)
 
         const isSoldOut = managesStock && availableStock <= 0
+        const isFound = foundId !== null && String(extra?.exPid) === foundId
         const canIncrement = !disabled && quantity < maxQuantity
 
         // Precio y cantidad.
@@ -208,7 +238,8 @@ const Items = <T extends ExtraItem = ExtraItem>({
           editing && styles.itemEditing,
           canFocusQuantity && styles.itemQuantityEditable,
           isAdded && styles.itemAdded,
-          isSoldOut && styles.itemSoldOut
+          isSoldOut && styles.itemSoldOut,
+          isFound && styles.itemFound
         ]
           .filter(Boolean)
           .join(' ')
@@ -361,6 +392,12 @@ const Items = <T extends ExtraItem = ExtraItem>({
                       )}
                     </h3>
 
+                    {renderNote && (
+                      <Text className={styles.stockHint}>
+                        {renderNote(extra)}
+                      </Text>
+                    )}
+
                     {managesStock && !isSoldOut && (
                       <Text
                         className={styles.stockHint}
@@ -399,7 +436,7 @@ const Items = <T extends ExtraItem = ExtraItem>({
               </div>
             )}
 
-            <div className={styles.actions}>
+            {!readOnly && <div className={styles.actions}>
               {editing ? (
                 <>
                   {onEditExtra && extra?.exPid
@@ -461,6 +498,7 @@ const Items = <T extends ExtraItem = ExtraItem>({
                   <div className={styles.quantityWrapper}>
                     <QuantityButton
                       border='none'
+                      commitOnChange
                       disabled={disabled}
                       editable={Boolean(setQuantity)}
                       handleDecrement={handleDecrease}
@@ -501,7 +539,8 @@ const Items = <T extends ExtraItem = ExtraItem>({
                   )}
                 </>
               )}
-            </div>
+            </div>}
+            {readOnly && renderActions && <div className={styles.actions}>{renderActions(extra)}</div>}
           </article>
         )
       })}

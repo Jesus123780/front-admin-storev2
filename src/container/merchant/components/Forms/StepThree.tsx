@@ -2,7 +2,7 @@ import { CheckboxCube } from 'pkg-components'
 import React from 'react'
 
 import {
- DOCUMENT_TYPES, PERSON_TYPES, TAX_REGIMES 
+  DOCUMENT_TYPES, incResponsibilityOptionsFor, PERSON_TYPES, SIMPLE_REGIME, TAX_REGIMES, VAT_RESPONSIBILITY_OPTIONS
 } from '../../legal/constants'
 import type { MerchantForm, StepErrors } from '../../legal/validation'
 import styles from './steps.module.css'
@@ -24,6 +24,10 @@ interface StepThreeProps {
 
 const nameOf = (list: ReadonlyArray<{ id: string, name: string }>, id?: string) =>
   list.find(i => i.id === id)?.name ?? '—'
+
+/** Responsabilidad opcional del paso legal: lo elegido o "Sin declarar". */
+const declaredOf = (list: ReadonlyArray<{ id: string, name: string }>, id?: string) =>
+  list.find(i => i.id === id)?.name ?? 'Sin declarar'
 
 export const StepThree = ({
   dataForm = {},
@@ -55,7 +59,9 @@ export const StepThree = ({
             ['Documento', `${nameOf(DOCUMENT_TYPES, dataForm.documentType)} ${dataForm.documentNumber ?? ''}`],
             [dataForm.personType === 'JURIDICA' ? 'Razón social' : 'Titular', dataForm.businessName],
             ...(dataForm.personType === 'JURIDICA' ? [['Rep. legal', dataForm.legalRepresentative]] : []),
-            ['Régimen', nameOf(TAX_REGIMES, dataForm.taxRegime)]
+            ['Régimen', nameOf(TAX_REGIMES, dataForm.taxRegime)],
+            ...(dataForm.taxRegime === SIMPLE_REGIME ? [['¿Cobras IVA?', declaredOf(VAT_RESPONSIBILITY_OPTIONS, dataForm.vatResponsible)]] : []),
+            ['¿Cobras impuesto al consumo?', declaredOf(incResponsibilityOptionsFor(dataForm.personType), dataForm.incResponsible)]
           ]
         },
         { title: 'Actividad', step: 2, rows: [['Categoría', category], ['CIIU', activities]] },

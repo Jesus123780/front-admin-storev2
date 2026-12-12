@@ -1,0 +1,1056 @@
+/* Layout exclusivo de CashManagementPage. Los módulos de sus hijos no se modifican. */
+.page {
+  --cash-surface: var(--color-base-white);
+  --cash-bg: var(--color-neutral-gray-white);
+  --cash-ink: var(--color-text-black);
+  --cash-muted: var(--color-text-gray-light);
+  --cash-border: var(--color-neutral-gray);
+  --cash-control-border: var(--color-neutral-gray-silver);
+  --cash-accent: color-mix(in srgb, var(--color-text-primary) 78%, var(--cash-ink));
+  --cash-action: color-mix(in srgb, var(--color-background-primary) 78%, var(--cash-ink));
+  --cash-outline-color: var(--color-text-primary);
+  --cash-success: color-mix(in srgb, var(--color-feedback-success-dark) 50%, var(--cash-ink));
+  --cash-warning: color-mix(in srgb, var(--color-feedback-warning-dark) 48%, var(--cash-ink));
+  --color-border: var(--cash-control-border);
+  --cash-radius: 14px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  padding: clamp(12px, 2.5vw, 32px);
+  color: var(--cash-ink);
+  background: var(--cash-bg);
+  box-sizing: border-box;
+  font-size: 14px;
+  line-height: 1.5;
+  color-scheme: light;
+}
+
+:global(:root[data-theme="dark"]) .page {
+  color-scheme: dark;
+}
+.page > * {
+  min-width: 0;
+}
+.heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  padding: 4px 0 8px;
+}
+.headingCopy {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+.eyebrow {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cash-muted);
+}
+.title {
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+  margin: 0;
+}
+.headingCopy > p {
+  margin: 0;
+}
+.connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--cash-muted);
+  font-size: 12px;
+}
+.connection::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--cash-muted);
+}
+.connection[data-live="true"]::before {
+  background: var(--cash-success);
+}
+.reconciliationLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 12px;
+  color: var(--cash-ink);
+  background: var(--cash-surface);
+  border: 1px solid var(--cash-border);
+  border-radius: 9px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  box-sizing: border-box;
+}
+.reconciliationLink:hover {
+  border-color: var(--cash-control-border);
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  padding: 5px;
+  background: var(--cash-surface);
+  border: 1px solid var(--cash-border);
+  border-radius: 12px;
+}
+.tabs > button {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cash-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.tabs > button:hover {
+  background: var(--cash-bg);
+  color: var(--cash-ink);
+}
+.tabs > button[aria-current="page"] {
+  color: var(--cash-accent);
+  background: color-mix(in srgb, var(--cash-accent) 7%, var(--cash-surface));
+  border-color: color-mix(in srgb, var(--cash-accent) 18%, transparent);
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: clamp(14px, 2vw, 24px);
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--cash-surface);
+  border: 1px solid var(--cash-border);
+  border-radius: var(--cash-radius);
+  box-shadow: var(--box-shadow-xs);
+}
+.card > h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+.card > p {
+  margin: 0;
+  color: var(--cash-muted);
+  overflow-wrap: anywhere;
+}
+.card > .subheading {
+  font-size: 14px;
+  font-weight: 650;
+  margin: 12px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--cash-border);
+}
+.card > label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+/* Solo campos directos de la página, no el interior de CashDenominationCounter. */
+.card > label > input:not([type="checkbox"]),
+.card > label > select,
+.card > label > textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 12px;
+  box-sizing: border-box;
+  background: var(--cash-surface);
+  border: 1px solid var(--cash-control-border);
+  border-radius: 8px;
+  color: var(--cash-ink);
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.card > label > textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+.card > label > input[inputmode="decimal"] {
+  font-variant-numeric: tabular-nums;
+}
+.card > label > input::placeholder,
+.card > label > textarea::placeholder {
+  color: var(--cash-muted);
+}
+.card > label > :disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.card > .check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--cash-border);
+  border-radius: 9px;
+  font-weight: 400;
+  background: var(--cash-bg);
+}
+.check > input {
+  flex: 0 0 auto;
+  margin: 3px 0 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--cash-accent);
+}
+.primary,
+.secondary {
+  min-height: 40px;
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  box-sizing: border-box;
+  border-radius: 8px !important;
+  transition:
+    opacity 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+.card > .primary,
+.card > .secondary {
+  align-self: flex-start;
+}
+.primary:disabled,
+.secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed !important;
+}
+.primary:not(:disabled):hover,
+.secondary:not(:disabled):hover {
+  filter: brightness(0.97);
+}
+/* El Button compartido declara el color del texto inline. */
+.page .primary:not(:disabled) {
+  background: var(--cash-action);
+  border-color: var(--cash-action);
+  color: var(--color-text-white) !important;
+}
+.page .secondary {
+  border: 1px solid var(--cash-border) !important;
+  background: var(--cash-surface);
+  color: var(--cash-accent) !important;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.page > .actions {
+  padding: 12px 14px;
+  background: var(--cash-surface);
+  border: 1px solid var(--cash-border);
+  border-radius: 12px;
+}
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px;
+  border: 1px solid var(--cash-border);
+  border-radius: 9px;
+  background: var(--cash-bg);
+  font-size: 13px;
+  color: var(--cash-muted);
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.15fr);
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+.listButton {
+  --cash-outline-radius: 10px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  width: 100%;
+  min-width: 0;
+  padding: 13px 12px;
+  background: var(--cash-surface);
+  border: 1px solid var(--cash-border);
+  border-radius: var(--cash-outline-radius);
+  font: inherit;
+  color: var(--cash-ink);
+  text-align: start;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.listButton > span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  flex: 1 1 130px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.listButton small {
+  flex-basis: 100%;
+  display: block;
+  color: var(--cash-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.listButton > strong {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.listButton:hover {
+  border-color: var(--cash-control-border);
+  background: var(--cash-bg);
+}
+.listButton[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--cash-accent) 4%, var(--cash-surface));
+}
+.history {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 10px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.metrics > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 15px;
+  background: var(--cash-bg);
+  border: 1px solid var(--cash-border);
+  border-radius: 10px;
+}
+.metrics small {
+  color: var(--cash-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.metrics strong {
+  font-size: clamp(15px, 1.7vw, 22px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.method {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 8px 0 12px;
+  border-bottom: 1px solid var(--cash-border);
+}
+.method > span,
+.method > a {
+  flex: 1 1 150px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.method small,
+.movementRow small {
+  display: block;
+  color: var(--cash-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.method strong,
+.amountCell {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.method a {
+  color: var(--cash-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tableWrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--cash-border);
+  border-radius: 10px;
+}
+.movementRow {
+  min-height: 52px;
+  align-items: center;
+  font-size: 13px;
+}
+.movementRow > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.amountCell {
+  justify-content: flex-end;
+  text-align: end;
+}
+.notice {
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--cash-success) 35%, var(--cash-surface));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--cash-success) 8%, var(--cash-surface));
+  color: var(--cash-success);
+  overflow-wrap: anywhere;
+}
+.page .card strong[data-difference="true"] {
+  color: var(--cash-warning);
+}
+.mutedText {
+  font-size: 13px;
+  color: var(--cash-muted);
+}
+.empty {
+  color: var(--cash-muted);
+  text-align: center;
+  padding: 20px 12px;
+  border: 1px dashed var(--cash-border);
+  border-radius: 10px;
+  font-size: 13px;
+  margin: 0;
+}
+/* Button del DS aplica outline inline; se recupera el foco visible sin afectar sus hijos. */
+.primary:focus-visible,
+.secondary:focus-visible,
+.tabs > button:focus-visible,
+.reconciliationLink:focus-visible,
+.card > label > :focus-visible {
+  outline: 2px solid var(--cash-accent) !important;
+  outline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .heading {
+    gap: 12px;
+  }
+}
+@media (max-width: 480px) {
+  .page {
+    gap: 12px;
+    padding: 10px;
+  }
+  .card {
+    gap: 12px;
+    padding: 12px;
+  }
+  .tabs > button {
+    flex-basis: calc(50% - 4px);
+    padding: 8px 5px;
+  }
+  .reconciliationLink,
+  .card > .primary,
+  .card > .secondary,
+  .actions > .primary,
+  .actions > .secondary {
+    width: 100%;
+  }
+  .listButton > strong,
+  .method > strong {
+    max-width: 100%;
+  }
+  .metrics strong {
+    font-size: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .primary,
+  .secondary {
+    transition: none;
+  }
+}
+
+/* DS integration — layout only; controls own their appearance. */
+.tabs {
+  display: block;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 4px 10px;
+}
+.tabs > * {
+  min-width: min(100%, 440px);
+}
+.card > .check {
+  display: block;
+  font-weight: 400;
+}
+.openingHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.wizardTitle {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+}
+.stepBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border: 1px solid var(--cash-border);
+  border-radius: 999px;
+  color: var(--cash-muted);
+  white-space: nowrap;
+  font-size: 12px;
+}
+.stepperWrap {
+  min-width: 0;
+  overflow-x: auto;
+}
+.stepperWrap > * {
+  min-width: min(100%, 390px);
+}
+.stepContent,
+.stepIntro,
+.originFields,
+.paymentPanel,
+.paymentItems,
+.paymentNotice,
+.paymentFooter {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  align-content: start;
+}
+.stepIntro {
+  gap: 4px;
+}
+.stepIntro h3,
+.stepIntro p,
+.openingReview h3,
+.openingReview p {
+  margin: 0;
+}
+.denominationContainer {
+  min-width: 0;
+  width: min(100%, 760px);
+}
+.originGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  gap: 16px;
+  align-items: start;
+}
+.originFields {
+  gap: 18px;
+}
+.previousInfo,
+.openingReview {
+  display: grid;
+  gap: 10px;
+  padding: 15px;
+  border: 1px solid var(--cash-border);
+  background: var(--cash-bg);
+  border-radius: 10px;
+  min-width: 0;
+}
+.previousInfo strong,
+.openingReview dd {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.openingReview dl {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.openingReview dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.openingReview dt {
+  color: var(--cash-muted);
+  font-size: 13px;
+}
+.openingReview dd {
+  margin: 0;
+  font-weight: 600;
+}
+.reviewMethods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reviewMethods li {
+  font-size: 12px;
+  padding: 4px 9px;
+  border: 1px solid var(--cash-border);
+  border-radius: 999px;
+  background: var(--cash-surface);
+  overflow-wrap: anywhere;
+}
+.wizardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--cash-border);
+}
+.wizardActions > small {
+  margin-right: auto;
+}
+.paymentItems {
+  gap: 8px;
+}
+.paymentItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--cash-border);
+  border-radius: 10px;
+  min-width: 0;
+}
+.paymentItem[data-selected="true"] {
+  border-color: var(--cash-accent);
+  background: color-mix(in srgb, var(--cash-accent) 3%, var(--cash-surface));
+}
+
+/* Contorno animado: dos trazos de 1,5px que avanzan desde puntos opuestos.
+   El trazo superior va de izquierda a derecha y baja por el lateral derecho;
+   el inferior va de derecha a izquierda y sube por el lateral izquierdo.
+   Se activa con la selección o con el foco dentro del contenedor. */
+.paymentItem {
+  --contour-color: var(--cash-outline-color);
+  --contour-r: 10px;
+  --contour-band: 14px;
+  --contour-duration: 1.6s;
+  position: relative;
+}
+/* Un selector abierto (foco dentro) se pinta sobre los ítems siguientes. */
+.paymentItem:focus-within {
+  z-index: 10000;
+}
+.paymentItem::before,
+.paymentItem::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--contour-color);
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+}
+.paymentItem::before {
+  clip-path: polygon(var(--contour-r) 0, var(--contour-r) 0, var(--contour-r) 0, var(--contour-r) 0, var(--contour-r) 0, var(--contour-r) 0);
+}
+.paymentItem::after {
+  clip-path: polygon(calc(100% - var(--contour-r)) 100%, calc(100% - var(--contour-r)) 100%, calc(100% - var(--contour-r)) 100%, calc(100% - var(--contour-r)) 100%, calc(100% - var(--contour-r)) 100%, calc(100% - var(--contour-r)) 100%);
+}
+.paymentItem[data-selected="true"],
+.paymentItem:focus-within {
+  border-color: transparent;
+}
+.paymentItem[data-selected="true"]::before,
+.paymentItem[data-selected="true"]::after,
+.paymentItem:focus-within::before,
+.paymentItem:focus-within::after {
+  opacity: 1;
+}
+.paymentItem[data-selected="true"]::before,
+.paymentItem:focus-within::before {
+  animation: paymentContourTop var(--contour-duration) cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.paymentItem[data-selected="true"]::after,
+.paymentItem:focus-within::after {
+  animation: paymentContourBottom var(--contour-duration) cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+/* El contorno animado sustituye al anillo de foco del selector interno. */
+.paymentItem:focus-within :focus-visible {
+  outline: none;
+}
+@keyframes paymentContourTop {
+  0% {
+    clip-path: polygon(var(--contour-r) 0, var(--contour-r) 0, var(--contour-r) 0, var(--contour-r) 0, var(--contour-r) 0, var(--contour-r) 0);
+  }
+  50% {
+    clip-path: polygon(var(--contour-r) 0, 100% 0, 100% var(--contour-band), calc(100% - var(--contour-band)) var(--contour-band), calc(100% - var(--contour-band)) var(--contour-band), var(--contour-r) var(--contour-band));
+  }
+  100% {
+    clip-path: polygon(var(--contour-r) 0, 100% 0, 100% 100%, calc(100% - var(--contour-band)) 100%, calc(100% - var(--contour-band)) var(--contour-band), var(--contour-r) var(--contour-band));
+  }
+}
+@keyframes paymentContourBottom {
+  0% {
+    clip-path: polygon(calc(100% - var(--contour-r)) 100%, calc(100% - var(--contour-r)) 100%, calc(100% - var(--contour-r)) 100%, calc(100% - var(--contour-r)) 100%, calc(100% - var(--contour-r)) 100%, calc(100% - var(--contour-r)) 100%);
+  }
+  50% {
+    clip-path: polygon(calc(100% - var(--contour-r)) 100%, 0 100%, 0 calc(100% - var(--contour-band)), var(--contour-band) calc(100% - var(--contour-band)), var(--contour-band) calc(100% - var(--contour-band)), calc(100% - var(--contour-r)) calc(100% - var(--contour-band)));
+  }
+  100% {
+    clip-path: polygon(calc(100% - var(--contour-r)) 100%, 0 100%, 0 0, var(--contour-band) 0, var(--contour-band) calc(100% - var(--contour-band)), calc(100% - var(--contour-r)) calc(100% - var(--contour-band)));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paymentItem[data-selected="true"]::before,
+  .paymentItem:focus-within::before,
+  .paymentItem[data-selected="true"]::after,
+  .paymentItem:focus-within::after {
+    animation: none;
+  }
+  .paymentItem[data-selected="true"]::before,
+  .paymentItem:focus-within::before {
+    clip-path: polygon(var(--contour-r) 0, 100% 0, 100% 100%, calc(100% - var(--contour-band)) 100%, calc(100% - var(--contour-band)) var(--contour-band), var(--contour-r) var(--contour-band));
+  }
+  .paymentItem[data-selected="true"]::after,
+  .paymentItem:focus-within::after {
+    clip-path: polygon(calc(100% - var(--contour-r)) 100%, 0 100%, 0 0, var(--contour-band) 0, var(--contour-band) calc(100% - var(--contour-band)), calc(100% - var(--contour-r)) calc(100% - var(--contour-band)));
+  }
+}
+.paymentItem[data-eligible="false"] .paymentInfo {
+  color: var(--cash-muted);
+}
+.paymentInfo {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.paymentSelect {
+  min-width: 0;
+  width: min(30vw, 260px);
+}
+.paymentNotice > button,
+.paymentFooter > button {
+  justify-self: start;
+}
+.paymentFooter {
+  border-top: 1px solid var(--cash-border);
+  padding-top: 14px;
+}
+@media (max-width: 760px) {
+  .originGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 480px) {
+  .tabs > *,
+  .stepperWrap > * {
+    min-width: 340px;
+  }
+  .paymentItem {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .paymentSelect {
+    width: 100%;
+  }
+  .wizardActions > small {
+    order: 3;
+    width: 100%;
+  }
+  .wizardActions > button {
+    flex: 1 1 auto;
+  }
+}
+
+/* Button wraps its children in a flex span. Keep list entries responsive. */
+.listButton > span {
+  width: 100%;
+  justify-content: space-between;
+  text-align: start;
+}
+.listButton > span > span:first-child {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  flex: 1 1 130px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.listButton > span > strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.registerCard {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  align-items: stretch;
+  gap: 10px 14px;
+}
+.registerCard > h2,
+.registerCard > p,
+.registerCard > .check,
+.registerCard > span {
+  grid-column: 1 / -1;
+}
+.registerCard > span {
+  justify-self: start;
+}
+
+.amountField {
+  position: relative;
+}
+
+.amountField > span {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+}
+.amountField input {
+  box-sizing: border-box;
+  min-height: 55px;
+}
+
+/* La capa mide lo mismo que el borde y no interviene en el tamaño del control. */
+.cashOutline {
+  --cash-trace-radius: var(--cash-outline-radius);
+  --cash-trace-start: polygon(
+    var(--cash-trace-radius) 0,
+    var(--cash-trace-radius) 0,
+    var(--cash-trace-radius) 0,
+    var(--cash-trace-radius) 0,
+    var(--cash-trace-radius) 0,
+    var(--cash-trace-radius) 0
+  );
+  --cash-trace-straight: polygon(
+    var(--cash-trace-radius) 0,
+    calc(100% - var(--cash-trace-radius)) 0,
+    calc(100% - var(--cash-trace-radius)) var(--cash-trace-radius),
+    calc(100% - var(--cash-trace-radius)) var(--cash-trace-radius),
+    calc(100% - var(--cash-trace-radius)) var(--cash-trace-radius),
+    var(--cash-trace-radius) var(--cash-trace-radius)
+  );
+  --cash-trace-corner: polygon(
+    var(--cash-trace-radius) 0,
+    100% 0,
+    100% var(--cash-trace-radius),
+    calc(100% - var(--cash-trace-radius)) var(--cash-trace-radius),
+    calc(100% - var(--cash-trace-radius)) var(--cash-trace-radius),
+    var(--cash-trace-radius) var(--cash-trace-radius)
+  );
+  --cash-trace-end: polygon(
+    var(--cash-trace-radius) 0,
+    100% 0,
+    100% 100%,
+    calc(100% - var(--cash-trace-radius)) 100%,
+    calc(100% - var(--cash-trace-radius)) 50%,
+    var(--cash-trace-radius) 50%
+  );
+  display: none;
+  position: absolute;
+  inset: -1px;
+  border-radius: var(--cash-outline-radius);
+  container: cash-outline / size;
+  pointer-events: none;
+}
+
+.cashOutline::before,
+.cashOutline::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px var(--cash-outline-color);
+  clip-path: var(--cash-trace-end);
+  animation: cashTrace 520ms linear both;
+}
+
+.cashOutline::after {
+  rotate: 180deg;
+}
+
+/* En un contorno vertical el primer tramo recorre el lado izquierdo. */
+@container cash-outline (aspect-ratio < 1) {
+  .cashOutline::before,
+  .cashOutline::after {
+    --cash-trace-start: polygon(
+      0 var(--cash-trace-radius),
+      0 var(--cash-trace-radius),
+      0 var(--cash-trace-radius),
+      0 var(--cash-trace-radius),
+      0 var(--cash-trace-radius),
+      0 var(--cash-trace-radius)
+    );
+    --cash-trace-straight: polygon(
+      0 var(--cash-trace-radius),
+      0 calc(100% - var(--cash-trace-radius)),
+      var(--cash-trace-radius) calc(100% - var(--cash-trace-radius)),
+      var(--cash-trace-radius) calc(100% - var(--cash-trace-radius)),
+      var(--cash-trace-radius) calc(100% - var(--cash-trace-radius)),
+      var(--cash-trace-radius) var(--cash-trace-radius)
+    );
+    --cash-trace-corner: polygon(
+      0 var(--cash-trace-radius),
+      0 100%,
+      var(--cash-trace-radius) 100%,
+      var(--cash-trace-radius) calc(100% - var(--cash-trace-radius)),
+      var(--cash-trace-radius) calc(100% - var(--cash-trace-radius)),
+      var(--cash-trace-radius) var(--cash-trace-radius)
+    );
+    --cash-trace-end: polygon(
+      0 var(--cash-trace-radius),
+      0 100%,
+      100% 100%,
+      100% calc(100% - var(--cash-trace-radius)),
+      50% calc(100% - var(--cash-trace-radius)),
+      50% var(--cash-trace-radius)
+    );
+  }
+}
+
+@keyframes cashTrace {
+  from { clip-path: var(--cash-trace-start); }
+  52% { clip-path: var(--cash-trace-straight); }
+  66% { clip-path: var(--cash-trace-corner); }
+  to { clip-path: var(--cash-trace-end); }
+}
+
+.listButton:is([aria-pressed="true"], :focus-visible) {
+  border-color: transparent;
+}
+
+.amountControl {
+  --cash-outline-radius: 5px;
+  display: flow-root;
+  position: relative;
+}
+
+.amountControl > label {
+  z-index: 1;
+}
+
+.amountControl .cashOutline {
+  /* El input de monto tiene un margen vertical de .625rem. */
+  inset: .625rem 0;
+}
+
+.amountControl input:focus {
+  border-color: transparent;
+  outline: none;
+  box-shadow: none;
+}
+
+.listButton:is([aria-pressed="true"], :focus-visible) .cashOutline,
+.amountControl:focus-within .cashOutline {
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cashOutline::before,
+  .cashOutline::after {
+    animation: none;
+  }
+}
+
+.tooltipTrigger {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-icons-gray);
+  cursor: help;
+  display: inline-flex;
+  height: 24px;
+  justify-content: center;
+  padding: 0;
+  width: 24px;
+}
+
+.tooltipTrigger:focus-visible {
+  outline: 2px solid var(--cash-outline-color);
+  outline-offset: 2px;
+}
+
+.stateHint {
+  background: var(--cash-bg);
+  border-radius: 6px;
+  color: var(--cash-muted);
+  font-size: 0.875rem;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+}
+
+.stepTitle {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stepTitle > h3 {
+  margin: 0;
+}
+.stepIcon {
+  align-items: center;
+  background: color-mix(in srgb, var(--cash-accent) 8%, var(--cash-surface));
+  border-radius: 8px;
+  color: var(--cash-accent);
+  display: inline-flex;
+  height: 30px;
+  justify-content: center;
+  width: 30px;
+}
+.metricCard {
+  display: grid;
+  gap: 4px;
+}
+.metricLabel {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  color: var(--cash-muted);
+}
+.metricLabel > small {
+  flex: 1 1 auto;
+}
+.openingReview dt {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}

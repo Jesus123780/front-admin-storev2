@@ -1,0 +1,148 @@
+.modal[role='dialog'] {
+  width: min(1040px, calc(100% - 24px));
+  min-width: 0;
+  max-height: min(880px, calc(100dvh - 24px));
+}
+
+.form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 20px 16px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.section legend { padding: 0 0 8px; font-weight: 600; }
+.legendHint { margin-inline-start: 6px; }
+.grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 12px; }
+.dateField :global([aria-haspopup='dialog']) label { position: static; font-size: .875rem; }
+.lines, .field, .lineAmount, .summary { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lines { gap: 10px; }
+
+.line {
+  --po-r: 8px;
+  --po-trace: rgb(220 38 38 / 70%);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-neutral-gray, #e5e5e5);
+  border-radius: var(--po-r);
+}
+
+.lineHeading, .inline, .option, .footer, .actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lineHeading, .option, .footer { justify-content: space-between; }
+.lineHeading > :first-child, .option > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.lineHeading > :last-child, .option > :last-child { flex-shrink: 0; }
+.option { width: 100%; }
+.inline { flex-wrap: wrap; }
+/* Los controles comparten la línea base: la etiqueta de cantidad queda arriba y los campos alineados abajo. */
+.lineFields { display: grid; grid-template-columns: minmax(132px, 180px) minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, .8fr); gap: 10px; align-items: end; }
+.lineFields .field { justify-content: flex-end; min-height: 68px; }
+.lineAmount { justify-content: center; min-height: 68px; }
+.lineAmount { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.footer {
+  flex: 0 0 auto;
+  padding: 10px 20px;
+  border-top: 1px solid var(--color-neutral-gray, #e5e5e5);
+}
+
+.summary { font-variant-numeric: tabular-nums; }
+.actions { justify-content: flex-end; flex-wrap: wrap; }
+
+@media (max-width: 680px) {
+  .body, .footer { padding-inline: 12px; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .lineFields { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .lineAmount { min-height: 0; }
+  .footer { align-items: stretch; flex-direction: column; }
+}
+
+/*
+ * Contorno animado de la línea activa (recién agregada o con el foco dentro). Mismo trazo que la tarjeta de
+ * pedidos de pkg-components: dos líneas parten de puntos opuestos, justo después de la curva de la esquina
+ * (--po-r), y se revelan con clip-path sobre un borde completo que conserva el radio. Polígonos de 6 puntos
+ * en todos los fotogramas para interpolar. Tarjeta horizontal: la superior avanza a la derecha y baja; la
+ * inferior avanza a la izquierda y sube.
+ */
+.line::before,
+.line::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--po-trace);
+  border-radius: var(--po-r);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.line:is([data-selected='true'], :focus-within) { border-color: transparent; }
+
+.line:is([data-selected='true'], :focus-within)::before,
+.line:is([data-selected='true'], :focus-within)::after {
+  visibility: visible;
+  animation-duration: 700ms;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+.line:is([data-selected='true'], :focus-within)::before { animation-name: po-trace-top; }
+.line:is([data-selected='true'], :focus-within)::after { animation-name: po-trace-bottom; }
+
+/* El contorno ya marca el foco: sin anillo duplicado dentro del selector de cantidad. */
+.line:is([data-selected='true'], :focus-within) .field :is(input, button):focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+@keyframes po-trace-top {
+  0% { clip-path: polygon(var(--po-r) 0, var(--po-r) 0, var(--po-r) var(--po-r), var(--po-r) var(--po-r), var(--po-r) var(--po-r), var(--po-r) var(--po-r)); }
+  55% { clip-path: polygon(var(--po-r) 0, 100% 0, 100% var(--po-r), calc(100% - var(--po-r)) var(--po-r), calc(100% - var(--po-r)) var(--po-r), var(--po-r) var(--po-r)); }
+  100% { clip-path: polygon(var(--po-r) 0, 100% 0, 100% 100%, calc(100% - var(--po-r)) 100%, calc(100% - var(--po-r)) var(--po-r), var(--po-r) var(--po-r)); }
+}
+
+@keyframes po-trace-bottom {
+  0% { clip-path: polygon(calc(100% - var(--po-r)) 100%, calc(100% - var(--po-r)) 100%, calc(100% - var(--po-r)) calc(100% - var(--po-r)), calc(100% - var(--po-r)) calc(100% - var(--po-r)), calc(100% - var(--po-r)) calc(100% - var(--po-r)), calc(100% - var(--po-r)) calc(100% - var(--po-r))); }
+  55% { clip-path: polygon(calc(100% - var(--po-r)) 100%, 0 100%, 0 calc(100% - var(--po-r)), var(--po-r) calc(100% - var(--po-r)), var(--po-r) calc(100% - var(--po-r)), calc(100% - var(--po-r)) calc(100% - var(--po-r))); }
+  100% { clip-path: polygon(calc(100% - var(--po-r)) 100%, 0 100%, 0 0, var(--po-r) 0, var(--po-r) calc(100% - var(--po-r)), calc(100% - var(--po-r)) calc(100% - var(--po-r))); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line:is([data-selected='true'], :focus-within)::before,
+  .line:is([data-selected='true'], :focus-within)::after {
+    animation: none;
+    clip-path: none;
+  }
+
+  /* Un solo pseudo basta para el contorno completo. */
+  .line:is([data-selected='true'], :focus-within)::after { visibility: hidden; }
+}

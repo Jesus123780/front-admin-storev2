@@ -6,6 +6,7 @@ import React, { useState } from 'react'
 
 import cash from '../cash/styles.module.css'
 import { AccountsTab } from './AccountsTab'
+import { FinancialPolicyTab } from './FinancialPolicyTab'
 import { currentMonth } from './format'
 import { JournalTab } from './JournalTab'
 import { LedgerTab } from './LedgerTab'
@@ -13,19 +14,20 @@ import { ProfitTab } from './ProfitTab'
 import styles from './styles.module.css'
 import { TrialBalanceTab } from './TrialBalanceTab'
 
-type Tab = 'journal' | 'trial' | 'profit' | 'ledger' | 'accounts'
+type Tab = 'journal' | 'trial' | 'profit' | 'ledger' | 'accounts' | 'policy'
 
 const TABS: Array<{ id: Tab, label: string }> = [
   { id: 'journal', label: 'Libro diario' },
   { id: 'trial', label: 'Balance de comprobación' },
   { id: 'profit', label: 'Estado de resultados' },
   { id: 'ledger', label: 'Libro mayor' },
-  { id: 'accounts', label: 'Plan de cuentas' }
+  { id: 'accounts', label: 'Plan de cuentas' },
+  { id: 'policy', label: 'Política financiera' }
 ]
 
 export default function AccountingPage () {
   const [store] = useStore()
-  if (!store?.idStore) return <main className={cash.page}>Selecciona un comercio.</main>
+  if (!store?.idStore) {return <main className={cash.page}>Selecciona un comercio.</main>}
   return <AccountingContent key={store.idStore} storeId={store.idStore} />
 }
 
@@ -80,7 +82,7 @@ function AccountingContent ({ storeId }: { storeId: string }) {
                       </button>
                     ))}
                   </nav>
-                  {tab !== 'accounts' && (
+                  {tab !== 'accounts' && tab !== 'policy' && (
                     <div className={styles.range}>
                       <label>
                         Desde
@@ -110,6 +112,7 @@ function AccountingContent ({ storeId }: { storeId: string }) {
                 {tab === 'trial' && <TrialBalanceTab range={range} onOpenLedger={openLedger} />}
                 {tab === 'profit' && <ProfitTab range={range} />}
                 {tab === 'ledger' && <LedgerTab range={range} accountId={ledgerAccountId} onAccountChange={setLedgerAccountId} />}
+                {tab === 'policy' && <FinancialPolicyTab />}
                 {tab === 'accounts' && <AccountsTab onOpenLedger={openLedger} />}
               </>
               )}

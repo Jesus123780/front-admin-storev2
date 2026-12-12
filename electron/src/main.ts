@@ -30,6 +30,10 @@ import {
  createWindowReloader, isAbortedNavigation, type WindowReloader 
 } from './runtime/windowReloader'
 import { initializeAutoUpdater } from './services/autoUpdater'
+import { authCallbackPage, type AuthCallbackStatus } from './services/authCallbackPage'
+import {
+  findProtocolUrl, handoffPageUrl, HANDOFF_PROTOCOL, parseHandoffUrl
+} from './services/desktopHandoff'
 import { DesktopWhatsapp } from './services/desktopWhatsapp'
 import { backendExecutable } from './services/startBackend'
 
@@ -257,15 +261,41 @@ const installLanMenu = (): void => {
 // printers and ports. A second launch focuses the running window.
 const primaryInstance = process.env.NODE_ENV === 'test' || app.requestSingleInstanceLock()
 
+// `pos-app://open?code=…` (opened from the signed-in browser): redeemed by the running
+// app on its own /handoff page. Held until the window has loaded when the app was cold-started.
+let pendingProtocolUrl: string | null = findProtocolUrl(process.argv)
+
+const openProtocolUrl = (raw: string): void => {
+  const handoff = parseHandoffUrl(raw)
+  if (!handoff) {
+    console.warn('[Main] Enlace de protocolo ignorado (no válido)')
+    return
+  }
+  const window = mainWindow ?? BrowserWindow.getAllWindows()[0]
+  const current = window && !window.isDestroyed() ? window.webContents.getURL() : ''
+  if (!window || !current.startsWith('http')) {
+    pendingProtocolUrl = raw
+    return
+  }
+  if (window.isMinimized()) {window.restore()}
+  window.show()
+  window.focus()
+  void window.loadURL(handoffPageUrl(current, handoff)).catch(console.error)
+}
+
 if (!primaryInstance) {
   app.quit()
 } else if (process.env.NODE_ENV !== 'test') {
-  app.on('second-instance', () => {
+  if (app.isPackaged) {app.setAsDefaultProtocolClient(HANDOFF_PROTOCOL)}
+
+  app.on('second-instance', (_event, argv) => {
     const window = mainWindow ?? BrowserWindow.getAllWindows()[0]
     if (window && !window.isDestroyed()) {
       if (window.isMinimized()) {window.restore()}
       window.focus()
     }
+    const url = findProtocolUrl(argv)
+    if (url) {openProtocolUrl(url)}
   })
 
   // Synchronous for the preload: the page must have the runtime config before
@@ -284,6 +314,11 @@ if (!primaryInstance) {
       })
       const portApp = await createWindow()
       installLanMenu()
+      if (pendingProtocolUrl) {
+        const url = pendingProtocolUrl
+        pendingProtocolUrl = null
+        openProtocolUrl(url)
+      }
       if (portApp === undefined) {
         throw new Error('No fue posible iniciar el servidor Next.js')
       }
@@ -332,8 +367,15 @@ if (!primaryInstance) {
               return
             }
             response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
-              .end('<!doctype html><meta charset="utf-8"><p>Autenticación recibida. Regresa a la aplicación.</p>')
+              .end(authCallbackPage(status as AuthCallbackStatus))
             event.sender.send('auth-broker:result', { transactionId, status, ...(status === 'success' ? { assertion } : {}) })
+            // The login finished in the browser: bring the app back to the front on its own.
+            if (!senderWindow.isDestroyed()) {
+              if (senderWindow.isMinimized()) {senderWindow.restore()}
+              senderWindow.show()
+              app.focus({ steal: true })
+              senderWindow.focus()
+            }
             closeAuthCallback()
           })
         })
@@ -405,6 +447,10 @@ if (!primaryInstance) {
 
   app.on('open-url', (event, data) => {
     event.preventDefault()
+    if (data.startsWith(`${HANDOFF_PROTOCOL}://`)) {
+      openProtocolUrl(data)
+      return
+    }
     const window = BrowserWindow.getFocusedWindow() ?? mainWindow
     if (window && !window.isDestroyed()) {
       window.webContents.send('login-success', data)

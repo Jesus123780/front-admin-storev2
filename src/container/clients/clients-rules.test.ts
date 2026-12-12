@@ -1,5 +1,5 @@
 import {
- buildPaginationItems, isValidClientDateRange, resolveClientDateRange, toCalendarDay, toDateBoundaries 
+ isValidClientDateRange, resolveClientDateRange, toCalendarDay, toDateBoundaries 
 } from './filters'
 import {
  clientFullName, clientInitials, clientTenureLabel 
@@ -56,18 +56,6 @@ describe('filtro de fecha de registro', () => {
     expect(new Date(toDate).getHours()).toBe(23)
     expect(new Date(toDate).getMinutes()).toBe(59)
     expect(toCalendarDay(new Date(2026, 0, 9))).toBe('2026-01-09')
-  })
-})
-
-describe('paginación', () => {
-  it('muestra todas las páginas cuando son pocas', () => {
-    expect(buildPaginationItems(1, 3)).toEqual([1, 2, 3])
-  })
-
-  it('compacta con separadores y conserva primera y última página', () => {
-    expect(buildPaginationItems(1, 12)).toEqual([1, 2, '…', 12])
-    expect(buildPaginationItems(6, 12)).toEqual([1, '…', 5, 6, 7, '…', 12])
-    expect(buildPaginationItems(12, 12)).toEqual([1, '…', 11, 12])
   })
 })
 

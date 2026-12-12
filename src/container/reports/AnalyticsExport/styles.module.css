@@ -26,19 +26,6 @@
   border-bottom: var(--border-width-xs) solid var(--color-neutral-gray);
 }
 
-.headerIcon {
-  display: inline-flex;
-  flex: 0 0 48px;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border: var(--border-width-xs) solid rgba(234, 29, 44, 0.12);
-  border-radius: var(--border-radius-md);
-  background: var(--color-background-primary-light);
-  color: var(--color-icons-primary);
-}
-
 .headerText {
   display: flex;
   flex: 1;
@@ -811,12 +798,6 @@
 @media (max-width: 560px) {
   .header {
     gap: var(--spacing-md);
-  }
-
-  .headerIcon {
-    flex-basis: 42px;
-    width: 42px;
-    height: 42px;
   }
 
   .formatRow {

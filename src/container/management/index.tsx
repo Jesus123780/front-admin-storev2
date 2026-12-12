@@ -7,7 +7,6 @@ import {
   AwesomeModal,
   Button,
   getGlobalStyle,
-  Icon,
   InputHooks,
   Pagination,
   Stepper,
@@ -404,26 +403,22 @@ export const ContainerManagement = () => {
       {/* Remove roles */}
 
       <AwesomeModal
+        cancel='Cancelar'
+        confirm='Desactivar'
         customHeight='min-content'
-        footer={false}
+        disabled={removing}
         header
+        hideOnConfirm={false}
         padding='var(--spacing-2xl)'
         show={pendingRemoval !== null}
         size='small'
         title='Desactivar roles'
         zIndex={getGlobalStyle('--z-index-99999')}
         onCancel={closeRemoval}
+        onConfirm={() => { void handleConfirmRemoval() }}
         onHide={closeRemoval}
       >
         <div className={styles.confirm}>
-          <div aria-hidden='true' className={styles.confirm_icon}>
-            <Icon
-              color={getGlobalStyle('--color-icons-error')}
-              icon='IconDelete'
-              size={32}
-            />
-          </div>
-
           <Text as='h3' font='bold' size='xl'>
             {removalCount === 1
               ? '¿Desactivar este rol?'
@@ -434,25 +429,6 @@ export const ContainerManagement = () => {
             Los empleados asociados perderán los permisos del rol.
             Podrás consultarlo activando “Incluir inactivos”.
           </p>
-
-          <div className={styles.confirm_actions}>
-            <Button
-              disabled={removing}
-              type='button'
-              onClick={closeRemoval}
-            >
-              Cancelar
-            </Button>
-
-            <Button
-              loading={removing}
-              primary
-              type='button'
-              onClick={() => { void handleConfirmRemoval() }}
-            >
-              Desactivar
-            </Button>
-          </div>
         </div>
       </AwesomeModal>
 

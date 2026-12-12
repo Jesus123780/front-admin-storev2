@@ -13,8 +13,7 @@ import {
   useRegisterDeviceUser,
   useSetSession
 } from 'npm-pkg-hook'
-import { ROUTES } from 'pkg-components'
-import GridStack from 'pkg-components/stories/organisms/grid_stack_react_pure_js_module/components/GridStack/GridStack'
+import { GridStack, ROUTES } from 'pkg-components'
 import React, {
   useContext,
   useEffect,

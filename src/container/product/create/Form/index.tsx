@@ -10,8 +10,11 @@ import {
 import React from 'react'
 
 import { ProductTaxSection } from '../../tax/ProductTaxSection'
+import { useProductPricing } from '../../tax/useProductPricing'
 import type { DetailsField } from '../validation'
-import { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH } from '../validation'
+import {
+ DESCRIPTION_MAX_LENGTH, MONEY_MAX_LENGTH, NAME_MAX_LENGTH 
+} from '../validation'
 import styles from './styles.module.css'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- los inputs de pkg-components tipan sus eventos de forma distinta */
@@ -40,10 +43,13 @@ interface FormProductProps {
   [key: string]: unknown
 }
 
-const FieldError = ({ message }: { message?: string }) =>
-  message
-    ? <span className={styles.field_error} role='alert'>{message}</span>
-    : null
+/** El contador del nombre aparece desde el 80 % del límite. */
+const NAME_COUNTER_FROM = Math.floor(NAME_MAX_LENGTH * 0.8)
+
+/** Reserva siempre su renglón: el formulario no salta cuando aparece o desaparece un error. */
+const FieldError = ({ message }: { message?: string }) => (
+  <span className={styles.field_error} role={message ? 'alert' : undefined}>{message ?? ''}</span>
+)
 
 /** Datos principales del producto: nombre, precios, categoría y descripción. */
 export const FormProduct = ({
@@ -58,6 +64,8 @@ export const FormProduct = ({
   handleShowCategories = () => undefined
 }: FormProductProps) => {
   const freeShipping = Boolean(check?.desc)
+  // Etiqueta y ayuda del precio según los impuestos del comercio («precio final» o «precio base»).
+  const pricing = useProductPricing({ taxCode: values?.taxCode, priceIncludesTax: values?.priceIncludesTax, price: values?.ProPrice })
 
   const onAmount = (name: string) => (value: unknown) => {
     handleChange({ target: { name, value } })
@@ -67,8 +75,10 @@ export const FormProduct = ({
     <Column as='form' className={styles.form} onSubmit={(event: React.FormEvent) => event.preventDefault()}>
       <div className={styles.field}>
         <InputHooks
+          aria-label='Nombre del producto'
           tabIndex={0}
           error={Boolean(fieldErrors.names)}
+          maxLength={NAME_MAX_LENGTH}
           name='names'
           onChange={(event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setName(event.target.value)}
           range={{ min: 0, max: NAME_MAX_LENGTH }}
@@ -77,7 +87,15 @@ export const FormProduct = ({
           type='text'
           value={names}
         />
-        <FieldError message={fieldErrors.names} />
+        <div className={styles.field_meta}>
+          <FieldError message={fieldErrors.names} />
+          {/* Contador solo al acercarse al límite: no distrae en nombres normales. */}
+          {names.length >= NAME_COUNTER_FROM && (
+            <span className={styles.counter} data-over={names.length > NAME_MAX_LENGTH || undefined}>
+              {names.length}/{NAME_MAX_LENGTH}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className={styles.row}>
@@ -86,12 +104,14 @@ export const FormProduct = ({
             tabIndex={1}
             allowDecimals
             decimalsLimit={2}
-            label='Precio de venta'
+            maxLength={MONEY_MAX_LENGTH}
+            label={pricing.priceLabel}
             name='ProPrice'
             onValueChange={onAmount('ProPrice')}
             prefix={getCurrencySymbol()}
             value={values?.ProPrice}
           />
+          {pricing.priceHint && <span className={styles.hint}>{pricing.priceHint}</span>}
           <FieldError message={fieldErrors.ProPrice} />
         </div>
 
@@ -100,6 +120,7 @@ export const FormProduct = ({
             tabIndex={2}
             allowDecimals
             decimalsLimit={2}
+            maxLength={MONEY_MAX_LENGTH}
             label='Precio anterior'
             name='ProDescuento'
             onValueChange={onAmount('ProDescuento')}
@@ -127,6 +148,7 @@ export const FormProduct = ({
               tabIndex={3}
               allowDecimals
               decimalsLimit={2}
+              maxLength={MONEY_MAX_LENGTH}
               label='Precio del domicilio'
               name='ValueDelivery'
               onValueChange={onAmount('ValueDelivery')}
@@ -152,6 +174,7 @@ export const FormProduct = ({
           title='Categoría del producto'
           value={values?.carProId}
         />
+        <span className={styles.hint}>Opcional: puedes asignarla o cambiarla después.</span>
       </div>
 
       <ProductTaxSection
@@ -166,6 +189,7 @@ export const FormProduct = ({
         <InputHooks
           tabIndex={5}
           error={Boolean(fieldErrors.ProDescription)}
+          maxLength={DESCRIPTION_MAX_LENGTH}
           name='ProDescription'
           onChange={handleChange}
           range={{ min: 0, max: DESCRIPTION_MAX_LENGTH }}
@@ -179,3 +203,5 @@ export const FormProduct = ({
     </Column>
   )
 }
+
+export default FormProduct

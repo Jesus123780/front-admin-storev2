@@ -33,6 +33,8 @@ export const ExtrasProductsItems = ({
   editing = true,
   dataExtra = [],
   disabled = false,
+  highlightExPid = null,
+  highlightSubOptionalId = null,
   propsExtra = {
     LineItems: {
       Lines: []
@@ -108,6 +110,7 @@ export const ExtrasProductsItems = ({
         dataExtra={dataExtra}
         disabled={disabled}
         editing={editing}
+        highlightExPid={highlightExPid}
         handleDecrementExtra={handleDecrementExtra}
         handleIncrementExtra={handleIncrementExtra}
         handleSetExtraQuantity={handleSetExtraQuantity}
@@ -121,6 +124,7 @@ export const ExtrasProductsItems = ({
       <Optional
         dataOptional={dataOptional}
         editing={editing}
+        highlightSubOptionalId={highlightSubOptionalId}
         handleDeleteItemSubOptional={handleRemoveSubProductOptional}
         handlersPropsOptional={handlersPropsOptional}
         loading={false}

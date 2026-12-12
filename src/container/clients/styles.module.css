@@ -50,7 +50,7 @@
 .toolbar { display: grid; gap: 8px; min-width: 0; }
 .toolbarBar {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(240px, 300px) minmax(150px, 180px) auto;
+  grid-template-columns: minmax(220px, 1fr) minmax(240px, 300px) minmax(210px, 260px) auto;
   gap: 8px;
   align-items: center;
   min-width: 0;
@@ -112,13 +112,6 @@
 .row:hover td { background: var(--color-neutral-gray-light); }
 .row[aria-busy='true'] td { opacity: 0.6; }
 
-.colClient { min-width: 220px; }
-.colContact { width: 150px; }
-.colStatus { width: 110px; }
-.colDate { width: 120px; }
-.colNote { min-width: 160px; max-width: 260px; }
-.colActions { width: 1%; white-space: nowrap; }
-
 .clientCell { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .clientText { display: grid; min-width: 0; }
 .avatar {
@@ -160,11 +153,6 @@
   .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 12px 0; border-bottom: 1px solid var(--color-neutral-gray-light); }
   .row td { display: block; padding: 0; border: none; min-width: 0; width: auto; max-width: none; }
   .row td[data-label]::before { content: none; }
-  .colClient { grid-column: 1; }
-  .colActions { grid-column: 2; grid-row: 1; width: auto; }
-  .colStatus { grid-column: 1; }
-  .colContact, .colDate, .colNote { grid-column: 1 / -1; font-size: 0.8125rem; color: var(--color-primary-red); }
-  .colDate::before, .colContact::before, .colNote::before { content: attr(data-label) ': '; color: var(--color-primary-red); }
 }
 
 /* ---------- Estados ---------- */
@@ -193,7 +181,7 @@
 .fieldError { font-size: 0.75rem; color: var(--color-primary-red); }
 .genderRow { align-self: end; }
 .formActions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; }
-.discardBox { margin: 0 24px 16px; font-size: 0.875rem; display: grid; gap: 8px; padding: 12px; border-radius: var(--border-radius-2xs, 10px); background: var(--color-primary-red-bg); }
+.discardBox { width: auto; min-width: 0; box-sizing: border-box; margin: 0 24px 16px; font-size: 0.875rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px; border-radius: var(--border-radius-2xs, 10px); background: var(--color-primary-red-bg); }
 /* ---------- Valor copiable ---------- */
 .copyValue { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .copyValueContent { min-width: 0; overflow: hidden; }

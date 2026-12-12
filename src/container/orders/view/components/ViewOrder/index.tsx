@@ -8,6 +8,7 @@ import OrderClientInfo from './order-client-info'
 import { CodeDisplay } from './order-code-display'
 import OrderHeader from './order-header'
 import OrderItems from './order-items'
+import OrderNotes from './order-notes'
 import styles from './order-page.module.css'
 import OrderPayments from './order-payments'
 import { FINANCIAL_HISTORY_ANCHOR, OrderQuickActions } from './order-quick-actions'
@@ -25,9 +26,6 @@ export type PropsOrderDetail = {
   modalView?: boolean
   totals?: PropsTotals | null
   handlePrint?: () => void | Promise<void>
-  /** Texto inicial de la nota; requiere onSaveNote para persistir. */
-  note?: string
-  onSaveNote?: (note: string) => Promise<void> | void
 }
 
 const OrderDetail: React.FC<PropsOrderDetail> = ({
@@ -35,9 +33,7 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
   totals,
   loading = false,
   modalView = false,
-  handlePrint,
-  note = '',
-  onSaveNote
+  handlePrint
 }) => {
   const hasOrder = Boolean(order)
   const orderCode = order?.pCodeRef?.trim() ?? ''
@@ -121,9 +117,9 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
                   totals={allTotals}
                   financials={order?.financials}
                   taxSummary={(order as { taxSummary?: unknown } | null | undefined)?.taxSummary}
-                  note={note}
-                  onSaveNote={onSaveNote}
+                  sale={order}
                 />
+                <OrderNotes orderCode={orderCode} />
                 <OrderPayments paymentMethod={order?.paymentMethod} financials={order?.financials} change={order?.change} cashRounding={order?.cashRounding} reference={order?.pCodeRef} registeredAt={order?.createdAt} />
                 <OrderActions
                   handlePrint={handlePrint}

@@ -20,6 +20,7 @@ import {
 import {
  type FormEvent, useContext, useEffect, useState 
 } from 'react'
+import { createPortal } from 'react-dom'
 
 import { Context } from '../../../../context/Context'
 import type { Role } from '../../types'
@@ -57,6 +58,9 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose, onC
   }
   const { invite, resend: resendInvitation, inviting } = useEmployeeActions()
 
+  // Portal a <body>: dentro del layout, un ancestro con transform/overflow recortaba el modal fixed.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => { setMounted(true) }, [])
   const [form, setForm] = useState<FormState>(EMPTY)
   const [phoneValid, setPhoneValid] = useState(false)
   const [sender, setSender] = useState<SenderScope | null>(null)
@@ -135,7 +139,9 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose, onC
     if (!inviting) {onClose()}
   }
 
-  return (
+  if (!mounted) return null
+
+  return createPortal(
     <AwesomeModal
       footer={false}
       header
@@ -350,6 +356,7 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose, onC
           </div>
         </form>
       )}
-    </AwesomeModal>
+    </AwesomeModal>,
+    document.body
   )
 }

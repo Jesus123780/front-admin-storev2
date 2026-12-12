@@ -64,6 +64,8 @@ jest.mock('npm-pkg-hook', () => ({
   useCashContext: () => ({ data: actorId === null ? undefined : { cashManagementContext: { actorId, isSuperAdmin } } })
 }))
 jest.mock('pkg-components', () => ({
+  AwesomeModal: jest.requireActual('pkg-components/stories/molecules/Modal').AwesomeModal,
+  Button: ({ children, primary: _primary, title: _title, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean, title?: string }) => <button {...props}>{children}</button>,
   // Formato numérico real y componentes reales de lista y alerta.
   ...jest.requireActual('pkg-components/utils/numberLocale'),
   RefundProductList: jest.requireActual('pkg-components/stories/organisms/RefundProductList').RefundProductList,
@@ -190,12 +192,13 @@ describe('RefundsPage', () => {
       expect(main(/Solicitar devolución externa/).disabled).toBe(true)
     })
 
-    it('con un formulario a medias pide confirmar antes de buscar otra venta', () => {
+    it('con un formulario a medias abre un modal antes de buscar otra venta', () => {
       const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false)
       renderPage(); search(); writeReason()
       search('SALE-2')
-      expect(confirm).toHaveBeenCalledTimes(1)
-      expect(typeof confirm.mock.calls[0][0]).toBe('string')
+      expect(screen.getByText('Tienes cambios sin guardar')).toBeTruthy()
+      expect(confirm).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByText('Seguir aquí'))
       expect((screen.getByLabelText('Motivo de la devolución') as HTMLTextAreaElement).value).toBe('Llegó fría')
     })
 

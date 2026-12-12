@@ -21,6 +21,8 @@ const singletonModules = [
   'graphql',
   '@tanstack/react-query',
   '@tanstack/query-core',
+  // pkg-components la declara como peerDependency: una sola copia (4.x de esta app).
+  '@react-pdf/renderer',
 ]
 
 /** Paquetes locales consumidos vía `npm link`: se observan en dev para HMR. */

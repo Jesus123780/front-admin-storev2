@@ -1,10 +1,10 @@
 'use client'
 
-import { useCashRealtime, useRewardsLevelSummary } from 'npm-pkg-hook'
+import { useRewardsLevelSummary } from 'npm-pkg-hook'
 import { MerchantLevelChip } from 'pkg-components'
-import { useEffect, useRef } from 'react'
 
 import { useAccess } from '@/context/AccessContext'
+import { useRefreshOnSales } from '@/hooks/useRefreshOnSales'
 
 import { displayInteger } from './progress'
 
@@ -24,14 +24,7 @@ export function MerchantLevelHeader({ compact = false }: { compact?: boolean }) 
   const enabled = Boolean(storeId) && can('settings', 'read')
   const query = useRewardsLevelSummary(storeId ?? '', enabled)
   const { refetch } = query
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useCashRealtime(storeId ?? '', enabled, event => {
-    if (!event.topics.includes('SALES')) {return}
-    if (timer.current) {clearTimeout(timer.current)}
-    timer.current = setTimeout(() => { void refetch().catch(() => undefined) }, AFTER_SALE_MS)
-  }, () => undefined)
-  useEffect(() => () => { if (timer.current) {clearTimeout(timer.current)} }, [])
+  useRefreshOnSales(storeId, enabled, refetch, AFTER_SALE_MS)
 
   const profile = query.data?.rewardsProfile
   if (!enabled || !profile || profile.storeId !== storeId) {return null}

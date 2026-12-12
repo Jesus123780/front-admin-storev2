@@ -19,43 +19,55 @@
 }
 
 .content_search {
-    display: flex;
+    /* Título + select. El alto se reserva en todos los encabezados para que
+       nada salte cuando el select se monta en el encabezado fijado. */
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 240px);
+    grid-template-rows: minmax(56px, auto);
     align-items: center;
-    justify-content: space-between;
+    column-gap: 1rem;
     width: 100%;
     max-width: 1366px;
     margin: 0.3125rem auto;
     font-family: PFont-Light, sans-serif;
     line-height: 1.2;
     box-sizing: border-box;
+
+    /* Se mantiene visible mientras su categoría está en pantalla; la sección
+       (.category) es el límite, así la siguiente categoría lo desplaza. */
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    padding: 0.5rem 0;
+    background-color: var(--color-base-white);
+    border-bottom: 1px solid var(--color-neutral-gray-light);
 }
 
-.content_search button {
-    background-color: transparent;
-}
-
-.content_search input {
-    width: 100%;
-    margin: 0.3125rem auto;
-    font-family: PFont-Light, sans-serif;
-    font-size: 1.5rem;
-    line-height: 1.2;
-    outline: none;
-    border: 0;
-    border-bottom: 2px solid gray;
-    box-sizing: border-box;
+/* El encabezado activo contiene el desplegable del select: debe quedar por
+   encima de los encabezados de las categorías siguientes. */
+.content_search[data-active='true'] {
+    z-index: 4;
 }
 
 .container_carrusel {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: stretch;
-    gap: 1.25rem;
+    /* Columnas y separación: las calcula VirtualizedList */
     width: 100%;
     max-width: 1366px;
-    margin: 1.5rem auto 1.25rem;
+    /* Margen superior: las acciones (editar/eliminar) de CardProducts suben
+       ~45px sobre la tarjeta al hacer hover y no deben quedar bajo el
+       encabezado fijado. */
+    margin: 3rem auto 1.25rem;
     padding: 0;
     box-sizing: border-box;
+}
+
+/* Los ítems de VirtualizedList usan transform (contexto de apilamiento propio),
+   por lo que el panel de horarios de CardProducts quedaba bajo los
+   encabezados sticky (z-index 3/4). Se eleva la lista que contiene la tarjeta
+   con el panel abierto. */
+.container_carrusel:has([data-availability-open='true']) {
+    position: relative;
+    z-index: 5;
 }
 
 .product_item {
@@ -92,7 +104,8 @@
 
 .emptyCategory {
     min-height: 80px;
-    color: #777;
+    padding: 1rem 0;
+    text-align: center;
 }
 
 .sentinel {
@@ -102,33 +115,34 @@
     pointer-events: none;
 }
 
-@media only screen and (min-width: 743px) {
-    .container_carrusel {
-        gap: 1.25rem;
-    }
+/* Navegación entre categorías (encabezado fijado) */
+/* Doble clase: prevalece sobre las utilidades de tamaño de Text */
+.content_search .category_title {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 1.75rem;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-@media only screen and (min-width: 960px) {
-    .container_carrusel {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 1.75rem;
+.category_select {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+}
+
+@media only screen and (max-width: 743px) {
+    .content_search {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 170px);
+    }
+
+    .content_search .category_title {
+        font-size: 1.375rem;
     }
 }
 
 /* Confirmación de eliminación */
-.confirm_dialog {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-
-.confirm_icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background-color: rgb(234 29 44 / 8%);
-}

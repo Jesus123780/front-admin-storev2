@@ -17,6 +17,11 @@ query getOneSalesStore($pCodeRef: String) {
       totals { key name value unit numericValue exactValue }
       financials {
         source valid issues breakdownVerified currency
+        deliveryVerified deliveryIssues
+        settlement {
+          classification mode currency policyVersion merchandiseNet tip posCharge checkoutTotal
+          customerFee customerTotal externalCharge deliveryRevenue merchantRevenue thirdPartyPayable merchantCost
+        }
           tax { engineVersion includedTotal addedTotal exact { includedTotal addedTotal } }
         gross discountAmount netTotal delivery tip payableTotal change
         persisted { gross discountAmount netTotal delivery tip change }
@@ -65,16 +70,16 @@ query getOneSalesStore($pCodeRef: String) {
         shoppingCartId id pId shoppingCartRefCode priceProduct comments cantProducts
         refCodePid idUser idStore sState createdAt updatedAt
         products {
-          pId free carProId sizeId colorId idStore cId caId dId ctId tpId fId
+          pId catalogProductId free carProId sizeId colorId idStore cId caId dId ctId tpId fId
           pName pCode ProPrice ProDescuento ProUniDisponibles ProDescription ValueDelivery
           ProProtegido ProAssurance ProImage ProStar ProWidth ProHeight ProLength
           ProWeight ProQuantity ProOutstanding ProDelivery ProVoltaje pState tgId
           sTateLogistic ProBarCode stock manageStock vat
           ExtProductFoodOptional {
-            pId opExPid OptionalProName state code required numbersOptionalOnly createdAt updatedAt
-            ExtProductFoodsSubOptionalAll { pId opExPid idStore opSubExPid OptionalSubProName exCodeOptionExtra exCode state }
+            pId opExPid catalogOptionalId OptionalProName state code required numbersOptionalOnly createdAt updatedAt
+            ExtProductFoodsSubOptionalAll { pId opExPid idStore opSubExPid catalogSubOptionalId OptionalSubProName exCodeOptionExtra exCode state }
           }
-          ExtProductFoodsAll { pId exPid exState extraName extraPrice quantity newExtraPrice state createdAt updatedAt }
+          ExtProductFoodsAll { pId catalogExtraId extraImage exPid exState extraName extraPrice quantity newExtraPrice state createdAt updatedAt }
           createdAt updatedAt
         }
       }

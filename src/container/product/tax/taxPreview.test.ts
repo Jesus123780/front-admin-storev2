@@ -5,6 +5,7 @@ import {
   computeTaxPreview,
   describeRegime,
   filterCategoriesByActivity,
+  filterExemptForRetailer,
   formatTaxPreviewLine,
   isValidTaxCode,
   isVatResponsible,
@@ -111,6 +112,15 @@ describe('validación y filtros', () => {
     expect(filterCategoriesByActivity(CATALOG, 'RETAIL_IVA').map(c => c.code))
       .toEqual(['IVA_19', 'IVA_5', 'IVA_EXCLUIDO', 'NO_GRAVADO', 'INC_BOLSA'])
   })
+  it('C3: el no productor no puede elegir exento, salvo que el producto ya lo tenga', () => {
+    const withExempt = [...CATALOG, { code: 'IVA_EXENTO', label: 'IVA exento (0%)', family: 'IVA', kind: 'PERCENT' } as TaxCategory]
+    const codes = (exemptProducer?: boolean | null, current?: string | null) => filterExemptForRetailer(withExempt, exemptProducer, current).map(c => c.code)
+    expect(codes(false)).not.toContain('IVA_EXENTO')
+    expect(codes(false, 'IVA_EXENTO')).toContain('IVA_EXENTO')
+    expect(codes(null)).toContain('IVA_EXENTO')
+    expect(codes(true)).toContain('IVA_EXENTO')
+    expect(codes(undefined)).toContain('IVA_EXENTO')
+  })
   it('describe el régimen', () => {
     expect(describeRegime('NO_RESPONSABLE_IVA')).toContain('no cobra IVA')
   })
@@ -123,5 +133,23 @@ describe('validación y filtros', () => {
     expect(suggestedTaxCodeFor('RETAIL_IVA', 'NO_RESPONSABLE_IVA')).toBe('NO_GRAVADO')
     expect(isVatResponsible('REGIMEN_SIMPLE', null)).toBe(true)
     expect(isVatResponsible('NO_RESPONSABLE_IVA', undefined)).toBe(false)
+  })
+})
+
+describe('vista previa con importes fuera de rango', () => {
+  it('toPrice no lanza con precios que el motor rechaza', () => {
+    expect(toPrice(1e30)).toBe(0)
+    expect(toPrice('9999999999999999999')).toBe(0)
+    expect(toPrice(Number.MAX_SAFE_INTEGER)).toBe(0)
+    expect(toPrice(999999999999.99)).toBe(999999999999.99)
+  })
+
+  it('computeTaxPreview no lanza y devuelve una vista previa neutra', () => {
+    const iva = { kind: 'PERCENT', rate: 19, amountPerUnit: null } as const
+    expect(() => computeTaxPreview(1e30, iva, false)).not.toThrow()
+    expect(() => computeTaxPreview('99999999999999999999', iva, true)).not.toThrow()
+    expect(computeTaxPreview(1e30, iva, false)).toEqual({ base: 0, tax: 0, total: 0 })
+    // Tope del backend con impuesto sumado: el total supera el rango y tampoco rompe.
+    expect(() => computeTaxPreview(90_000_000_000_000, iva, false)).not.toThrow()
   })
 })

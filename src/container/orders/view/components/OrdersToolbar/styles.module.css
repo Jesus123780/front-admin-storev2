@@ -25,7 +25,18 @@
 .layout > div { box-sizing: border-box; height: var(--control-h); margin: 0; align-items: stretch; }
 .period > div { max-width: none; }
 .period button[aria-haspopup='dialog'] { min-height: var(--control-h); height: var(--control-h); padding-block: 0; }
-.search input { height: 100%; }
+.search input { height: 100%; min-width: 0; }
+/* Consultando: la lupa de InputQuery se reemplaza por un spinner en su misma caja (20px), sin mover el layout. */
+.searching { position: relative; }
+.searching > svg { visibility: hidden; }
+.searching::after {
+  content: ''; position: absolute; top: 50%; right: 0.5rem;
+  width: 20px; height: 20px; margin-top: -10px; box-sizing: border-box;
+  border: 2px solid var(--color-neutral-gray); border-top-color: var(--color-primary-red);
+  border-radius: 50%; animation: search-spin .7s linear infinite; pointer-events: none;
+}
+@keyframes search-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .searching::after { animation-duration: 2s; } }
 .select > div { margin: 0; }
 /* Acciones con el mismo lenguaje visual que los selects (borde gris, radio y alto de control). */
 .actions button {

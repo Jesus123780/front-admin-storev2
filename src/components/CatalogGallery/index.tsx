@@ -410,7 +410,7 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
         onClose={() => { setCropping(null) }}
         title='Recorta la imagen'
         aspect={aspect}
-        zIndex={100000}
+        // Sin zIndex propio: el recorte se monta en <body> y usa la capa más alta de modales.
       />
     </>
   )

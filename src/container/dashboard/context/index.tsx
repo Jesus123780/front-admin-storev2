@@ -344,7 +344,7 @@ export const ComponentsContextProvider: FC<{
           title,
           moved: opts?.moved ?? false,
           staticValue: opts?.static ?? false,
-          placedNode: success ? placedNode : undefined,
+          placedNode: success && placedNode ? placedNode : undefined,
           fallbackW: nodeHint.w,
           fallbackH: nodeHint.h,
         });
@@ -404,7 +404,7 @@ export const ComponentsContextProvider: FC<{
           title,
           moved: opts?.moved ?? false,
           staticValue: opts?.static ?? false,
-          placedNode: success ? placedNode : undefined,
+          placedNode: success && placedNode ? placedNode : undefined,
           fallbackW: nodeHint.w,
           fallbackH: nodeHint.h,
         });

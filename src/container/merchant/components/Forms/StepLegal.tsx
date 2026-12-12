@@ -4,7 +4,8 @@ import React from 'react'
 import { CalcularDigitoVerificacion } from '@/utils'
 
 import {
- DOCUMENT_TYPES, DOCUMENTS_BY_PERSON, PERSON_TYPES, taxRegimesFor 
+  DOCUMENT_TYPES, DOCUMENTS_BY_PERSON, incResponsibilityOptionsFor, PERSON_TYPES,
+  SIMPLE_REGIME, taxRegimesFor, VAT_RESPONSIBILITY_OPTIONS
 } from '../../legal/constants'
 import type { MerchantForm, StepErrors } from '../../legal/validation'
 import styles from './steps.module.css'
@@ -28,7 +29,16 @@ export const StepLegal = ({ dataForm = {}, errors = {}, setField = () => undefin
     // Jurídica solo admite NIT; natural arranca en CC.
     const docs = DOCUMENTS_BY_PERSON[id]
     if (!docs.includes(String(dataForm.documentType))) {setField('documentType', docs[0])}
+    // Una persona jurídica no puede declararse no responsable del impuesto al consumo.
+    if (id === 'JURIDICA' && dataForm.incResponsible === 'false') {setField('incResponsible', '')}
   }
+
+  const selectRegime = (regime: string) => {
+    setField('taxRegime', regime)
+    // La responsabilidad de IVA solo se declara aparte en el Régimen Simple.
+    if (regime !== SIMPLE_REGIME && dataForm.vatResponsible) {setField('vatResponsible', '')}
+  }
+  const isSimple = dataForm.taxRegime === SIMPLE_REGIME
 
   return (
     <div>
@@ -147,10 +157,52 @@ export const StepLegal = ({ dataForm = {}, errors = {}, setField = () => undefin
               options={taxRegimesFor(dataForm.personType)}
               value={dataForm.taxRegime ?? ''}
               error={Boolean(errors.taxRegime)}
-              onChange={(e: { target: { value: unknown } }) => setField('taxRegime', String(e.target.value ?? ''))}
+              onChange={(e: { target: { value: unknown } }) => selectRegime(String(e.target.value ?? ''))}
             />
-            {errors.taxRegime && <p className={styles.error}>{errors.taxRegime}</p>}
+            {errors.taxRegime && <p className={styles.error} role='alert'>{errors.taxRegime}</p>}
             <p className={styles.hint}>Estos datos deben coincidir con tu RUT; los usamos para facturación y para vincularte con la pasarela de pagos.</p>
+          </div>
+
+          {isSimple && (
+            <div className={styles.field}>
+              <NewSelect
+                id='vatResponsible'
+                name='vatResponsible'
+                title='¿Cobras IVA?'
+                optionName='name'
+                options={[...VAT_RESPONSIBILITY_OPTIONS]}
+                required={false}
+                clearable
+                value={dataForm.vatResponsible ?? ''}
+                error={Boolean(errors.vatResponsible)}
+                onChange={(e: { target: { value: unknown } }) => setField('vatResponsible', String(e.target.value ?? ''))}
+              />
+              {errors.vatResponsible && <p className={styles.error} role='alert'>{errors.vatResponsible}</p>}
+              <p className={styles.hint}>
+                En el Régimen Simple, quien solo tiene tienda pequeña, minimercado, micromercado o peluquería no cobra IVA. Si no eliges, se asume que sí lo cobras.
+              </p>
+            </div>
+          )}
+
+          <div className={styles.field}>
+            <NewSelect
+              id='incResponsible'
+              name='incResponsible'
+              title='¿Cobras impuesto al consumo? (restaurantes y bares)'
+              optionName='name'
+              options={incResponsibilityOptionsFor(dataForm.personType)}
+              required={false}
+              clearable
+              value={dataForm.incResponsible ?? ''}
+              error={Boolean(errors.incResponsible)}
+              onChange={(e: { target: { value: unknown } }) => setField('incResponsible', String(e.target.value ?? ''))}
+            />
+            {errors.incResponsible && <p className={styles.error} role='alert'>{errors.incResponsible}</p>}
+            <p className={styles.hint}>
+              {isJuridica
+                ? 'Opcional. Una empresa que vende comidas o bebidas preparadas siempre cobra el impuesto al consumo del 8 %.'
+                : 'Opcional. Solo aplica si vendes comidas o bebidas preparadas. Podrás cambiarlo después en Configuración → Perfil fiscal.'}
+            </p>
           </div>
         </>
       )}

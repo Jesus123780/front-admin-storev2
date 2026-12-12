@@ -8,6 +8,7 @@ import {
   STORE_SETTINGS_DEFAULTS
 } from '../container/configuration/general/schema'
 import {
+  normalizeStartPage,
   USER_PREFERENCES_COMPONENT,
   USER_PREFERENCES_DEFAULTS
 } from '../container/configuration/profile/schema'
@@ -53,6 +54,7 @@ export interface StoreSettings {
 export interface UserPreferences {
   language: string
   startPage: string
+  openInDesktop: boolean
   fontScale: string
   density: string
   reduceMotion: boolean
@@ -107,8 +109,19 @@ const useScopedValues = <T>(
 export const useStoreSettings = ({ skip = false }: { skip?: boolean } = {}) =>
   useScopedValues<StoreSettings>(ConfigurationScope.STORE, STORE_SETTINGS_COMPONENT, STORE_SETTINGS_DEFAULTS, skip)
 
-export const useUserPreferences = ({ skip = false }: { skip?: boolean } = {}) =>
-  useScopedValues<UserPreferences>(ConfigurationScope.USER, USER_PREFERENCES_COMPONENT, USER_PREFERENCES_DEFAULTS, skip)
+export const useUserPreferences = ({ skip = false }: { skip?: boolean } = {}) => {
+  const { settings, loading } = useScopedValues<UserPreferences>(
+    ConfigurationScope.USER,
+    USER_PREFERENCES_COMPONENT,
+    USER_PREFERENCES_DEFAULTS,
+    skip
+  )
+  const normalized = useMemo(
+    () => ({ ...settings, startPage: normalizeStartPage(settings.startPage) }),
+    [settings]
+  )
+  return { settings: normalized, loading }
+}
 
 const toMinutes = (time: string): number | null => {
   const match = /^(\d{1,2}):(\d{2})$/.exec(time)

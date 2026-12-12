@@ -5,14 +5,15 @@
 import 'pkg-components/globals'
 import './user-preferences.css'
 
+import dynamic from 'next/dynamic'
 import { usePathname } from 'next/navigation'
 import Script from 'next/script'
+import { ErrorBoundary } from 'pkg-components'
 import { useEffect, useState } from 'react'
 
 import { ElectronUpdateModal } from '@/components/ElectronUpdateModal'
 import { LoadingProvider } from '@/components/Loader/Context/Context'
 import { Loader } from '@/components/Loader/index'
-import { MemoLayout } from '@/container/Layout'
 import Context from '@/context/Context'
 import { VISUAL_PREFERENCES_BOOT_SCRIPT } from '@/utils/preferences/userPreferences'
 import { isWithoutLayout } from '@/utils/routes/layoutlessRoutes'
@@ -20,6 +21,12 @@ import { isWithoutLayout } from '@/utils/routes/layoutlessRoutes'
 import Auth from '../../apollo/Auth'
 import ApolloClientProvider from './providers/ApolloProvider'
 import QueryProvider from './providers/QueryProvider'
+
+// Public routes do not render the admin shell or need its component styles.
+const MemoLayout = dynamic(
+  () => import('@/container/Layout').then(module => module.MemoLayout),
+  { loading: () => <Loader /> }
+)
 
 export default function RootLayout({
   children
@@ -85,14 +92,20 @@ export default function RootLayout({
               <Context>
                 <ApolloClientProvider>
                   <Auth>
-                    {isWithoutLayout(pathname)
-                      ? children
-                      : (
-                        <MemoLayout>
-                          {children}
-                        </MemoLayout>
-                      )
-                    }
+                    {/* Fallo del armazón (menú, venta, modales globales): pantalla completa de recuperación. */}
+                    <ErrorBoundary fullScreen resetKeys={[pathname]}>
+                      {isWithoutLayout(pathname)
+                        ? children
+                        : (
+                          <MemoLayout>
+                            {/* Fallo de una pantalla: el menú sigue disponible para salir de ella. */}
+                            <ErrorBoundary resetKeys={[pathname]}>
+                              {children}
+                            </ErrorBoundary>
+                          </MemoLayout>
+                        )
+                      }
+                    </ErrorBoundary>
                   </Auth>
                 </ApolloClientProvider>
               </Context>

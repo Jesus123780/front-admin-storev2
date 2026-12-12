@@ -51,8 +51,19 @@ export const CONCEPT_LABEL: Record<string, string> = {
   COST_OF_SALES: 'Costo de ventas',
   OPERATING_EXPENSES: 'Gastos',
   SUPPLIER_ADVANCES: 'Anticipos a proveedores',
-  CASH_OVER_SHORT: 'Faltantes y sobrantes',
-  CASH_ROUNDING: 'Redondeo de efectivo'
+  CASH_OVER_SHORT: 'Faltantes de caja',
+  CASH_SURPLUS: 'Sobrantes de caja',
+  CASH_ROUNDING: 'Redondeo de efectivo',
+  TAX_RECEIVABLE_VAT: 'IVA descontable en compras',
+  GOODS_RECEIVED_NOT_INVOICED: 'Recepciones por facturar',
+  WITHHOLDING_INCOME_PAYABLE: 'Retención en la fuente por pagar',
+  WITHHOLDING_VAT_PAYABLE: 'ReteIVA por pagar',
+  WITHHOLDING_ICA_PAYABLE: 'ReteICA por pagar',
+  BANK_ACCOUNT: 'Bancos (pagos a proveedores)',
+  FINANCIAL_INCOME: 'Ingresos financieros',
+  INVENTORY_LOSSES: 'Mermas y vencidos',
+  INVENTORY_SURPLUS: 'Sobrantes de inventario',
+  INVENTORY_OPENING: 'Apertura de inventario'
 }
 
 /** First and last day of the current month, as YYYY-MM-DD in local time. */

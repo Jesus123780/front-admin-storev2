@@ -40,13 +40,6 @@
   margin-bottom: 35px;
 }
 
-.toastContainer {
-    position: fixed;
-    right: 16px;
-    bottom: 16px;
-    z-index: var(--z-index-toast);
-}
-
 @media (max-width: 960px) {
   .main {
     grid-template-columns: 0 minmax(0, 1fr);
