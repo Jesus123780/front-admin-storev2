@@ -1,7 +1,8 @@
 /** Contrato IPC tipado entre Main, Preload y Next.js. */
 export type UpdaterEvent =
   | { status: 'checking' }
-  | { status: 'available'; version: string }
+  /** manual: macOS sin firma; install() abre la descarga del instalador. */
+  | { status: 'available'; version: string; manual?: true }
   | { status: 'not-available'; currentVersion: string }
   | {
       status: 'downloading'

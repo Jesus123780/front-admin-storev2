@@ -7,6 +7,7 @@
  *   npm run package:desktop -- --dir   # solo la carpeta de la app (prueba rápida, sin instalador)
  *   npm run package:desktop -- --skip-backend   # reutiliza el binario ya copiado en ./front-back-server
  *   npm run package:desktop -- --publish        # publica en GitHub Releases (lo usa release:win)
+ *   npm run package:desktop -- --only-whatsapp  # solo prepara dist/whatsapp-service (lo usa CI)
  *
  * El microservicio de WhatsApp (dist/whatsapp-service) se reconstruye SIEMPRE
  * desde ../ms-whatsapp-notifications: nunca se publica un staging anterior.
@@ -31,6 +32,7 @@ const args = new Set(process.argv.slice(2))
 const dirOnly = args.has('--dir')
 const skipBackend = args.has('--skip-backend')
 const publish = args.has('--publish')
+const onlyWhatsapp = args.has('--only-whatsapp')
 
 const platform = process.platform
 const arch = process.arch
@@ -77,7 +79,7 @@ const run = (title, command, commandArgs, cwd = root, env = {}) => {
 
 console.log(`Empaquetando para ${target.name}${dirOnly ? ' (solo carpeta)' : ''}`)
 
-if (!skipBackend) {
+if (!skipBackend && !onlyWhatsapp) {
   if (!fs.existsSync(path.join(backendRepo, 'package.json'))) {
     fail(`No se encontró el backend en ${backendRepo}. Clónalo junto a este repo o define POS_BACKEND_REPO.`)
   }
@@ -90,7 +92,7 @@ if (!skipBackend) {
 }
 
 const binaryPath = path.join(root, 'front-back-server', target.binary)
-if (!fs.existsSync(binaryPath)) {fail(`Falta el backend empaquetado: ${path.relative(root, binaryPath)}`)}
+if (!onlyWhatsapp && !fs.existsSync(binaryPath)) {fail(`Falta el backend empaquetado: ${path.relative(root, binaryPath)}`)}
 
 const packageWhatsapp = () => {
   const npmCli = process.env.npm_execpath
@@ -179,6 +181,11 @@ const packageWhatsapp = () => {
 }
 
 try {packageWhatsapp()} catch (error) {fail(error.message)}
+
+if (onlyWhatsapp) {
+  console.log(`\n✔ WhatsApp preparado en ${path.relative(root, whatsappStage)}`)
+  process.exit(0)
+}
 
 run('Frontend: next build', 'npm', ['run', 'next:build'], root, {
   NEXT_PUBLIC_WHATSAPP_API_URL: whatsappPath,
