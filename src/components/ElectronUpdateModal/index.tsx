@@ -199,9 +199,19 @@ export const ElectronUpdateModal = () => {
       ? getFriendlyUpdateError(event.message)
       : null
 
+  // macOS sin firma: el proceso principal no descarga; install() abre el instalador.
+  const isManualUpdate =
+    !isPreview &&
+    event?.status === 'available' &&
+    'manual' in event &&
+    event.manual === true
+
   const description = (() => {
     switch (status) {
       case 'available':
+        if (isManualUpdate) {
+          return `Encontramos la versión ${updateVersion ?? 'nueva'}. En macOS la instalación es manual: descarga el instalador y reemplaza la aplicación.`
+        }
         return updateVersion
           ? `Encontramos la versión ${updateVersion}. La descarga comenzará automáticamente.`
           : 'Encontramos una nueva actualización. La descarga comenzará automáticamente.'
@@ -301,7 +311,7 @@ export const ElectronUpdateModal = () => {
           </div>
         )}
 
-        {status === 'available' && (
+        {status === 'available' && !isManualUpdate && (
           <p className={styles.helper}>
             Preparando descarga…
           </p>
@@ -317,6 +327,18 @@ export const ElectronUpdateModal = () => {
         )}
 
         <div className={styles.actions}>
+          {isManualUpdate && (
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={() => {
+                void installUpdate()
+              }}
+            >
+              Descargar instalador
+            </button>
+          )}
+
           {status === 'downloaded' && (
             <button
               type="button"

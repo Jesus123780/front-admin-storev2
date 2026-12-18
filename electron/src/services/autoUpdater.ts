@@ -2,7 +2,8 @@ import type { IpcMainInvokeEvent } from 'electron'
 import {
   app,
   BrowserWindow,
-  ipcMain
+  ipcMain,
+  shell
 } from 'electron'
 import log from 'electron-log'
 import { autoUpdater } from 'electron-updater'
@@ -18,6 +19,14 @@ const CHANNELS = {
 } as const
 
 type GetWindow = () => BrowserWindow | null
+
+/**
+ * Squirrel.Mac rejects unsigned apps, so on macOS the update is announced and
+ * the fixed-name installer of the latest release is opened in the browser.
+ */
+const MANUAL_UPDATE = process.platform === 'darwin'
+const MANUAL_DOWNLOAD_URL =
+  `https://github.com/Jesus123780/front-admin-storev2/releases/latest/download/Venty-Mac-${process.arch === 'arm64' ? 'arm64' : 'x64'}.dmg`
 
 let initialized = false
 let downloaded = false
@@ -106,6 +115,10 @@ export const initializeAutoUpdater = (
   ipcMain.handle(CHANNELS.INSTALL, async (event) => {
     assertTrustedSender(event, getWindow)
 
+    if (app.isPackaged && MANUAL_UPDATE && latestVersion) {
+      await shell.openExternal(MANUAL_DOWNLOAD_URL)
+      return
+    }
     if (!app.isPackaged || !downloaded) {
       throw new Error('No hay una actualización descargada para instalar')
     }
@@ -139,7 +152,7 @@ export const initializeAutoUpdater = (
   }
 
   // Electron Builder 24.x + electron-updater 6.x.
-  autoUpdater.autoDownload = true
+  autoUpdater.autoDownload = !MANUAL_UPDATE
   autoUpdater.autoInstallOnAppQuit = false
   autoUpdater.allowPrerelease = false
   autoUpdater.allowDowngrade = false
@@ -152,7 +165,9 @@ export const initializeAutoUpdater = (
   autoUpdater.on('update-available', (info) => {
     latestVersion = info.version
     downloaded = false
-    emit(getWindow, { status: 'available', version: info.version })
+    emit(getWindow, MANUAL_UPDATE
+      ? { status: 'available', version: info.version, manual: true }
+      : { status: 'available', version: info.version })
   })
 
   autoUpdater.on('update-not-available', () => {

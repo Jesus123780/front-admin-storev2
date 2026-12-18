@@ -1,0 +1,397 @@
+# Publica Windows x64, macOS arm64 y macOS x64 en una sola GitHub Release.
+#
+#   Tag vX.Y.Z (igual a "version" de package.json): compila, publica como borrador
+#   y marca la release como latest solo cuando todos los archivos están subidos.
+#   Ejecución manual: compila y deja los instaladores en Actions → Artifacts, sin publicar.
+#
+# Repos hermanos (públicos, sin token): foodi-app-org/front-back-server (backend local)
+# y Jesus123780/ms-whatsapp-notifications (servicio de WhatsApp embebido).
+# Variable opcional BACKEND_REF: rama o tag del backend (por defecto main).
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CI: 'true'
+  NEXT_TELEMETRY_DISABLED: '1'
+  PUPPETEER_SKIP_DOWNLOAD: 'true'
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+  BACKEND_REF: ${{ vars.BACKEND_REF || 'main' }}
+  # Node con el que se compila el backend: su sqlite3 nativo debe tener el ABI del runtime de pkg.
+  BACKEND_NODE: '22'
+  BACKEND_PKG_NODE: node22
+  NEXT_PUBLIC_AUTH_BROKER_ENABLED: 'true'
+  # El servicio de WhatsApp se sirve a través de Next (igual que scripts/package-desktop.cjs).
+  NEXT_PUBLIC_WHATSAPP_API_URL: /api/desktop-whatsapp
+  NEXT_PUBLIC_WHATSAPP_WS_URL: /api/desktop-whatsapp
+
+jobs:
+  preflight:
+    name: Validar versión y configuración
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Verificar versión
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Versión no admitida: $version"; exit 1; }
+          if [[ "$GITHUB_REF_TYPE" == 'tag' && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::El tag $GITHUB_REF_NAME no coincide con la versión de package.json ($version)."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Verificar variables
+        env:
+          AUTH_BROKER_SIGNING_PUBLIC_KEY: ${{ vars.AUTH_BROKER_SIGNING_PUBLIC_KEY }}
+        run: |
+          if [ -z "$AUTH_BROKER_SIGNING_PUBLIC_KEY" ]; then
+            echo "::error::La variable AUTH_BROKER_SIGNING_PUBLIC_KEY está vacía o no existe."
+            exit 1
+          fi
+
+      - name: Verificar que la release no exista
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::La release $GITHUB_REF_NAME ya existe. Bórrala (ver README) o publica otra versión."
+            exit 1
+          fi
+
+  windows:
+    name: Windows x64
+    needs: preflight
+    runs-on: windows-2022
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@v5
+        with:
+          repository: foodi-app-org/front-back-server
+          ref: ${{ env.BACKEND_REF }}
+          path: backend-source
+          persist-credentials: false
+
+      - uses: actions/checkout@v5
+        with:
+          repository: Jesus123780/ms-whatsapp-notifications
+          path: whatsapp-source
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependencias
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Falló npm ci del frontend' }
+
+      # Next.js se compila en C: (arreglo ya probado en el runner de Windows).
+      - name: 'Compilar Next.js en C:'
+        run: |
+          $source = $env:GITHUB_WORKSPACE
+          $mirror = "C:\pos-ci-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $mirror -Force | Out-Null
+          & robocopy $source $mirror /E /R:2 /W:2 /XD '.git' 'node_modules' '.next' 'backend-source' 'whatsapp-source' 'dist' 'build' 'front-back-server'
+          if ($LASTEXITCODE -ge 8) { throw "Falló copiar el frontend a C: (robocopy $LASTEXITCODE)" }
+          $global:LASTEXITCODE = 0
+          Push-Location $mirror
+          try {
+            npm ci --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw 'Falló npm ci en C:' }
+            npm run next:build
+            if ($LASTEXITCODE -ne 0) { throw 'Falló Next.js en C:' }
+          } finally {
+            Pop-Location
+          }
+          $targetNext = Join-Path $source '.next'
+          if (Test-Path $targetNext) { Remove-Item $targetNext -Recurse -Force }
+          & robocopy (Join-Path $mirror '.next') $targetNext /E /R:2 /W:2
+          if ($LASTEXITCODE -ge 8) { throw "Falló devolver .next al workspace (robocopy $LASTEXITCODE)" }
+          $global:LASTEXITCODE = 0
+          if (-not (Test-Path (Join-Path $targetNext 'standalone/server.js') -PathType Leaf)) {
+            throw 'No se generó .next/standalone/server.js'
+          }
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.BACKEND_NODE }}
+
+      - name: Python 3.11 para node-gyp
+        id: python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          architecture: x64
+
+      - name: Compilar backend
+        working-directory: backend-source
+        env:
+          NODE_GYP_FORCE_PYTHON: ${{ steps.python.outputs.python-path }}
+          PYTHON: ${{ steps.python.outputs.python-path }}
+          npm_config_python: ${{ steps.python.outputs.python-path }}
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Falló npm ci del backend' }
+          npm run prepare-build
+          if ($LASTEXITCODE -ne 0) { throw 'Falló prepare-build del backend' }
+          if (-not (Test-Path 'build/server.js' -PathType Leaf)) { throw 'No se generó build/server.js' }
+
+      - name: Empaquetar backend
+        working-directory: backend-source
+        run: |
+          if (Test-Path '.env') { Remove-Item '.env' -Force }
+          node ../scripts/ci/configure-backend-pkg.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Falló la configuración de pkg' }
+          npx --yes @yao-pkg/pkg@6.25.0 . --sea --targets "$env:BACKEND_PKG_NODE-win-x64" --output dist/front-back-server.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Falló el empaquetado del backend' }
+          New-Item -ItemType Directory -Path ../front-back-server -Force | Out-Null
+          Copy-Item dist/front-back-server.exe ../front-back-server/front-back-server.exe -Force
+          $stream = [System.IO.File]::OpenRead((Resolve-Path ../front-back-server/front-back-server.exe).Path)
+          try { $mz = @($stream.ReadByte(), $stream.ReadByte()) } finally { $stream.Dispose() }
+          if ($mz[0] -ne 77 -or $mz[1] -ne 90) { throw 'El backend no es un ejecutable de Windows (MZ)' }
+
+      - name: Preparar servicio de WhatsApp
+        env:
+          POS_WHATSAPP_REPO: ${{ github.workspace }}/whatsapp-source
+        run: |
+          npm run package:desktop -- --only-whatsapp
+          if ($LASTEXITCODE -ne 0) { throw 'Falló el servicio de WhatsApp' }
+
+      - name: Compilar Electron
+        env:
+          AUTH_BROKER_SIGNING_PUBLIC_KEY: ${{ vars.AUTH_BROKER_SIGNING_PUBLIC_KEY }}
+        run: |
+          npm run electron:compile
+          if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación de Electron' }
+
+      # Nombre sin espacios: GitHub reemplaza los espacios al subir y latest.yml dejaría de coincidir.
+      - name: Instalador NSIS
+        run: |
+          npx electron-builder --win nsis --x64 --publish never '-c.nsis.artifactName=nextjs_approuter_electron-Setup-${version}.${ext}'
+          if ($LASTEXITCODE -ne 0) { throw 'Falló electron-builder' }
+          $exe = "dist/nextjs_approuter_electron-Setup-$env:VERSION.exe"
+          foreach ($f in @($exe, "$exe.blockmap", 'dist/latest.yml')) {
+            if (-not (Test-Path $f -PathType Leaf)) { throw "Falta $f" }
+          }
+          if (-not (Select-String -Path dist/latest.yml -Pattern "^version: $([regex]::Escape($env:VERSION))$" -Quiet)) {
+            throw 'latest.yml no tiene la versión esperada'
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: |
+            dist/nextjs_approuter_electron-Setup-${{ env.VERSION }}.exe
+            dist/nextjs_approuter_electron-Setup-${{ env.VERSION }}.exe.blockmap
+            dist/latest.yml
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    needs: preflight
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest
+          # sqlite3 es nativo: el binario x64 se compila en un runner Intel (no hay compilación cruzada).
+          - arch: x64
+            runner: macos-15-intel
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+      MAC_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@v5
+        with:
+          repository: foodi-app-org/front-back-server
+          ref: ${{ env.BACKEND_REF }}
+          path: backend-source
+          persist-credentials: false
+
+      - uses: actions/checkout@v5
+        with:
+          repository: Jesus123780/ms-whatsapp-notifications
+          path: whatsapp-source
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.BACKEND_NODE }}
+
+      - name: Python 3.11 para node-gyp
+        id: python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Compilar y empaquetar backend
+        working-directory: backend-source
+        env:
+          NODE_GYP_FORCE_PYTHON: ${{ steps.python.outputs.python-path }}
+          PYTHON: ${{ steps.python.outputs.python-path }}
+          npm_config_python: ${{ steps.python.outputs.python-path }}
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run prepare-build
+          test -f build/server.js
+          rm -f .env
+          node ../scripts/ci/configure-backend-pkg.cjs
+          out="../front-back-server/front-back-server-mac-${MAC_ARCH}"
+          mkdir -p ../front-back-server
+          npx --yes @yao-pkg/pkg@6.25.0 . --sea --targets "${BACKEND_PKG_NODE}-macos-${MAC_ARCH}" --output "$out"
+          codesign --force --sign - "$out"
+          chmod +x "$out"
+          test -s "$out"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+
+      - name: Preparar servicio de WhatsApp
+        env:
+          POS_WHATSAPP_REPO: ${{ github.workspace }}/whatsapp-source
+        run: npm run package:desktop -- --only-whatsapp
+
+      - name: Compilar Next.js y Electron
+        env:
+          AUTH_BROKER_SIGNING_PUBLIC_KEY: ${{ vars.AUTH_BROKER_SIGNING_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          npm run next:build
+          test -f .next/standalone/server.js
+          npm run electron:compile
+          test -f build/main.js
+
+      # Sin firma de Apple: CSC_IDENTITY_AUTO_DISCOVERY=false. Squirrel.Mac no instala
+      # actualizaciones sin firma; la app avisa y abre la descarga (autoUpdater.ts).
+      - name: DMG y ZIP sin firma
+        run: |
+          set -euo pipefail
+          npx electron-builder --mac dmg zip "--${MAC_ARCH}" --publish never \
+            '-c.mac.artifactName=Venty-${version}-mac-${arch}.${ext}' \
+            -c.mac.category=public.app-category.business
+          base="dist/Venty-${VERSION}-mac-${MAC_ARCH}"
+          for f in "$base.dmg" "$base.dmg.blockmap" "$base.zip" "$base.zip.blockmap" dist/latest-mac.yml; do
+            test -s "$f" || { echo "::error::Falta $f"; exit 1; }
+          done
+          grep -qx "version: ${VERSION}" dist/latest-mac.yml
+          mv dist/latest-mac.yml "dist/latest-mac-${MAC_ARCH}.yml"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: |
+            dist/Venty-${{ env.VERSION }}-mac-${{ matrix.arch }}.dmg
+            dist/Venty-${{ env.VERSION }}-mac-${{ matrix.arch }}.dmg.blockmap
+            dist/Venty-${{ env.VERSION }}-mac-${{ matrix.arch }}.zip
+            dist/Venty-${{ env.VERSION }}-mac-${{ matrix.arch }}.zip.blockmap
+            dist/latest-mac-${{ matrix.arch }}.yml
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publicar release
+    if: github.ref_type == 'tag'
+    needs: [preflight, windows, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Publicar
+        working-directory: release
+        run: |
+          set -euo pipefail
+          # Un solo latest-mac.yml con los dos ZIP: electron-updater elige el de su arquitectura por el nombre.
+          yq eval-all 'select(fileIndex == 0) as $a | select(fileIndex == 1) as $b | $a | .files = ($a.files + $b.files)' \
+            latest-mac-arm64.yml latest-mac-x64.yml > latest-mac.yml
+          for arch in arm64 x64; do
+            yq -e ".files[] | select(.url == \"Venty-$VERSION-mac-$arch.zip\")" latest-mac.yml >/dev/null \
+              || { echo "::error::latest-mac.yml no incluye el ZIP $arch"; exit 1; }
+          done
+          [ "$(yq '.version' latest-mac.yml)" = "$VERSION" ] || { echo '::error::latest-mac.yml con otra versión'; exit 1; }
+
+          # Nombres fijos para la landing; los versionados los usa el actualizador (latest*.yml).
+          cp "nextjs_approuter_electron-Setup-$VERSION.exe" Venty-Windows-x64.exe
+          cp "Venty-$VERSION-mac-arm64.dmg" Venty-Mac-arm64.dmg
+          cp "Venty-$VERSION-mac-x64.dmg" Venty-Mac-x64.dmg
+
+          assets=(
+            Venty-Windows-x64.exe
+            Venty-Mac-arm64.dmg
+            Venty-Mac-x64.dmg
+            "nextjs_approuter_electron-Setup-$VERSION.exe"
+            "nextjs_approuter_electron-Setup-$VERSION.exe.blockmap"
+            latest.yml
+            latest-mac.yml
+          )
+          for arch in arm64 x64; do
+            assets+=(
+              "Venty-$VERSION-mac-$arch.dmg"
+              "Venty-$VERSION-mac-$arch.dmg.blockmap"
+              "Venty-$VERSION-mac-$arch.zip"
+              "Venty-$VERSION-mac-$arch.zip.blockmap"
+            )
+          done
+          for asset in "${assets[@]}"; do test -s "$asset" || { echo "::error::Falta $asset"; exit 1; }; done
+          sha512sum "${assets[@]}" > SHA512SUMS.txt
+          assets+=(SHA512SUMS.txt)
+
+          # Borrador primero: latest solo cambia cuando todos los archivos están subidos.
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Venty $VERSION" \
+            --notes "Instaladores sin firma de código. En macOS la actualización es manual. Commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA" \
+            "${assets[@]}"
+          gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'

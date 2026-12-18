@@ -2,7 +2,7 @@
 
 > **Versión documentada:** `1.0.16` (según el `package.json` proporcionado).  
 > **Repositorio:** [Jesus123780/front-admin-storev2](https://github.com/Jesus123780/front-admin-storev2)  
-> **Estado de distribución:** pipeline de Windows con publicación por tag; pipeline de macOS para compilaciones de prueba. La publicación y actualización automática de macOS requieren trabajo adicional.
+> **Estado de distribución:** un tag `vX.Y.Z` publica Windows x64, macOS arm64 y macOS x64 en una sola Release (`.github/workflows/release.yml`). Instaladores sin firma de código; en macOS la actualización es manual.
 
 Venty es una aplicación de escritorio desarrollada con **Next.js App Router, React, TypeScript y Electron**, acompañada de un **backend local independiente** para funciones de punto de venta. En producción, Electron arranca el backend empaquetado y sirve la aplicación Next.js desde un servidor local; la ventana carga esa interfaz mediante `localhost`. El proyecto incorpora una interfaz de actualizaciones, conectada con `electron-updater` y GitHub Releases.
 
@@ -18,7 +18,7 @@ Este documento reemplaza las instrucciones del boilerplate original basadas en `
 6. [Empaquetado: cómo queda el backend](#empaquetado-cómo-queda-el-backend) · [Un solo comando](#empaquetado-en-un-solo-comando-macos-y-windows) · [Compilación local para macOS](#compilación-local-para-macos-probado-en-apple-silicon)
 7. [Compilación para Windows](#compilación-para-windows)
 8. [GitHub Actions y publicación](#github-actions-y-publicación)
-9. [Crear y publicar un nuevo tag](#crear-y-publicar-un-nuevo-tag)
+9. [Publicar una versión](#publicar-una-versión)
 10. [Actualizaciones automáticas](#actualizaciones-automáticas)
 11. [Problemas habituales](#problemas-habituales)
 12. [Seguridad y recomendaciones](#seguridad-y-recomendaciones)
@@ -153,10 +153,10 @@ front-admin-storev2/
 │       │   └── startNextServer.ts    # Servidor Next.js empaquetado
 │       └── shared/
 ├── scripts/
-│   └── configure-mac-build.cjs       # Ajusta recursos para el build Mac
+│   ├── package-desktop.cjs           # Empaquetado local en un comando
+│   └── ci/configure-backend-pkg.cjs  # Config de pkg para el backend en CI
 ├── .github/workflows/
-│   ├── electron-release-windows.yml
-│   └── electron-build-macos.yml
+│   └── release.yml                   # Release multiplataforma por tag
 ├── front-back-server/               # Ejecutables del backend (generados)
 ├── .next/                            # Salida de Next.js (generada)
 ├── build/                            # Salida de tsup (generada)
@@ -176,7 +176,7 @@ El `package.json` define actualmente:
 - Backend empaquetado **por plataforma** (`extraResources`):
   - `build.win`: `front-back-server/front-back-server.exe` → `resources/front-back-server.exe`.
   - `build.mac`: `front-back-server/front-back-server-mac-${arch}` → `resources/front-back-server-mac-${arch}` (`arm64` o `x64`).
-- `scripts/configure-mac-build.cjs` (lo usa el workflow de macOS) añade los objetivos `.dmg`/`.zip` y la categoría. Modifica `package.json` localmente: revisa `git diff -- package.json` antes de hacer commit.
+- En CI, los nombres de archivo y los objetivos `dmg`/`zip` se pasan como `-c.*` a `electron-builder`; `package.json` no se modifica.
 
 ## Pruebas y verificaciones
 
@@ -288,155 +288,129 @@ puedes ejecutar:
 npx electron-builder --win nsis --publish never
 ```
 
-El comando **no compila automáticamente el backend**. Para generarlo en Windows: en `../front-back-server`, `npm run prepare-build` y `npm run build:pkg` (→ `dist/front-back-server.exe`); en este repo, `npm run backend:copy`. También puedes reproducir los pasos del workflow `.github/workflows/electron-release-windows.yml` o utilizar GitHub Actions. No uses un ejecutable macOS en Windows.
+El comando **no compila automáticamente el backend**. Para generarlo en Windows: en `../front-back-server`, `npm run prepare-build` y `npm run build:pkg` (→ `dist/front-back-server.exe`); en este repo, `npm run backend:copy`. También puedes reproducir los pasos del job `windows` de `.github/workflows/release.yml` o utilizar GitHub Actions. No uses un ejecutable macOS en Windows.
 
 ## GitHub Actions y publicación
 
-### Windows — `.github/workflows/electron-release-windows.yml`
+Un solo workflow, `.github/workflows/release.yml`, publica Windows y macOS en la misma GitHub Release.
 
-- **`workflow_dispatch`**: genera un instalador de prueba en **Actions → Artifacts**, sin publicarlo.
-- **Push de un tag `v*`**: compila y publica el instalador `.exe`, `latest.yml` y `.blockmap` en una **GitHub Release**.
-- Un push normal a `main` no publica un instalador.
-- El workflow comprueba que la Release del tag todavía no exista; evita reutilizar etiquetas publicadas para reemplazar artefactos sin un procedimiento deliberado.
+| Disparo | Resultado |
+| --- | --- |
+| Push de un tag `vX.Y.Z` | Compila las tres plataformas y publica la Release |
+| `workflow_dispatch` (manual) | Compila y deja los instaladores en **Actions → Artifacts**, sin publicar |
+| Push a `main` | No publica nada |
 
-### macOS — `.github/workflows/electron-build-macos.yml`
+Jobs, cada uno en su runner:
 
-- **`workflow_dispatch`** o **push de tag `v*`**: genera artefactos de prueba por arquitectura.
-- Matriz: `x64` en `macos-15-intel` y `arm64` en `macos-15` (según la revisión actual del workflow).
-- Genera `.dmg`, `.zip`, `latest-mac.yml` y posibles `.blockmap`, guardados en **Actions → Artifacts**.
-- Utiliza **`--publish never`** y `contents: read`: **no incorpora automáticamente esos archivos a GitHub Releases**.
-- Configura `CSC_IDENTITY_AUTO_DISCOVERY=false`; este proceso de prueba no debe considerarse una distribución macOS firmada y notarizada.
+1. **`preflight`** (`ubuntu-latest`): el tag debe ser igual a `v` + `version` de `package.json`, la variable `AUTH_BROKER_SIGNING_PUBLIC_KEY` no puede estar vacía y la Release del tag no debe existir.
+2. **`windows`** (`windows-2022`): Next.js en `C:` (arreglo ya probado), backend con `@yao-pkg/pkg` (Node 22, `--sea`), servicio de WhatsApp (`npm run package:desktop -- --only-whatsapp`), Electron y NSIS.
+3. **`macos`** (`macos-latest` para arm64, `macos-15-intel` para x64): lo mismo, con DMG y ZIP sin firma. x64 necesita un runner Intel porque `sqlite3` es nativo y no hay compilación cruzada.
+4. **`publish`** (`ubuntu-latest`, solo con tag): une los dos `latest-mac.yml`, crea las copias con nombre fijo, comprueba que estén todos los archivos, crea la Release **como borrador**, sube todo y solo entonces ejecuta `gh release edit --draft=false --latest`. Nunca hay una *latest* incompleta.
 
-**Artifacts de Actions ≠ Assets de Releases.** Que un workflow termine en verde no significa que los clientes puedan descargar actualizaciones. No publiques manifiestos de Intel y Apple Silicon sin validar que correspondan a los ZIP correctos y sus sumas de verificación.
+Repos hermanos (se descargan en cada job; el empaquetado no los trae solo):
 
-Accesos:
+- `foodi-app-org/front-back-server`: backend local. Rama o tag tomado de la variable de repositorio `BACKEND_REF` (por defecto `main`). Para fijar una versión: `gh variable set BACKEND_REF -R Jesus123780/front-admin-storev2 --body v1.2.3`.
+- `Jesus123780/ms-whatsapp-notifications`: servicio de WhatsApp embebido (`dist/whatsapp-service`).
 
-- [GitHub Actions](https://github.com/Jesus123780/front-admin-storev2/actions)
-- [Releases](https://github.com/Jesus123780/front-admin-storev2/releases)
+El backend se compila con Node 22 (el ABI de su `sqlite3` debe coincidir con el runtime `node22` de pkg); el frontend con Node 24.
 
-## Crear y publicar un nuevo tag
+### Token y secretos
 
-**Ejemplo: publicar `v1.0.16` desde una versión anterior.** Si tu `package.json` ya dice `1.0.16`, **omite** el paso de `npm version`; no lo ejecutes dos veces. Si `v1.0.16` ya existe en GitHub, **no lo recrees ni lo muevas**: prepara `v1.0.17` u otra versión posterior.
+Los tres repos son **públicos** y la Release se escribe en este mismo repo, así que basta el `GITHUB_TOKEN` del workflow (`contents: write` solo en el job `publish`). No hay que crear tokens.
 
-### 1. Comprobar y sincronizar Git
+Si algún repo hermano pasa a ser privado, crea un token *fine-grained* (Settings → Developer settings → Fine-grained tokens):
+
+- **Resource owner**: el dueño del repo privado (para `front-back-server`, la organización `foodi-app-org`, que debe aceptar tokens fine-grained).
+- **Repositorios**: solo los privados que se descargan.
+- **Permisos**: Contents: Read-only (Metadata se agrega solo).
+- **Vencimiento**: el máximo que permita la organización; anótalo y renuévalo antes.
+
+Guárdalo como secreto (comprueba antes que `pbpaste | cut -c1-11` imprima `github_pat_`):
 
 ```bash
-git status
-git branch --show-current
-git fetch origin --tags
+pbpaste | tr -d '[:space:]' | gh secret set RELEASES_TOKEN -R Jesus123780/front-admin-storev2
 ```
 
-Con un árbol de trabajo limpio y estando en `main`:
+y agrega `token: ${{ secrets.RELEASES_TOKEN }}` al `actions/checkout` de ese repo.
+
+Para empujar cambios en `.github/workflows/` con `gh`/HTTPS hace falta el scope `workflow`: `gh auth refresh -h github.com -s workflow`.
+
+### Archivos de cada Release
+
+| Archivo | Uso |
+| --- | --- |
+| `Venty-Windows-x64.exe` | Botón de descarga de la landing (`releases/latest/download/…`) |
+| `Venty-Mac-arm64.dmg`, `Venty-Mac-x64.dmg` | Botones de la landing y descarga manual desde la app en macOS |
+| `nextjs_approuter_electron-Setup-X.Y.Z.exe` + `.blockmap` | Actualización automática de Windows (lo referencia `latest.yml`) |
+| `latest.yml` | Manifiesto que consulta `electron-updater` en Windows |
+| `Venty-X.Y.Z-mac-{arm64,x64}.zip` + `.blockmap` | Paquete de actualización de macOS (referenciado en `latest-mac.yml`) |
+| `Venty-X.Y.Z-mac-{arm64,x64}.dmg` + `.blockmap` | Instaladores versionados de macOS |
+| `latest-mac.yml` | Manifiesto de macOS con los ZIP de ambas arquitecturas |
+| `SHA512SUMS.txt` | Sumas de verificación de todos los archivos |
+
+Los nombres versionados no deben cambiar: las apps instaladas los encuentran a través de `latest*.yml`. El nombre del exe no lleva espacios porque GitHub los reemplaza al subir y `latest.yml` dejaría de coincidir. `appId` y `name` de `package.json` tampoco deben cambiar: identifican la instalación existente.
+
+## Publicar una versión
 
 ```bash
-git switch main
-git pull --rebase origin main
-```
-
-Si Git indica ramas divergentes o conflictos, resuélvelos primero. **No utilices `git reset --hard` ni `git push --force` como solución automática.**
-
-### 2. Actualizar la versión (solo si hace falta)
-
-```bash
-node -p 'require("./package.json").version'
-```
-
-Si todavía es una versión inferior a `1.0.16`:
-
-```bash
-npm version 1.0.16 --no-git-tag-version
-```
-
-Asegúrate de que `package.json` y `package-lock.json` tengan la misma versión.
-
-### 3. Validar antes de publicar
-
-```bash
-npm ci
-npm run check
-npm test
-npm run next:build
-npm run electron:compile
-```
-
-Las pruebas deben terminar satisfactoriamente antes de crear el tag. Si falla cualquier comando, corrige el problema antes de continuar.
-
-### 4. Crear el commit de versión (si hay cambios)
-
-```bash
+git switch main && git pull --rebase origin main
+npm version patch --no-git-tag-version          # o minor / major
 git add package.json package-lock.json
-git diff --cached
-git commit -m "chore(release): v1.0.16"
+git commit -m "chore(release): vX.Y.Z"
 git push origin main
+git tag -a vX.Y.Z -m "Venty vX.Y.Z"
+git push origin vX.Y.Z
+gh run watch -R Jesus123780/front-admin-storev2 "$(gh run list -R Jesus123780/front-admin-storev2 -w Release -L 1 --json databaseId -q '.[0].databaseId')"
 ```
 
-Si los archivos ya están versionados en `1.0.16` y no hay cambios, no necesitas crear un commit vacío.
-
-### 5. Crear el tag **sobre el commit correcto**
+Antes del tag conviene ejecutar `npm run check`, `npm test` y `npm run next:build`. Al terminar:
 
 ```bash
-git status
-git log -1 --oneline
-git tag --list 'v1.0.16'
+curl -sIL https://github.com/Jesus123780/front-admin-storev2/releases/latest/download/Venty-Windows-x64.exe | grep -E '^HTTP'
+curl -sL https://github.com/Jesus123780/front-admin-storev2/releases/latest/download/latest.yml | head -1
 ```
 
-Si el tag **no existe** y `HEAD` es exactamente el commit que quieres publicar:
+Luego instala en un equipo de prueba y valida arranque, backend, venta de prueba, datos locales y actualización desde la versión anterior.
+
+### Reintentar un tag
+
+Si el workflow falla **antes** de `publish`, no existe Release: corrige en `main` y vuelve a crear el tag sobre el commit nuevo.
 
 ```bash
-git tag -a v1.0.16 -m "Venty v1.0.16"
-git push origin v1.0.16
+git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z
+git tag -a vX.Y.Z -m "Venty vX.Y.Z" && git push origin vX.Y.Z
 ```
 
-Una vez publicado, no muevas ni sobrescribas el tag. El pipeline usa el código y workflow tal como quedaron en el commit etiquetado, no necesariamente el `main` más reciente.
-
-### 6. Validar la publicación
-
-1. Abre [GitHub Actions](https://github.com/Jesus123780/front-admin-storev2/actions).
-2. Inspecciona los workflows que se dispararon con `v1.0.16`.
-3. Abre [GitHub Releases](https://github.com/Jesus123780/front-admin-storev2/releases) y verifica el instalador Windows y `latest.yml`.
-4. Si ejecutaste macOS, descarga los artefactos de prueba desde Actions. **No esperes que aparezcan automáticamente en la Release con la configuración actual.**
-5. Instala en un equipo de prueba y valida arranque, backend, venta de prueba, datos locales y actualización desde una versión anterior.
-
-> Para una futura versión, sustituye `1.0.16` por el siguiente número en todos los pasos. No publiques una versión si los paquetes destinados a clientes no están completos.
+Si falló **dentro** de `publish` y quedó un borrador: `gh release delete vX.Y.Z -R Jesus123780/front-admin-storev2 --yes` y luego **Re-run failed jobs** en Actions (o recrea el tag). Si la Release ya se publicó como *latest*, no la reutilices: publica la versión siguiente.
 
 ## Actualizaciones automáticas
 
-En la aplicación **empaquetada** de Windows o macOS, `initializeAutoUpdater()` registra los canales IPC, verifica GitHub al arrancar y escucha eventos de `electron-updater`. Configuración actual:
+En la app **empaquetada**, `initializeAutoUpdater()` (`electron/src/services/autoUpdater.ts`) consulta GitHub al arrancar con `allowPrerelease = false`, `allowDowngrade = false` y `autoInstallOnAppQuit = false`. Los eventos llegan por `electron/src/preload.ts` al hook `useElectronUpdater` de `npm-pkg-hook` y a `src/components/ElectronUpdateModal/index.tsx`. En desarrollo (`app.isPackaged === false`) no se consulta nada.
 
-```ts
-autoUpdater.autoDownload = true
-autoUpdater.autoInstallOnAppQuit = false
-autoUpdater.allowPrerelease = false
-autoUpdater.allowDowngrade = false
-```
+- **Windows**: descarga automática y botón **Reiniciar e instalar** (`quitAndInstall`). Funciona sin firma de código; SmartScreen puede advertir en la primera instalación.
+- **macOS**: Squirrel.Mac solo instala actualizaciones de apps firmadas con Developer ID, y los paquetes son sin firma (`CSC_IDENTITY_AUTO_DISCOVERY=false`). Por eso en macOS la app **no descarga**: muestra la versión nueva y el botón **Descargar instalador** abre `Venty-Mac-<arch>.dmg` de la última Release; el usuario reemplaza la app a mano. Las instalaciones anteriores a este cambio no muestran el aviso. Al abrir por primera vez una app sin firma, macOS puede bloquearla: clic derecho → Abrir, o `xattr -cr /Applications/<app>.app`.
 
-**Flujo:** abrir Venty → `checkForUpdates()` → recibir `available` → descargar → recibir `downloading` y `downloaded` → mostrar modal → usuario confirma **Reiniciar e instalar** → `quitAndInstall(false, true)`.
+Pendiente: firma (Developer ID + notarización en macOS, certificado de código en Windows) para habilitar la instalación automática en macOS.
 
-Los eventos viajan por `electron/src/preload.ts` al hook `useElectronUpdater` de `npm-pkg-hook`, y de ahí a `src/components/ElectronUpdateModal/index.tsx`.
-
-Las comprobaciones reales están deshabilitadas en desarrollo (`app.isPackaged === false`); cambiar la versión de `package.json` mientras ejecutas `npm run dev` **no reproduce** una actualización real.
-
-### Requisitos para actualizar macOS
-
-- La versión instalada debe contener un actualizador habilitado para `darwin`. Las versiones antiguas que desactivaban macOS necesitarán **instalación manual inicial**.
-- La aplicación debe estar firmada de forma compatible y notarizada para distribución normal.
-- La Release debe contener metadatos y paquetes correctos para macOS, especialmente `latest-mac.yml` y los `.zip` correspondientes a las arquitecturas ofrecidas.
-- La actualización debe probarse desde una instalación previa real, no solo mostrando el modal de demostración.
-
-**Recomendación POS:** mantener la confirmación del usuario antes de reiniciar, para no interrumpir una venta. Añadir una comprobación periódica controlada sería una mejora futura, ya que el flujo actual comprueba al inicio.
+**Recomendación POS:** mantener la confirmación del usuario antes de reiniciar, para no interrumpir una venta.
 
 ## Problemas habituales
 
 | Síntoma | Causa probable | Qué revisar |
 | --- | --- | --- |
-| `Cannot find latest-mac.yml` / HTTP 404 | La Release solo tiene archivos de Windows o faltan assets Mac | Revisar **Releases → Assets** y el estado de publicación macOS |
-| Workflow Mac permanece `queued` | Etiqueta de runner no disponible/incorrecta o restricciones de capacidad | Usar `macos-15` para ARM64 y `macos-15-intel` para x64; revisar permisos/uso |
+| `Cannot find latest-mac.yml` / HTTP 404 | La app consulta una Release anterior a este workflow | Publicar una versión nueva con `release.yml` |
+| Job de macOS permanece `queued` o es rechazado | Runner no disponible (`macos-13` retirado; `macos-14` fue rechazado) | Usar `macos-latest` para arm64 y `macos-15-intel` para x64 |
+| `El tag vX no coincide con la versión de package.json` | Se etiquetó sin subir la versión | Borrar el tag, `npm version`, commit y volver a etiquetar (ver *Reintentar un tag*) |
+| `La release vX ya existe` | Tag reutilizado | Si es un borrador, `gh release delete`; si está publicada, usar la versión siguiente |
+| `Not Found` en el checkout de un repo hermano | El repo pasó a privado o el token no lo incluye | Token fine-grained con ese repo (ver *Token y secretos*) |
+| `Bad credentials` | El secreto contiene otro texto (espacios, salto de línea) | Volver a guardarlo con `pbpaste \| tr -d '[:space:]' \| gh secret set …` |
+| `refusing to allow … to create or update workflow` al hacer push | Falta el scope `workflow` | `gh auth refresh -h github.com -s workflow` |
+| `Falta …` en el job `publish` | Un job de compilación no generó un archivo | Revisar el job correspondiente; no se publica nada incompleto |
 | Errores de actualización demasiado técnicos | Se muestra literalmente el error IPC | Mostrar mensaje amigable en UI y conservar detalle en `electron-log` |
 | Error `Unknown regular expression flags` | Regex mal escapada en TSX | Evitar expresiones mal escapadas; verificar `npm run next:build` |
 | `git pull` informa ramas divergentes | Commits locales y remotos distintos | Revisar `git status`; decidir `git pull --rebase origin main` si corresponde |
 | No aparece el modal en desarrollo | `app.isPackaged === false` | Probar un paquete instalado o el modo preview de UI |
 | Se abre Electron pero falla el backend | Ejecutable faltante/incompatible o dependencia nativa | Verificar arquitectura, `extraResources`, permisos y logs |
-| El build Mac termina pero no hay Release Mac | `--publish never` | Implementar pipeline de publicación firmado y coordinado |
 | `npm run next:build` termina sin alertas de tipos | TypeScript/ESLint ignorados en el build | Ejecutar `npm run check` por separado |
 
 Para ver la arquitectura actual y los errores del actualizador, consulta `electron/src/services/autoUpdater.ts`. Los mensajes técnicos completos se registran con `electron-log`; la interfaz debe mostrar descripciones comprensibles para usuarios finales.
@@ -449,7 +423,7 @@ Para ver la arquitectura actual y los errores del actualizador, consulta `electr
 - Prueba upgrades con **datos no productivos** y realiza copias de seguridad; Venty es un sistema de punto de venta.
 - Evita reutilizar tags, sobrescribir Releases activas y desplegar una actualización que cierre la caja durante una operación.
 - La compatibilidad del backend empaquetado debe validarse por arquitectura, particularmente si incluye dependencias nativas.
-- En despliegues futuros, considera fijar el commit del backend para asegurar reproducibilidad; actualmente los workflows hacen checkout de `main` del backend.
+- Para reproducibilidad, fija el backend con la variable `BACKEND_REF` (tag o commit); por defecto se usa `main`.
 
 ---
 
