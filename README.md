@@ -351,6 +351,10 @@ Los nombres versionados no deben cambiar: las apps instaladas los encuentran a t
 
 ## Publicar una versión
 
+Publicar una release basta para actualizar todo: la landing ([pos-landing](https://pos-landing.juvinaojesusd.workers.dev), repo privado `Jesus123780/pos-landing`) enlaza `releases/latest/download/<nombre fijo>` y lee la versión de la última release, así que **no se vuelve a desplegar**.
+
+El tag debe ser exactamente `v` + `version` de `package.json`; si no coincide, el workflow se detiene antes de compilar.
+
 ```bash
 git switch main && git pull --rebase origin main
 npm version patch --no-git-tag-version          # o minor / major
@@ -370,6 +374,19 @@ curl -sL https://github.com/Jesus123780/front-admin-storev2/releases/latest/down
 ```
 
 Luego instala en un equipo de prueba y valida arranque, backend, venta de prueba, datos locales y actualización desde la versión anterior.
+
+### Qué pasa después del tag
+
+1. El workflow **Release** compila Windows x64, macOS arm64 y macOS x64 (puede tardar más de una hora).
+2. Crea la release como **borrador** con instaladores fijos y versionados, `latest.yml`, `latest-mac.yml` y `.blockmap`.
+3. Solo con todo subido la marca como **latest**. Desde ese momento:
+   - **Landing**: los botones descargan la versión nueva y la página muestra el número nuevo. El navegador guarda la versión 10 minutos en `sessionStorage` y el valor inicial es el del último despliegue de la landing, así que puede verse la anterior un rato.
+   - **Windows**: la app instalada detecta la versión, la descarga y ofrece **Reiniciar e instalar**.
+   - **macOS**: la app avisa y **Descargar instalador** abre el dmg nuevo; la instalación es manual (sin firma de Apple).
+
+Solo hace falta volver a desplegar la landing si cambia su contenido (`npm run build && npx wrangler deploy --assets=./dist --name pos-landing --compatibility-date 2026-12-01` en el repo de la landing).
+
+> **v1.0.18** se publicó con el workflow anterior: las copias de nombre fijo de esa release se subieron a mano. Una release publicada sin `release.yml` no tiene esos archivos y los botones de la landing devuelven 404.
 
 ### Reintentar un tag
 
