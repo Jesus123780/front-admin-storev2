@@ -12,6 +12,7 @@ import { minorDecimal } from '../refunds/refundMoney'
 import styles from '../refunds/Refunds.module.css'
 import { taxPortionRows } from '../taxPortionRows'
 import { FISCAL_LABELS, PHASE_LABELS } from './cancellationFlow'
+import local from './CancellationsPage.module.css'
 
 /** Efectivo cotizado por el servidor para «todo lo restante» con la caja elegida. */
 export interface CancellationQuote { amountMinor: string, cashMinor: string }
@@ -111,15 +112,17 @@ export function CancellationSummary (props: CancellationSummaryProps) {
     text('fiscal', 'Documento fiscal', FISCAL_LABELS[view.fiscalStatus ?? ''] ?? 'Sin evaluar')
   ]
   return <section className={styles.summary} aria-labelledby='cancellation-summary-heading'>
-    <header className={styles.summaryHeader}>
-      <p className={styles.summaryEyebrow}>Liquidación de la cancelación</p>
-      <h2 id='cancellation-summary-heading' ref={headingRef} tabIndex={-1} className={styles.summaryTitle}>Resumen</h2>
-    </header>
-    <div className={styles.summaryHero}>
-      {/* Sin operación autorizable no se muestra un importe: no es un reembolso garantizado. */}
-      {amount === null && !view.canRequest
-        ? <p role='status' className={styles.summaryHeroNote}><strong>Sin devolución automática</strong><span>{caption}</span></p>
-        : <AmountHighlight label='El cliente recibirá' amount={minorDecimal(amount)} caption={caption} tone='neutral' size='lg' live />}
+    <div className={local.summaryTop}>
+      <header className={styles.summaryHeader}>
+        <p className={styles.summaryEyebrow}>Liquidación de la cancelación</p>
+        <h2 id='cancellation-summary-heading' ref={headingRef} tabIndex={-1} className={styles.summaryTitle}>Resumen</h2>
+      </header>
+      <div className={styles.summaryHero}>
+        {/* Sin operación autorizable no se muestra un importe: no es un reembolso garantizado. */}
+        {amount === null && !view.canRequest
+          ? <p role='status' className={styles.summaryHeroNote}><strong>Sin devolución automática</strong><span>{caption}</span></p>
+          : <AmountHighlight label='El cliente recibirá' amount={minorDecimal(amount)} caption={caption} tone='neutral' size='lg' live />}
+      </div>
     </div>
     <button type='button' className={styles.detailsToggle} aria-expanded={detailsOpen} aria-controls='cancellation-summary-details' onClick={onToggleDetails}>
       {detailsOpen ? 'Ocultar detalle' : 'Ver detalle del resumen'}

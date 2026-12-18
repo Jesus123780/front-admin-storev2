@@ -1,6 +1,6 @@
 import { ROUTES } from 'pkg-components'
 
-const EXTRA_ROUTES = ['/verify-email', '/login/password', '/login/qr']
+const EXTRA_ROUTES = ['/verify-email', '/login/email', '/login/password', '/login/qr']
 
 let cached: Set<string> | null = null
 

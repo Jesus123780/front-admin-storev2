@@ -85,7 +85,8 @@ export interface DateRangeValue {
   toDate: Date
 }
 export type OrdersLayout = 'list' | 'columns'
-export type OrdersSort = 'newest' | 'oldest' | 'amount-desc' | 'amount-asc'
+/** manual: the position people gave each card on the board (unplaced cards by date, newest first). */
+export type OrdersSort = 'manual' | 'newest' | 'oldest' | 'amount-desc' | 'amount-asc'
 export type OrdersPreset = 'today' | 'yesterday' | '7days' | '30days' | 'custom'
 
 export interface OrderDetailsState {

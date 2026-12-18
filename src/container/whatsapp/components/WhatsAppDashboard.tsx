@@ -6,9 +6,12 @@ import {
   MAX_WHATSAPP_TEXT_LENGTH,
   useStore,
   useStoreWhatsappMessaging,
+  useWhatsappIncomingMessages,
+  useWhatsappOutgoingMessages,
   useWhatsappSenders,
   useWhatsappSessionActions,
   whatsappImageProblem,
+  type WhatsappIncomingMessage,
   type WhatsappSender
 } from 'npm-pkg-hook'
 import {
@@ -27,7 +30,6 @@ import {
   type FormEvent,
   useContext,
   useEffect,
-  useRef,
   useState
 } from 'react'
 
@@ -52,6 +54,8 @@ const PROGRESS_POLL_MS = 3000
 
 /** Without a live realtime channel, poll so a dropped session and new counters still show up. */
 const FALLBACK_POLL_MS = 15000
+/** Text shown in a sent-message toast before it is cut. */
+const MAX_NOTICE_TEXT = 120
 
 const errorText = (error: unknown, fallback: string): string => {
   const graphQLErrors = (error as { graphQLErrors?: Array<{ message?: string }> })?.graphQLErrors
@@ -150,22 +154,24 @@ export default function WhatsAppDashboard() {
 
   const totalStat = incomingStat !== null && outgoingStat !== null ? incomingStat + outgoingStat : null
 
-  // Notifies new activity, never on the first reading of a session (store or session change resets it).
-  const lastStats = useRef<{ senderId: string, incoming: number, outgoing: number } | null>(null)
+  // One toast per message, with the contact (name or number) and the text.
+  const notifyMessage = (title: string, message: WhatsappIncomingMessage): void => {
+    const contact = message.senderName ?? (message.phone ? `+${message.phone}` : 'Contacto')
+    const text = message.text.length > MAX_NOTICE_TEXT ? `${message.text.slice(0, MAX_NOTICE_TEXT)}…` : message.text
+    sendNotification?.({ title, description: `${contact}: ${text}`, backgroundColor: 'success' })
+  }
 
-  const senderId = sender?.id ?? null
+  useWhatsappIncomingMessages({
+    storeId,
+    skip: !storeId || !canManageStoreWhatsapp,
+    onMessage: (message) => { notifyMessage('Nuevo mensaje entrante', message) }
+  })
 
-  useEffect(() => {
-    if (senderId === null || incomingStat === null || outgoingStat === null) { return }
-    const next = { senderId, incoming: incomingStat, outgoing: outgoingStat }
-    const previous = lastStats.current
-    lastStats.current = next
-    if (previous?.senderId !== next.senderId) { return }
-    const incoming = next.incoming - previous.incoming
-    const outgoing = next.outgoing - previous.outgoing
-    if (incoming > 0) { sendNotification?.({ title: incoming === 1 ? 'Nuevo mensaje entrante' : `${incoming} nuevos mensajes entrantes`, description: 'WhatsApp del comercio', backgroundColor: 'success' }) }
-    if (outgoing > 0) { sendNotification?.({ title: outgoing === 1 ? 'Nuevo mensaje saliente' : `${outgoing} nuevos mensajes salientes`, description: 'WhatsApp del comercio', backgroundColor: 'success' }) }
-  }, [senderId, incomingStat, outgoingStat, sendNotification])
+  useWhatsappOutgoingMessages({
+    storeId,
+    skip: !storeId || !canManageStoreWhatsapp,
+    onMessage: (message) => { notifyMessage('Nuevo mensaje saliente', message) }
+  })
 
   const statusPending = loading && !sender
 

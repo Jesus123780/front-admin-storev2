@@ -9,12 +9,20 @@ const isMacOS = process.platform === 'darwin';
 
 const npmCommand = isWindows ? 'npx.cmd' : 'npx';
 
+// `--turbo` (script next:dev:turbo): compila con Turbopack en vez de webpack. Usa su propio
+// directorio de build para poder convivir con un `next dev` de webpack abierto.
+const useTurbopack = process.argv.includes('--turbo');
+const nextArgs = ['next', 'dev', '-p', String(PORT), ...(useTurbopack ? ['--turbopack'] : [])];
+const serverEnv = useTurbopack && !process.env.NEXT_DIST_DIR
+  ? { ...process.env, NEXT_DIST_DIR: '.next-turbo' }
+  : process.env;
+
 const server = spawn(
   npmCommand,
-  ['next', 'dev', '-p', String(PORT)],
+  nextArgs,
   {
     stdio: 'inherit',
-    env: process.env,
+    env: serverEnv,
     shell: false,
   },
 );
@@ -83,6 +91,7 @@ const waitOn = spawn(
  * espere la compilación bajo demanda. POS_DEV_WARMUP=false lo desactiva;
  * POS_DEV_WARMUP_ROUTES="/a,/b" reemplaza la lista.
  */
+// Las más usadas; no más que onDemandEntries.pagesBufferLength (10) o se descartan antes de usarlas.
 const DEFAULT_WARMUP_ROUTES = [
   '/dashboard',
   '/orders',
@@ -90,12 +99,6 @@ const DEFAULT_WARMUP_ROUTES = [
   '/tables',
   '/inventory',
   '/categories',
-  '/configuration',
-  '/finance/cash',
-  '/finance/taxes',
-  '/analytics/dashboard',
-  '/suppliers',
-  '/rewards',
 ];
 
 async function warmUpRoutes() {

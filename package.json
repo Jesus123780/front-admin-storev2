@@ -215,6 +215,7 @@
     "lint:fix": "eslint . --fix",
     "next:build": "next build",
     "next:dev": "node electron/src/start.next-dev.js",
+    "next:dev:turbo": "node electron/src/start.next-dev.js --turbo",
     "next:lint": "next lint",
     "next:start": "next start",
     "postinstall": "electron-builder install-app-deps",

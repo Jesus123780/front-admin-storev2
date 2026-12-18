@@ -28,7 +28,9 @@ import { Context } from '../../context/Context'
 import { backendBaseUrl, isDesktopBackendUnavailable } from '../../utils/network/backendUrl'
 import { buildSessionCookies, type SessionResponseData } from '../../utils/session/buildSessionCookies'
 import { safeNextPath, withNext } from '../../utils/session/nextPath'
+import { queueSessionNotice } from '../../utils/session/sessionNotice'
 import { useSetSession } from '../../utils/session/useSetSession'
+import { waitForBroker } from './brokerPopup'
 import styles from './styles.module.css'
 
 const AUTH_ENDPOINT = '/api/auth'
@@ -174,7 +176,7 @@ export const Login: React.FC<LoginProps> = () => {
   const [handleRegisterDeviceUser] = useRegisterDeviceUser()
 
   const {
-    setAlertBox,
+    deleteToast,
     isElectron,
     sendNotification
   } = useContext(Context)
@@ -190,6 +192,8 @@ export const Login: React.FC<LoginProps> = () => {
     useState(false)
 
   const loginInProgressRef = useRef(false)
+  const cancelLogin = useRef<(() => void) | null>(null)
+  useEffect(() => () => cancelLogin.current?.(), [])
 
   const [googleCodePending, setGoogleCodePending] =
     useState(false)
@@ -218,18 +222,13 @@ export const Login: React.FC<LoginProps> = () => {
     (error: unknown) => {
       const message = getFriendlyErrorMessage(error)
 
-      setAlertBox({
-        message,
-        color: 'error'
-      })
-
       sendNotification({
         title: 'No fue posible iniciar sesión',
         description: message,
         backgroundColor: 'error'
       })
     },
-    [sendNotification, setAlertBox]
+    [sendNotification]
   )
 
   /**
@@ -325,16 +324,7 @@ export const Login: React.FC<LoginProps> = () => {
         // Continue because the session has already been established.
       }
 
-      // A successful login also clears the previous expiration notice.
-      if (typeof window !== 'undefined') {
-        window.sessionStorage.removeItem(
-          'app.session.expired'
-        )
-
-        window.sessionStorage.removeItem(
-          'app.session.logout-handled'
-        )
-      }
+      queueSessionNotice('login')
 
       // Return to a pending invitation when the login started there.
       const destination = safeNextPath() ?? (storeId
@@ -391,7 +381,29 @@ export const Login: React.FC<LoginProps> = () => {
     loginInProgressRef.current = true
     setElectronAuthPending(isElectron)
     setGoogleCodePending(!isElectron)
-    sendNotification({ title: 'Iniciando sesión', description: 'Completa la autenticación en Google.', backgroundColor: 'warning' })
+    const controller = new AbortController()
+    const { signal } = controller
+    let closedByUser = false
+    // Allow a final postMessage from Google to arrive before treating closure as cancellation.
+    let closedAt = 0
+    const monitor = authWindow && window.setInterval(() => {
+      if (!authWindow.closed) {return}
+      closedAt ||= Date.now()
+      if (Date.now() - closedAt >= 300) {
+        closedByUser = true
+        controller.abort()
+      }
+    }, 250)
+    const progress = sendNotification({ title: 'Iniciando sesión', description: 'Completa la autenticación en Google.', backgroundColor: 'warning' })
+    const stopWaiting = () => {
+      if (monitor !== null) {window.clearInterval(monitor)}
+      if (progress) {deleteToast(progress)}
+      if (authWindow && !authWindow.closed) {authWindow.close()}
+    }
+    cancelLogin.current = () => {
+      controller.abort()
+      stopWaiting()
+    }
     const run = async (): Promise<void> => {
       const backend = backendBaseUrl()
       if (!backend) {throw new Error('Backend URL is not configured')}
@@ -410,6 +422,7 @@ export const Login: React.FC<LoginProps> = () => {
       const deviceId = await getDeviceId()
       if (!deviceId) {throw new Error('No pudimos identificar este dispositivo. Inténtalo nuevamente.')}
       const startResponse = await fetch(`${backend}${AUTH_ENDPOINT}/identity/start`, {
+        signal,
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           deviceId,
@@ -427,7 +440,7 @@ export const Login: React.FC<LoginProps> = () => {
         if (Number.isFinite(retryAfter) && retryAfter > 0) {
           setRetrySeconds(Math.ceil(retryAfter))
           setRetryDeadline(Date.now() + retryAfter * 1000)
-          authWindow?.close()
+          sendNotification({ title: 'Demasiados intentos', description: 'Espera a que termine la cuenta regresiva para volver a ingresar con Google.', backgroundColor: 'warning' })
           return
         }
       }
@@ -442,7 +455,12 @@ export const Login: React.FC<LoginProps> = () => {
             return await new Promise<{ transactionId: string, assertion: string } | null>((resolve, reject) => {
               const cleanup = () => {
                 clearTimeout(timeout)
+                signal.removeEventListener('abort', cancel)
                 ipc.removeListener('auth-broker:result', listener)
+              }
+              const cancel = () => {
+                cleanup()
+                resolve(null)
               }
               const timeout = setTimeout(() => {
                 cleanup()
@@ -458,6 +476,7 @@ export const Login: React.FC<LoginProps> = () => {
                 }
                 resolve({ transactionId: result.transactionId, assertion: result.assertion })
               }
+              signal.addEventListener('abort', cancel)
               ipc.on('auth-broker:result', listener)
               void ipc.invoke('auth-broker:open', authorizationUrl).catch(error => {
                 cleanup()
@@ -465,34 +484,23 @@ export const Login: React.FC<LoginProps> = () => {
               })
             })
           })()
-        : await new Promise<{ transactionId: string, assertion: string } | null>((resolve) => {
-            if (!authWindow) {resolve(null); return}
-            const brokerOrigin = new URL(authorizationUrl).origin
-            const timeout = setTimeout(() => {
-              window.removeEventListener('message', listener)
-              resolve(null)
-            }, 540_000)
-            const listener = (event: MessageEvent<unknown>): void => {
-              if (event.origin !== brokerOrigin || event.source !== authWindow) {return}
-              const payload = event.data as { type?: unknown, transactionId?: unknown, status?: unknown, assertion?: unknown }
-              if (payload?.type !== 'auth-broker-result' || payload.transactionId !== transactionId) {return}
-              clearTimeout(timeout)
-              window.removeEventListener('message', listener)
-              authWindow.close()
-              if (payload.status !== 'success' || typeof payload.assertion !== 'string') {resolve(null); return}
-              resolve({ transactionId, assertion: payload.assertion })
-            }
-            window.addEventListener('message', listener)
-            authWindow.location.replace(authorizationUrl)
-          })
+        : authWindow ? await waitForBroker(authWindow, authorizationUrl, transactionId, signal) : null
+      signal.throwIfAborted()
+      stopWaiting()
+      cancelLogin.current = null
       if (!result) {throw new Error('La autenticación fue cancelada o venció. Inténtalo nuevamente.')}
       loginInProgressRef.current = false
       await responseGoogle({ kind: 'broker', transactionId: result.transactionId, assertion: result.assertion })
     }
     void run().catch(error => {
-      authWindow?.close()
-      notifyLoginError(error)
+      if (closedByUser) {
+        sendNotification({ title: 'Ingreso cancelado', description: 'Cerraste la ventana de Google. Puedes volver a intentarlo.', backgroundColor: 'warning' })
+      } else if (!signal.aborted) {
+        notifyLoginError(error)
+      }
     }).finally(() => {
+      if (cancelLogin.current) {stopWaiting()}
+      cancelLogin.current = null
       loginInProgressRef.current = false
       setElectronAuthPending(false)
       setGoogleCodePending(false)

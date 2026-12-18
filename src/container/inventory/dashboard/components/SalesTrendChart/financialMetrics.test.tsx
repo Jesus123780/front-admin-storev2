@@ -182,6 +182,7 @@ jest.mock('pkg-components', () => {
     StatusTag: ({ label }: { label: string }) => <span data-testid='status-tag'>{label}</span>,
     Table: ({ data, renderBody, titles }: { data: unknown[], renderBody: (data: unknown[], titles: unknown[], first: number) => React.ReactNode[], titles: unknown[] }) => <div role='table'>{renderBody(data, titles, 0)}</div>,
     TableCell: ({ children }: { children: React.ReactNode }) => <div role='cell'>{children}</div>,
+    Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     Text: ({ children }: { children: React.ReactNode }) => <span>{children}</span>
   }
 })
@@ -423,7 +424,7 @@ describe('rentabilidad por producto / categoría', () => {
     }
     renderChart()
     expect(lastProfitabilityOptions()).toMatchObject({ dimension: 'PRODUCT', order: 'PROFIT_DESC', limit: 10, offset: 0 })
-    expect(screen.getAllByTestId('status-tag').map((tag) => tag.textContent)).toEqual(['Bajo el costo', 'Costo incompleto'])
+    expect(screen.getAllByTestId('status-tag').map((tag) => tag.textContent)).toEqual(['Bajo costo', 'Sin costo'])
     // Un costo desconocido es «—», no 0 ni «$0».
     const bread = screen.getByText('Pan').closest('[role="cell"]')?.parentElement as HTMLElement
     expect(within(bread).getAllByText('—').length).toBeGreaterThanOrEqual(4)

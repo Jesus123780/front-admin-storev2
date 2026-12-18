@@ -232,7 +232,6 @@ export const CreateSales = ({
   const submittedPrintPlan = useRef<ReceiptPrintPlan | null>(null)
   const [printInfo, setPrintInfo] = useState<(ReceiptPrintPlan & { code: string, status: ReceiptPrintStatus }) | null>(null)
   const downloadLockRef = useRef(false)
-  const [dataClientes, { loading: loadingClients }] = useGetClients()
   const [isPrinting, setIsPrinting] = useState(false)
   const componentRef = useRef<HTMLDivElement | null>(null)
   const promiseResolveRef = useRef<(() => void) | null>(null)
@@ -462,6 +461,15 @@ export const CreateSales = ({
       if (plan.automatic) { void printConfirmedSale(saleCode) }
     }
   })
+
+  // Clientes (hasta 100): solo hacen falta en el panel de cobro o si la venta ya trae cliente.
+  // Antes se pedían al montar el POS y competían con el catálogo en la primera carga.
+  const needClients = openAside || Boolean(values?.cliId)
+  const [clientsRequested, setClientsRequested] = useState(false)
+  useEffect(() => {
+    if (needClients) { setClientsRequested(true) }
+  }, [needClients])
+  const [dataClientes, { loading: loadingClients }] = useGetClients({ skip: !(clientsRequested || needClients) })
 
   const hasCartItems = Boolean(data?.PRODUCT?.length)
   useEffect(() => {
@@ -697,8 +705,11 @@ export const CreateSales = ({
   }), [commitmentLocator, commitmentLoading, commitmentError, can, releaseAnomalies])
   const tableHref = useCallback((tableId: string) => `/tables?table=${encodeURIComponent(tableId)}`, [])
 
+  // Hasta publicar npm-pkg-hook, el tipo empaquetado aún no declara loadingCategories.
+  const loadingCategories = (salesExtras as { loadingCategories?: boolean }).loadingCategories === true
   const restPropsSliderCategory = {
     data: datCat,
+    loading: loadingCategories,
     handleChangeCheck,
     // Link «Ver categorías» solo para quien puede abrir el listado (mismo permiso que la ruta).
     manageHref: can('categories') ? '/categories' : undefined,
@@ -1275,7 +1286,10 @@ export const CreateSales = ({
     handleDownLoad
   }
 
-  const { data: dataFilter, buildVariables } = useFilterConfigs()
+  // La configuración de filtros solo se usa dentro del modal de filtros: se pide al abrirlo.
+  const [filtersRequested, setFiltersRequested] = useState(false)
+  const handleOpenFilters = useCallback(() => { setFiltersRequested(true) }, [])
+  const { data: dataFilter, buildVariables } = useFilterConfigs({ skip: !filtersRequested })
   const [activeFilter, setActiveFilter] = useState(0)
   const commentZIndex = useModalLayer(Boolean(openCommentModal))
 
@@ -1302,6 +1316,7 @@ export const CreateSales = ({
 
   const filterProps = {
     activeFilter,
+    onOpenFilters: handleOpenFilters,
     setActiveFilter,
     dataFilter,
     onApplyFilters: handleApplyFiltersFromModal,
@@ -1576,6 +1591,11 @@ export const CreateSales = ({
         isLoading={isLoading}
         isSubmittingSale={paymentBusy || pendingRecovery || isOpeningCash}
         loadingClients={loadingClients}
+        // Marcadores: el nombre del cliente elegido y los medios de pago mientras se consultan (la caja o
+        // la política del turno; en ambos casos useSales entrega la lista vacía). Solo con tienda: sin
+        // storeId la caja no arranca y known nunca llega.
+        clientLoading={Boolean(values?.cliId) && loadingClients && !client?.clientName}
+        paymentMethodsLoading={Boolean(dataStore?.idStore) && !cashControl.error && (!cashControl.known || cashSessionPaymentPolicy.loading) && paymentMethods.length === 0}
         loadingProduct={loadingProduct}
         numberFormat={numberFormat}
         onClick={(producto) => {

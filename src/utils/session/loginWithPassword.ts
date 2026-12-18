@@ -69,7 +69,7 @@ export const loginWithPassword = async ({
   idStore?: string | null
 }) => {
   const BACKEND_URL = backendBaseUrl()
-  if (!BACKEND_URL) {throw new Error('Backend URL is not configured')}
+  if (!BACKEND_URL) {throw new Error('El servicio de acceso no está configurado.')}
 
   const response = await fetchJson(`${BACKEND_URL}/api/auth/password`, {
     method: 'POST',
@@ -78,6 +78,9 @@ export const loginWithPassword = async ({
     body: JSON.stringify({ email: email.trim().toLowerCase(), password, idStore: idStore ?? undefined })
   }).catch((error: unknown) => {
     const { data, response } = (error ?? {}) as { data?: PasswordLoginResponse, response?: { status?: number } }
+    if (!response && !data) {
+      throw new PasswordLoginError('No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.', 'OTHER')
+    }
     throw loginErrorFrom(response?.status, data)
   }) as PasswordLoginResponse
 

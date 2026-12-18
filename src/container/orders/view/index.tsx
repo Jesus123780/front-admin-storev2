@@ -3,6 +3,7 @@
 import { useApolloClient } from '@apollo/client'
 import { useSearchParams } from 'next/navigation'
 import {
+  type OrderBoardSortMode,
   SALES_LIST_PAGE,
   useFinancialPaymentMethods,
   useGetSale,
@@ -13,6 +14,7 @@ import {
   useOrderStatusTypes,
   useOrderWorkflowActions,
   usePrintSaleTicket,
+  useSetOrderBoardColumnSort,
   useStoreTables
 } from 'npm-pkg-hook'
 import type { ReportDatePresetKey } from 'pkg-components'
@@ -30,13 +32,13 @@ import { Context } from '@/context/Context'
 
 import { useAccess } from '../../../context/AccessContext'
 import { useRefreshOnSales } from '../../../hooks/useRefreshOnSales'
+import { useOrderReceiptPdf } from '../report/useOrderReceiptPdf'
 import type {
   DateRangeValue,
   OrderRecord,
   OrdersLayout,
   OrdersSort
 } from '../types'
-import { exportOrderPdf } from '../utils/exportOrderPdf'
 import {
   extractSale,
   formatOrderDate,
@@ -57,7 +59,7 @@ import {
 } from './components/OrdersStates'
 import { OrdersSummary } from './components/OrdersSummary'
 import { OrdersToolbar } from './components/OrdersToolbar'
-import { useBoardMoves } from './hooks/useBoardMoves'
+import { type BoardPosition, useBoardMoves } from './hooks/useBoardMoves'
 import { useSaleDetail } from './hooks/useSaleDetail'
 import { useSaleParamSync } from './hooks/useSaleParamSync'
 import {
@@ -88,7 +90,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
 
   // ---------------------------------------------------------------- view state
   const [layout, setLayout] = useState<OrdersLayout>('columns')
-  const [sort, setSort] = useState<OrdersSort>('newest')
+  const [sort, setSort] = useState<OrdersSort>('manual')
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   /** Filter by board column id (never by status name). */
@@ -123,6 +125,8 @@ export function OrdersView ({ query }: OrdersViewProps) {
     detail, historyOpen, historyRequest, openSale, openHistory, changeHistoryOpen, hideSale, closeSale
   } = useSaleDetail({ fetchSale, syncQuery: syncSaleQuery })
   const [handlePrintSale] = usePrintSaleTicket()
+  // Mismo PDF que el detalle de la orden (informe completo de la venta).
+  const { download: downloadOrderReport } = useOrderReceiptPdf()
   const { moveOrder } = useMoveOrderOnBoard()
   const { reorderStatuses } = useOrderWorkflowActions()
   const { canOperation, storeId } = useAccess()
@@ -150,6 +154,9 @@ export function OrdersView ({ query }: OrdersViewProps) {
       .map(table => ({ tableId: String(table.tableId), tableName: String(table.tableName) }))
   }, [storeTablesData])
   const board = useOrderBoardColumns()
+  const { setColumnSort } = useSetOrderBoardColumnSort()
+  const canSortColumns = canOperation('setOrderBoardColumnSort')
+  const [savingSortColumnId, setSavingSortColumnId] = useState<string | null>(null)
   // One catalog query (no polling) to name each order's payment method on cards and rows.
   const paymentMethods = useFinancialPaymentMethods(true, false)
   const paymentNames = useMemo(() => new Map((paymentMethods.data?.getFinancialPaymentMethods ?? []).map(method => [String(method.payId), method.name])),
@@ -207,7 +214,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
     return apollo.cache.modify({ id, fields: { boardStatusId: () => columnId, boardColumnId: () => columnId } })
   }, [apollo])
 
-  const { orders, pendingCodes, move: handleBoardMove } = useBoardMoves({
+  const { orders, pendingCodes, lastMoved, move: handleBoardMove } = useBoardMoves({
     columns,
     serverOrders,
     fetching: loading,
@@ -225,6 +232,43 @@ export function OrdersView ({ query }: OrdersViewProps) {
       })
     }
   })
+
+  /** Stage card order (store setting): saved, then columns and cards reloaded in the new order. */
+  const changeColumnSort = useCallback(async (columnId: string, mode: OrderBoardSortMode) => {
+    setSavingSortColumnId(columnId)
+    try {
+      let message: string
+      try {
+        message = await setColumnSort(columnId, mode)
+      } catch (error) {
+        sendNotification({ title: 'No se guardó el orden', description: error instanceof Error ? error.message : 'Intenta nuevamente.', backgroundColor: 'error' })
+        return
+      }
+      // Saved: a failed reload must not say otherwise.
+      try {
+        await Promise.all([board.refetch(), refetch()])
+        sendNotification({ title: 'Orden de la etapa', description: message, backgroundColor: 'success' })
+      } catch {
+        sendNotification({ title: 'Orden de la etapa', description: `${message} No se pudo recargar el tablero: actualiza la página para verlo.`, backgroundColor: 'warning' })
+      }
+    } finally {
+      setSavingSortColumnId(null)
+    }
+  }, [setColumnSort, board, refetch, sendNotification])
+
+  /**
+   * Board drop. Reordering inside a column only means something in «Orden de cada etapa»: in another
+   * view the neighbours follow that view's order (not a valid position), so the drop only switches the
+   * view and nothing is saved. A column change keeps its drop position only in that order (otherwise by date).
+   */
+  const moveOnBoard = useCallback((code: string, from: string, to: string, position?: BoardPosition) => {
+    if (from === to && sort !== 'manual') {
+      setSort('manual')
+      sendNotification({ title: 'Orden de cada etapa', description: 'El tablero ahora muestra el orden de cada etapa. No se cambió la posición: arrastra de nuevo para organizarla.', backgroundColor: 'warning' })
+      return
+    }
+    void handleBoardMove(code, from, to, sort === 'manual' ? position : undefined)
+  }, [sort, handleBoardMove, sendNotification])
 
   const model = useMemo(() => buildOrderBoard(orders, columns, statuses, { selectedColumnIds: activeColumnFilter, sort }),
     [orders, columns, statuses, activeColumnFilter, sort])
@@ -285,7 +329,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
   const handleReorderColumn = useCallback(async (columnId: string, toIndex: number) => {
     const internalCount = columns.filter(isReorderableColumn).length
     if (toIndex >= internalCount) {
-      sendNotification({ title: 'Columna ubicada al final de las internas', description: 'CONCLUIDA, DEVUELTAS y RECHAZADA siempre van al final: son columnas financieras.', backgroundColor: 'warning' })
+      sendNotification({ title: 'Etapa ubicada al final', description: 'Las etapas solo se ordenan entre sí; la situación financiera tiene su propio panel.', backgroundColor: 'warning' })
     }
     const next = reorderInternalColumns(columns, columnId, toIndex)
     if (!next) { return }
@@ -311,7 +355,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
     setSearch('')
     setDebouncedSearch('')
     setSelectedColumns([])
-    setSort('newest')
+    setSort('manual')
     setPreset('today')
     setRange(presetRange('today'))
   }, [])
@@ -370,19 +414,23 @@ export function OrdersView ({ query }: OrdersViewProps) {
     }
   }, [sendNotification])
 
-  // Always the current sale: a cached snapshot could carry an outdated financial state.
+  // El informe consulta la venta actual: una copia en caché podría traer un estado financiero viejo.
+  // Ref síncrono: dos clics en el mismo frame leen el mismo estado del closure y pasarían ambos.
+  const downloadLock = useRef(false)
   const downloadPdf = useCallback(async (code: string) => {
-    if (downloadingCode) { return }
+    if (downloadLock.current) { return }
+    downloadLock.current = true
     setDownloadingCode(code)
     try {
-      await exportOrderPdf(await fetchSale(code))
-      sendNotification({ title: 'PDF generado', description: `Comprobante de ${code} disponible para descargar.`, backgroundColor: 'success' })
+      if (!(await downloadOrderReport(code))) { return }
+      sendNotification({ title: 'PDF descargado', description: `Detalle completo de la venta #${code} guardado en tu dispositivo.`, backgroundColor: 'success' })
     } catch (error) {
-      sendNotification({ title: 'No se pudo generar el PDF', description: error instanceof Error ? error.message : 'Intenta nuevamente.', backgroundColor: 'error' })
+      sendNotification({ title: 'Comprobante no disponible', description: error instanceof Error ? error.message : 'No fue posible generar el PDF.', backgroundColor: 'error' })
     } finally {
+      downloadLock.current = false
       setDownloadingCode(null)
     }
-  }, [downloadingCode, fetchSale, sendNotification])
+  }, [downloadOrderReport, sendNotification])
 
   // ---------------------------------------------------------------------- view
   const chips = columns.map(column => ({
@@ -447,7 +495,8 @@ export function OrdersView ({ query }: OrdersViewProps) {
                         canReorder={canReorderColumns && activeColumnFilter.length === 0}
                         paymentNames={paymentNames}
                         pendingCodes={pendingCodes}
-                        onMove={(code, from, to) => { void handleBoardMove(code, from, to) }}
+                        lastMoved={lastMoved}
+                        onMove={moveOnBoard}
                         onReorderColumn={(id, index) => { void handleReorderColumn(id, index) }}
                         onOpen={code => { void openSale(code) }}
                         onHistory={openHistory}
@@ -457,6 +506,9 @@ export function OrdersView ({ query }: OrdersViewProps) {
                         downloadingCode={downloadingCode}
                         pageInfo={pageInfo}
                         onPage={setPage}
+                        onManageStatuses={canManageStatuses ? () => setOpenManageStatuses(true) : undefined}
+                        onColumnSort={canSortColumns ? (id, mode) => { void changeColumnSort(id, mode) } : undefined}
+                        savingSortColumnId={savingSortColumnId}
                       />
                       )
                     : (

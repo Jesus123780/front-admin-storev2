@@ -14,7 +14,7 @@ const download = jest.fn()
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 jest.mock('pkg-components', () => ({ Icon: () => null }))
 jest.mock('../../../../receipt-whatsapp', () => ({ SendReceiptWhatsappModal: () => <div role='dialog'>WhatsApp</div> }))
-jest.mock('./useOrderReceiptPdf', () => ({ useOrderReceiptPdf: () => ({ download, downloading: false }) }))
+jest.mock('../../../../report/useOrderReceiptPdf', () => ({ useOrderReceiptPdf: () => ({ download, downloading: false }) }))
 
 type State = 'PAID' | 'PARTIALLY_REFUNDED' | 'FULLY_REFUNDED' | 'CANCELLED'
 const renderActions = (state: State | null, extra: Partial<React.ComponentProps<typeof OrderQuickActions>> = {}) => render(
@@ -100,5 +100,19 @@ describe('acciones del pedido: devolver y cancelar según el estado de la venta'
     await screen.findByRole('button', { name: /PDF/ })
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(notify).toHaveBeenCalledWith({ title: 'Comprobante no disponible', description: 'Venta sin comprobante', backgroundColor: 'error' })
+  })
+
+  it('un PDF descargado notifica éxito; uno bloqueado por otra descarga en curso no', async () => {
+    download.mockResolvedValueOnce(true)
+    renderActions('PAID')
+    fireEvent.click(screen.getByRole('button', { name: /PDF/ }))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'PDF descargado', backgroundColor: 'success' }))
+    notify.mockClear()
+    download.mockResolvedValueOnce(false)
+    fireEvent.click(screen.getByRole('button', { name: /PDF/ }))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(download).toHaveBeenCalledTimes(2)
+    expect(notify).not.toHaveBeenCalled()
   })
 })

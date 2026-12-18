@@ -160,6 +160,7 @@ export function applyOrderFilters(
     return [order.pCodeRef, clientName(order), order.paymentMethod?.name, order.store?.description]
       .some(value => value?.toLocaleLowerCase('es').includes(query))
   }).sort((a, b) => {
+    if (sort === 'manual') {return 0}
     if (sort === 'amount-asc' || sort === 'amount-desc') {
       const delta = (orderAmount(a) ?? -1) - (orderAmount(b) ?? -1)
       return sort === 'amount-asc' ? delta : -delta

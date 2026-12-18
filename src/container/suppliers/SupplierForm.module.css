@@ -1,0 +1,465 @@
+/*
+ * Formulario de proveedor. Escala de 4px, tokens del sistema (claro/oscuro), rojo corporativo solo en la
+ * acción principal, la selección y lo que requiere atención.
+ */
+
+[role='dialog'].modal {
+  width: min(680px, calc(100vw - 24px));
+  max-height: calc(100dvh - 48px);
+}
+
+.form {
+  --sf-border: var(--color-neutral-gray-silver, #e2e4e9);
+  --sf-border-strong: var(--color-neutral-gray, #c9ccd3);
+  --sf-muted: var(--color-neutral-gray-dark, #6b7180);
+  --sf-text: var(--color-text-black, #1c1f26);
+  --sf-surface: var(--color-base-white, #fff);
+  --sf-subtle: var(--color-background-gray-light, #f6f7f9);
+  --sf-accent: var(--color-primary-red, #ea1d2c);
+  --sf-radius: 10px;
+  --sf-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: calc(100dvh - 200px);
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 24px 24px;
+  /* Contiene los elementos absolutos (srOnly): si escapan, estiran el cuerpo del modal. */
+  position: relative;
+}
+
+.form * { box-sizing: border-box; }
+
+.generalError { margin-bottom: 16px; }
+
+/* ---------- Identificación ---------- */
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 20px;
+}
+
+.identityHeader {
+  align-items: baseline;
+  display: flex;
+  justify-content: space-between;
+  width: auto;
+}
+
+.blockTitle {
+  width: auto;
+  color: var(--sf-text);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.requiredNote {
+  color: var(--sf-muted);
+  flex: none;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  width: auto;
+}
+
+.required { color: var(--sf-accent); }
+
+.docRow {
+  align-items: start;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr) 88px;
+}
+
+.row {
+  align-items: start;
+  display: grid;
+  gap: 12px 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.customerRow {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+/* El reset global ensancha los div al 100%: el checkbox va a su ancho natural. */
+.customerRow > * { flex: none; width: auto; }
+
+.customerRow input[type='checkbox'] {
+  height: 16px;
+  transform: none;
+  width: 16px;
+}
+
+/* ---------- Campo ---------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--sf-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.hint,
+.error {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.hint { color: var(--sf-muted); }
+
+.error {
+  animation: sf-reveal 180ms var(--sf-ease);
+  color: var(--color-text-error, #d92d20);
+}
+
+.dvField { min-width: 0; }
+
+.municipalityOption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.municipalityMeta {
+  color: var(--sf-muted);
+  font-size: 0.75rem;
+}
+
+/* ---------- Secciones desplegables (Options de pkg-components) ---------- */
+
+.sections {
+  border-top: 1px solid var(--sf-border);
+  display: flex;
+  flex-direction: column;
+}
+
+.sections > * { border-bottom: 1px solid var(--sf-border); }
+
+.sectionSummary {
+  color: var(--sf-muted);
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sectionSummary[data-invalid] { color: var(--color-text-error, #d92d20); }
+
+.sectionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 4px 20px;
+}
+
+/* ---------- Plazo de pago ---------- */
+
+.termField {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.customTerm {
+  animation: sf-reveal 200ms var(--sf-ease);
+  max-width: 200px;
+}
+
+/* ---------- Responsabilidades del RUT ---------- */
+
+.flagGrid {
+  border: 0;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.flagCard {
+  --checkbox-color: var(--sf-border-strong);
+  --flag-radius: 12px;
+  --flag-stroke: 1.5px;
+  --flag-line: color-mix(in srgb, var(--sf-accent) 72%, #fff);
+  --flag-trace: 460ms;
+
+  background: var(--sf-surface);
+  border: 1px solid var(--sf-border);
+  border-radius: var(--flag-radius);
+  min-height: 64px;
+  min-width: 0;
+  padding: 12px 40px 12px 12px;
+  position: relative;
+  transition: border-color 150ms var(--sf-ease), background 150ms var(--sf-ease);
+}
+
+.flagCard:hover { border-color: var(--sf-border-strong); }
+
+.flagCard[data-checked] { --checkbox-color: var(--sf-accent); background: color-mix(in srgb, var(--sf-accent) 5%, var(--sf-surface)); }
+
+/*
+ * Contorno animado (tarjeta marcada o con foco de teclado): dos trazos desde esquinas opuestas, cada uno
+ * desde el tramo recto tras la curva. ::before = borde superior + lateral derecho (avanza a la derecha y baja);
+ * ::after es el mismo trazo girado 180° (avanza a la izquierda por la base y sube). clip-path los revela.
+ */
+.flagCard::before,
+.flagCard::after {
+  border-radius: var(--flag-radius);
+  border-right: var(--flag-stroke) solid var(--flag-line);
+  border-top: var(--flag-stroke) solid var(--flag-line);
+  content: '';
+  inset: -1px;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+}
+
+.flagCard::after { transform: rotate(180deg); }
+
+.flagCard[data-checked],
+.flagCard:has(input:focus-visible) { border-color: transparent; }
+
+.flagCard[data-checked]::before,
+.flagCard[data-checked]::after,
+.flagCard:has(input:focus-visible)::before,
+.flagCard:has(input:focus-visible)::after {
+  animation: sf-flag-trace var(--flag-trace) var(--sf-ease) both;
+  opacity: 1;
+}
+
+/* El contorno ya indica el foco: sin segundo anillo en la casilla. */
+.flagGrid .flagCard:has(input:focus-visible) label::before { outline: none; }
+
+/* CheckboxCube aplica la clase a su contenedor y a su etiqueta. */
+span.flagCheck { display: block; width: 100%; }
+
+label.flagCheck { cursor: pointer; width: 100%; }
+
+.flagLabel {
+  align-items: flex-start;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.flagIcon {
+  color: var(--sf-muted);
+  display: inline-flex;
+  flex: none;
+  margin-top: 1px;
+  width: auto;
+}
+
+.flagCard[data-checked] .flagIcon { color: var(--sf-accent); }
+
+.flagText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.flagTitle {
+  color: var(--sf-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.flagHint {
+  color: var(--sf-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.helpButton {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: var(--sf-muted);
+  cursor: help;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  padding: 0;
+  width: 28px;
+}
+
+.helpButton:focus-visible {
+  outline: 2px solid var(--color-secondary-blue, #236bfe);
+  outline-offset: 2px;
+}
+
+.helpSlot {
+  display: inline-flex;
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: auto;
+  z-index: 2;
+}
+
+.helpButton:hover { color: var(--sf-text); }
+
+.taxChange {
+  animation: sf-reveal 220ms var(--sf-ease);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ---------- Confirmación de alta ---------- */
+
+.burstHost {
+  bottom: 24px;
+  pointer-events: none;
+  position: fixed;
+  right: 24px;
+  width: auto;
+  z-index: 10000;
+}
+
+.burst {
+  align-items: center;
+  animation: sf-burst-in 320ms var(--sf-ease) both, sf-burst-out 400ms ease-in 1800ms forwards;
+  background: var(--color-base-white, #fff);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgb(16 24 40 / 16%);
+  display: flex;
+  gap: 12px;
+  min-width: 260px;
+  overflow: visible;
+  padding: 14px 18px;
+  position: relative;
+  width: auto;
+}
+
+.burstAurora {
+  animation: sf-aurora 1200ms ease-out both;
+  background: radial-gradient(60% 80% at 20% 50%, rgb(66 133 244 / 22%), transparent 70%),
+    radial-gradient(60% 80% at 80% 50%, rgb(234 29 44 / 18%), transparent 70%);
+  border-radius: inherit;
+  filter: blur(14px);
+  inset: -10px;
+  position: absolute;
+  z-index: -1;
+}
+
+.burstCheck {
+  align-items: center;
+  animation: sf-check 520ms cubic-bezier(0.34, 1.56, 0.64, 1) 120ms both;
+  background: var(--color-feedback-success-light, #e7f6ec);
+  border-radius: 50%;
+  color: var(--color-text-success, #12805c);
+  display: inline-flex;
+  flex: none;
+  height: 36px;
+  justify-content: center;
+  width: 36px;
+}
+
+.burstText {
+  color: var(--color-text-black, #1c1f26);
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8125rem;
+  gap: 2px;
+  width: auto;
+}
+
+.burstText strong { font-size: 0.875rem; }
+
+.srOnly {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+@keyframes sf-reveal {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes sf-flag-trace {
+  0% { clip-path: inset(0 calc(100% - var(--flag-radius)) calc(100% - var(--flag-radius)) var(--flag-radius)); }
+  55% { clip-path: inset(0 0 calc(100% - var(--flag-radius)) var(--flag-radius)); }
+  92% { clip-path: inset(0 0 0 var(--flag-radius)); }
+  100% { clip-path: inset(0); }
+}
+
+@keyframes sf-burst-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes sf-burst-out {
+  to { opacity: 0; transform: translateY(4px); }
+}
+
+@keyframes sf-aurora {
+  0% { opacity: 0; transform: scale(0.9); }
+  40% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.08); }
+}
+
+@keyframes sf-check {
+  from { opacity: 0; transform: scale(0.4) rotate(-20deg); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 600px) {
+  .form { padding: 4px 16px 20px; }
+  .docRow { grid-template-columns: minmax(0, 1fr) 72px; }
+  .docRow > :first-child { grid-column: 1 / -1; }
+  .row,
+  .flagGrid { grid-template-columns: minmax(0, 1fr); }
+  .burstHost { left: 16px; right: 16px; bottom: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flagCard { transition: none; }
+  .flagCard[data-checked]::before,
+  .flagCard[data-checked]::after,
+  .flagCard:has(input:focus-visible)::before,
+  .flagCard:has(input:focus-visible)::after { animation: none; }
+  .error,
+  .customTerm,
+  .taxChange,
+  .burstAurora,
+  .burstCheck { animation: none; }
+  .burst { animation: sf-burst-out 300ms ease-in 1800ms forwards; }
+}
+
+.docRow:not(:has(.dvField)) { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr); }
+
+@media (max-width: 600px) {
+  .docRow:not(:has(.dvField)) { grid-template-columns: minmax(0, 1fr); }
+}
+
+.customerRow label { color: var(--color-text-black, #1c1f26); font-size: 0.875rem; }

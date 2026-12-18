@@ -1,5 +1,6 @@
 import {
-  buildOrderBoard, canMoveBetween, countByColumn, flattenBoard, metricsFromCounts, minorToMajor, moveTargetsFrom, reorderInternalColumns, serverSortOf
+  buildOrderBoard, canMoveBetween, canReorderCardsIn, countByColumn, financialBadgeOf, flattenBoard, metricsFromCounts, minorToMajor, moveTargetsFrom,
+  reorderInternalColumns, serverSortOf, sortModeOf, splitBoardColumns
 } from './orderBoard'
 import {
  BOARD_COLUMNS, BOARD_STATUSES, REGRESSION_ORDERS 
@@ -51,6 +52,17 @@ describe('modelo del tablero — casos reales de regresión', () => {
 
 describe('destinos permitidos', () => {
   const byId = (id: string) => BOARD_COLUMNS.find(c => c.id === id)
+
+  it('solo se reordenan a mano las etapas en orden «Manual» que reciben tarjetas', () => {
+    const accepted = byId('st-accepted')!
+    expect(canReorderCardsIn(accepted)).toBe(true)
+    expect(canReorderCardsIn({ ...accepted, sortMode: 'DATE' })).toBe(false)
+    expect(canReorderCardsIn({ ...accepted, acceptsDrop: false })).toBe(false)
+    expect(canReorderCardsIn(byId('REFUNDED'))).toBe(false)
+    expect(canReorderCardsIn(undefined)).toBe(false)
+    // Older servers send no sortMode: manual.
+    expect(sortModeOf({ sortMode: undefined as never })).toBe('MANUAL')
+  })
 
   it('respeta el flujo interno, permite columnas financieras y nunca la derivada', () => {
     // ESPERA → solo ACEPTADA por flujo; las financieras las decide el backend.
@@ -134,5 +146,44 @@ describe('métricas desde los totales del servidor (tablero paginado)', () => {
 
   it('el orden de la vista se traduce al orden del servidor', () => {
     expect(['newest', 'oldest', 'amount-desc', 'amount-asc'].map(s => serverSortOf(s as never))).toEqual(['NEWEST', 'OLDEST', 'AMOUNT_DESC', 'AMOUNT_ASC'])
+  })
+})
+
+describe('dos dimensiones: seguimiento operativo y situación financiera', () => {
+  const [inStage, finalStage, fullyRefunded, pendingRefund] = REGRESSION_ORDERS
+
+  it('una venta cobrada en cualquier etapa sigue viéndose cobrada', () => {
+    expect(financialBadgeOf(inStage)).toMatchObject({ standing: 'PAID', label: 'Cobrada', tone: 'success', refundPending: false })
+    expect(financialBadgeOf(finalStage)?.standing).toBe('PAID')
+  })
+
+  it('devolución total, reembolso pendiente y parcial vienen del settlement del servidor', () => {
+    expect(financialBadgeOf(fullyRefunded)).toMatchObject({ standing: 'FULLY_REFUNDED', tone: 'danger' })
+    expect(financialBadgeOf(pendingRefund)).toMatchObject({ standing: 'PAID', refundPending: true })
+    const partial = { ...inStage, settlement: { ...inStage.settlement!, state: 'PARTIALLY_REFUNDED' as const } }
+    expect(financialBadgeOf(partial)).toMatchObject({ label: 'Devuelta parcial', tone: 'warning' })
+  })
+
+  it('sin settlement usa el estado financiero (idStatus), nunca la posición del tablero', () => {
+    const base = { pCodeRef: 'X', boardColumnId: 'st-accepted', boardStatusId: 'st-accepted' }
+    expect(financialBadgeOf({ ...base, statusOrder: { idStatus: 'st-concluded', name: 'CONCLUIDA', state: 4 } })?.standing).toBe('PAID')
+    expect(financialBadgeOf({ ...base, statusOrder: { idStatus: 'st-rejected', name: 'RECHAZADA', state: 5 } })?.standing).toBe('CANCELLED')
+    expect(financialBadgeOf({ ...base, statusOrder: { idStatus: 'st-accepted', name: 'ACEPTADA', state: 1 } })?.standing).toBe('UNPAID')
+    expect(financialBadgeOf({ ...base })).toBeNull()
+  })
+
+  it('separa las etapas del comercio de los carriles financieros sin perder el orden', () => {
+    const { operational, financial } = splitBoardColumns(BOARD_COLUMNS)
+    expect(operational.map(c => c.id)).toEqual(['st-wait', 'st-accepted', 'st-process', 'st-ready'])
+    expect(financial.map(c => c.id)).toEqual(['st-concluded', 'REFUNDED', 'st-rejected'])
+  })
+
+  it('con más de diez etapas todas quedan en el seguimiento', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...BOARD_COLUMNS[0], id: `st-${i}`, title: `ETAPA ${i}` }))
+    expect(splitBoardColumns([...many, ...BOARD_COLUMNS.slice(4)]).operational).toHaveLength(12)
+  })
+
+  it('sin etapas personalizadas solo quedan los carriles financieros', () => {
+    expect(splitBoardColumns(BOARD_COLUMNS.slice(4)).operational).toEqual([])
   })
 })

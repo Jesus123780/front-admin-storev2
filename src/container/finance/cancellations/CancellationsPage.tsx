@@ -5,7 +5,7 @@ import {
   useCashContext, useSaleCancellation, useSaleRefundLines, useSaleRefunds, useStore
 } from 'npm-pkg-hook'
 import {
-  AlertInfo, formatNumber, InputHooks, NewSelect, ProcessStepper, RefundProductList, SearchBar, StatusTag, Stepper
+  AlertInfo, CheckboxCube, formatNumber, InputHooks, NewSelect, ProcessStepper, RefundProductList, SearchBar, StatusTag, Stepper
 } from 'pkg-components'
 import {
   useCallback, useContext, useEffect, useMemo, useRef, useState
@@ -22,6 +22,7 @@ import {
 } from '../refunds/refundFlow'
 import { formatMinor } from '../refunds/refundMoney'
 import styles from '../refunds/Refunds.module.css'
+import { useFitScrollParent } from '../refunds/useFitScrollParent'
 import { useRefundCashOptions } from '../refunds/useRefundCashOptions'
 import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard'
 import {
@@ -99,10 +100,13 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
   const runningRef = useRef(false)
   const [storageReady, setStorageReady] = useState(false)
   const [storageError, setStorageError] = useState(false)
+  const pageRef = useRef<HTMLElement | null>(null)
   const productsHeading = useRef<HTMLHeadingElement | null>(null)
   const reasonHeading = useRef<HTMLHeadingElement | null>(null)
   const cashHeading = useRef<HTMLHeadingElement | null>(null)
   const summaryHeading = useRef<HTMLHeadingElement | null>(null)
+
+  useFitScrollParent(pageRef)
 
   // Mismas operaciones que autoriza el servidor (refunds:cancel / refunds:approve) y lectura con auditoría de caja.
   const cashContext = useCashContext()
@@ -389,10 +393,10 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
     </div>}
   </header>
 
-  return <main className={styles.page} aria-busy={sale.loading || working}>
+  return <main ref={pageRef} className={styles.page} aria-busy={sale.loading || working}>
     {leaveDialog}
-    <div className={styles.workspace} data-aside={section === 0 && view !== null ? 'true' : 'false'}>
-      <div className={styles.primaryColumn}>
+    <div className={`${styles.workspace} ${local.workspace}`} data-aside={section === 0 && view !== null ? 'true' : 'false'}>
+      <div className={`${styles.primaryColumn} ${local.primaryColumn}`}>
         {header}
         <nav className={local.sections} aria-label='Secciones de cancelaciones'>
           <Stepper ariaLabel='Secciones de cancelaciones' steps={SECTIONS} active={section} onClick={index => { setSection(index as Section) }} />
@@ -415,10 +419,13 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
               if (action === 'RETRY_SAME_KEY') {void runAttempt(attempt)}
               if (action === 'VERIFY') {setInputReference(attempt.reference); setReference(attempt.reference); void sale.refresh().catch(() => undefined)}
             }} />
-            <label className={local.check}>
-              <input type='checkbox' checked={manualClearConfirmed} onChange={event => { setManualClearConfirmed(event.target.checked) }} />
-              <span>Ya concilié esta operación con los registros del servidor y puedo liberar el bloqueo local.</span>
-            </label>
+            <CheckboxCube
+              checked={manualClearConfirmed}
+              id='cancellation-manual-clear'
+              label='Ya concilié esta operación con los registros del servidor y puedo liberar el bloqueo local.'
+              onChange={event => { setManualClearConfirmed(event.target.checked) }}
+              size='sm'
+            />
             <div className={styles.actions}>
               <button type='button' className={styles.secondary} disabled={!manualClearConfirmed || working} onClick={clearAttempt}>Liberar después de conciliar</button>
             </div>
@@ -513,18 +520,26 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
         {requestable && retained !== null && <div className={`${styles.note} ${styles.retained}`} role='group' aria-labelledby='retained-charges-heading'>
           <p id='retained-charges-heading'><strong>No se devuelve: {retained.items.map(item => `${item.label} ${formatMinor(item.minor)}`).join(' y ')}</strong></p>
           <p className={styles.help}>{retained.explanation} Si el cliente debe recibirlos, no canceles aquí: solicita revisión manual.</p>
-          <label className={local.check}>
-            <input type='checkbox' checked={retainedAcknowledged} disabled={editLocked} onChange={event => { setRetainedAcknowledged(event.target.checked) }} />
-            <span>Confirmo que estos cargos se conservan y el cliente recibe solo el valor de la mercancía.</span>
-          </label>
+          <CheckboxCube
+            checked={retainedAcknowledged}
+            disabled={editLocked}
+            id='cancellation-retained-ack'
+            label='Confirmo que estos cargos se conservan y el cliente recibe solo el valor de la mercancía.'
+            onChange={event => { setRetainedAcknowledged(event.target.checked) }}
+            size='sm'
+          />
         </div>}
 
-        {(requestable || isUnpaid) && <label className={local.check}>
-          <input type='checkbox' checked={acknowledged} disabled={editLocked} onChange={event => { setAcknowledged(event.target.checked) }} />
-          <span>{cash ? 'Revisé los importes y entregaré físicamente el efectivo indicado.'
+        {(requestable || isUnpaid) && <CheckboxCube
+          checked={acknowledged}
+          disabled={editLocked}
+          id='cancellation-ack'
+          label={cash ? 'Revisé los importes y entregaré físicamente el efectivo indicado.'
             : isUnpaid ? 'Confirmo que este pedido no fue cobrado y debe rechazarse.'
-              : 'Revisé la venta, los importes, el inventario y el medio de devolución.'}</span>
-        </label>}
+              : 'Revisé la venta, los importes, el inventario y el medio de devolución.'}
+          onChange={event => { setAcknowledged(event.target.checked) }}
+          size='sm'
+        />}
 
         {canMove && !operationActive && (!requestable || retained !== null) && !isUnpaid && <details className={styles.inline}>
           <summary>Solicitar revisión manual</summary>

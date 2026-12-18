@@ -11,6 +11,7 @@ import Script from 'next/script'
 import { ErrorBoundary } from 'pkg-components'
 import { useEffect, useState } from 'react'
 
+import { AppToasts } from '@/components/AppToasts'
 import { ElectronUpdateModal } from '@/components/ElectronUpdateModal'
 import { LoadingProvider } from '@/components/Loader/Context/Context'
 import { Loader } from '@/components/Loader/index'
@@ -90,6 +91,7 @@ export default function RootLayout({
 
             {isMounted && (
               <Context>
+                <AppToasts />
                 <ApolloClientProvider>
                   <Auth>
                     {/* Fallo del armazón (menú, venta, modales globales): pantalla completa de recuperación. */}

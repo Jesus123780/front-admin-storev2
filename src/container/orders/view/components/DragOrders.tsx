@@ -1,12 +1,13 @@
 'use client'
 
-import type { OrderBoardColumnRule } from 'npm-pkg-hook'
+import type { OrderBoardColumnRule, OrderBoardSortMode } from 'npm-pkg-hook'
 import {
   HorizontalScrollWrapper,
   Icon,
   type KanbanColumn,
   type KanbanColumnMove,
   KanbanDnd,
+  type KanbanGroup,
   type KanbanMove,
   Pagination
 } from 'pkg-components'
@@ -16,9 +17,15 @@ import {
 } from 'react'
 
 import type { OrderRecord } from '../../types'
+import type { BoardPosition } from '../hooks/useBoardMoves'
 import {
-  canMoveBetween, isReorderableColumn, moveTargetsFrom, type OrderBoardModel, UNCLASSIFIED_COLUMN_ID
+  canMoveBetween, canReorderCardsIn, isConcludedLane, isRejectedLane, isReorderableColumn, moveTargetsFrom, type OrderBoardModel,
+  sortModeOf, splitBoardColumns, UNCLASSIFIED_COLUMN_ID
 } from '../model/orderBoard'
+import {
+ LANE_ICON, type StageIconName,stageIconOf 
+} from '../model/stageIcon'
+import { ColumnSortMenu } from './ColumnSortMenu'
 import styles from './styles.module.css'
 import { OrderCard } from './ViewOrder/OrderCard'
 
@@ -34,12 +41,18 @@ export interface DragOrdersProps {
   onCopy: (code: string) => void
   onPrint: (code: string) => void
   onPdf: (code: string) => void
-  onMove: (code: string, fromColumnId: string, toColumnId: string) => void
+  /**
+   * `position`: the cards right above and below where it was dropped (board drags only). A
+   * same-column drop only carries a position (reordering).
+   */
+  onMove: (code: string, fromColumnId: string, toColumnId: string, position?: BoardPosition) => void
   /** New position of an internal column (index among the internal columns). */
   onReorderColumn?: (columnId: string, toIndex: number) => void
   downloadingCode?: string | null
   /** Orders whose move is waiting for the server (per order: other cards stay operable). */
   pendingCodes?: ReadonlySet<string>
+  /** Last move the server confirmed: that card plays its success effect once. */
+  lastMoved?: { code: string, seq: number } | null
   /** RBAC (moveOrderBoardStatus): without it the board is read-only. */
   canMove?: boolean
   /** RBAC (updateOrderStatusPriorities). */
@@ -49,9 +62,23 @@ export interface DragOrdersProps {
   /** Server page of each column (getSalesStoreBoard): each column pages on its own. */
   pageInfo?: Readonly<Record<string, { page: number; totalPages: number; totalRecords: number }>>
   onPage?: (columnId: string, page: number) => void
+  /** Opens the stages/workflow editor; absent when the role cannot configure them. */
+  onManageStatuses?: () => void
+  /** Changes a stage's card order (absent: read only, the header only shows it). */
+  onColumnSort?: (columnId: string, mode: OrderBoardSortMode) => void
+  /** Stage whose order is being saved. */
+  savingSortColumnId?: string | null
 }
 /** Scroll container of the board, driven by the HorizontalScrollWrapper minimap. */
 const BOARD_SCROLL_ID = 'orders-board-scroll'
+
+/** Financial lanes by meaning (state/kind); the store's stages by name hint, initial otherwise. */
+const columnIconOf = (rule: OrderBoardModel['columns'][number]): StageIconName | null =>
+  isConcludedLane(rule) ? LANE_ICON.concluded
+    : isRejectedLane(rule) ? LANE_ICON.rejected
+      : rule.kind === 'DERIVED' ? LANE_ICON.refunded
+        : stageIconOf(rule.title)
+const iconNode = (name: StageIconName | null) => name ? <Icon icon={name} size={16} color="currentColor" style={{ cursor: 'inherit' }} /> : undefined
 
 /** Derived columns carry a semantic tone; colors are global theme tokens. */
 const TONE_COLORS: Record<string, { color: string; backgroundColor: string }> = {
@@ -67,60 +94,66 @@ const LockGlyph = () => (
 )
 
 /**
- * Header chips: FINANCIAL columns move money and accounting (governed by sales,
- * refunds and cancellations); INTERNAL ones are operational and follow the store workflow.
+ * Column marks. The region already says whether a column is operational or financial, so only
+ * what changes the behavior of one column is marked: a final stage, a lane the system fills.
  */
-export function ColumnBadge ({ rule }: { rule: Pick<OrderBoardColumnRule, 'category' | 'locked' | 'kind'> }) {
+export function ColumnBadge ({ rule }: { rule: Pick<OrderBoardColumnRule, 'category' | 'locked' | 'kind' | 'state'> }) {
   if (rule.category === 'FINANCIAL') {
-    return (
-      <span className={styles.chipFinancial} title="Afecta dinero y contabilidad. Se gestiona con cobros, devoluciones y cancelaciones.">
-        {rule.kind === 'DERIVED' ? 'Calculada · financiera' : 'Financiero'}
-      </span>
-    )
+    if (rule.kind === 'DERIVED') { return <span className={styles.chipSystem}>Calculada</span> }
+    if (isConcludedLane(rule)) { return <span className={styles.chipSystem}>Sin etapa asignada</span> }
+    return null
   }
+  if (!rule.locked) { return null }
 
   return (
-    <>
-      <span className={styles.chipInternal} title="Estado operativo: no genera movimientos contables.">Interno</span>
-      {rule.locked && (
-        <span className={styles.chipLocked} title="Aquí termina el camino: no pasa a otra columna; solo se cobra o se cancela.">
-          <LockGlyph /> Final
-        </span>
-      )}
-    </>
+    <span className={styles.chipLocked} title="Última etapa: el pedido no pasa a otra etapa.">
+      <LockGlyph /> Final
+    </span>
   )
 }
 
 /**
  * Plain-language help for the column "i": what the column is, whether it moves money,
  * and where its orders can go next. One idea per line (the popover keeps line breaks).
+ * Rules come from the column (kind, state, workflow), never from its name.
  */
 export function columnHelp (rule: OrderBoardColumnRule, titleOf: (id: string) => string): string {
   const lines: string[] = []
   if (rule.description?.trim()) { lines.push(rule.description.trim()) }
-  const name = rule.title.trim().toUpperCase()
 
   if (rule.kind === 'DERIVED') {
-    lines.push('Se llena sola con las ventas devueltas por completo. No se arrastran órdenes aquí.')
+    lines.push('Se llena sola con las ventas devueltas por completo. No se arrastran pedidos aquí.')
   } else if (rule.category === 'FINANCIAL') {
-    if (name === 'CONCLUIDA') { lines.push('Ventas cobradas. Llegan aquí al registrar el pago.') }
-    else if (name === 'RECHAZADA') { lines.push('Ventas canceladas. Si estaba cobrada, al soltarla aquí se abre la devolución del dinero.') }
-    lines.push('Afecta dinero y contabilidad.')
+    if (isConcludedLane(rule)) {
+      lines.push('Ventas cobradas que no están en ninguna etapa operativa.')
+      lines.push('Arrástralas a una etapa para darles seguimiento: su cobro no cambia.')
+    } else if (isRejectedLane(rule)) {
+      lines.push('Ventas canceladas. Si estaba cobrada, al soltarla aquí se abre la devolución del dinero.')
+    }
+    lines.push('La controla el sistema: cobros, devoluciones y cancelaciones.')
   } else {
-    lines.push('Solo organiza el trabajo: no mueve dinero.')
+    lines.push('Etapa de tu comercio: no mueve dinero, inventario ni contabilidad.')
     if (rule.locked) {
-      lines.push('Es el último paso: ya no pasa a otra columna interna.')
+      lines.push('Es la última etapa: el pedido ya no pasa a otra.')
     } else if (rule.allowedTargets === null) {
-      lines.push('Sus órdenes pueden ir a cualquier columna interna.')
+      lines.push('Sus pedidos pueden ir a cualquier etapa.')
     } else if (rule.allowedTargets.length === 0) {
-      lines.push('Sus órdenes no pueden pasar a otra columna interna (revisa el flujo en ⚙).')
+      lines.push('Sus pedidos no pueden pasar a otra etapa (revisa el flujo en ⚙).')
     } else {
       lines.push(`Después puede ir a: ${rule.allowedTargets.map(titleOf).join(', ')}.`)
     }
   }
-  if (!rule.itemsDraggable && rule.kind !== 'DERIVED') { lines.push('Sus órdenes no se arrastran.') }
+  if (!rule.itemsDraggable && rule.kind !== 'DERIVED') { lines.push('Sus pedidos no se arrastran.') }
 
   return lines.join('\n')
+}
+
+const emptyLabelOf = (rule: OrderBoardColumnRule): string => {
+  if (rule.kind === 'DERIVED') { return 'Ninguna venta devuelta por completo' }
+  if (isConcludedLane(rule)) { return 'Todas las ventas cobradas tienen etapa' }
+  if (isRejectedLane(rule)) { return 'Ninguna venta rechazada' }
+
+  return 'Sin pedidos en esta etapa'
 }
 
 /**
@@ -139,11 +172,15 @@ export function DragOrders ({
   onReorderColumn,
   downloadingCode,
   pendingCodes,
+  lastMoved = null,
   canMove = true,
   canReorder = false,
   paymentNames,
   pageInfo,
-  onPage
+  onPage,
+  onManageStatuses,
+  onColumnSort,
+  savingSortColumnId = null
 }: DragOrdersProps) {
   const byId = useMemo(() => new Map(allColumns.map(c => [c.id, c])), [allColumns])
   // One clock per minute for "hace N min" (not a new Date per card per render).
@@ -186,13 +223,16 @@ export function DragOrders ({
         description: columnHelp(rule, id => byId.get(id)?.title ?? id),
         color: rule.color ?? tone?.color,
         backgroundColor: rule.backgroundColor ?? tone?.backgroundColor,
+        icon: iconNode(columnIconOf(rule)),
         // Total of the column for the filters (server), not the cards of this page.
         totalCount: pageInfo?.[rule.id]?.totalRecords ?? group.length,
         dropDisabled: !rule.acceptsDrop,
         badge: <ColumnBadge rule={rule} />,
-        variant: rule.category === 'FINANCIAL' ? 'highlight' : 'default',
+        headerActions: rule.kind === 'STATUS'
+          ? <ColumnSortMenu columnTitle={rule.title} mode={sortModeOf(rule)} saving={savingSortColumnId === rule.id} onChange={onColumnSort ? mode => onColumnSort(rule.id, mode) : undefined} />
+          : undefined,
         items: group.map(order => ({ id: order.pCodeRef, order, columnId: rule.id })),
-        emptyLabel: rule.kind === 'DERIVED' ? 'Sin órdenes devueltas' : 'Sin órdenes',
+        emptyLabel: emptyLabelOf(rule),
         footer: footerOf(rule.id)
       }
     })
@@ -201,23 +241,97 @@ export function DragOrders ({
     if (unclassifiedTotal > 0) {
       result.push({
         id: UNCLASSIFIED_COLUMN_ID,
-        title: 'SIN CLASIFICAR',
-        description: 'Órdenes en un estado que ya no está en el tablero (por ejemplo, un estado eliminado). Ábrelas para revisarlas.',
+        title: 'SIN ETAPA VÁLIDA',
+        description: 'Pedidos en una etapa que ya no existe (por ejemplo, una etapa eliminada). Ábrelos para revisarlos.',
         items: model.unclassified.map(order => ({ id: order.pCodeRef, order, columnId: UNCLASSIFIED_COLUMN_ID })),
         dropDisabled: true,
+        icon: iconNode(LANE_ICON.unclassified),
+        backgroundColor: 'var(--color-text-warning)',
         totalCount: unclassifiedTotal,
-        emptyLabel: 'Sin órdenes',
+        emptyLabel: 'Sin pedidos',
         footer: footerOf(UNCLASSIFIED_COLUMN_ID)
       })
     }
 
     return result
-  }, [model, byId, pageInfo, onPage])
+  }, [model, byId, pageInfo, onPage, onColumnSort, savingSortColumnId])
 
-  const handleMove = useCallback(({ itemId, sourceColumnId, targetColumnId }: KanbanMove) => {
-    if (sourceColumnId === targetColumnId || pendingCodes?.has(itemId)) { return }
-    onMove(itemId, sourceColumnId, targetColumnId)
-  }, [onMove, pendingCodes])
+  /**
+   * Two regions, never one sequence: the store's operational stages (main, scrolls) and the
+   * system-controlled financial lanes (aside). Cards still move between them under the same rules.
+   */
+  const groups = useMemo((): KanbanGroup[] => {
+    const { operational, financial } = splitBoardColumns(model.columns)
+    const operationalIds = operational.map(c => c.id)
+    if (columns.some(c => c.id === UNCLASSIFIED_COLUMN_ID)) { operationalIds.push(UNCLASSIFIED_COLUMN_ID) }
+    const result: KanbanGroup[] = []
+    // A column filter may hide a whole region: show only the regions that have columns, except the
+    // operational one when the store has no stages at all (its empty state explains how to start).
+    const storeHasStages = allColumns.some(c => c.category !== 'FINANCIAL')
+    // Workflow on (allowedTargets !== null) but without any transition: no order can change stage.
+    const stages = allColumns.filter(c => c.category === 'INTERNAL' && c.kind === 'STATUS')
+    const flowBlocked = stages.length > 1 && stages.every(c => c.allowedTargets !== null && c.allowedTargets.length === 0)
+    if (operationalIds.length > 0 || !storeHasStages) {
+      result.push({
+        id: 'operational',
+        title: 'Seguimiento del pedido',
+        badge: <span className={styles.chipEditable}><Icon icon="IconEdit" size={11} color="currentColor" />Etapas de tu comercio</span>,
+        description: flowBlocked
+          ? (
+            <>
+              Mueve cada pedido por las etapas que definiste. No cambia cobros, inventario ni contabilidad.
+              <span className={styles.flowWarning} role="status">
+                Tu flujo de etapas está activo pero no tiene pasos permitidos: ningún pedido puede cambiar de etapa.
+                {onManageStatuses ? ' Usa «Configurar etapas» para definir a qué etapa puede pasar cada una.' : ' Pide a un administrador que configure el flujo.'}
+              </span>
+            </>
+            )
+          : 'Mueve cada pedido por las etapas que definiste. No cambia cobros, inventario ni contabilidad.',
+        headerActions: onManageStatuses
+          ? <button type="button" className={styles.groupAction} onClick={onManageStatuses}><Icon icon="IconConfig" size={14} color="currentColor" />Configurar etapas</button>
+          : undefined,
+        columnIds: operationalIds,
+        placement: 'main',
+        emptyState: (
+          <div className={styles.groupEmpty}>
+            <strong>Tu comercio aún no tiene etapas de seguimiento</strong>
+            <p>Crea etapas como «En cocina» o «En camino» para organizar la preparación y entrega. Tus ventas cobradas siguen en Situación financiera.</p>
+            {onManageStatuses && <button type="button" className={styles.groupAction} onClick={onManageStatuses}><Icon icon="IconConfig" size={14} color="currentColor" />Crear etapas</button>}
+          </div>
+        )
+      })
+    }
+    if (financial.length > 0) {
+      result.push({
+        id: 'financial',
+        title: 'Situación financiera',
+        badge: <span className={styles.chipSystem}><LockGlyph />Automática</span>,
+        description: 'La define el sistema al cobrar, devolver o cancelar. Una venta cobrada puede estar en cualquier etapa.',
+        columnIds: financial.map(c => c.id),
+        placement: 'aside'
+      })
+    }
+
+    return result
+  }, [model.columns, columns, allColumns, onManageStatuses])
+
+  const handleMove = useCallback(({ itemId, sourceColumnId, targetColumnId, targetIndex }: KanbanMove) => {
+    if (pendingCodes?.has(itemId)) { return }
+    // Neighbours where it landed (RBD's index is the final one, the card itself excluded).
+    const others = (columns.find(c => c.id === targetColumnId)?.items ?? []).filter(item => item.id !== itemId)
+    const target = byId.get(targetColumnId)
+    // A column ordered by date has no positions: the card enters it by date.
+    const position = target && sortModeOf(target) === 'MANUAL'
+      ? { above: others[targetIndex - 1]?.id ?? null, below: others[targetIndex]?.id ?? null }
+      : undefined
+    if (sourceColumnId === targetColumnId && !position) { return }
+    onMove(itemId, sourceColumnId, targetColumnId, position)
+  }, [byId, columns, onMove, pendingCodes])
+
+  // Reorder inside a column: the store's stages and the lanes that take drops, for whoever can move.
+  const canReorderCards = useCallback((column: KanbanColumn<BoardItem>): boolean => {
+    return canMove && canReorderCardsIn(byId.get(column.id)) && column.items.length > 1
+  }, [byId, canMove])
 
   const handleColumnMove = useCallback(({ columnId, targetIndex }: KanbanColumnMove) => {
     onReorderColumn?.(columnId, targetIndex)
@@ -228,7 +342,8 @@ export function DragOrders ({
       {!canMove && <p className={styles.hint} role="note">Vista de solo lectura: tu rol no permite mover órdenes.</p>}
       <KanbanDnd<BoardItem>
         columns={columns}
-        ariaLabel="Tablero de órdenes por estado"
+        groups={groups}
+        ariaLabel="Tablero de pedidos: seguimiento y situación financiera"
         scrollContainerId={BOARD_SCROLL_ID}
         handlePlacement="item"
         // Do NOT pass disabled while a move is pending: RBD's drop animation would
@@ -236,6 +351,7 @@ export function DragOrders ({
         isItemDragDisabled={item => !isDraggable(item)}
         canDrop={(item, source, target) => canMoveBetween(byId.get(source), byId.get(target), item.order) && item.columnId === source}
         onMove={handleMove}
+        canReorder={canReorderCards}
         onColumnMove={canReorder && onReorderColumn ? handleColumnMove : undefined}
         isColumnDragDisabled={column => {
           const rule = byId.get(column.id)
@@ -252,7 +368,8 @@ export function DragOrders ({
             <SwipeableCard
               // Quick actions only: nothing destructive, no full-swipe action, no rotation, shake or tinted gradient.
               swipeDirections="left"
-              swipeWidth={176}
+              // Compacto: el panel no debe desplazar la tarjeta más allá de un tercio de la columna.
+              swipeWidth={128}
               className={styles.swipe}
               wrapperStyle={{ width: '100%' }}
               allowFullSwipe={false}
@@ -270,7 +387,7 @@ export function DragOrders ({
                     <Icon icon="IconPrint" size={16} color="currentColor" /><span>Imprimir</span>
                   </button>
                   <button type="button" onClick={() => onPdf(code)} disabled={busy} aria-label={`Descargar PDF de ${code}`}>
-                    <Icon icon="IconPdf" size={16} color="currentColor" /><span>{busy ? '…' : 'PDF'}</span>
+                    <Icon icon="IconDownload" size={16} color="currentColor" /><span>{busy ? '…' : 'PDF'}</span>
                   </button>
                   <button type="button" onClick={() => onCopy(code)} aria-label={`Copiar código ${code}`}>
                     <Icon icon="IconCopy" size={16} color="currentColor" /><span>Copiar</span>
@@ -291,6 +408,8 @@ export function DragOrders ({
               paymentName={item.order.payId ? paymentNames?.get(String(item.order.payId)) ?? null : null}
               onMoveTo={(code, to) => onMove(code, item.columnId, to)}
               pending={pendingCodes?.has(item.id) === true}
+              selected={context.dragging}
+              confirmedSeq={lastMoved?.code === item.id ? lastMoved.seq : null}
               now={now}
             />
             </SwipeableCard>
@@ -299,7 +418,7 @@ export function DragOrders ({
       />
       {/* Jira-style minimap to move horizontally across many columns (mouse / touch);
           keyboard users scroll the focusable board region itself. */}
-      <HorizontalScrollWrapper targetId={BOARD_SCROLL_ID} columns={columns.length} className="orders-board-minimap" />
+      <HorizontalScrollWrapper targetId={BOARD_SCROLL_ID} columns={groups[0]?.placement === 'main' ? groups[0].columnIds.length : 0} className="orders-board-minimap" />
     </div>
   )
 }

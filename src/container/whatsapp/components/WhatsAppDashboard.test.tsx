@@ -18,6 +18,8 @@ const mockDisconnect = jest.fn()
 const mockSendMessage = jest.fn()
 const mockSendNotification = jest.fn()
 const mockSendersArgs: Array<Record<string, unknown>> = []
+let mockIncomingOnMessage: ((message: Record<string, unknown>) => void) | undefined
+let mockOutgoingOnMessage: ((message: Record<string, unknown>) => void) | undefined
 const mockStepperProps: Array<Record<string, unknown>> = []
 const ANA = { id: 'c1', name: 'Ana Pérez', displayPhone: '3001112233', phone: '+573001112233', sendable: true, saved: null }
 let mockPicked: unknown = ANA
@@ -30,6 +32,14 @@ jest.mock('npm-pkg-hook', () => ({
   useWhatsappSenders: (args: Record<string, unknown>) => {
     mockSendersArgs.push(args)
     return { store: mockStore, mine: null, senders: [], loading: mockLoading, error: mockError, refetch: jest.fn(), realtime: mockRealtime }
+  },
+  useWhatsappIncomingMessages: (args: { onMessage: (message: Record<string, unknown>) => void }) => {
+    mockIncomingOnMessage = args.onMessage
+    return { realtime: 'idle' }
+  },
+  useWhatsappOutgoingMessages: (args: { onMessage: (message: Record<string, unknown>) => void }) => {
+    mockOutgoingOnMessage = args.onMessage
+    return { realtime: 'idle' }
   },
   useWhatsappSessionActions: () => ({ link: mockLink, reconnect: mockReconnect, disconnect: mockDisconnect, loading: false }),
   useStoreWhatsappMessaging: () => ({ sendMessage: mockSendMessage, sendCampaign: jest.fn(), sendingMessage: false, sendingCampaign: false }),
@@ -229,17 +239,6 @@ it('contadores no informados (servicio antiguo): "No disponible", no 0', () => {
   expect(screen.getAllByText('No disponible')).toHaveLength(3)
 })
 
-it('cambio de sesión/comercio: la primera lectura de la nueva no notifica', () => {
-  mockStore = sender({ id: 's1', incomingMessages: 1, outgoingMessages: 0 })
-  const { rerender } = render(<WhatsAppDashboard />)
-  mockStore = sender({ id: 's2', incomingMessages: 40, outgoingMessages: 30 })
-  rerender(<WhatsAppDashboard />)
-  expect(mockSendNotification).not.toHaveBeenCalled()
-  mockStore = sender({ id: 's2', incomingMessages: 41, outgoingMessages: 30 })
-  rerender(<WhatsAppDashboard />)
-  expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Nuevo mensaje entrante' }))
-})
-
 it('teléfono: solo Colombia (el servicio no entrega a otros países) y la ayuda no promete otros', () => {
   mockStore = sender({})
   render(<WhatsAppDashboard />)
@@ -249,26 +248,16 @@ it('teléfono: solo Colombia (el servicio no entrega a otros países) y la ayuda
   expect(screen.getByText(/Celulares de Colombia/)).toBeTruthy()
 })
 
-it('contador que baja (reinicio del servicio): no notifica y toma nueva base; luego notifica solo el delta', () => {
-  mockStore = sender({ incomingMessages: 10, outgoingMessages: 8 })
-  const { rerender } = render(<WhatsAppDashboard />)
+it('mensaje enviado: toast con destinatario y texto; los contadores no notifican', () => {
   mockStore = sender({ incomingMessages: 0, outgoingMessages: 0 })
-  rerender(<WhatsAppDashboard />)
-  expect(mockSendNotification).not.toHaveBeenCalled()
-  mockStore = sender({ incomingMessages: 2, outgoingMessages: 1 })
-  rerender(<WhatsAppDashboard />)
-  expect(mockSendNotification).toHaveBeenCalledTimes(2)
-  expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: '2 nuevos mensajes entrantes' }))
-  expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Nuevo mensaje saliente' }))
-})
-
-it('actividad nueva de mensajes notifica; la primera lectura no', () => {
-  mockStore = sender({ incomingMessages: 1, outgoingMessages: 0 })
   const { rerender } = render(<WhatsAppDashboard />)
-  expect(mockSendNotification).not.toHaveBeenCalled()
-  mockStore = sender({ incomingMessages: 3, outgoingMessages: 0 })
+  mockStore = sender({ incomingMessages: 3, outgoingMessages: 1 })
   rerender(<WhatsAppDashboard />)
-  expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: '2 nuevos mensajes entrantes' }))
+  expect(mockSendNotification).not.toHaveBeenCalled()
+  mockOutgoingOnMessage?.({ id: 'true_1', phone: '573009998877', senderName: 'Ana', text: 'Hola' })
+  expect(mockSendNotification).toHaveBeenCalledWith({ title: 'Nuevo mensaje saliente', description: 'Ana: Hola', backgroundColor: 'success' })
+  mockOutgoingOnMessage?.({ id: 'true_2', phone: '573001112233', senderName: null, text: 'x'.repeat(130) })
+  expect(mockSendNotification).toHaveBeenLastCalledWith(expect.objectContaining({ description: `+573001112233: ${'x'.repeat(120)}…` }))
 })
 
 it('envía una imagen sin texto: el texto pasa a pie de foto (máx. 1024) y se limpia al confirmar', async () => {
@@ -355,4 +344,13 @@ it('sin permiso para administrar el WhatsApp del comercio no ofrece elegir desti
   mockStore = sender({ canManage: false })
   render(<WhatsAppDashboard />)
   expect(screen.queryByText('Elegir de clientes o contactos')).toBeNull()
+})
+
+it('mensaje recibido: toast con nombre del contacto (o número) y el texto', () => {
+  mockStore = sender({})
+  render(<WhatsAppDashboard />)
+  mockIncomingOnMessage?.({ id: 'false_1', phone: '573009998877', senderName: 'Ana', text: 'Hola, ¿tienen domicilio?' })
+  expect(mockSendNotification).toHaveBeenCalledWith({ title: 'Nuevo mensaje entrante', description: 'Ana: Hola, ¿tienen domicilio?', backgroundColor: 'success' })
+  mockIncomingOnMessage?.({ id: 'false_2', phone: '573001112233', senderName: null, text: 'Imagen' })
+  expect(mockSendNotification).toHaveBeenLastCalledWith(expect.objectContaining({ description: '+573001112233: Imagen' }))
 })

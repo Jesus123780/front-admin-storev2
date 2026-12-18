@@ -32,7 +32,7 @@ export function settlementDisplay (settlement?: Pick<SaleSettlement, 'state' | '
 /** Status to show: financial when relevant, otherwise the operational one. */
 export function displayStatus<T extends Partial<OrderStatusType>> (operational: T | undefined, settlement?: Pick<SaleSettlement, 'state' | 'refundPending'> | null): T | Partial<OrderStatusType> | undefined {
   const financial = settlementDisplay(settlement)
-  if (!financial) return operational
+  if (!financial) {return operational}
   const original = operational?.name ? ` Estado operativo original: ${operational.name}.` : ''
 
   return { ...operational, name: financial.label, description: financial.description + original,

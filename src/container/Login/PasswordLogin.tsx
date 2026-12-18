@@ -12,6 +12,7 @@ import { SecurityNote } from '@/components/SecurityNote'
 import { Context } from '../../context/Context'
 import { loginWithPassword, PasswordLoginError } from '../../utils/session/loginWithPassword'
 import { safeNextPath, withNext } from '../../utils/session/nextPath'
+import { queueSessionNotice } from '../../utils/session/sessionNotice'
 import { useSetSession } from '../../utils/session/useSetSession'
 import styles from '../invitation/styles.module.css'
 import { passwordChecks } from '../PasswordRecovery/passwordPolicy'
@@ -27,16 +28,16 @@ export const PasswordLogin = () => {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const { sendNotification } = useContext(Context) as unknown as {
-    sendNotification?: (payload: { title: string, description: string, backgroundColor: string }) => void
-  }
+  const { sendNotification } = useContext(Context)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (loading) {return}
 
     if (!email.trim() || !password) {
-      setError('Ingresa tu correo y contraseña.')
+      const message = 'Ingresa tu correo y contraseña.'
+      setError(message)
+      sendNotification({ title: 'Faltan datos', description: message, backgroundColor: 'warning' })
       return
     }
 
@@ -46,12 +47,13 @@ export const PasswordLogin = () => {
     try {
       const { cookies, storeId } = await loginWithPassword({ email, password })
       await handleSession({ cookies })
+      queueSessionNotice('login')
       window.location.assign(safeNextPath() ?? (storeId ? '/dashboard' : '/merchant'))
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Correo o contraseña incorrectos.'
       setError(message)
       const locked = cause instanceof PasswordLoginError && cause.kind.startsWith('LOCKED')
-      sendNotification?.({
+      sendNotification({
         title: locked ? 'Ingreso bloqueado por reintentos' : 'No fue posible iniciar sesión',
         description: message,
         backgroundColor: locked ? 'warning' : 'error'

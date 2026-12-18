@@ -179,7 +179,7 @@ export const SendReceiptWhatsappModal = ({
     header
     padding='var(--spacing-2xl)'
     show={show}
-    size='small'
+    size={styles.modal}
     title='Enviar comprobante por WhatsApp'
     zIndex={zIndex}
     onCancel={onClose}

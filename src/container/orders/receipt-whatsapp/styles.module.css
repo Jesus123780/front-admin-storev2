@@ -1,4 +1,10 @@
 /* Enviar comprobante por WhatsApp. Solo tokens. */
+
+/* Ancho del modal: `small` (30 %) dejaba el selector de remitente en columnas de 1–2 palabras. */
+.modal {
+  width: min(560px, calc(100vw - 32px));
+  max-width: 100%;
+}
 .form {
   display: flex;
   flex-direction: column;

@@ -54,6 +54,7 @@ interface Props {
 }
 
 const sortOptions: Array<{ value: OrdersSort; name: string }> = [
+  { value: 'manual', name: 'Orden de cada etapa' },
   { value: 'newest', name: 'Más recientes' },
   { value: 'oldest', name: 'Más antiguas' },
   { value: 'amount-desc', name: 'Mayor valor' },
@@ -149,22 +150,31 @@ export function OrdersToolbar ({
         </div>
       </div>
 
-      <div className={styles.chips} role="group" aria-label="Filtrar por columna">
+      <div className={styles.chips} role="group" aria-label="Filtrar pedidos">
         <button type="button" className={styles.chip} aria-pressed={selectedColumns.length === 0} onClick={onClearColumns}>
-          Todas <span className={styles.count}>{totalCount}</span>
+          Todos <span className={styles.count}>{totalCount}</span>
         </button>
-        {chips.map(chip => (
-          <button
-            key={chip.id}
-            type="button"
-            className={styles.chip}
-            data-financial={chip.financial}
-            aria-pressed={selectedColumns.includes(chip.id)}
-            onClick={() => onToggleColumn(chip.id)}
-            style={{ '--chip-color': chip.color ?? 'var(--color-neutral-gray-silver)' } as CSSProperties}
-          >
-            <i aria-hidden="true" />{chip.title} <span className={styles.count}>{chip.count}</span>
-          </button>
+        {/* Two filter families, as on the board: the store's stages and the system's financial lanes. */}
+        {[
+          { key: 'stages', label: 'Seguimiento', list: chips.filter(chip => !chip.financial) },
+          { key: 'money', label: 'Situación financiera', list: chips.filter(chip => chip.financial) }
+        ].filter(family => family.list.length > 0).map(family => (
+          <div key={family.key} className={styles.chipFamily} data-family={family.key} role="group" aria-label={`Filtrar por ${family.label.toLowerCase()}`}>
+            <span className={styles.chipFamilyLabel} aria-hidden="true">{family.label}</span>
+            {family.list.map(chip => (
+              <button
+                key={chip.id}
+                type="button"
+                className={styles.chip}
+                data-financial={chip.financial}
+                aria-pressed={selectedColumns.includes(chip.id)}
+                onClick={() => onToggleColumn(chip.id)}
+                style={{ '--chip-color': chip.color ?? 'var(--color-neutral-gray-silver)' } as CSSProperties}
+              >
+                <i aria-hidden="true" />{chip.title} <span className={styles.count}>{chip.count}</span>
+              </button>
+            ))}
+          </div>
         ))}
       </div>
     </div>

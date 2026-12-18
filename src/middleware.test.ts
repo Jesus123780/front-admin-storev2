@@ -31,6 +31,11 @@ describe('middleware: página de inicio en el servidor', () => {
     }
   })
 
+  it('indica al login que muestre la expiración cuando queda la cookie de sesión', () => {
+    const response = middleware(request('/dashboard', { session: 'previous' }))
+    expect(response.headers.get('location')).toBe('http://localhost:3000/login?sessionExpired=true')
+  })
+
   it('sin sesión de comercio sigue yendo a /login', () => {
     const response = middleware(request('/dashboard', { [START_PAGE_COOKIE]: START }))
     expect(response.headers.get('location')).toContain('/login')

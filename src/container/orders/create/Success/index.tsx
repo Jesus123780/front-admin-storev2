@@ -1,5 +1,5 @@
-import Link from 'next/link'
 import { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime'
+import Link from 'next/link'
 import { SalesActionTypes, useManageQueryParams } from 'npm-pkg-hook'
 import {
   AwesomeModal,

@@ -6,6 +6,13 @@ import { gql, login } from './support/api'
 import { readSeed } from './support/seed'
 import { loginWithPassword } from './support/ui'
 
+test.beforeEach(async ({ page }) => {
+  const reward = page.getByRole('dialog', { name: /Medalla obtenida|Subiste a/ })
+  await page.addLocatorHandler(reward, async dialog => {
+    await dialog.getByRole('button', { name: 'Continuar' }).click()
+  })
+})
+
 function measureOpening(page: Page) {
   const started = Date.now()
   const requests: Array<{ operation: string, ms?: number, encodedBytes?: number }> = []
@@ -80,8 +87,13 @@ test('la apertura de venta conserva URL e historial y no navega el dashboard', a
   await sale.getByPlaceholder('Buscar producto por nombre o código').fill(seededProduct)
   await expect(sale.getByText(seededProduct, { exact: true })).toBeVisible()
   await expect(sale.getByRole('button', { name: /Método de pago: Efectivo/ })).toBeVisible()
-  await sale.getByRole('button', { name: 'Lista', exact: true }).click()
-  await sale.getByRole('button', { name: 'Agregar', exact: true }).click()
+  // Hay dos selectores de vista (catálogo y carrito): se acota al del catálogo.
+  await sale.getByRole('group', { name: 'Seleccionar tipo de visualización' }).getByRole('button', { name: 'Lista', exact: true }).click()
+  // El producto también figura en la lista inicial antes de terminar el filtrado.
+  const add = sale.getByRole('button', { name: 'Agregar', exact: true })
+  await expect(add).toHaveCount(1)
+  await expect(sale.getByText(seededProduct, { exact: true })).toBeVisible()
+  await add.click()
   await expect(sale.getByRole('region', { name: 'Carrito de ventas' }).getByText(`Producto semilla ${seed.run}`, { exact: true })).toBeVisible()
 
   await page.goto('/dashboard?sale=true&posTest=1#dashboard')

@@ -15,7 +15,6 @@ import {
   type Module,
   newMessageSubscription,
   newStoreOrderSubscription,
-  paymentMethodCards,
   StoreDateFormatProvider,
   useConnection,
   useCreateDeliveryTime,
@@ -24,16 +23,13 @@ import {
   useFinancialRealtime,
   useGetResolvedConfiguration,
   useInventoryAvailability,
-  useLogout,
   useManageNewOrder,
-  useManageQueryParams,
   useMobile,
   useModules,
   useMyAccess,
   usePosition,
   usePushNotifications,
   useStore,
-  useSubscriptionValidation,
   useTotalSales,
   useUpdateModuleOrder,
   useUpsertConfiguration,
@@ -42,10 +38,8 @@ import {
   version as logicalVersion
 } from 'npm-pkg-hook'
 import {
-  AlertBox,
   Aside,
   type AsideBadges,
-  AwesomeModal,
   Button,
   DeliveryTime,
   getGlobalStyle,
@@ -54,9 +48,8 @@ import {
   Icon,
   LateralModal,
   Orders,
-  Plan,
   ROUTES,
-  Toast,
+  SalesShellSkeleton
 } from 'pkg-components'
 import React, {
   useCallback,
@@ -66,6 +59,10 @@ import React, {
   useRef,
   useState
 } from 'react'
+import { createPortal } from 'react-dom'
+
+import { AppAlert } from '@/components/AlertLayout'
+import { useSessionLogout } from '@/utils/session/useSessionLogout'
 
 import packageJson from '../../../package.json'
 import { AccessProvider } from '../../context/AccessContext'
@@ -102,7 +99,21 @@ import WhatsAppMessageListener from './WhatsAppMessageListener'
 
 const Categories = dynamic(() => import('../categories').then(module => module.Categories))
 const Clients = dynamic(() => import('../clients').then(module => module.Clients))
-const CreateSales = dynamic(() => import('../orders/create').then(module => module.CreateSales))
+/**
+ * Mientras se descarga el punto de venta: el esqueleto completo (catálogo + carrito)
+ * sobre la app si se abrió el modal, o dentro del hueco de la página si va embebido.
+ */
+const SalesOpeningFallback = (): React.ReactElement | null => {
+  const { salesOpen } = useContext(Context)
+  const { slot } = usePosEmbed()
+  if (salesOpen) {return <SalesShellSkeleton variant='modal' />}
+  if (slot) {return createPortal(<SalesShellSkeleton variant='embedded' />, slot)}
+  return null
+}
+
+const CreateSales = dynamic(() => import('../orders/create').then(module => module.CreateSales), {
+  loading: () => <SalesOpeningFallback />
+})
 
 const preloadCreateSales = () => {
   // Webpack comparte la descarga con el import del componente dinámico.
@@ -148,11 +159,6 @@ interface MemoLayoutProps {
   }
 }
 
-interface CheckoutCookie {
-  name: string
-  value: string | undefined
-}
-
 interface DragResult {
   destination: { index: number } | null
   source: { index: number }
@@ -196,20 +202,16 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
 
   const {
     collapsed,
-    error,
     isOpenOrder,
-    messagesToast,
     salesOpen,
     isElectron,
     showModalComponent,
     handleClick,
     sendNotification,
-    setAlertBox,
     setCollapsed,
     setIsOpenOrder,
     setSalesOpen,
     toggleTheme,
-    deleteToast,
     setShowComponentModal,
     setStatus
   } = useContext(Context)
@@ -345,11 +347,6 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
 
   const dataLocation = usePosition(watch, settings)
 
-  useManageQueryParams({
-    router,
-    searchParams
-  })
-
   // --------------------------------------------------
   // User and modules
   // --------------------------------------------------
@@ -459,7 +456,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // Authentication
   // --------------------------------------------------
 
-  const { onClickLogout: logout } = useLogout({})
+  const logout = useSessionLogout()
   // The next sign-in (maybe another employee) must apply its own start page.
   const onClickLogout = useCallback(async (params?: Parameters<typeof logout>[0]) => {
     try { window.sessionStorage.removeItem(START_PAGE_FLAG) } catch { /* storage unavailable */ }
@@ -519,11 +516,6 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
         )
       }
     }
-
-    setAlertBox({
-      message: '',
-      color: 'success'
-    })
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -652,8 +644,11 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     handleIncomingOrder
   )
 
+  // The local POS backend supports orders, but chat requires a separate service.
+  const chatEnabled = process.env.NEXT_PUBLIC_ENABLE_CHAT === 'true' ||
+    (process.env.NODE_ENV === 'production' && process.env.NEXT_PUBLIC_ENABLE_CHAT !== 'false')
   newMessageSubscription(
-    idStore,
+    chatEnabled && process.env.NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET ? idStore : '',
     handleNewMessage
   )
 
@@ -845,126 +840,12 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   }
 
   // --------------------------------------------------
-  // Subscription validation
-  // --------------------------------------------------
-
-  const {
-    loading: loadingSubscription,
-    subscriptionData,
-    daysRemaining
-  } = useSubscriptionValidation(idStore)
-
-  const [
-    isSubscriptionExpired,
-    setIsSubscriptionExpired
-  ] = useState(true)
-
-  useEffect(() => {
-    if (
-      subscriptionData &&
-      daysRemaining < 0
-    ) {
-      setIsSubscriptionExpired(
-        process.env.NODE_ENV !== 'development'
-      )
-    }
-
-    if (
-      subscriptionData === null &&
-      loadingSubscription === false
-    ) {
-      setIsSubscriptionExpired(
-        process.env.NODE_ENV !== 'development'
-      )
-    }
-  }, [
-    daysRemaining,
-    subscriptionData,
-    loadingSubscription
-  ])
-
-  // --------------------------------------------------
   // Application title and version
   // --------------------------------------------------
 
   const title = `(${countOrders}) ${process.env.BUSINESS_TITLE}`
 
   const version = packageJson.version
-
-  // --------------------------------------------------
-  // Checkout
-  // --------------------------------------------------
-
-  const sendCookieValuesAsQueryParams = (
-    cookies: CheckoutCookie[],
-    url: string
-  ): void => {
-    try {
-      if (!Array.isArray(cookies)) {
-        throw new TypeError(
-          'Input should be an array of cookies.'
-        )
-      }
-
-      const queryParams = cookies
-        .map(cookie =>
-          `${encodeURIComponent(cookie.name)}=${encodeURIComponent(cookie.value ?? '')}`
-        )
-        .join('&')
-
-      const separator = url.includes('?')
-        ? '&'
-        : '?'
-
-      window.location.href =
-        `${url}${separator}${queryParams}`
-    } catch {
-      sendNotification({
-        title: 'Error',
-        description: 'Ocurrió un error al intentar pagar',
-        backgroundColor: 'warning'
-      })
-    }
-  }
-
-  const handleRedirectToCheckout =
-    async (): Promise<void> => {
-      const token = Cookies.get('session')
-      const usuario = Cookies.get('usuario')
-
-      const cookies: CheckoutCookie[] = [
-        {
-          name: 'restaurant',
-          value: idStore
-        },
-        {
-          name: 'session',
-          value: token
-        },
-        {
-          name: 'usuario',
-          value: usuario
-        }
-      ]
-
-      const checkoutUrl =
-        process.env.URL_WEB_CHECKOUT
-
-      if (!checkoutUrl) {
-        sendNotification({
-          title: 'Error',
-          description: 'No está configurada la URL de Checkout.',
-          backgroundColor: 'warning'
-        })
-
-        return
-      }
-
-      sendCookieValuesAsQueryParams(
-        cookies,
-        `${checkoutUrl.replace(/\/$/, '')}/`
-      )
-    }
 
   // --------------------------------------------------
   // Drag and drop modules
@@ -1048,8 +929,6 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // Render
   // --------------------------------------------------
 
-  const showModal = false
-
   return (
     // Whole shell (header, side menu, lateral modals, pages) shares the access.
     <AccessProvider storeId={idStore}>
@@ -1062,30 +941,6 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
             : process.env.BUSINESS_TITLE}
         </title>
       </Head>
-
-      {showModal && (
-        <AwesomeModal
-          customHeight='calc(100vh - 140px)'
-          footer={false}
-          height='calc(100vh - 140px)'
-          onCancel={() => setIsSubscriptionExpired(false)}
-          onConfirm={() => setIsSubscriptionExpired(false)}
-          onHide={() => setIsSubscriptionExpired(false)}
-          show={isSubscriptionExpired}
-          size='medium'
-          zIndex={getGlobalStyle('--z-index-high')}
-        >
-          {process.env.NODE_ENV === 'development' && (
-            <Plan
-              onRedirectTo={handleRedirectToCheckout}
-              paymentMethodCards={paymentMethodCards}
-              storeImage='/images/3dstore.png'
-            />
-          )}
-        </AwesomeModal>
-      )}
-
-
 
       <DeliveryTime
         createDeliveryTime={createDeliveryTime}
@@ -1151,32 +1006,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
         } : undefined}
       />
 
-      {error && <AlertBox {...error} />}
-
-      <Toast
-        toastList={messagesToast.map(toast => ({
-          id: toast.id,
-          title: String(toast.title ?? ''),
-          description: String(toast.description ?? ''),
-          backgroundColor: toast.backgroundColor,
-          position: toast.position,
-          createdAt: toast.createdAt,
-          sequence: toast.sequence
-        }))}
-        autoDelete
-        autoDeleteTime={5000}
-        maxVisible={5}
-        stackOffsetY={15}
-        stackScaleStep={0.025}
-        exitAnimationDuration={250}
-        exitStagger={100}
-        visibleCounter={false}
-        showProgress
-        dismissOnClick={false}
-        stackHoverLift={false}
-        usePortal
-        deleteToast={deleteToast}
-      />
+      <AppAlert />
 
       <main
         ref={mainRef}
@@ -1353,13 +1183,4 @@ interface LayoutWithAlertProps {
 
 export const LayoutWithAlert: React.FC<
   LayoutWithAlertProps
-> = ({ page }) => {
-  const { error } = useContext(Context)
-
-  return (
-    <>
-      <AlertBox err={error} />
-      {page}
-    </>
-  )
-}
+> = ({ page }) => <><AppAlert />{page}</>

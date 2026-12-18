@@ -15,6 +15,7 @@ import { BRAND_NAME } from '@/utils/brand'
 
 import { loginWithPassword } from '../../utils/session/loginWithPassword'
 import { withNext } from '../../utils/session/nextPath'
+import { queueSessionNotice } from '../../utils/session/sessionNotice'
 import { useSetSession } from '../../utils/session/useSetSession'
 import styles from './styles.module.css'
 
@@ -98,6 +99,7 @@ export const Invitation = ({ token }: { token: string }) => {
       setSigningIn(true)
       const { cookies } = await loginWithPassword({ email: result.email, password, idStore: result.idStore })
       await handleSession({ cookies })
+      queueSessionNotice('login')
       window.location.assign('/dashboard')
     } catch (cause) {
       setFormError(errorText(cause))

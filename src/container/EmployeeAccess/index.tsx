@@ -7,14 +7,18 @@ import {
 import {
   Button, getGlobalStyle, Icon, InputHooks, InputOTPHook, Tag
 } from 'pkg-components'
-import { type FormEvent, useState } from 'react'
+import {
+ type FormEvent, useContext, useEffect, useRef, useState 
+} from 'react'
 
 import { AuthBackButton } from '@/components/AuthBackButton'
 import { SecurityNote } from '@/components/SecurityNote'
 
+import { Context } from '../../context/Context'
 import { buildSessionCookies } from '../../utils/session/buildSessionCookies'
 import { loginWithPassword } from '../../utils/session/loginWithPassword'
 import { resetPassword } from '../../utils/session/passwordReset'
+import { queueSessionNotice } from '../../utils/session/sessionNotice'
 import { useSetSession } from '../../utils/session/useSetSession'
 import styles from '../invitation/styles.module.css'
 import { AuthNextSteps } from '../PasswordRecovery/AuthNextSteps'
@@ -42,6 +46,7 @@ const message = (error: unknown): string =>
  * email) before a store-bound, short session is opened.
  */
 export const EmployeeAccess = ({ token }: { token: string }) => {
+  const { sendNotification } = useContext(Context)
   const { preview, loading } = useEmployeeAccessPreview(token)
   const { startChallenge, redeem, sendingCode, redeeming } = useEmployeeAccessRedemption()
   const [handleSession] = useSetSession()
@@ -59,6 +64,23 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
   const [confirm, setConfirm] = useState('')
   const [saving, setSaving] = useState(false)
 
+  const lastNotice = useRef<string | null>(null)
+  const invalidStatus = !loading && step === 'choose' && !result && preview?.status !== 'GENERATED'
+    ? preview?.status ?? 'INVALID' : null
+  useEffect(() => {
+    if (lastNotice.current === invalidStatus) {return}
+    lastNotice.current = invalidStatus
+    if (invalidStatus) {
+      sendNotification({ title: 'Acceso temporal no disponible', description: STATUS_COPY[invalidStatus] ?? STATUS_COPY.INVALID, backgroundColor: 'warning' })
+    }
+  }, [invalidStatus, sendNotification])
+
+  const reportError = (cause: unknown) => {
+    const description = message(cause)
+    setError(description)
+    sendNotification({ title: 'No se pudo validar el acceso', description, backgroundColor: 'error' })
+  }
+
   const openSession = async (data: RedeemEmployeeAccessResult) => {
     const { cookies } = buildSessionCookies({
       user: data.user,
@@ -71,10 +93,7 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
   }
 
   const finish = (data: RedeemEmployeeAccessResult) => {
-    if (typeof window !== 'undefined') {
-      window.sessionStorage.removeItem('app.session.expired')
-      window.sessionStorage.removeItem('app.session.logout-handled')
-    }
+    if (data.idStore) {queueSessionNotice('login')}
     window.location.assign(data.idStore ? '/dashboard' : '/login')
   }
 
@@ -98,7 +117,7 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
       }
       finish(data)
     } catch (cause) {
-      setError(message(cause))
+      reportError(cause)
     }
   }
 
@@ -112,8 +131,9 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
       setCode('')
       setOtpKey(key => key + 1)
       setStep('code')
+      sendNotification({ title: 'Código enviado', description: 'Revisa el código de verificación para continuar.', backgroundColor: 'success' })
     } catch (cause) {
-      setError(message(cause))
+      reportError(cause)
     }
   }
 
@@ -130,7 +150,7 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
       await handleSession({ cookies })
       finish(result)
     } catch (cause) {
-      setError(message(cause))
+      reportError(cause)
       setSaving(false)
     }
   }

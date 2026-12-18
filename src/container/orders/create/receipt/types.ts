@@ -1,6 +1,9 @@
-import type { RefObject, MutableRefObject } from 'react'
+import type { MutableRefObject,RefObject } from 'react'
+
 import type { PreviewInput, ReceiptView } from './financial-receipt'
-export type { ReceiptPayment, ReceiptFinancials, ReceiptProduct, ReceiptExtra, ReceiptOption, Amount } from './financial-receipt'
+export type {
+ Amount,ReceiptExtra, ReceiptFinancials, ReceiptOption, ReceiptPayment, ReceiptProduct 
+} from './financial-receipt'
 
 export type ReceiptDiscount = number | { type?: string | null; value?: number | null } | null
 export type ReceiptPaper = 'auto' | '58mm' | '80mm' | 'a4'

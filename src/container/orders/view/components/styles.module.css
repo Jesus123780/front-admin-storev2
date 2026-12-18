@@ -1,19 +1,28 @@
 .root{min-width:0;width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--spacing-md,0.5rem)}
 .hint{display:flex;align-items:center;gap:var(--spacing-md,0.5rem);color:var(--color-text-gray-light,#666);font-size:var(--font-size-sm,0.75rem);padding:0 var(--spacing-sm,0.25rem)}
 @media(max-width:650px){.hint{font-size:0.6875rem}}
-.chipFinancial,.chipInternal,.chipLocked{display:inline-flex;align-items:center;gap:0.1875rem;max-width:100%;padding:1px 0.375rem;border-radius:999px;font-size:0.625rem;font-weight:600;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chipFinancial{background:color-mix(in srgb,var(--color-text-warning,#a56809) 12%,transparent);color:var(--color-text-warning,#a56809);border:1px solid currentColor}
-.chipInternal{background:var(--color-neutral-gray-white,#f5f5f5);color:var(--color-text-gray-light,#666)}
+/* Marks: editable = the store owns it; system = computed/controlled by sales, refunds and cancellations. */
+.chipEditable,.chipSystem,.chipLocked{display:inline-flex;align-items:center;gap:0.25rem;max-width:100%;padding:1px 0.4375rem;border-radius:999px;font-size:0.625rem;font-weight:600;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chipEditable{background:color-mix(in srgb,var(--color-secondary-blue,#0062ff) 9%,transparent);color:var(--color-secondary-blue,#0062ff)}
+.chipSystem{background:var(--color-neutral-gray-light,#f0f0f0);color:var(--color-text-gray-light,#555)}
 .chipLocked{background:var(--color-text-black,#282828);color:var(--color-base-white,#fff)}
+.groupAction{display:inline-flex;align-items:center;gap:0.375rem;flex:none;height:30px;padding:0 0.625rem;border:1px solid var(--color-neutral-gray,#e5e5e5);border-radius:var(--border-radius-sm,8px);background:var(--color-base-white,#fff);color:var(--color-text-black,#282828);font:inherit;font-size:var(--font-size-xs,.75rem);font-weight:600;cursor:pointer;transition:background-color 150ms ease,border-color 150ms ease}
+.groupAction:hover{border-color:var(--color-neutral-gray-silver,#c4c4c4);background:var(--color-neutral-gray-white,#fafafa)}
+.groupAction:focus-visible{outline:2px solid var(--color-secondary-blue,#0062ff);outline-offset:2px}
+.groupEmpty{display:grid;justify-items:start;gap:0.5rem;max-width:520px;padding:1.25rem;border:1px dashed var(--color-neutral-gray-silver,#c4c4c4);border-radius:var(--border-radius-md,12px);background:var(--color-base-white,#fff)}
+.groupEmpty strong{font-size:var(--font-size-md,.875rem)}
+.groupEmpty p{margin:0;font-size:var(--font-size-xs,.75rem);line-height:1.5;color:var(--color-text-gray-light,#666)}
 .handleSpacer{display:inline-block;flex:none;width:18px}
 /* Swipe wrapper: full column width and horizontal clipping, so the card never slides into the next column (vertical stays visible for menus/focus). */
-.swipe{width:100%;max-width:100%;overflow-x:clip;overflow-y:visible;border-radius:var(--border-radius-md,10px)}
+.swipe{width:100%;max-width:100%;overflow-x:clip;overflow-y:visible;border-radius:12px}
 /* 2x2 panel that always fits the card height: rows share the height, buttons have no min-height. */
-.quickActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:4px;width:100%;height:100%;overflow:hidden;padding:4px;box-sizing:border-box;background:var(--color-neutral-gray-light,#f3f4f6);border-radius:var(--border-radius-md,10px)}
-.quickActions button{display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:0;height:100%;padding:0 4px;border:0;border-radius:8px;background:var(--color-base-white,#fff);color:var(--color-text-black,#282828);font:inherit;font-size:var(--font-size-xs,.75rem);font-weight:600;line-height:1;cursor:pointer}
-.quickActions button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quickActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:3px;width:100%;height:100%;overflow:hidden;padding:3px;box-sizing:border-box;background:var(--color-neutral-gray-light,#f3f4f6);border-radius:12px}
+/* Compact: icon over label so the 128px panel keeps every label readable. */
+.quickActions button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:0;height:100%;padding:2px;border:0;border-radius:8px;background:var(--color-base-white,#fff);color:var(--color-text-black,#282828);font:inherit;font-size:.6875rem;font-weight:600;line-height:1.1;cursor:pointer;transition:background-color 150ms ease}
+.quickActions button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .quickActions button svg{flex:none}
 .quickActions button:hover{background:var(--color-neutral-gray-white,#fafafa)}
 .quickActions button:disabled{opacity:.5;cursor:progress}
 .quickActions button:focus-visible{outline:2px solid var(--color-secondary-blue,#0062ff);outline-offset:1px}
 .columnPages{display:flex;justify-content:center;padding-top:0.25rem}
+.flowWarning{display:block;margin-top:0.375rem;padding:0.375rem 0.625rem;border-radius:var(--border-radius-sm,8px);background:color-mix(in srgb,var(--color-text-warning,#a56809) 10%,transparent);color:var(--color-text-warning,#a56809);font-weight:600}

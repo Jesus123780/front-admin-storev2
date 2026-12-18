@@ -4,12 +4,13 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button, InputHooks } from 'pkg-components'
 import {
- type FormEvent, useCallback, useEffect, useRef, useState 
+ type FormEvent, useCallback, useContext, useEffect, useRef, useState
 } from 'react'
 
 import { AuthBackButton } from '@/components/AuthBackButton'
 import { SecurityNote } from '@/components/SecurityNote'
 
+import { Context } from '../../context/Context'
 import styles from '../invitation/styles.module.css'
 import local from './QrLogin.module.css'
 import { accessTokenFrom } from './qrToken'
@@ -30,11 +31,16 @@ const detectorCtor = (): BarcodeDetectorCtor | null =>
  */
 export const QrLogin = () => {
   const router = useRouter()
+  const { sendNotification } = useContext(Context)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const [scanning, setScanning] = useState(false)
   const [link, setLink] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const reportError = useCallback((description: string) => {
+    setError(description)
+    sendNotification({ title: 'Acceso con QR', description, backgroundColor: 'warning' })
+  }, [sendNotification])
   const supported = Boolean(detectorCtor())
 
   const stop = useCallback(() => {
@@ -48,13 +54,13 @@ export const QrLogin = () => {
   const go = useCallback((value: string) => {
     const token = accessTokenFrom(value)
     if (!token) {
-      setError('Ese código no es un acceso temporal válido.')
+      reportError('Ese código no es un acceso temporal válido.')
       return false
     }
     stop()
     router.push(`/access/${token}`)
     return true
-  }, [router, stop])
+  }, [router, stop, reportError])
 
   const startCamera = async () => {
     const Detector = detectorCtor()
@@ -75,7 +81,9 @@ export const QrLogin = () => {
         try {
           const codes = await detector.detect(video)
           for (const item of codes) {
-            if (go(item.rawValue)) {return}
+            stop()
+            go(item.rawValue)
+            return
           }
         } catch {
           // Frame not ready yet.
@@ -85,7 +93,7 @@ export const QrLogin = () => {
       void tick()
     } catch {
       stop()
-      setError('No pudimos usar la cámara. Revisa los permisos o pega el enlace.')
+      reportError('No pudimos usar la cámara. Revisa los permisos o pega el enlace.')
     }
   }
 

@@ -9,10 +9,10 @@ import {
   useDashboardProfitability
 } from 'npm-pkg-hook'
 import {
-  Button, NewSelect, NumberFormat, StatusTag, Table, TableCell, Text
+  Button, NewSelect, NumberFormat, StatusTag, Table, TableCell, Text, Tooltip
 } from 'pkg-components'
 import {
- type ComponentProps, useEffect, useState 
+ type ComponentProps, type ReactNode, useEffect, useState
 } from 'react'
 
 import { formatCount, formatNumber } from '../../utils/format'
@@ -46,6 +46,23 @@ const money = (value: number | null, currency: string) => (
     ? <Text color='gray-dark' size='sm'>—</Text>
     : <NumberFormat currency={currency} hideZeroCents={false} value={value.toFixed(2)} />
 )
+
+const explain = (text: string, node: ReactNode) => (
+  <Tooltip portal position='top' text={text}>
+    <span>{node}</span>
+  </Tooltip>
+)
+
+const TIP = {
+  revenue: 'Ventas netas sin impuestos del periodo.',
+  cost: 'Costo de las unidades vendidas, según el costo registrado.',
+  profit: 'Ingreso sin impuestos menos costo.',
+  margin: 'Utilidad bruta dividida entre el ingreso sin impuestos.',
+  markup: 'Utilidad bruta dividida entre el costo.',
+  share: 'Parte de la utilidad total del periodo que aporta esta fila.',
+  belowCost: 'El precio neto es menor que el costo: cada venta deja pérdida.',
+  unknownCost: (units: number) => `${formatCount(units)} unidades sin costo registrado. El costo y la utilidad pueden estar incompletos.`
+} as const
 
 /**
  * Profitability by product or category for the period, worst or best first.
@@ -85,15 +102,15 @@ export const ProfitabilityTable = ({ filter, currency }: ProfitabilityTableProps
   }, [loading, error, page, totalPages])
 
   const titles: ComponentProps<typeof Table>['titles'] = [
-    column('name', nameColumn, '1.6fr', 170),
-    column('units', 'Unidades', '0.7fr', 80),
-    column('revenue', 'Ingreso sin impuestos', '1fr', 130),
-    column('cost', 'Costo', '1fr', 110),
-    column('profit', 'Utilidad bruta', '1fr', 120),
-    column('margin', 'Margen bruto', '0.8fr', 100),
-    column('markup', 'Markup', '0.8fr', 90),
-    column('share', '% de la utilidad', '0.8fr', 100),
-    column('status', 'Estado', '1.2fr', 140)
+    column('name', nameColumn, '1.6fr', 160),
+    column('units', 'Unidades', '0.6fr', 72),
+    column('revenue', 'Ingreso s/ imp.', '1fr', 116),
+    column('cost', 'Costo', '1fr', 96),
+    column('profit', 'Utilidad bruta', '1fr', 110),
+    column('margin', 'Margen', '0.7fr', 80),
+    column('markup', 'Markup', '0.7fr', 80),
+    column('share', '% utilidad', '0.7fr', 90),
+    column('status', 'Estado', '1fr', 120)
   ]
 
   const renderRows: ComponentProps<typeof Table>['renderBody'] = (items, _titles, firstIndex) =>
@@ -103,16 +120,16 @@ export const ProfitabilityTable = ({ filter, currency }: ProfitabilityTableProps
         <div className={styles.row} key={`${item.id ?? item.name ?? 'row'}-${row}`} role='row'>
           <TableCell col={0} row={row}><Text>{item.name ?? 'Sin nombre'}</Text></TableCell>
           <TableCell col={1} row={row}><Text>{formatCount(item.units)}</Text></TableCell>
-          <TableCell col={2} row={row}>{money(item.revenueExTax, currency)}</TableCell>
-          <TableCell col={3} row={row}>{money(item.cost, currency)}</TableCell>
-          <TableCell col={4} row={row}>{money(item.profit, currency)}</TableCell>
-          <TableCell col={5} row={row}><Text>{percent(item.marginPct)}</Text></TableCell>
-          <TableCell col={6} row={row}><Text>{percent(item.markupPct)}</Text></TableCell>
-          <TableCell col={7} row={row}><Text>{percent(item.profitSharePct)}</Text></TableCell>
+          <TableCell col={2} row={row}>{explain(TIP.revenue, money(item.revenueExTax, currency))}</TableCell>
+          <TableCell col={3} row={row}>{explain(TIP.cost, money(item.cost, currency))}</TableCell>
+          <TableCell col={4} row={row}>{explain(TIP.profit, money(item.profit, currency))}</TableCell>
+          <TableCell col={5} row={row}>{explain(TIP.margin, <Text>{percent(item.marginPct)}</Text>)}</TableCell>
+          <TableCell col={6} row={row}>{explain(TIP.markup, <Text>{percent(item.markupPct)}</Text>)}</TableCell>
+          <TableCell col={7} row={row}>{explain(TIP.share, <Text>{percent(item.profitSharePct)}</Text>)}</TableCell>
           <TableCell col={8} row={row}>
             <div className={styles.tags}>
-              {item.belowCost && <StatusTag label='Bajo el costo' size='sm' tone='failed' />}
-              {item.unknownCostUnits > 0 && <StatusTag label='Costo incompleto' size='sm' tone='review' />}
+              {item.belowCost && explain(TIP.belowCost, <StatusTag label='Bajo costo' size='sm' tone='failed' />)}
+              {item.unknownCostUnits > 0 && explain(TIP.unknownCost(item.unknownCostUnits), <StatusTag label='Sin costo' size='sm' tone='review' />)}
             </div>
           </TableCell>
         </div>

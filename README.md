@@ -90,7 +90,8 @@ Configura las variables exigidas por el frontend y el backend según el entorno 
 - `NEXT_PUBLIC_BUSINESS_TITLE`
 - `URL_ADMIN_SERVER`
 - `NEXT_PUBLIC_URL_BASE`
-- `NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET`
+- `NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET` indica la URL del servicio de chat que ofrece la suscripción `newMessage`.
+- `NEXT_PUBLIC_ENABLE_CHAT` controla los avisos de mensajes. En desarrollo usa `true` solo si dispones de ese servicio. En producción se activan por defecto cuando hay una URL configurada y puedes desactivarlos con `false`. Los eventos de caja y pedidos usan el backend del punto de venta de forma independiente.
 - `NEXT_LOCAL_SALES_STORE`
 
 **Aviso de seguridad:** `next.config.mjs` incluye `NEXTAUTH_SECRET` dentro de `env`; Next.js puede incorporar estos valores al bundle. Revisa y elimina la exposición de secretos antes de distribuir aplicaciones. Nunca empaquetes claves privadas en el cliente. No se documentan valores reales aquí.

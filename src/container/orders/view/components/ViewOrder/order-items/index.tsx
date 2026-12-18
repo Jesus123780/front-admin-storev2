@@ -5,11 +5,11 @@ import {
  memo, useCallback, useMemo 
 } from 'react'
 
+import { useCatalogReference } from '../../../../catalog-reference/useCatalogReference'
 import type { SaleFinancials } from '../../types/order'
 import { getVerifiedLines, validQuantity } from '../helpers/order-financials'
 import type { OrderItemCart } from './order-item.types'
 import styles from './order-items.module.css'
-import { useCatalogReference } from '../../../../catalog-reference/useCatalogReference'
 
 /**
  * Sale products. Presentation lives in `pkg-components` (`OrderProductList`) and the mapping in

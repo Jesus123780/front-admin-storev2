@@ -15,6 +15,7 @@ const ROUTES_WITHOUT_LAYOUT = new Set([
   '/reset-password', 
   '/verify-email',
   '/merchant/success',
+  '/login/email',
   '/login/password',
   '/login/qr',
   '/handoff',
@@ -35,7 +36,7 @@ export function middleware(request: NextRequest) {
   // Si no tiene sesión y está en /dashboard, redirigir a login
   if (!merchant && pathname.startsWith('/dashboard')) {
     const loginUrl = new URL('/login', request.url)
-    if (hadSession) {loginUrl.searchParams.set('session', 'expired')} // Indicar que la sesión expiró
+    if (hadSession) {loginUrl.searchParams.set('sessionExpired', 'true')} // Indicar que la sesión expiró
     return NextResponse.redirect(loginUrl)
   }
 

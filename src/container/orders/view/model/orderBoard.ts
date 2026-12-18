@@ -81,6 +81,8 @@ export function columnIdOf (order: OrderRecord, columnIds: ReadonlySet<string>, 
 }
 
 const compareOrders = (sort: OrdersSort) => (a: OrderRecord, b: OrderRecord): number => {
+  // Manual: the server's order (and the move overlay) is the order; the sort is stable.
+  if (sort === 'manual') { return 0 }
   if (sort === 'amount-asc' || sort === 'amount-desc') {
     // Same amount the card and the table show (net once money went back).
     const delta = (financeOf(a).amount ?? -1) - (financeOf(b).amount ?? -1)
@@ -198,8 +200,8 @@ export function metricsFromCounts (
 }
 
 /** Server sort of the board for a view sort. */
-export const serverSortOf = (sort: OrdersSort): 'NEWEST' | 'OLDEST' | 'AMOUNT_DESC' | 'AMOUNT_ASC' =>
-  sort === 'oldest' ? 'OLDEST' : sort === 'amount-desc' ? 'AMOUNT_DESC' : sort === 'amount-asc' ? 'AMOUNT_ASC' : 'NEWEST'
+export const serverSortOf = (sort: OrdersSort): 'MANUAL' | 'NEWEST' | 'OLDEST' | 'AMOUNT_DESC' | 'AMOUNT_ASC' =>
+  sort === 'manual' ? 'MANUAL' : sort === 'oldest' ? 'OLDEST' : sort === 'amount-desc' ? 'AMOUNT_DESC' : sort === 'amount-asc' ? 'AMOUNT_ASC' : 'NEWEST'
 
 /**
  * Whether a card may be dropped from `source` into `target`. Mirrors the backend:
@@ -236,6 +238,13 @@ export function financialStateOf (order: OrderRecord): number | null {
   const status = order.statusOrder
   return status && typeof status === 'object' && typeof status.state === 'number' ? status.state : null
 }
+
+/** Stage card order; columns from older servers carry none (manual). */
+export const sortModeOf = (rule: Pick<BoardColumn, 'sortMode'>): 'MANUAL' | 'DATE' => rule.sortMode === 'DATE' ? 'DATE' : 'MANUAL'
+
+/** Cards can be reordered by hand only in stages that take drops and are ordered «Manual» (backend: DATE_ORDERED_COLUMN). */
+export const canReorderCardsIn = (rule: BoardColumn | undefined): boolean =>
+  rule?.kind === 'STATUS' && rule.acceptsDrop && sortModeOf(rule) === 'MANUAL'
 
 /** Internal columns that can be reordered (financial and derived ones keep their place). */
 export const isReorderableColumn = (column: BoardColumn): boolean => column.kind === 'STATUS' && column.category === 'INTERNAL'
@@ -299,3 +308,53 @@ export function financeOf (order: OrderRecord): OrderFinanceView {
 
   return { ...base, label: null, tone: null }
 }
+
+export type FinancialStanding = 'PAID' | 'UNPAID' | 'PARTIALLY_REFUNDED' | 'FULLY_REFUNDED' | 'CANCELLED'
+
+/** Financial dimension of an order, independent from its operational stage (always shown on cards and rows). */
+export interface FinancialBadge {
+  standing: FinancialStanding
+  label: string
+  tone: 'success' | 'neutral' | 'warning' | 'danger'
+  /** A refund requested and not yet confirmed (money still not returned). */
+  refundPending: boolean
+}
+
+const STANDING_BADGE: Record<FinancialStanding, Pick<FinancialBadge, 'label' | 'tone'>> = {
+  PAID: { label: 'Cobrada', tone: 'success' },
+  UNPAID: { label: 'Por cobrar', tone: 'neutral' },
+  PARTIALLY_REFUNDED: { label: 'Devuelta parcial', tone: 'warning' },
+  FULLY_REFUNDED: { label: 'Devuelta', tone: 'danger' },
+  CANCELLED: { label: 'Rechazada', tone: 'danger' }
+}
+
+/**
+ * Settlement of the server first (it already knows refunds); without it (older API) the financial
+ * status (`statusOrder`, never the board position). null when nothing reliable is known.
+ */
+export function financialBadgeOf (order: OrderRecord): FinancialBadge | null {
+  const settlement = order.settlement
+  let standing: FinancialStanding | null = null
+  if (settlement?.state && settlement.state in STANDING_BADGE) {
+    standing = settlement.state as FinancialStanding
+  } else {
+    const state = financialStateOf(order)
+    standing = state === CONCLUDED_STATE ? 'PAID' : state === REJECTED_STATE ? 'CANCELLED' : state === null ? null : 'UNPAID'
+  }
+  if (!standing) { return null }
+
+  return { standing, ...STANDING_BADGE[standing], refundPending: settlement?.refundPending === true }
+}
+
+/** Columns of each region of the board: the store's operational flow and the system-controlled financial lanes. */
+export function splitBoardColumns (columns: readonly BoardColumn[]): { operational: BoardColumn[]; financial: BoardColumn[] } {
+  const operational: BoardColumn[] = []
+  const financial: BoardColumn[] = []
+  for (const column of columns) { (column.category === 'FINANCIAL' ? financial : operational).push(column) }
+
+  return { operational, financial }
+}
+
+/** CONCLUIDA lane: paid sales that are in no operational stage (same rule as the backend). */
+export const isConcludedLane = (column: Pick<BoardColumn, 'kind' | 'state'>): boolean => column.kind === 'STATUS' && column.state === CONCLUDED_STATE
+export const isRejectedLane = (column: Pick<BoardColumn, 'kind' | 'state'>): boolean => column.kind === 'STATUS' && column.state === REJECTED_STATE

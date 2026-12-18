@@ -1,6 +1,8 @@
 'use client'
 
-import { Icon, Tag } from 'pkg-components'
+import {
+ Icon, Options, Tag 
+} from 'pkg-components'
 import React from 'react'
 
 import { formatCOP, minorText } from '../helpers/order-format'
@@ -204,31 +206,43 @@ export const RefundInventoryDetails = React.memo(function RefundInventoryDetails
   summary
 }: { summary?: RefundOrderSummaryView | null }) {
   const headingId = React.useId()
+  // Plegada por defecto; abierta si la auditoría encontró diferencias, para no ocultarlas.
+  const [open, setOpen] = React.useState(summary?.kardexVerified === false)
+  React.useEffect(() => { if (summary?.kardexVerified === false) {setOpen(true)} }, [summary?.kardexVerified])
   if (!summary || summary.commercialStatus === 'NOT_REFUNDED') {return null}
 
   const returned = summary.lines.reduce((total, line) => total + line.returnedQuantity, 0)
   const sold = summary.lines.reduce((total, line) => total + line.soldQuantity, 0)
 
   return (
-    <section className={styles.card} aria-labelledby={headingId}>
-      <div className={styles.cardHeading}>
-        <div className={styles.headingIcon} aria-hidden="true"><Icon icon="IconReload" size={20} /></div>
-        <div className={styles.headingCopy}>
-          <h2 id={headingId} className={styles.title}>Devoluciones e inventario</h2>
-          <p className={styles.subtitle}>
-            Reintegros del producto original y sus complementos, auditados contra el kardex.
-          </p>
-        </div>
-        <Tag
-          size="sm"
-          rounded="full"
-          variant="soft"
-          color={summary.kardexVerified ? 'success' : 'error'}
-          backgroundColor={summary.kardexVerified ? 'success' : 'error'}
-          textTransform="none"
-          label={summary.kardexVerified ? 'Kardex verificado' : 'Revisar kardex'}
-        />
-      </div>
+    <section className={`${styles.card} ${styles.collapsibleCard}`} aria-labelledby={headingId}>
+      <Options
+        active={open}
+        className={styles.collapsible}
+        endAdornment={
+          <Tag
+            size="sm"
+            rounded="full"
+            variant="soft"
+            color={summary.kardexVerified ? 'success' : 'error'}
+            backgroundColor={summary.kardexVerified ? 'success' : 'error'}
+            textTransform="none"
+            label={summary.kardexVerified ? 'Kardex verificado' : 'Revisar kardex'}
+          />
+        }
+        handleClick={() => { setOpen(current => !current) }}
+        icon={<span className={styles.headingIcon}><Icon icon="IconReload" size={20} /></span>}
+        label={
+          <span className={styles.headingCopy}>
+            <span id={headingId} className={styles.title}>Devoluciones e inventario</span>
+            <span className={styles.subtitle}>
+              Reintegros del producto original y sus complementos, auditados contra el kardex.
+            </span>
+          </span>
+        }
+        variant="ghost"
+      >
+      <div className={styles.collapsibleBody}>
 
       <div className={styles.overview}>
         <span>Unidades devueltas</span>
@@ -311,6 +325,8 @@ export const RefundInventoryDetails = React.memo(function RefundInventoryDetails
         “Registrado” representa los movimientos RESTOCK relacionados con la devolución.
         “Stock actual” puede variar por ventas y ajustes posteriores; no es la cantidad devuelta.
       </p>
+      </div>
+      </Options>
     </section>
   )
 })

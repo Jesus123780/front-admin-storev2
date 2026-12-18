@@ -4,6 +4,6 @@
 .skeleton{display:flex;align-items:stretch;gap:var(--spacing-xl);overflow:hidden;min-height:260px}.skeletonColumn{display:grid;align-content:start;gap:var(--spacing-md);min-width:260px;flex:1;padding:var(--spacing-lg);border:1px solid var(--color-neutral-gray);border-radius:var(--border-radius-md);background:var(--color-neutral-gray-white)}.skeletonColumn .shimmer{height:110px}.skeletonColumn .shimmer:first-child{height:35px}
 .skeletonRow{min-height:60px;flex:1;border-radius:var(--border-radius-sm);background:var(--color-neutral-gray-light);overflow:hidden}.skeleton:has(.skeletonRow){flex-direction:column;gap:var(--spacing-sm)}.skeletonRow .shimmer{height:60px}
 .shimmer{display:block;width:100%;border-radius:var(--border-radius-xs);background:linear-gradient(110deg,var(--color-loaders-background) 8%,var(--color-loaders-fore-ground) 18%,var(--color-loaders-background) 33%);background-size:220% 100%;animation:shimmer 1.25s linear infinite}
-.srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.srOnly{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @keyframes shimmer{to{background-position-x:-220%}}
 @media(prefers-reduced-motion:reduce){.shimmer{animation:none}}

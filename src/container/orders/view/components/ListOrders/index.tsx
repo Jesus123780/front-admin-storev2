@@ -13,7 +13,7 @@ import React, { useMemo } from 'react'
 
 import type { OrderRecord } from '../../../types'
 import { formatCOP, formatOrderDate } from '../../../utils/orders'
-import { financeOf } from '../../model/orderBoard'
+import { financeOf, financialBadgeOf } from '../../model/orderBoard'
 import styles from './styles.module.css'
 
 interface Props {
@@ -48,7 +48,7 @@ type Row = {
 const TITLES: TableTitleColumn[] = [
   { id: 'code', key: 'code', name: 'Orden', justify: 'flex-start', width: '1fr', sortable: true, minWidth: 120 },
   { id: 'createdAt', key: 'createdAt', name: 'Fecha', justify: 'flex-start', width: '1.1fr', sortable: true, dataType: 'datetime', minWidth: 140 },
-  { id: 'column', key: 'column', name: 'Estado', justify: 'flex-start', width: '1fr', sortable: true, minWidth: 120 },
+  { id: 'column', key: 'column', name: 'Seguimiento', justify: 'flex-start', width: '1fr', sortable: true, minWidth: 120 },
   { id: 'finance', key: 'finance', name: 'Situación financiera', justify: 'flex-start', width: '1.2fr', sortable: true, minWidth: 140 },
   { id: 'items', key: 'items', name: 'Productos', justify: 'flex-end', width: '.6fr', sortable: true, minWidth: 80 },
   { id: 'amount', key: 'amount', name: 'Importe', justify: 'flex-end', width: '.8fr', sortable: true, minWidth: 110 },
@@ -65,15 +65,18 @@ export function ListOrders ({ orders, page, totalPages, onPage, columns, columnO
 
   const rows = useMemo((): Row[] => orders.map(order => {
     const finance = financeOf(order)
+    const money = financialBadgeOf(order)
     const columnId = columnOf(order)
     const column = columnId ? byId.get(columnId) : undefined
+    // A financial lane is not a stage: those orders are outside the operational flow.
+    const operational = column?.category === 'INTERNAL'
     return {
       code: order.pCodeRef,
       createdAt: order.createdAt ?? '',
-      column: column?.title ?? 'Sin clasificar',
-      columnColor: column?.backgroundColor ?? null,
-      finance: finance.label ?? (order.settlement?.state === 'PAID' ? 'Pagada' : order.settlement?.state === 'UNPAID' ? 'Sin cobrar' : '—'),
-      financeTone: finance.tone,
+      column: operational ? column.title : column ? 'Sin etapa' : 'Etapa no válida',
+      columnColor: operational ? column.backgroundColor ?? null : null,
+      finance: money ? `${money.label}${money.refundPending ? ' · reembolso pendiente' : ''}` : '—',
+      financeTone: money?.tone ?? null,
       items: order.itemsCount ?? null,
       amount: finance.amount
     }
@@ -116,7 +119,7 @@ export function ListOrders ({ orders, page, totalPages, onPage, columns, columnO
               <span className={styles.actions}>
                 <button type="button" onClick={() => onCopy(row.code)} aria-label={`Copiar código ${row.code}`} title="Copiar código"><Icon icon="IconCopy" size={16} color="currentColor" /></button>
                 <button type="button" onClick={() => onPrint(row.code)} aria-label={`Imprimir ${row.code}`} title="Imprimir"><Icon icon="IconPrint" size={16} color="currentColor" /></button>
-                <button type="button" onClick={() => onPdf(row.code)} disabled={downloadingCode === row.code} aria-label={`Descargar PDF de ${row.code}`} title="Descargar PDF"><Icon icon="IconPdf" size={16} color="currentColor" /></button>
+                <button type="button" onClick={() => onPdf(row.code)} disabled={downloadingCode === row.code} aria-label={`Descargar PDF de ${row.code}`} title="Descargar PDF"><Icon icon="IconDownload" size={16} color="currentColor" /></button>
                 {onHistory && <button type="button" onClick={() => onHistory(row.code)} aria-label={`Historial de estados de ${row.code}`} title="Historial de estados"><Icon icon="IconHistory" size={16} color="currentColor" /></button>}
                 <button type="button" onClick={() => onOpen(row.code)} aria-label={`Abrir ${row.code}`} title="Abrir detalle"><Icon icon="IconArrowRight" size={16} color="currentColor" /></button>
               </span>

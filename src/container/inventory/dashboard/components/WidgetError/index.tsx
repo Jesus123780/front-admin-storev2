@@ -3,7 +3,6 @@
 import {
  getGlobalStyle, Icon, Text 
 } from 'pkg-components'
-import PropTypes from 'prop-types'
 
 import styles from './styles.module.css'
 
@@ -14,12 +13,11 @@ import styles from './styles.module.css'
  * @param {object} props - Component props.
  * @param {string} [props.message] - User-facing message (no stack traces).
  * @param {Function} [props.onRetry] - Optional refetch callback.
- * @returns {JSX.Element} The error state.
  */
 export const WidgetError = ({
   message = 'No pudimos cargar esta sección. Intenta nuevamente.',
   onRetry
-}) => {
+}: { message?: string, onRetry?: () => void }) => {
   return (
     <div className={styles.box} role='alert'>
       <Icon color={getGlobalStyle('--color-icons-error')} icon='IconError' size={28} />
@@ -36,9 +34,4 @@ export const WidgetError = ({
       )}
     </div>
   )
-}
-
-WidgetError.propTypes = {
-  message: PropTypes.string,
-  onRetry: PropTypes.func
 }

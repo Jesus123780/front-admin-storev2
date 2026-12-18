@@ -69,6 +69,7 @@ jest.mock('pkg-components', () => ({
   AmountHighlight: jest.requireActual('pkg-components/stories/molecules/AmountHighlight').AmountHighlight,
   Stepper: jest.requireActual('pkg-components/stories/molecules/Stepper').Stepper,
   Checkbox: jest.requireActual('pkg-components/stories/atoms/Checkbox/Circular').Checkbox,
+  CheckboxCube: jest.requireActual('pkg-components/stories/atoms/Checkbox').CheckboxCube,
   StatusTag: ({ label }: { label: string }) => <span>{label}</span>,
   Icon: () => null,
   FinancialLedger: ({ rows }: { rows: Array<{ key: string, label: string, value: string | null }> }) =>

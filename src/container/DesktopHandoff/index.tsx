@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { buildSessionCookies } from '../../utils/session/buildSessionCookies'
 import { parseHandoffFragment, redeemDesktopHandoff } from '../../utils/session/desktopHandoff'
+import { queueSessionNotice } from '../../utils/session/sessionNotice'
 import { useSetSession } from '../../utils/session/useSetSession'
 import styles from './styles.module.css'
 
@@ -36,8 +37,7 @@ export const DesktopHandoff = () => {
       try {
         const { cookies } = buildSessionCookies(await redeemDesktopHandoff(handoff.code))
         await handleSession({ cookies })
-        window.sessionStorage.removeItem('app.session.expired')
-        window.sessionStorage.removeItem('app.session.logout-handled')
+        queueSessionNotice('login')
         window.location.replace(handoff.to)
       } catch {
         setStatus('failed')

@@ -1,8 +1,9 @@
 import { getNumberCurrency } from 'pkg-components'
+
+import { glossary, glossaryEntry } from '../../../../../finance/financialGlossary'
 import type {
  OrderTotalRow, SaleCalculatedExtra, SaleCalculatedLine, SaleFinancials, SummaryEffect, TotalUnit 
 } from '../../types/order'
-import { glossary, glossaryEntry } from '../../../../../finance/financialGlossary'
 import {
  decimalParts,formatCOP, formatPercent, moneyMinor 
 } from './order-format'
@@ -58,8 +59,8 @@ export function getSummary(f?: SaleFinancials | null, legacy?: (OrderTotalRow | 
     if (summary.some(r => r.key === 'thirdPartyPayable')) {
       const third = glossaryEntry('deliveryThird')
       for (let i = shownRows.length - 1; i >= 0; i--) {
-        if (shownRows[i].key === 'thirdPartyPayable') shownRows.splice(i, 1)
-        else if (shownRows[i].key === 'delivery') shownRows[i] = { ...shownRows[i], label: third.label, hint: third.hint }
+        if (shownRows[i].key === 'thirdPartyPayable') {shownRows.splice(i, 1)}
+        else if (shownRows[i].key === 'delivery') {shownRows[i] = { ...shownRows[i], label: third.label, hint: third.hint }}
       }
     }
     return { rows: shownRows, final, finalLabel: f.source === 'persisted' ? glossaryEntry('saleTotal').label : 'Total de referencia', finalHint: glossaryEntry('saleTotal').hint, mode: trusted ? 'verified' as const : 'review' as const, external }

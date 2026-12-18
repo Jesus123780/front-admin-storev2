@@ -1,6 +1,8 @@
 'use client'
 
-import { DropdownMenu, Icon } from 'pkg-components'
+import {
+ DropdownMenu, Icon, useRainbowBorder 
+} from 'pkg-components'
 import {
  type ReactNode, useRef, useState 
 } from 'react'
@@ -10,7 +12,7 @@ import type { OrderRecord } from '@/container/orders/types'
 import {
  clientName, formatCOP, formatOrderTime, parseOrderDate 
 } from '../../../../utils/orders'
-import { financeOf } from '../../../model/orderBoard'
+import { financeOf, financialBadgeOf } from '../../../model/orderBoard'
 import styles from './styles.module.css'
 
 export interface OrderCardMoveTarget { id: string; title: string; financial: boolean }
@@ -33,6 +35,10 @@ interface Props {
   onMoveTo?: (code: string, targetColumnId: string) => void
   /** A move of THIS order is waiting for the server. */
   pending?: boolean
+  /** The card is being dragged (selection effect). */
+  selected?: boolean
+  /** Sequence of a move of THIS order just confirmed by the server: plays the success effect once. */
+  confirmedSeq?: number | null
   /** Clock used for "hace N min" (injectable for deterministic tests). */
   now?: Date
 }
@@ -54,11 +60,13 @@ export function elapsedLabel (createdAt: string | null | undefined, now: Date): 
  * The operational status is NOT repeated here: the column already says it.
  */
 export function OrderCard ({
-  order, dragHandle, onOpen, onHistory, onCopy, onPrint, onPdf, busyPdf = false, moveTargets = [], paymentName, onMoveTo, pending = false, now = new Date()
+  order, dragHandle, onOpen, onHistory, onCopy, onPrint, onPdf, busyPdf = false, moveTargets = [], paymentName, onMoveTo, pending = false, selected = false, confirmedSeq = null, now = new Date()
 }: Props) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
   const finance = financeOf(order)
+  // Financial dimension, independent from the stage the card sits in.
+  const money = financialBadgeOf(order)
   const client = clientName(order)
   const items = order.itemsCount ?? null
   const context = [
@@ -89,7 +97,7 @@ export function OrderCard ({
     ...(onHistory ? [{ optionName: 'Historial de estados', icon: 'IconHistory', action: () => onHistory(code) }] : []),
     { optionName: 'Copiar código', icon: 'IconCopy', action: () => onCopy(code) },
     { optionName: 'Imprimir', icon: 'IconPrint', action: () => onPrint(code) },
-    { optionName: busyPdf ? 'Generando PDF…' : 'Descargar PDF', icon: 'IconPdf', action: () => onPdf(code), disabled: busyPdf },
+    { optionName: busyPdf ? 'Generando PDF…' : 'Descargar PDF', icon: 'IconDownload', action: () => onPdf(code), disabled: busyPdf },
     ...moveTargets.map((target, index) => ({
       optionName: `Mover a ${target.title}${target.financial ? ' · financiero' : ''}`,
       icon: 'IconArrowRight',
@@ -99,8 +107,26 @@ export function OrderCard ({
     }))
   ]
 
+  // Visual state only: drag = selection, waiting for the server = processing, confirmed = success.
+  // A failed move just ends `pending`: the effect stops at once and the error notice takes over.
+  const glow = useRainbowBorder({
+    active: pending || confirmedSeq !== null || selected,
+    variant: pending ? 'processing' : confirmedSeq !== null ? 'success' : 'selection',
+    trigger: confirmedSeq,
+    radius: 'var(--border-radius-sm, 10px)',
+    edge: 'var(--border-width-xs, 1px)',
+    // Discreet in a dense board: subtle sparkles, on <body> so the swipe container cannot clip them.
+    sparkles: true,
+    sparkleIntensity: 'subtle'
+  })
+
   return (
-    <article className={styles.card} data-pending={pending} aria-busy={pending}>
+    <article
+      {...glow.props}
+      className={`${styles.card} ${glow.props.className}`}
+      data-pending={pending}
+      aria-busy={pending}
+    >
       <div className={styles.top}>
         {dragHandle}
         <button className={styles.code} type="button" onClick={() => onOpen(code)} aria-label={`Ver detalle de la orden ${code}`}>
@@ -120,14 +146,24 @@ export function OrderCard ({
           onMouseDown={event => { if (menu !== null) { event.stopPropagation() } }}
           onClick={() => { if (menu !== null) { closeMenu() } else { openMenu() } }}
         >
-          <Icon icon="IconDost" size={18} color="currentColor" />
+          {/* While saving, the loader takes the menu's own slot: same size, no layout shift. */}
+          {pending
+            ? <span className={styles.spinner} aria-hidden="true" />
+            : <Icon icon="IconDost" size={18} color="currentColor" />}
         </button>
       </div>
 
-      <p className={styles.amount}>
-        {formatCOP(finance.amount)}
-        {finance.state === 'FULLY_REFUNDED' && <span className={styles.amountNote}> neto</span>}
-      </p>
+      <div className={styles.valueRow}>
+        <p className={styles.amount}>
+          {formatCOP(finance.amount)}
+          {finance.state === 'FULLY_REFUNDED' && <span className={styles.amountNote}> neto</span>}
+        </p>
+        {money && (
+          <span className={styles.money} data-tone={money.tone} title="Situación financiera de la venta">
+            <span className={styles.srOnly}>Situación financiera: </span>{money.label}
+          </span>
+        )}
+      </div>
 
       {context && <p className={styles.context}>{context}</p>}
       {details.length > 0 && (
@@ -146,8 +182,8 @@ export function OrderCard ({
           Original {formatCOP(finance.originalAmount)} · Devuelto {formatCOP(finance.refundedAmount)}
         </p>
       )}
-      {finance.label && <span className={styles.flag} data-tone={finance.tone}>{finance.label}</span>}
-      {pending && <span className={styles.pending} role="status">Guardando…</span>}
+      {money?.refundPending && <span className={styles.flag} data-tone="warning">Reembolso pendiente</span>}
+      <span className={styles.srOnly} role="status">{pending ? `Guardando ${code}…` : ''}</span>
 
       <DropdownMenu
         show={menu !== null}

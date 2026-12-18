@@ -150,9 +150,9 @@ describe('Cart total consistency invariants', () => {
     pId: string
   ): CartItem[] {
     const idx = items.findIndex((i) => i.pId === pId)
-    if (idx === -1) return items
+    if (idx === -1) {return items}
     const item = items[idx]
-    if (item.ProQuantity === 1) return items.filter((i) => i.pId !== pId)
+    if (item.ProQuantity === 1) {return items.filter((i) => i.pId !== pId)}
     const updated = {
       ...item,
       ProQuantity: item.ProQuantity - 1,

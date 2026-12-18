@@ -8,8 +8,9 @@ import {
   Icon,
   Text
 } from 'pkg-components'
-import PropTypes from 'prop-types'
-import { useMemo, useState } from 'react'
+import {
+  type CSSProperties, useMemo, useState
+} from 'react'
 
 import {
   DEFAULT_TIMEZONE,
@@ -20,6 +21,25 @@ import {
 import { buildPeriodFilter, getTodayInTimezone } from '../../utils/period'
 import { WidgetError } from '../WidgetError'
 import styles from './styles.module.css'
+
+interface CategorySlice {
+  key: string
+  categoryId: string | null
+  categoryName: string
+  revenue: number
+  units: number
+  sourceIndex: number
+  color: string
+  isAggregate?: boolean
+}
+
+interface ChartProps {
+  filter?: Parameters<typeof useSalesByCategory>[0]
+  currency?: string
+  maxVisibleItems?: number
+  maxChartSegments?: number
+  segmentGap?: number
+}
 
 /**
  * Token-based palette with enough distinct hues for dashboard categories.
@@ -72,7 +92,7 @@ const CORNER_SLOTS = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight']
  * @param {unknown} value - Value received from the API.
  * @returns {number} A finite non-negative number.
  */
-const toFiniteNumber = (value) => {
+const toFiniteNumber = (value: unknown) => {
   if (typeof value === 'number') {return Number.isFinite(value) ? value : NaN}
   if (typeof value !== 'string' || value.trim() === '') {return NaN}
 
@@ -88,7 +108,7 @@ const toFiniteNumber = (value) => {
  * @param {unknown} value - Value received from the API.
  * @returns {number} A finite non-negative number.
  */
-const toNonNegativeNumber = (value) => {
+const toNonNegativeNumber = (value: unknown) => {
   const parsed = toFiniteNumber(value)
 
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
@@ -102,7 +122,7 @@ const toNonNegativeNumber = (value) => {
  * @param {number} [minimum=1] - Minimum allowed value.
  * @returns {number} A valid positive integer.
  */
-const toPositiveInteger = (value, fallback, minimum = 1) => {
+const toPositiveInteger = (value: unknown, fallback: number, minimum = 1) => {
   const numericValue = toFiniteNumber(value)
   const parsed = Math.floor(numericValue)
 
@@ -116,7 +136,7 @@ const toPositiveInteger = (value, fallback, minimum = 1) => {
  * @param {number[]} values - Values to add.
  * @returns {number} The accumulated finite total.
  */
-const sumPrecisely = (values) => {
+const sumPrecisely = (values: number[]) => {
   let total = 0
   let compensation = 0
 
@@ -138,10 +158,10 @@ const sumPrecisely = (values) => {
  * @param {unknown} input - Raw slices returned by the dashboard API.
  * @returns {Array<object>} Normalized category slices.
  */
-const normalizeSlices = (input) => {
+const normalizeSlices = (input: unknown): CategorySlice[] => {
   if (!Array.isArray(input)) {return []}
 
-  return input.reduce((result, slice, index) => {
+  return input.reduce<CategorySlice[]>((result, slice, index) => {
     if (!slice || typeof slice !== 'object' || Array.isArray(slice)) {
       return result
     }
@@ -180,7 +200,7 @@ const normalizeSlices = (input) => {
  * @param {number} radius - Circle radius.
  * @returns {{ x: number, y: number }} SVG coordinates.
  */
-const polarToXY = (angle, radius) => {
+const polarToXY = (angle: number, radius: number) => {
   const radians = ((angle - 90) * Math.PI) / 180
 
   return {
@@ -197,7 +217,7 @@ const polarToXY = (angle, radius) => {
  * @param {number} radius - Circle radius.
  * @returns {string} SVG path definition.
  */
-const createArcPath = (startAngle, endAngle, radius) => {
+const createArcPath = (startAngle: number, endAngle: number, radius: number) => {
   const start = polarToXY(startAngle, radius)
   const end = polarToXY(endAngle, radius)
   const largeArc = endAngle - startAngle > 180 ? 1 : 0
@@ -217,7 +237,7 @@ const createArcPath = (startAngle, endAngle, radius) => {
  * @param {number} maxSegments - Maximum number of visible SVG segments.
  * @returns {Array<object>} Positive-revenue slices ready for chart rendering.
  */
-const getChartSlices = (slices, maxSegments) => {
+const getChartSlices = (slices: CategorySlice[], maxSegments: number) => {
   const ranked = slices
     .filter((slice) => slice.revenue > 0)
     .sort((a, b) => b.revenue - a.revenue || a.sourceIndex - b.sourceIndex)
@@ -254,11 +274,11 @@ const getChartSlices = (slices, maxSegments) => {
  * @param {number} options.gapSize - Desired gap in SVG user units.
  * @returns {Array<object>} Slices enriched with exact SVG arc geometry.
  */
-const buildDonutArcs = (slices, total, { radius, gapSize }) => {
+const buildDonutArcs = (slices: CategorySlice[], total: number, { radius, gapSize }: { radius: number, gapSize: number }) => {
   if (total <= 0 || slices.length === 0) {return []}
 
   if (slices.length === 1) {
-    return [{ ...slices[0], isFullCircle: true, hasArc: true }]
+    return [{ ...slices[0], isFullCircle: true, d: undefined, hasArc: true }]
   }
 
   const circumference = 2 * Math.PI * radius
@@ -298,13 +318,10 @@ const buildDonutArcs = (slices, total, { radius, gapSize }) => {
  * @param {number} total - Total revenue.
  * @returns {string} Percentage formatted with two decimal places.
  */
-const formatShare = (revenue, total) => {
+const formatShare = (revenue: number, total: number) => {
   const percentage = total > 0 ? (revenue / total) * 100 : 0
 
-  return `${formatNumber(percentage, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  })}%`
+  return `${formatNumber(percentage)}%`
 }
 
 /**
@@ -327,7 +344,7 @@ export const SalesByCategoryChart = ({
   maxVisibleItems = DEFAULT_MAX_VISIBLE_ITEMS,
   maxChartSegments = DEFAULT_MAX_CHART_SEGMENTS,
   segmentGap = DEFAULT_SEGMENT_GAP
-}) => {
+}: ChartProps) => {
   // When embedded in the GridStack dashboard the component is rendered with the
   // grid's coordinate payload (not a DashboardFilterInput). Detect a real
   // period filter and otherwise default to "today" in the business timezone, so
@@ -350,7 +367,7 @@ export const SalesByCategoryChart = ({
   }, [filter])
 
   const [data, { loading, error, refetch }] = useSalesByCategory(resolvedFilter)
-  const [activeKey, setActiveKey] = useState(null)
+  const [activeKey, setActiveKey] = useState<string | null>(null)
   const [showAllCategories, setShowAllCategories] = useState(false)
 
   const visibleLimit = toPositiveInteger(maxVisibleItems, DEFAULT_MAX_VISIBLE_ITEMS)
@@ -508,26 +525,26 @@ export const SalesByCategoryChart = ({
                   const commonProps = {
                     className: `${styles.arc} ${activeKey === arc.key ? styles.arcActive : ''}`,
                     fill: 'none',
-                    key: arc.key,
                     onMouseEnter: () => setActiveKey(arc.key),
                     onMouseLeave: () => setActiveKey(null),
                     pathLength: 1,
                     stroke: arc.color,
-                    strokeLinecap: 'round',
+                    strokeLinecap: 'round' as const,
                     strokeWidth: activeKey === arc.key ? STROKE_WIDTH + 3 : STROKE_WIDTH,
-                    style: { '--arc-delay': `${index * 85}ms` }
+                    style: { '--arc-delay': `${index * 85}ms` } as CSSProperties
                   }
 
                   return arc.isFullCircle
                     ? (
                       <circle
+                        key={arc.key}
                         {...commonProps}
                         cx={CENTER}
                         cy={CENTER}
                         r={RADIUS}
                       />
                     )
-                    : <path {...commonProps} d={arc.d} />
+                    : <path key={arc.key} {...commonProps} d={arc.d} />
                 })}
               </svg>
 
@@ -574,7 +591,7 @@ export const SalesByCategoryChart = ({
               <li
                 className={`${styles.legendItem} ${activeKey === slice.key ? styles.legendActive : ''}`}
                 key={slice.key}
-                style={{ '--item-index': index }}
+                style={{ '--item-index': index } as CSSProperties}
               >
                 <button
                   aria-label={`Resaltar ${slice.categoryName}, ${formatShare(slice.revenue, total)} del total`}
@@ -632,12 +649,4 @@ export const SalesByCategoryChart = ({
       )}
     </section>
   )
-}
-
-SalesByCategoryChart.propTypes = {
-  filter: PropTypes.object,
-  currency: PropTypes.string,
-  maxVisibleItems: PropTypes.number,
-  maxChartSegments: PropTypes.number,
-  segmentGap: PropTypes.number
 }

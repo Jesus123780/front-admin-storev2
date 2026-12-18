@@ -66,7 +66,11 @@
   .select { flex: 1 1 0; }
 }
 
-.chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-bottom: 2px; }
+/* One family per region of the board; the financial one sits apart, like its panel. */
+.chipFamily { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; width: auto; max-width: 100%; padding: 3px 6px 3px 10px; border-radius: 999px; background: var(--color-neutral-gray-white, #fafafa); }
+.chipFamily[data-family='money'] { margin-left: auto; border: 1px solid var(--color-neutral-gray, #e5e5e5); }
+.chipFamilyLabel { font-size: 0.6875rem; font-weight: 700; letter-spacing: .02em; color: var(--color-text-gray-light, #666); white-space: nowrap; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px; flex: none;
   min-height: 30px; padding: 0 10px;
@@ -75,10 +79,10 @@
   cursor: pointer; white-space: nowrap;
 }
 .chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--chip-color); }
-.chip[data-financial='true'] { border-style: dashed; }
+.chip[data-financial='true'] i { border-radius: 2px; }
 .chip[aria-pressed='true'] { border-color: var(--color-text-black); background: var(--color-neutral-gray-light); }
 .count { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--color-neutral-gray-light); font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; }
 
 .chip:focus-visible { outline: 2px solid var(--color-secondary-blue); outline-offset: 2px; }
-.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 

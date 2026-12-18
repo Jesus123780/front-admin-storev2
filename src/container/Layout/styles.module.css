@@ -1,8 +1,6 @@
 .main {
   display: grid;
   width: 100%;
-  overflow: hidden;
-  height: 100vh;
   height: 100dvh;
   /* The header can wrap. Only the page row takes the remaining height. */
   grid-template-rows: max-content minmax(0, 1fr);
@@ -15,7 +13,6 @@
   transition: grid-template-columns 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-
 .collapsed_main {
   /* Colapsado: solo la barra de accesos. */
   grid-template-columns: 56px minmax(0, 1fr);
@@ -23,7 +20,7 @@
 
 /* Arrastrando el asa del Aside: la columna sigue al puntero, sin transición. Al soltar
    se quita y la transición lleva del ancho en vivo al definitivo. */
-.main[data-aside-resizing='true'] {
+.main[data-aside-resizing="true"] {
   grid-template-columns: var(--aside-live-width) minmax(0, 1fr);
   transition: none;
 }
@@ -47,7 +44,9 @@
 
   .main_app_content {
     margin-bottom: 0;
-    padding-bottom: calc(var(--mobile-footer-height, 4.25rem) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(
+      var(--mobile-footer-height, 4.25rem) + env(safe-area-inset-bottom, 0px)
+    );
     box-sizing: border-box;
   }
 }

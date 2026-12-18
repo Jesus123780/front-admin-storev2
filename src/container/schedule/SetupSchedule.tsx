@@ -12,8 +12,7 @@ import {
   getGlobalStyle,
   RippleButton,
   Row,
-  SetupSchedule as SetupSchedulePkg, 
-  Toast
+  SetupSchedule as SetupSchedulePkg
 } from 'pkg-components'
 import PropTypes from 'prop-types'
 import React, { useContext } from 'react'
@@ -27,7 +26,7 @@ export const SetupSchedule = ({
 }) => {
   const router = useRouter()
 
-  const { sendNotification, messagesToast } = useContext(Context)
+  const { sendNotification } = useContext(Context)
 
   const { id } = router.query ?? {
     id: null
@@ -64,23 +63,6 @@ export const SetupSchedule = ({
 
   return (
     <div>
-      <div
-        style={{
-          zIndex: getGlobalStyle('--z-index-high'),
-          position: 'fixed',
-          right: '35px',
-          display: 'flex',
-          justifyContent: 'flex-end',
-          width: 'min-content'
-        }}
-      >
-        <Toast
-          autoDelete={true}
-          autoDeleteTime={9000}
-          position={'top-right'}
-          toastList={messagesToast}
-        />
-      </div>
       <SetupSchedulePkg 
         days={days} 
         dynamicDays={days} 

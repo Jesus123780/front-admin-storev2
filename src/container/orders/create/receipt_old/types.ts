@@ -1,4 +1,4 @@
-import type { RefObject, MutableRefObject } from 'react'
+import type { MutableRefObject,RefObject } from 'react'
 
 export type ReceiptDiscount = number | { type?: string | null; value?: number | null } | null
 export type ReceiptPaper = 'auto' | '58mm' | '80mm' | 'a4'

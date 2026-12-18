@@ -9,7 +9,6 @@ import {
   useCreateStorePendingToRegister,
   useDepartments,
   useLocationManager,
-  useLogout,
   useMobile,
   useRoads,
   useUser
@@ -19,20 +18,22 @@ import {
   Icon,
   LoadingButton,
   RippleButton,
-  ROUTES,
-  Toast,
-  ToastPosition
+  ROUTES
 } from 'pkg-components'
 import React, {
   useCallback, useContext, useEffect, useRef, useState
 } from 'react'
+
+import { useSessionLogout } from '@/utils/session/useSessionLogout'
 
 import { Context } from '../../context/Context'
 import { MerchantAside, MerchantMobileBanner } from './components/MerchantAside'
 import { ProgressSteps } from './components/ProgressSteps'
 import { StepRenderer } from './components/StepRenderer'
 import styles from './index.module.css'
-import { clearDraft, loadDraft, saveDraft } from './legal/draft'
+import {
+ clearDraft, loadDraft, saveDraft 
+} from './legal/draft'
 import {
   buildRegisterInput,
   formatAddress,
@@ -43,7 +44,9 @@ import {
   validateMerchantStep
 } from './legal/validation'
 import { CREATE_ONE_STORE } from './queries'
-import { STEP_MINUTES, STEP_SUBTITLES, STEP_TITLES } from './steps.config'
+import {
+ STEP_MINUTES, STEP_SUBTITLES, STEP_TITLES 
+} from './steps.config'
 
 interface IRestaurantProps {
   userToken?: {
@@ -65,7 +68,7 @@ const remainingLabel = (step: number) => {
 /** Lleva la vista al primer campo con error y le da foco. */
 const focusFirstError = (root: HTMLElement | null, errors: StepErrors) => {
   const first = Object.keys(errors)[0]
-  if (!root || !first) return
+  if (!root || !first) {return}
   const el = root.querySelector<HTMLElement>(`[name="${first}"]`)
   el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   el?.focus?.({ preventScroll: true })
@@ -83,10 +86,10 @@ export const Restaurant: React.FC<IRestaurantProps> = ({ userToken = {} } = {}) 
   const cardRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
 
-  const { setAlertBox, sendNotification, messagesToast, deleteToast } = useContext(Context)
+  const { setAlertBox, sendNotification } = useContext(Context)
 
   const { createStorePendingToRegister } = useCreateStorePendingToRegister()
-  const { onClickLogout } = useLogout({})
+  const onClickLogout = useSessionLogout()
   const { data: dataCountries } = useCountries()
   const [getDepartmentsRaw, departmentsResult] = useDepartments() as unknown as [unknown, { data?: unknown[] }]
   const dataDepartments = departmentsResult?.data
@@ -120,8 +123,8 @@ export const Restaurant: React.FC<IRestaurantProps> = ({ userToken = {} } = {}) 
       setValues(draft.location ?? {})
       setStep(Math.min(Math.max(draft.step ?? 0, 0), LAST_STEP))
       setSavedAt(draft.savedAt)
-      if (draft.location?.countryId) void getDepartments({ variables: { cId: draft.location.countryId } })
-      if (draft.location?.code_dId) void getCities({ variables: { dId: draft.location.code_dId } })
+      if (draft.location?.countryId) {void getDepartments({ variables: { cId: draft.location.countryId } })}
+      if (draft.location?.code_dId) {void getCities({ variables: { dId: draft.location.code_dId } })}
       sendNotification({
         backgroundColor: 'success',
         title: 'Retomamos tu registro',
@@ -134,11 +137,11 @@ export const Restaurant: React.FC<IRestaurantProps> = ({ userToken = {} } = {}) 
 
   // ── Autoguardado (debounce) ──
   useEffect(() => {
-    if (!hydrated || submitting) return
+    if (!hydrated || submitting) {return}
     const hasData = Object.entries(form).some(([k, v]) => k !== 'secondaryActivities' && Boolean(v))
-    if (!hasData && step === 0) return
+    if (!hasData && step === 0) {return}
     const t = setTimeout(() => {
-      if (saveDraft(draftOwner, { form, location, step })) setSavedAt(Date.now())
+      if (saveDraft(draftOwner, { form, location, step })) {setSavedAt(Date.now())}
     }, 600)
     return () => clearTimeout(t)
   }, [form, location, step, draftOwner, hydrated, submitting])
@@ -148,7 +151,7 @@ export const Restaurant: React.FC<IRestaurantProps> = ({ userToken = {} } = {}) 
     handleChangeSearch({ target: { name: e.target.name, value: String(e.target.value ?? '') } } as unknown as React.ChangeEvent<HTMLSelectElement>)
     const name = e.target.name ?? ''
     setErrors(prev => {
-      if (!prev[name]) return prev
+      if (!prev[name]) {return prev}
       const rest = { ...prev }
       delete rest[name]
       return rest
@@ -156,14 +159,14 @@ export const Restaurant: React.FC<IRestaurantProps> = ({ userToken = {} } = {}) 
   }, [handleChangeSearch])
 
   useEffect(() => {
-    if (!hydrated || location.countryId || countries.length === 0) return
+    if (!hydrated || location.countryId || countries.length === 0) {return}
     const co = countries.find(c => String(c.cName ?? '').toLowerCase() === DEFAULT_COUNTRY)
-    if (co?.cId) onLocationChange({ target: { name: 'countryId', value: co.cId } })
+    if (co?.cId) {onLocationChange({ target: { name: 'countryId', value: co.cId } })}
   }, [hydrated, countries, location.countryId, onLocationChange])
 
   // ── Foco en el primer campo de cada paso ──
   useEffect(() => {
-    if (!hydrated || isMobile) return
+    if (!hydrated || isMobile) {return}
     const t = setTimeout(() => {
       const inputs = Array.from(cardRef.current?.querySelectorAll<HTMLInputElement>(
         'input:not([disabled]):not([role="combobox"]):not([type="checkbox"]):not([type="search"]):not([type="hidden"])'
@@ -183,7 +186,7 @@ export const Restaurant: React.FC<IRestaurantProps> = ({ userToken = {} } = {}) 
       return next
     })
     setErrors(prev => {
-      if (!prev[name]) return prev
+      if (!prev[name]) {return prev}
       const rest = { ...prev }
       delete rest[name]
       return rest
@@ -206,7 +209,7 @@ export const Restaurant: React.FC<IRestaurantProps> = ({ userToken = {} } = {}) 
   }
 
   const savePendingStore = async () => {
-    if (!id || pendingSaved.current) return
+    if (!id || pendingSaved.current) {return}
     pendingSaved.current = true
     try {
       await createStorePendingToRegister({
@@ -255,14 +258,14 @@ export const Restaurant: React.FC<IRestaurantProps> = ({ userToken = {} } = {}) 
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (submitting) return
+    if (submitting) {return}
     const stepErrors = validateMerchantStep(step, form, location)
     if (Object.keys(stepErrors).length > 0) {
       showErrors(stepErrors)
       notifyError('Completa los campos marcados para continuar')
       return
     }
-    if (step === MERCHANT_STEPS.BASIC) void savePendingStore()
+    if (step === MERCHANT_STEPS.BASIC) {void savePendingStore()}
     if (step < LAST_STEP) {
       goTo(step + 1)
       return
@@ -302,21 +305,6 @@ export const Restaurant: React.FC<IRestaurantProps> = ({ userToken = {} } = {}) 
 
   return (
     <>
-      <Toast
-        toastList={messagesToast.map((toast) => ({
-          id: toast.id,
-          title: String(toast.title ?? ''),
-          description: String(toast.description ?? ''),
-          backgroundColor: toast.backgroundColor,
-          position: toast.position,
-          createdAt: toast.createdAt,
-          sequence: toast.sequence
-        }))}
-        autoDelete
-        autoDeleteTime={5000}
-        position={ToastPosition['bottom-left']}
-        deleteToast={deleteToast}
-      />
       <div className={styles.wrapper}>
         <div className={styles.heroCircle} />
         <div className={styles.layout}>

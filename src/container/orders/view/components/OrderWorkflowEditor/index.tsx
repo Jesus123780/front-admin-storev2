@@ -1,24 +1,21 @@
 'use client'
 
 import {
-  OrderWorkflowError,
   type OrderWorkflowStatus,
   useOrderWorkflow,
   useOrderWorkflowActions
 } from 'npm-pkg-hook'
 import {
-  AlertInfo, Button, CheckboxCube, getGlobalStyle, Icon, SortableList, Tag, Text, ToggleSwitch
+  Button, getGlobalStyle, Icon, SortableList
 } from 'pkg-components'
 import React, {
-  useContext, useEffect, useId, useMemo, useState
+  useContext, useId, useMemo, useState
 } from 'react'
 
 import { Context } from '@/context/Context'
 
 import { useAccess } from '../../../../../context/AccessContext'
-import {
-  flowProblems, hasTransition, linearDraft, sameDraft, toDraft, toggleLocked, toggleTransition, toInput, type WorkflowDraft
-} from './draft'
+import { WorkflowPanel } from './flow/WorkflowPanel'
 import styles from './styles.module.css'
 
 type Tab = 'statuses' | 'workflow'
@@ -82,7 +79,7 @@ export function OrderWorkflowEditor () {
       <div id={`${baseId}-panel-${tab}`} role="tabpanel" aria-labelledby={`${baseId}-tab-${tab}`}>
         {tab === 'statuses'
           ? <StatusesPanel internal={internal} financial={financial} workflowEnabled={workflow.enabled} inFlow={inFlow} />
-          : <WorkflowPanel key={workflow.version} internal={internal} workflow={workflow} onReload={() => { void refetch() }} />}
+          : <WorkflowPanel key={workflow.version} internal={internal} workflow={workflow} onReload={() => { void refetch() }} onEditStages={() => setTab('statuses')} />}
       </div>
     </div>
   )
@@ -332,131 +329,5 @@ function StatusEditRow ({ status, onDone }: { status: OrderWorkflowStatus; onDon
         <Button disabled={actions.loading || !name.trim()} loading={actions.loading} primary type="submit">Guardar</Button>
       </div>
     </form>
-  )
-}
-
-function WorkflowPanel ({ internal, workflow, onReload }: {
-  internal: OrderWorkflowStatus[]
-  workflow: Parameters<typeof toDraft>[0]
-  onReload: () => void
-}) {
-  const notify = useNotify()
-  const actions = useOrderWorkflowActions()
-  const stepId = useId()
-  const initial = useMemo(() => toDraft(workflow), [workflow])
-  const [draft, setDraft] = useState<WorkflowDraft>(initial)
-  useEffect(() => { setDraft(initial) }, [initial])
-  const ids = internal.map(s => s.idStatus)
-  const dirty = !sameDraft(draft, initial)
-  // Only stuck steps are a problem: every step can be reached by moving the sale from CONCLUIDA.
-  const { stuck } = flowProblems(draft, ids)
-  const problems = stuck.size
-
-  const save = async () => {
-    try {
-      await actions.saveWorkflow(toInput(draft, ids))
-      notify('Flujo guardado', draft.enabled ? 'El tablero ya aplica el flujo de la tienda.' : 'Flujo desactivado: los estados internos se mueven libremente.', 'success')
-    } catch (error) {
-      if (error instanceof OrderWorkflowError && error.code === 'WORKFLOW_VERSION_CONFLICT') {
-        notify('Flujo modificado por otra sesión', 'Cargamos la versión actual; revisa y vuelve a guardar.', 'warning')
-        onReload()
-        return
-      }
-      notify('No se guardó el flujo', messageOf(error), 'error')
-    }
-  }
-
-  return (
-    <div className={styles.panel}>
-      <ToggleSwitch
-        checked={draft.enabled}
-        label={draft.enabled ? 'Paso a paso: tú decides el camino de las órdenes' : 'Libre: cualquier orden se mueve a cualquier columna'}
-        onChange={enabled => setDraft({ ...draft, enabled })}
-        size="small"
-      />
-
-      {draft.enabled && (
-        <>
-          <div className={styles.stepHeader}>
-            <Text as="h3" size="md" weight={700}>Dibuja el camino</Text>
-            <div className={styles.quickActions}>
-              <Button type="button" padding="6px 12px" fontSize="0.75rem" border="gray" iconName="IconArrowRight" iconSize={14} onClick={() => setDraft(linearDraft(draft, ids))}>
-                Usar el orden del tablero
-              </Button>
-              <Button type="button" padding="6px 12px" fontSize="0.75rem" border="none" onClick={() => setDraft({ ...draft, transitions: new Set(), locked: new Set() })}>
-                Empezar de cero
-              </Button>
-            </div>
-          </div>
-          <Text as="p" size="sm" color="gray-dark">
-            Toca las columnas a las que puede ir la orden y marca «Aquí termina» en la última.
-            Cobrar o cancelar la venta siempre se puede, no hace falta marcarlo.
-          </Text>
-          <Text as="p" size="sm" color="gray-dark">Las ventas llegan al tablero en CONCLUIDA; desde ahí puedes moverlas a cualquier paso.</Text>
-          {problems > 0
-            ? <AlertInfo type="warning" size="sm" role="status" message={problems === 1 ? 'Hay 1 paso por revisar (abajo, con aviso).' : `Hay ${problems} pasos por revisar (abajo, con aviso).`} />
-            : <AlertInfo type="info" size="sm" role="status" message="El camino está completo: ninguna orden se queda atascada." />}
-
-          <ol className={styles.steps}>
-            {internal.map((from, index) => {
-              const finish = draft.locked.has(from.idStatus)
-              const isStuck = stuck.has(from.idStatus)
-              return (
-                <li key={from.idStatus} className={styles.step} data-problem={isStuck}>
-                  <div className={styles.stepHead}>
-                    <Tag size="xs" variant="solid" color="white" backgroundColor="black" rounded="full" label={String(index + 1)} />
-                    <Swatch status={from} />
-                    <Text as="strong" size="sm" weight={700}>{from.name}</Text>
-                    <span className={styles.finishToggle}>
-                      <CheckboxCube
-                        id={`${stepId}-finish-${from.idStatus}`}
-                        size="sm"
-                        checked={finish}
-                        label="Aquí termina"
-                        onChange={() => setDraft(toggleLocked(draft, from.idStatus))}
-                      />
-                    </span>
-                  </div>
-                  {finish
-                    ? <Text as="p" size="xs" color="gray-dark">Desde {from.name} ya no pasa a otra columna; solo se cobra o se cancela.</Text>
-                    : (
-                      <div className={styles.chips} role="group" aria-label={`Después de ${from.name} puede ir a`}>
-                        <Text size="xs" color="gray-dark">Después puede ir a →</Text>
-                        {internal.filter(to => to.idStatus !== from.idStatus).map(to => {
-                          const on = hasTransition(draft, from.idStatus, to.idStatus)
-                          return (
-                            <Button
-                              key={to.idStatus}
-                              type="button"
-                              padding="4px 12px"
-                              fontSize="0.75rem"
-                              borderRadius="999px"
-                              primary={on}
-                              border={on ? undefined : 'gray'}
-                              iconName={on ? 'IconMiniCheck' : undefined}
-                              iconSize={12}
-                              aria-pressed={on}
-                              onClick={() => setDraft(toggleTransition(draft, from.idStatus, to.idStatus))}
-                            >
-                              {to.name}
-                            </Button>
-                          )
-                        })}
-                      </div>
-                      )}
-                  {isStuck && <AlertInfo type="error" size="sm" message="Las órdenes se quedan atascadas aquí: elige a dónde pueden ir o marca «Aquí termina»." />}
-                </li>
-              )
-            })}
-          </ol>
-        </>
-      )}
-
-      <div className={styles.footer}>
-        <span className={styles.muted} aria-live="polite">{dirty ? 'Cambios sin guardar' : `Versión ${draft.version}`}</span>
-        <Button disabled={!dirty || actions.loading} onClick={() => setDraft(initial)} type="button">Descartar</Button>
-        <Button disabled={!dirty || actions.loading} loading={actions.loading} onClick={() => { void save() }} primary type="button">Guardar flujo</Button>
-      </div>
-    </div>
   )
 }

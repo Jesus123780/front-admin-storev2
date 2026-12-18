@@ -56,6 +56,8 @@ describe('useBoardMoves', () => {
     expect(deps.refetchOrders).not.toHaveBeenCalled()
     expect(columnOf(result.current.orders)).toBe('st-process')
     expect(result.current.pendingCodes.size).toBe(0)
+    // The confirmation is an event for the card (success effect), numbered so each one is new.
+    expect(result.current.lastMoved).toEqual({ code: CODE, seq: 1 })
   })
 
   it('error: revierte la tarjeta a su columna y avisa', async () => {
@@ -69,6 +71,7 @@ describe('useBoardMoves', () => {
 
     expect(columnOf(result.current.orders)).toBe('st-accepted')
     expect(deps.notify).toHaveBeenCalledWith('No se movió la orden', 'Sin conexión', 'warning')
+    expect(result.current.lastMoved).toBeNull()
   })
 
   it('financiero: nunca optimista; RECHAZADA cobrada abre el flujo de cancelación', async () => {
@@ -124,4 +127,131 @@ describe('useBoardMoves', () => {
     expect(deps.moveOrder).not.toHaveBeenCalled()
     expect(deps.refetchColumns).toHaveBeenCalled()
   })
+
+  describe('orden manual', () => {
+    const codesIn = (orders: Array<{ pCodeRef: string, boardColumnId?: string | null }>, column: string) =>
+      orders.filter(o => o.boardColumnId === column).map(o => o.pCodeRef)
+    // Two cards of the same internal column, so one can go above the other.
+    const twoInColumn = () => {
+      const column = 'st-accepted'
+      const base = REGRESSION_ORDERS.filter(o => o.boardColumnId === column)
+      const extra = { ...base[0], pCodeRef: 'T-EXTRA-1' }
+      return { column, orders: [...REGRESSION_ORDERS, extra] }
+    }
+
+    it('reordenar en la columna: se ve al instante, envía los vecinos, recarga y no avisa como cambio de etapa', async () => {
+      const { column, orders } = twoInColumn()
+      const pending = deferred<{ data: { toStatusId: string, toStatusName: string } }>()
+      const { result, deps } = setup({ serverOrders: orders, moveOrder: jest.fn(() => pending.promise) })
+      const before = codesIn(result.current.orders, column)
+      const last = before[before.length - 1]
+
+      let done!: Promise<void>
+      act(() => { done = result.current.move(last, column, column, { above: null, below: before[0] }) })
+      expect(codesIn(result.current.orders, column)[0]).toBe(last)
+      await act(async () => { pending.resolve({ data: { toStatusId: column, toStatusName: 'ACEPTADA' } }); await done })
+
+      expect(deps.moveOrder).toHaveBeenCalledWith({ pCodeRef: last, expectedStatusId: column, toStatusId: column, abovePCodeRef: null, belowPCodeRef: before[0] })
+      expect(deps.writeBoardPosition).not.toHaveBeenCalled()
+      expect(deps.refetchOrders).toHaveBeenCalledTimes(1)
+      expect(deps.notify).not.toHaveBeenCalled()
+      // Until a list response that started after the confirmation arrives, it stays where it was dropped.
+      expect(codesIn(result.current.orders, column)[0]).toBe(last)
+    })
+
+    it('sin posición, soltar en la misma columna no hace nada', async () => {
+      const { column, orders } = twoInColumn()
+      const { result, deps } = setup({ serverOrders: orders })
+      await act(async () => { await result.current.move('T-EXTRA-1', column, column) })
+      expect(deps.moveOrder).not.toHaveBeenCalled()
+    })
+
+    it('conflicto de posición: vuelve al orden anterior, recarga y avisa', async () => {
+      const { column, orders } = twoInColumn()
+      const pending = deferred<never>()
+      const { result, deps } = setup({ serverOrders: orders, moveOrder: jest.fn(() => pending.promise) })
+      const before = codesIn(result.current.orders, column)
+      const last = before[before.length - 1]
+
+      let done!: Promise<void>
+      act(() => { done = result.current.move(last, column, column, { above: null, below: before[0] }) })
+      await act(async () => { pending.reject(new OrderBoardMoveError('El orden de la columna cambió.', 'POSITION_CONFLICT')); await done })
+
+      expect(codesIn(result.current.orders, column)).toEqual(before)
+      expect(deps.refetchOrders).toHaveBeenCalled()
+      expect(deps.notify).toHaveBeenCalledWith('No se movió la orden', 'El orden de la columna cambió.', 'warning')
+    })
+
+    it('columna ordenada por fecha: recarga reglas y lista, y la tarjeta vuelve a su lugar', async () => {
+      const { column, orders } = twoInColumn()
+      const pending = deferred<never>()
+      const { result, deps } = setup({ serverOrders: orders, moveOrder: jest.fn(() => pending.promise) })
+      const before = codesIn(result.current.orders, column)
+      const last = before[before.length - 1]
+
+      let done!: Promise<void>
+      act(() => { done = result.current.move(last, column, column, { above: null, below: before[0] }) })
+      await act(async () => { pending.reject(new OrderBoardMoveError('Esta etapa se ordena por fecha.', 'DATE_ORDERED_COLUMN')); await done })
+
+      expect(codesIn(result.current.orders, column)).toEqual(before)
+      expect(deps.refetchColumns).toHaveBeenCalledTimes(1)
+      expect(deps.refetchOrders).toHaveBeenCalledTimes(1)
+      expect(deps.notify).toHaveBeenCalledWith('No se movió la orden', 'Esta etapa se ordena por fecha.', 'warning')
+    })
+
+    // Three cards of the same column: [CODE, X1, X2] in server order.
+    const threeInColumn = () => {
+      const column = 'st-accepted'
+      const base = REGRESSION_ORDERS.find(o => o.pCodeRef === CODE)!
+      const x1 = { ...base, pCodeRef: 'T-X1' }
+      const x2 = { ...base, pCodeRef: 'T-X2' }
+      return { column, x1, x2, orders: [...REGRESSION_ORDERS, x1, x2] }
+    }
+    const reorderOk = (column: string) => jest.fn(async () => ({ data: { toStatusId: column } }))
+
+    it('fetch en curso al confirmar: la colocación se suelta cuando el servidor ya la muestra', async () => {
+      let clock = 1000
+      const { column, x1, x2, orders } = threeInColumn()
+      const { result, rerender, deps } = setup({ now: () => clock, serverOrders: orders, moveOrder: reorderOk(column) })
+      // A list fetch starts at t=1000, before the move is confirmed at t=2000.
+      rerender({ ...deps, fetching: true })
+      clock = 2000
+      await act(async () => { await result.current.move('T-X2', column, column, { above: null, below: CODE }) })
+      expect(codesIn(result.current.orders, column)).toEqual(['T-X2', CODE, 'T-X1'])
+
+      // The in-flight fetch returns the order before the move: the placement stays.
+      clock = 3000
+      rerender({ ...deps, fetching: false, serverOrders: [...orders] })
+      expect(codesIn(result.current.orders, column)).toEqual(['T-X2', CODE, 'T-X1'])
+      // The server's order now shows the move (cache update, no fetch boundary after the confirmation).
+      const base = REGRESSION_ORDERS
+      rerender({ ...deps, fetching: false, serverOrders: [x2, ...base, x1] })
+      // Someone else then moves the neighbour to the bottom: the card does not follow it.
+      rerender({ ...deps, fetching: false, serverOrders: [x2, x1, ...base] })
+      await waitFor(() => expect(codesIn(result.current.orders, column)).toEqual(['T-X2', 'T-X1', CODE]))
+    })
+
+    it('un fetch iniciado después de confirmar manda aunque traiga otro orden', async () => {
+      let clock = 1000
+      const { column, x1, x2, orders } = threeInColumn()
+      const { result, rerender, deps } = setup({ now: () => clock, serverOrders: orders, moveOrder: reorderOk(column) })
+      await act(async () => { await result.current.move('T-X2', column, column, { above: null, below: CODE }) })
+      clock = 2000
+      rerender({ ...deps, fetching: true })
+      rerender({ ...deps, fetching: false, serverOrders: [x1, ...REGRESSION_ORDERS, x2] })
+      await waitFor(() => expect(codesIn(result.current.orders, column)).toEqual(['T-X1', CODE, 'T-X2']))
+    })
+
+    it('soltar de nuevo la misma tarjeta se aplica después de las demás colocaciones', async () => {
+      const { column, orders } = threeInColumn()
+      const { result } = setup({ serverOrders: orders, moveOrder: reorderOk(column) })
+      await act(async () => { await result.current.move('T-X2', column, column, { above: null, below: CODE }) })
+      await act(async () => { await result.current.move(CODE, column, column, { above: null, below: 'T-X2' }) })
+      await act(async () => { await result.current.move('T-X2', column, column, { above: null, below: CODE }) })
+      const shown = codesIn(result.current.orders, column)
+      // The latest drop wins: T-X2 right above CODE.
+      expect(shown[shown.indexOf(CODE) - 1]).toBe('T-X2')
+    })
+  })
 })
+

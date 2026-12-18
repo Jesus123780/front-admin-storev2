@@ -1,4 +1,6 @@
-import { buildPreviewReceipt, cashEvidence, cashEvidenceWarning, paymentRows } from './financial-receipt'
+import {
+ buildPreviewReceipt, cashEvidence, cashEvidenceWarning, paymentRows 
+} from './financial-receipt'
 
 jest.mock('pkg-components', () => ({
   numberFormat: (value: number) => new Intl.NumberFormat('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)

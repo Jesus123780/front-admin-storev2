@@ -1,4 +1,5 @@
 import { numberFormat } from 'pkg-components'
+
 import type {
  Amount, ReceiptClient, ReceiptDiscount, ReceiptExtra, ReceiptFinancials, ReceiptOption, ReceiptPayment,ReceiptProduct, ReceiptStore, SourceRecord 
 } from './types'

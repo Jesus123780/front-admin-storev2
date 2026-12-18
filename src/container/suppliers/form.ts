@@ -51,8 +51,8 @@ export const valuesFromSupplier = (party: ThirdParty): SupplierFormValues => ({
 export const toInput = (values: SupplierFormValues): ThirdPartyInput => ({
   kind: values.kind,
   docType: values.docType,
-  docNumber: values.docNumber,
-  dv: values.dv.trim() || null,
+  docNumber: values.docNumber.trim(),
+  dv: values.docType === 'NIT' ? values.dv.trim() || null : null,
   name: values.name,
   tradeName: values.tradeName || null,
   email: values.email || null,
@@ -86,11 +86,91 @@ export const previewNitDv = (nit: string): string => {
   return String(residue > 1 ? 11 - residue : residue)
 }
 
-export const TAX_FLAG_LABELS: ReadonlyArray<{ key: keyof ThirdPartyTaxFlags, label: string, hint: string }> = [
-  { key: 'vatResponsible', label: 'Responsable de IVA', hint: 'Cobra IVA en sus facturas' },
-  { key: 'incResponsible', label: 'Responsable de INC', hint: 'Impuesto nacional al consumo' },
-  { key: 'invoicingObligation', label: 'Obligado a facturar', hint: 'Emite factura electrónica' },
-  { key: 'largeTaxpayer', label: 'Gran contribuyente', hint: 'Calificado por la DIAN' },
-  { key: 'selfWithholder', label: 'Autorretenedor', hint: 'No se le practica retención en la fuente' },
-  { key: 'simpleRegime', label: 'Régimen SIMPLE', hint: 'Régimen simple de tributación' }
+export type TaxFlagKey = keyof ThirdPartyTaxFlags
+
+export interface TaxFlagInfo {
+  key: TaxFlagKey
+  label: string
+  /** Resumen de una línea, visible bajo la etiqueta. */
+  hint: string
+  /** Cuándo marcarla y qué efecto tiene en las compras (docs/audits/research/01-legal.md, roadmap 07 §46). */
+  help: string
+  icon: string
+}
+
+/**
+ * Responsabilidades del RUT del proveedor. Nunca se infieren: el comerciante las copia del RUT vigente.
+ * Sus efectos contables siguen marcados [VALIDAR CONTADOR] en el dominio.
+ */
+export const TAX_FLAG_LABELS: readonly TaxFlagInfo[] = [
+  {
+    key: 'vatResponsible',
+    label: 'Responsable de IVA',
+    hint: 'Cobra IVA en sus facturas',
+    help: 'Márcala si su RUT dice «Responsable de IVA». El IVA que te cobra puede ser descontable si la compra tiene factura electrónica.',
+    icon: 'IconInvoice'
+  },
+  {
+    key: 'incResponsible',
+    label: 'Responsable de INC',
+    hint: 'Cobra impuesto al consumo',
+    help: 'Impuesto nacional al consumo: lo cobran, por ejemplo, restaurantes y bares. El INC que pagas en una compra es costo, no se descuenta.',
+    icon: 'IconLunch'
+  },
+  {
+    key: 'invoicingObligation',
+    label: 'Obligado a facturar',
+    hint: 'Debe entregarte factura electrónica',
+    help: 'Debe expedir factura electrónica. Sin ella, el IVA de la compra no es descontable.',
+    icon: 'IconTicket'
+  },
+  {
+    key: 'largeTaxpayer',
+    label: 'Gran contribuyente',
+    hint: 'Calificado así por la DIAN',
+    help: 'La DIAN lo designa por resolución y figura en su RUT. Cambia las retenciones que aplican entre ustedes.',
+    icon: 'IconShield'
+  },
+  {
+    key: 'selfWithholder',
+    label: 'Autorretenedor',
+    hint: 'No se le practica retención en la fuente',
+    help: 'Se practica la retención a sí mismo: cuando le pagas no le descuentas retención en la fuente.',
+    icon: 'IconRestore'
+  },
+  {
+    key: 'simpleRegime',
+    label: 'Régimen SIMPLE',
+    hint: 'Régimen Simple de Tributación',
+    help: 'Paga sus impuestos en el Régimen Simple de Tributación (RST). Figura en su RUT como «SIMPLE».',
+    icon: 'IconLedgerEntry'
+  }
 ]
+
+/** Una persona jurídica se identifica con NIT o NIT extranjero (regla del backend `THIRD_PARTY_KIND_INVALID`). */
+export const JURIDICA_DOC_TYPES: readonly ThirdPartyDocType[] = ['NIT', 'NIT_EXT']
+
+export const docTypeAllowed = (kind: ThirdPartyKind, docType: ThirdPartyDocType): boolean =>
+  kind === 'NATURAL' || JURIDICA_DOC_TYPES.includes(docType)
+
+/** Cambia el tipo de persona y ajusta el documento a uno admitido, sin tocar el número ya escrito. */
+export const withKind = (values: SupplierFormValues, kind: ThirdPartyKind): SupplierFormValues => {
+  if (values.kind === kind) {return values}
+  if (docTypeAllowed(kind, values.docType)) {
+    // Natural con NIT sin número escrito: la cédula es el documento habitual.
+    return kind === 'NATURAL' && values.docType === 'NIT' && !values.docNumber.trim() ? { ...values, kind, docType: 'CC' } : { ...values, kind }
+  }
+  return { ...values, kind, docType: 'NIT' }
+}
+
+export const nameLabelOf = (kind: ThirdPartyKind): string => (kind === 'JURIDICA' ? 'Razón social' : 'Nombre completo')
+
+/**
+ * Separa un NIT pegado con dígito ("900.123.456-7") en número y DV. Si no trae guion, devuelve el texto sin
+ * puntos ni espacios. El backend recalcula y valida el DV de todos modos.
+ */
+export const splitNit = (text: string): { docNumber: string, dv: string | null } => {
+  const clean = text.replace(/[\s.]/g, '')
+  const match = /^(\d{3,15})-(\d)$/.exec(clean)
+  return match ? { docNumber: match[1], dv: match[2] } : { docNumber: clean, dv: null }
+}

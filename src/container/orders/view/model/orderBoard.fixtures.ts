@@ -10,7 +10,7 @@ import type { OrderRecord, OrderStatusType } from '../../types'
 const column = (id: string, title: string, state: number | null, extra: Partial<OrderBoardColumnRule> = {}): OrderBoardColumnRule => ({
   id, kind: 'STATUS', title, description: null, color: null, backgroundColor: null, tone: null, state,
   acceptsDrop: true, itemsDraggable: true, category: state === 4 || state === 5 ? 'FINANCIAL' : 'INTERNAL',
-  locked: false, allowedTargets: null, ...extra
+  locked: false, allowedTargets: null, sortMode: 'MANUAL', ...extra
 })
 
 export const BOARD_COLUMNS: OrderBoardColumnRule[] = [

@@ -264,7 +264,8 @@ test.describe.serial('Imagen de complementos', () => {
   test('el POS muestra la imagen de los complementos al configurarlos', async ({ page }) => {
     await openDashboard(page)
     await page.getByRole('button', { name: /Crear una venta/ }).click()
-    await page.getByRole('button', { name: 'Lista', exact: true }).click()
+    // Hay dos selectores de vista (catálogo y carrito): se acota al del catálogo.
+    await page.getByRole('group', { name: 'Seleccionar tipo de visualización' }).getByRole('button', { name: 'Lista', exact: true }).click()
     await page.getByPlaceholder('Buscar producto por nombre o código').fill(productName)
     await page.getByRole('button', { name: `Agregar ${productName} al carrito` })
       .getByRole('button', { name: /Agregar$/ })

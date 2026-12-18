@@ -1,5 +1,5 @@
 import { useMutation } from '@apollo/client'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import {
   fetchJson,
   useFormTools,
@@ -32,56 +32,66 @@ import { getDeviceId } from '../../../apollo/getDeviceId'
 import { Context } from './../../context/Context'
 import { EMAIL_SESSION } from './queries'
 
+interface EmailRequest {
+  email: string
+  otp: string
+  deviceid: Awaited<ReturnType<typeof getDeviceId>>
+}
+
 export const Email = () => {
-  const [handleChange, handleSubmit, setDataValue, {
+  const [handleChange,,, {
     dataForm,
     errorForm,
     setForcedError
   }] = useFormTools()
-  const searchParams = useSearchParams()
-  const [otp, setOTP] = useState(0)
+  const [otp, setOTP] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
   const [step, setStep] = useState(0)
   const router = useRouter()
   const [registerEmailLogin] = useMutation(EMAIL_SESSION)
-  const { handleQuery } = useManageQueryParams({ router, searchParams })
+  const { handleQuery } = useManageQueryParams()
 
-  const { setAlertBox } = useContext(Context)
+  const { sendNotification } = useContext(Context)
+  const reportError = (description: string) => {
+    setMessage(description)
+    sendNotification({ title: 'Acceso por correo', description, backgroundColor: 'error' })
+  }
 
-  const handleForm = async (e, show) => {
+  const handleForm = async (e: React.FormEvent, show: number) => {
     e.preventDefault()
-    setLoading(true)
-    const device = await getDeviceId()
-    const body = {
-      email: dataForm?.email || '',
-      otp: otp,
-      deviceid: device
+    if (loading) {return}
+    if (show === 0 && !isEmailValid(dataForm?.email)) {
+      reportError('Ingresa un correo electrónico válido.')
+      return
     }
-
+    if (show === 1 && otp.length !== 6) {
+      reportError('Ingresa los seis dígitos del código.')
+      return
+    }
+    setLoading(true)
     try {
-      if (show === 0 && isEmailValid(dataForm?.email)) {
-        await handleEmailLogin(body)
-        handleQuery('otp', true)
-        setStep((prev) => { return prev + 1 })
-      } else if (step === 1 && otp?.length > 0) {
+      const body = { email: dataForm.email, otp, deviceid: await getDeviceId() }
+      if (show === 0) {
+        const result = await registerEmailLoginMutation(body)
+        if (!result?.success) {
+          reportError('No pudimos enviar el código. Revisa tu correo e inténtalo de nuevo.')
+          return
+        }
+        sendNotification({ title: 'Código enviado', description: 'Revisa tu correo e ingresa los seis dígitos.', backgroundColor: 'success' })
+        handleQuery('otp', 'true')
+        setStep(1)
+      } else {
         await handleOTPLogin(body)
       }
-    } catch (e) {
-      setMessage('Ocurrió un error interno. Inténtalo nuevamente.')
+    } catch {
+      reportError('No pudimos procesar la solicitud. Inténtalo de nuevo.')
     } finally {
       setLoading(false)
     }
   }
 
-  const handleEmailLogin = async (body) => {
-    const result = await registerEmailLoginMutation(body)
-    if (!result?.success) {
-      setMessage('Ocurrió un error interno. Inténtalo nuevamente.')
-    }
-  }
-
-  const handleOTPLogin = async (body) => {
+  const handleOTPLogin = async (body: EmailRequest) => {
     try {
       const requestLogin = await fetchJson(
         `${process.env.URL_BACK_SERVER}/api/auth/loginConfirm`,
@@ -92,13 +102,14 @@ export const Email = () => {
           credentials: 'include'
         }
       )
-      setAlertBox({ message: requestLogin.message, color: 'success' })
+      if (!requestLogin?.token) {throw new Error('Invalid response')}
 
       const { storeUserId, token } = requestLogin
       const { idStore, id } = storeUserId || {}
       const decode = decodeToken(token)
       localStorage.setItem('userlogin', JSON.stringify(decode))
 
+      sendNotification({ title: 'Sesión iniciada', description: 'Tu correo se verificó correctamente.', backgroundColor: 'success' })
       if (storeUserId) {
         localStorage.setItem('restaurant', idStore)
         localStorage.setItem('usuario', id)
@@ -107,28 +118,21 @@ export const Email = () => {
       } else {
         router.push('/restaurante')
       }
-    } catch (error) {
-      setAlertBox({
-        message: 'Lo sentimos ha ocurrido un error',
-        color: 'error'
-      })
-    } finally {
-      setLoading(false)
+    } catch {
+      reportError('No se pudo confirmar el código. Revísalo e inténtalo de nuevo.')
     }
   }
 
-  const isEmailValid = (email) => {
+  const isEmailValid = (email: string) => {
     return email?.length > 0 && validateEmail(email)
   }
 
-  // Assuming these are existing functions or mutations
-  const registerEmailLoginMutation = async (body) => {
-    const device = await getDeviceId()
+  const registerEmailLoginMutation = async (body: EmailRequest) => {
     const response = await registerEmailLogin({
       variables: {
         input: {
           uEmail: body.email,
-          deviceid: device,
+          deviceid: body.deviceid,
           userAgent: window.navigator.userAgent
         }
       }
@@ -137,28 +141,25 @@ export const Email = () => {
   }
 
 
-  const firtsStep = step === 1
+  const firstStep = step === 1
   useEffect(() => {
     if (step === 0) {
       handleQuery('otp', '')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  // if (otp === 0) return <RegisterUser />
   return (
     <div>
       {loading && <Loading />}
-      <div>
-      </div>
       <Column as='form'
-        onSubmit={(e) => {
+        onSubmit={(e: React.FormEvent) => {
           return handleForm(e, step)
         }
         }
       >
-        <Button
+        <Button type='button'
           onClick={() => {
-            if (firtsStep) {
+            if (firstStep) {
               handleQuery('otp', '')
               return setStep(0)
             }
@@ -171,7 +172,7 @@ export const Email = () => {
           <IconArrowLeft color={`${PLColor}`} size='25px' />
         </Button>
         <Text size='20px'>
-          {firtsStep ?
+          {firstStep ?
             'Ingrese el código de 6 dígitos que enviamos' :
             'Informa tu correo para continuar'
           }
@@ -179,7 +180,7 @@ export const Email = () => {
         <Text color='red' size='12px'>
           {message !== 'Session created.' && message}
         </Text>
-        {firtsStep ?
+        {firstStep ?
           <>
             <Text color={BColor} size='19px'>{dataForm?.email}</Text>
             <InputOTPHook
@@ -188,7 +189,7 @@ export const Email = () => {
               inputClassName='otpInput'
               isNumberInput
               length={6}
-              onChangeOTP={(otp) => {
+              onChangeOTP={(otp: string) => {
                 setMessage('')
                 setOTP(otp)
               }}
@@ -197,26 +198,22 @@ export const Email = () => {
           </>
           :
           <InputHooks
-            dataForm={dataForm}
             email
             error={errorForm?.email}
-            errorForm={errorForm}
             name='email'
-            onChange={(event) => {
+            onChange={(event, hasError) => {
               setMessage('')
-              handleChange(event)
+              handleChange(event as React.ChangeEvent<HTMLInputElement>, hasError)
             }}
             required
-            setDataValue={setDataValue}
             title='Informa tu correo.'
             value={dataForm?.email}
             width='100%'
-            withShowSuggestions
           />
         }
         <RippleButton
           bgColor={EColor}
-          disabled={step === 1 && (!otp?.length > 0)}
+          disabled={step === 1 && !otp.length}
           margin='20px auto'
           onClick={() => {
             if (!dataForm?.email?.length) {
@@ -227,7 +224,7 @@ export const Email = () => {
           type='submit'
           widthButton='100%'
         >
-          {firtsStep ? 'Ingresar' : 'Enviar'}
+          {firstStep ? 'Ingresar' : 'Enviar'}
         </RippleButton>
       </Column>
     </div>

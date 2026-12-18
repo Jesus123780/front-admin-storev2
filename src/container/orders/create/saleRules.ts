@@ -1,4 +1,5 @@
 import { formatNumber } from 'pkg-components'
+
 import type { PermissionAction } from '../../../context/AccessContext'
 
 /** D-12 (RT-06-02): cortesías y descuentos por encima del umbral exigen dueño u orders.approve. */

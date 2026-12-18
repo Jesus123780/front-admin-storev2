@@ -31,12 +31,16 @@ import {
 
 import { useAccess } from '../../context/AccessContext';
 import { Context } from '../../context/Context';
+import { type SavedBurst,SupplierSavedBurst } from './components/SupplierSavedBurst';
 import {
  type SupplierFormValues, toFlags, toInput
 } from './form';
 import styles from './styles.module.css';
-import { SupplierDialog, type SupplierDialogState } from './SupplierDialog';
+import {
+ SupplierDialog, type SupplierDialogState, type SupplierSaveOutcome 
+} from './SupplierDialog';
 import { SupplierProductsDialog } from './SupplierProductsDialog';
+import { fieldOfServerError } from './validation';
 
 const PAGE_SIZE = 50;
 
@@ -122,6 +126,7 @@ export const SuppliersView = (): JSX.Element => {
 
   const [productSupplier, setProductSupplier] = useState<ThirdParty | null>(null);
   const [dialog, setDialog] = useState<SupplierDialogState | null>(null);
+  const [savedBurst, setSavedBurst] = useState<SavedBurst | null>(null);
 
   const startPurchaseFromCatalog = (unitIds: string[]) => {
     if (!productSupplier || unitIds.length === 0 || !catalogPrefillKey) {return;}
@@ -218,19 +223,21 @@ export const SuppliersView = (): JSX.Element => {
   const save = async (
     values: SupplierFormValues,
     supplier: ThirdParty | null,
-  ): Promise<boolean> => {
+  ): Promise<SupplierSaveOutcome> => {
     const result = supplier
       ? await mutations.updateThirdParty(supplier.id, toInput(values))
       : await mutations.createThirdParty(toInput(values), toFlags(values));
 
-    notify(
-      Boolean(result?.success),
-      result?.success
-        ? 'Proveedor guardado'
-        : (result?.message ?? 'Error inesperado'),
-    );
-
-    return Boolean(result?.success);
+    if (!result?.success) {
+      // Los errores de un campo los muestra el formulario junto al campo; el resto, como aviso.
+      if (!fieldOfServerError(result?.code, result?.message)) {
+        notify(false, result?.message ?? 'Error inesperado');
+      }
+      return { success: false, code: result?.code ?? null, message: result?.message ?? null };
+    }
+    // El alta se confirma con la microinteracción (SupplierSavedBurst); la edición, con el aviso.
+    if (supplier) {notify(true, 'Proveedor guardado');}
+    return { success: true };
   };
 
   const scheduleProfile = async (
@@ -594,9 +601,13 @@ export const SuppliersView = (): JSX.Element => {
         onClose={() => setDialog(null)}
         onScheduleProfile={scheduleProfile}
         onSubmit={save}
+        onSaved={(values, mode) => {
+          if (mode === 'create') {setSavedBurst(current => ({ seq: (current?.seq ?? 0) + 1, name: values.name.trim() }));}
+        }}
         state={dialog}
         submitting={mutations.saving}
       />
+      <SupplierSavedBurst burst={savedBurst} />
     </section>
   );
 };

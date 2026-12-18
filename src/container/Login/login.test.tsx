@@ -114,46 +114,27 @@ const mockSendNotification = jest.fn()
 
 import { AppContextState, Context } from '../../context/Context'
 
-const defaultContext: AppContextState = {
-    setAlertBox: mockSetAlertBox,
-    isElectron: false,
-    sendNotification: mockSendNotification,
-    authData: null,
-    collapsed: false,
-    countPedido: 0,
-    error: null,
-    googleLoaded: false,
-    loading: false,
-    menu: [],
-    notification: null,
-    setAuthData: jest.fn(),
-    setCollapsed: jest.fn(),
-    setCountPedido: jest.fn(),
-    setError: jest.fn(),
-    setGoogleLoaded: jest.fn(),
-    setLoading: jest.fn(),
-    setMenu: jest.fn(),
-    setNotification: jest.fn(),
-    setUser: jest.fn(),
-    user: null,
-}
-
-const renderLogin = (contextOverrides = {}, props = {}) => {
+const renderLogin = (contextOverrides: Partial<AppContextState> = {}, props = {}) => {
     return render(
-        <Context.Provider
-            value={{
-                ...defaultContext,
-                ...contextOverrides,
-            }}
-        >
-            <Login {...props} />
-        </Context.Provider>
+        <Context.Consumer>
+            {defaults => (
+                <Context.Provider value={{
+                    ...defaults,
+                    setAlertBox: mockSetAlertBox,
+                    sendNotification: mockSendNotification,
+                    ...contextOverrides
+                }}>
+                    <Login {...props} />
+                </Context.Provider>
+            )}
+        </Context.Consumer>
     )
 }
 
 describe('Login', () => {
     beforeEach(() => {
         jest.clearAllMocks()
+        sessionStorage.clear()
 
         // 🔒 Mock seguro de globalThis.location para evitar crash de jsdom
         if (Object.getOwnPropertyDescriptor(globalThis, 'location')?.configurable) {
@@ -304,6 +285,37 @@ describe('Login', () => {
         expect(screen.getByText('Continuar con Google')).toBeInTheDocument()
     })
 
+    it('avisa si se bloquea la ventana sin repetir el mensaje en AlertBox', () => {
+        window.open = jest.fn(() => null)
+        renderLogin()
+        fireEvent.click(screen.getByRole('button', { name: 'Continuar con Google' }))
+        expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({
+            description: expect.stringContaining('ventanas emergentes')
+        }))
+        expect(mockSetAlertBox).not.toHaveBeenCalled()
+    })
+
+    it('libera el botón y avisa una sola vez si se cierra Google antes de responder', async () => {
+        const popup = { closed: false, close: jest.fn(), location: { replace: jest.fn() } }
+        window.open = jest.fn(() => popup as unknown as Window)
+        const start = jest.fn().mockResolvedValue({
+            ok: true, status: 200,
+            json: async () => ({ data: { transactionId: 'test-id', authorizationUrl: 'https://example.org/start' } })
+        })
+        Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: start })
+        renderLogin()
+        fireEvent.click(screen.getByRole('button', { name: 'Continuar con Google' }))
+        await waitFor(() => expect(popup.location.replace).toHaveBeenCalled())
+        popup.closed = true
+        await waitFor(() => expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({
+            title: 'Ingreso cancelado'
+        })), { timeout: 2500 })
+        expect(mockSendNotification).toHaveBeenCalledTimes(2)
+        expect(screen.getByRole('button', { name: 'Continuar con Google' })).toBeEnabled()
+        expect(mockSetSession).not.toHaveBeenCalled()
+        expect(start).toHaveBeenCalledTimes(1)
+    })
+
     it('shows the Google cooldown and enables sign-in when it expires', async () => {
         jest.useFakeTimers()
         const close = jest.fn()
@@ -324,6 +336,7 @@ describe('Login', () => {
 
             expect(await screen.findByRole('timer')).toHaveTextContent('5:13')
             expect(google).toBeDisabled()
+            expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Demasiados intentos' }))
             expect(close).toHaveBeenCalledTimes(1)
             fireEvent.click(google)
             expect(fetchMock).toHaveBeenCalledTimes(1)

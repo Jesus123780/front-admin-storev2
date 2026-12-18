@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import os from 'node:os'
@@ -79,6 +79,27 @@ const lanIpv4 = () => {
 
 const devLanIp = process.env.NODE_ENV === 'production' ? null : lanIpv4()
 
+/**
+ * Equivalente para Turbopack (`next dev --turbopack`, que ignora `webpack()`) de los alias de
+ * abajo. Turbopack exige rutas relativas a la raíz del proyecto y alias por especificador exacto,
+ * así que cada paquete se mapea también con `/*` para sus subrutas (@apollo/client/link/...).
+ */
+const turboAliases = () => {
+  const aliases = {}
+  const add = (moduleName, dir) => {
+    if (!dir) return
+    const rel = `./${relative(__dirname, dir).split('\\').join('/')}`
+    aliases[moduleName] = rel
+    aliases[`${moduleName}/*`] = `${rel}/*`
+  }
+  for (const moduleName of singletonModules) add(moduleName, join(__dirname, 'node_modules', moduleName))
+  for (const moduleName of linkedPackageDeps) {
+    add(moduleName, resolveFrom(moduleName, [__dirname, join(__dirname, 'node_modules', 'npm-pkg-hook')]))
+  }
+  add('exact-cart-totals', exactCartTotalsDir())
+  return aliases
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // E2E (Playwright) runs its own dev server next to yours: separate build dir.
@@ -98,19 +119,26 @@ const nextConfig = {
   // en desarrollo (condición `development` → src/index.ts) el layout arrastre todos los
   // hooks de npm-pkg-hook con xlsx, lodash y qrcode (~19 MB por página).
   experimental: {
-    optimizePackageImports: ['pkg-components', 'npm-pkg-hook']
+    optimizePackageImports: ['pkg-components', 'npm-pkg-hook'],
+    // Solo con `--turbopack` (script next:dev:turbo). La raíz incluye ../pkg-hook y ../pkg-components,
+    // enlazados con npm link fuera de esta carpeta.
+    turbo: {
+      root: join(__dirname, '..'),
+      resolveAlias: turboAliases(),
+    },
   },
 
   // The floating dev badge covered the mobile footer ("Inicio"). Build/runtime
   // errors still open the error overlay; only the idle badge is hidden.
   devIndicators: false,
 
-  // Solo `next dev`: cada ruta compila bajo demanda (~3–10 s con los paquetes enlazados en
-  // fuente) y por defecto se descarta tras 60 s sin uso, así que volver a ella recompilaba.
-  // Se mantienen compiladas 30 min y hasta 40 rutas (más RAM del servidor de desarrollo).
+  // Solo `next dev`: cada ruta compila bajo demanda (~3 s) y por defecto se descarta tras 60 s
+  // sin uso, así que volver a ella recompilaba. Medido (2026-12-12, 16 GB de RAM): retener 40 rutas
+  // 30 min subió el servidor de ~1,9 a ~3,4 GB y cada guardado recompila todas las retenidas
+  // (navegación de 3–5 s tras editar). Punto medio: las 10 rutas más recientes durante 10 min.
   onDemandEntries: {
-    maxInactiveAge: 30 * 60 * 1000,
-    pagesBufferLength: 40,
+    maxInactiveAge: 10 * 60 * 1000,
+    pagesBufferLength: 10,
   },
 
   env: {

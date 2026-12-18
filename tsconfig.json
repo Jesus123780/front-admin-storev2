@@ -42,10 +42,11 @@
     ".next-roles-preview/types/**/*.ts",
     ".next-verify/types/**/*.ts",
     ".next/types/**/*.ts",
+    "/private/tmp/claude-501/s/386042926145/scratchpad/next-check/types/**/*.ts",
     "decs.d.ts",
     "electron.d.ts",
     "next-env.d.ts",
-    "/private/tmp/claude-501/s/386042926145/scratchpad/next-check/types/**/*.ts"
+    ".next-check/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

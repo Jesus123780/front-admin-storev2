@@ -1,10 +1,12 @@
+/* Estado comercial de la venta: tarjeta plegable (Options de pkg-components). Solo tokens. */
 .banner {
   --refund-accent: var(--color-text-success, #268451);
-  --refund-tint: var(--color-feedback-success-light, #eaf8ee);
+  --refund-tint: color-mix(in srgb, var(--refund-accent) 11%, var(--color-neutral-gray-white, #fff));
   --refund-text: var(--color-text-black, #282828);
   --refund-muted: var(--color-text-gray-light, #696969);
   --refund-line: var(--color-neutral-gray, #e8e8e8);
   --refund-paper: var(--color-neutral-gray-white, #fff);
+  --refund-subtle: var(--color-background-gray-light, #f7f8fa);
   --refund-easing: cubic-bezier(.22, 1, .36, 1);
 
   position: relative;
@@ -13,67 +15,65 @@
   width: 100%;
   min-width: 0;
   overflow: hidden;
-  display: grid;
-  gap: var(--spacing-xl, 1rem);
-  padding: clamp(1rem, 2.3vw, 1.75rem);
   border: var(--border-width-xs, 1px) solid var(--refund-line);
   border-radius: var(--border-radius-lg, 18px);
+  background: var(--refund-paper);
   color: var(--refund-text);
   box-shadow: var(--box-shadow-2xs, 0 4px 16px rgb(0 0 0 / 4%));
   font-family: var(--font-family-regular, inherit);
   animation: refund-appear 400ms var(--refund-easing) both;
+  transition: box-shadow 200ms ease, border-color 200ms ease;
 }
+
+.banner:hover { border-color: color-mix(in srgb, var(--refund-accent) 28%, var(--refund-line)); }
 
 .banner *,
 .banner *::before,
 .banner *::after { box-sizing: border-box; }
 
+/* Franja de estado a la izquierda, con un brillo suave del color del estado. */
 .banner::before {
   content: '';
   position: absolute;
+  z-index: 1;
   top: 0;
   left: 0;
   bottom: 0;
-  width: 3px;
-  background: var(--refund-accent);
+  width: 4px;
+  background: linear-gradient(180deg, var(--refund-accent), color-mix(in srgb, var(--refund-accent) 55%, transparent));
 }
 
-.banner[data-state='PARTIALLY_REFUNDED'] {
-  --refund-accent: var(--color-feedback-warning-dark, #a16b13);
-  --refund-tint: var(--color-feedback-warning-light, #fff8e8);
-}
+.banner[data-state='PARTIALLY_REFUNDED'] { --refund-accent: var(--color-feedback-warning-dark, #a16b13); }
+.banner[data-state='REFUND_PENDING'] { --refund-accent: var(--color-secondary-blue, #0062ff); }
+.banner[data-state='REVIEW_REQUIRED'] { --refund-accent: var(--color-feedback-error-dark, #b42318); }
 
-.banner[data-state='REFUND_PENDING'] {
-  --refund-accent: var(--color-secondary-blue, #0062ff);
-  --refund-tint: var(--color-background-secondary-light, #eff5ff);
-}
-
-.banner[data-state='REVIEW_REQUIRED'] {
-  --refund-accent: var(--color-feedback-error-dark, #b42318);
-  --refund-tint: var(--color-primary-red-bg, #fff4f4);
-}
-
-.header {
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) minmax(180px, auto);
-  align-items: start;
-  gap: var(--spacing-lg, 0.875rem);
-  min-width: 0;
-}
+/* ---------------------------------------------------------------- encabezado (botón de Options) */
+.collapsible { color: var(--refund-text); }
 
 .iconShell {
+  position: relative;
   display: grid;
   place-items: center;
   width: 46px;
   height: 46px;
-  flex: none;
-  border: 1px solid color-mix(in srgb, var(--refund-accent) 17%, transparent);
+  border: 1px solid color-mix(in srgb, var(--refund-accent) 22%, transparent);
   border-radius: var(--border-radius-md, 14px);
   background: var(--refund-tint);
   color: var(--refund-accent);
 }
 
-.intro { display: grid; gap: var(--spacing-sm, 0.375rem); min-width: 0; }
+/* Pendiente o en revisión: un pulso discreto indica que el estado aún puede cambiar. */
+.banner:is([data-state='REFUND_PENDING'], [data-state='REVIEW_REQUIRED']) .iconShell::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 2px solid var(--refund-accent);
+  opacity: 0;
+  animation: refund-pulse 2.2s ease-out infinite;
+}
+
+.intro { display: grid; gap: var(--spacing-xs, 0.25rem); min-width: 0; text-align: start; }
 
 .eyebrow {
   color: var(--refund-muted);
@@ -85,7 +85,7 @@
 }
 
 .title {
-  margin: 0;
+  display: block;
   color: var(--refund-text);
   font-size: clamp(1.0625rem, 1.45vw, 1.3125rem);
   font-weight: var(--font-weight-bold, 700);
@@ -95,20 +95,20 @@
 }
 
 .description {
+  display: block;
   max-width: 65ch;
-  margin: 0;
   color: var(--refund-muted);
   font-size: var(--font-size-sm, 0.8125rem);
+  font-weight: var(--font-weight-regular, 400);
   line-height: 1.6;
 }
 
 .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; padding-top: 0.25rem; }
 
 .netAmount {
-  align-self: center;
   display: grid;
   gap: 0.25rem;
-  padding: 0.75rem 0 0.75rem var(--spacing-xl, 1rem);
+  padding: 0.5rem 0 0.5rem var(--spacing-xl, 1rem);
   border-left: 1px solid var(--refund-line);
   text-align: right;
   min-width: 0;
@@ -126,18 +126,28 @@
   color: var(--refund-text);
   font-size: clamp(1.4375rem, 2.3vw, 1.9375rem);
   font-weight: var(--font-weight-bold, 700);
-  font-feature-settings: 'tnum';
   font-variant-numeric: tabular-nums;
   letter-spacing: -.04em;
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
 
+/* Neto en cero (devuelta totalmente): se lee como saldo agotado, no como un importe destacado. */
+.netValue[data-zero='true'] { color: var(--refund-muted); }
+
 .netCaption,
 .metricCaption {
   color: var(--refund-muted);
   font-size: var(--font-size-xs, 0.6875rem);
+  font-weight: var(--font-weight-regular, 400);
   line-height: 1.45;
+}
+
+/* ---------------------------------------------------------------- cuerpo */
+.body {
+  display: grid;
+  gap: var(--spacing-xl, 1rem);
+  padding: 0 var(--spacing-lg, 1rem) var(--spacing-lg, 1rem);
 }
 
 .metrics {
@@ -146,18 +156,38 @@
   overflow: hidden;
   border: 1px solid var(--refund-line);
   border-radius: var(--border-radius-md, 12px);
-  background: var(--refund-paper);
+  background: var(--refund-subtle);
 }
 
 .metric {
   display: grid;
   align-content: start;
-  gap: 0.3125rem;
+  gap: 0.375rem;
   min-width: 0;
   padding: var(--spacing-lg, 0.875rem);
+  transition: background-color 180ms ease;
+  animation: refund-appear 420ms var(--refund-easing) both;
+  animation-delay: calc(var(--metric-index, 0) * 70ms + 120ms);
 }
 
+.metric:hover { background: var(--refund-paper); }
 .metric + .metric { border-left: 1px solid var(--refund-line); }
+
+.metricLabel { display: flex; align-items: center; gap: 0.375rem; }
+
+.metricIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: var(--border-radius-xs, 6px);
+  background: color-mix(in srgb, var(--metric-color) 12%, transparent);
+  color: var(--metric-color);
+}
+.metricIcon[data-kind='sale'] { --metric-color: var(--color-text-black, #282828); }
+.metricIcon[data-kind='refund'] { --metric-color: var(--refund-accent); }
+.metricIcon[data-kind='units'] { --metric-color: var(--color-secondary-blue, #0062ff); }
 
 .metricValue {
   color: var(--refund-text);
@@ -172,24 +202,67 @@
 .refundedValue { color: var(--refund-accent); }
 .metricDenominator { color: var(--refund-muted); font-weight: var(--font-weight-medium, 500); }
 
+.unitsTrack {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--border-radius-full, 999px);
+  background: var(--refund-line);
+}
+
+.unitsFill {
+  display: block;
+  width: var(--progress, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-secondary-blue, #0062ff);
+  animation: refund-grow 750ms var(--refund-easing) 300ms both;
+}
+
+/* Ayuda contextual: icono enfocable que abre el tooltip. */
+.hint {
+  display: inline-grid;
+  place-items: center;
+  margin-left: auto;
+  border-radius: var(--border-radius-full, 999px);
+  color: var(--refund-muted);
+  cursor: help;
+  opacity: .7;
+  transition: opacity 150ms ease, color 150ms ease;
+}
+.hint:hover,
+.hint:focus-visible { opacity: 1; color: var(--refund-accent); }
+.hint:focus-visible { outline: 2px solid var(--refund-accent); outline-offset: 2px; }
+
 .progressSection { display: grid; gap: 0.5rem; }
 .progressHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
 .progressHeading span { color: var(--refund-muted); font-size: var(--font-size-sm, 0.75rem); line-height: 1.4; }
-.progressHeading strong { color: var(--refund-text); font-size: var(--font-size-sm, 0.75rem); font-variant-numeric: tabular-nums; }
+.progressHeading strong { color: var(--refund-accent); font-size: var(--font-size-sm, 0.75rem); font-variant-numeric: tabular-nums; }
 
 .progressTrack {
+  position: relative;
   width: 100%;
-  height: 6px;
+  height: 8px;
   overflow: hidden;
   border-radius: var(--border-radius-full, 999px);
   background: var(--color-loaders-background, #efefef);
 }
 
 .progressFill {
+  width: var(--progress, 0%);
   height: 100%;
   border-radius: inherit;
-  background: var(--refund-accent);
-  transition: width 650ms var(--refund-easing);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--refund-accent) 70%, transparent), var(--refund-accent));
+  animation: refund-grow 900ms var(--refund-easing) 200ms both;
+}
+
+/* Con un reembolso pendiente la barra muestra un barrido: el avance todavía puede cambiar. */
+.progressTrack[data-pending='true'] .progressFill {
+  background-image:
+    linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 45%) 50%, transparent 70%),
+    linear-gradient(90deg, color-mix(in srgb, var(--refund-accent) 70%, transparent), var(--refund-accent));
+  background-size: 200% 100%, 100% 100%;
+  animation: refund-grow 900ms var(--refund-easing) 200ms both, refund-sweep 1.8s linear infinite;
 }
 
 .pending {
@@ -213,20 +286,33 @@
   border-top: 1px solid var(--refund-line);
 }
 
-.checks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.125rem; }
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 
 .check {
+  --check-color: var(--color-text-success, #268451);
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  color: var(--color-text-success, #268451);
+  padding: 0.3125rem 0.625rem;
+  border: 1px solid color-mix(in srgb, var(--check-color) 22%, transparent);
+  border-radius: var(--border-radius-full, 999px);
+  background: color-mix(in srgb, var(--check-color) 8%, transparent);
+  color: var(--check-color);
   font-size: var(--font-size-sm, 0.75rem);
   font-weight: var(--font-weight-medium, 500);
   line-height: 1.45;
 }
-
-.check[data-valid='false'] { color: var(--color-text-error, #b42318); }
+.check[data-valid='false'] { --check-color: var(--color-text-error, #b42318); }
 .check svg { flex: none; }
+.check .hint { margin-left: 0.125rem; color: inherit; }
 
 .footnote {
   margin: 0;
@@ -235,50 +321,51 @@
   line-height: 1.55;
 }
 
-@container (max-width: 690px) {
-  .header { grid-template-columns: 42px minmax(0, 1fr); }
-  .iconShell { width: 42px; height: 42px; }
-  .netAmount {
-    grid-column: 1 / -1;
-    margin-top: 2px;
-    padding: 0.75rem 0 0;
-    border-left: 0;
-    border-top: 1px solid var(--refund-line);
-    text-align: left;
-  }
-}
-
+/* ---------------------------------------------------------------- responsive */
 @media (max-width: 680px) {
-  .header { grid-template-columns: 42px minmax(0, 1fr); }
-  .iconShell { width: 42px; height: 42px; }
-  .netAmount {
-    grid-column: 1 / -1;
-    margin-top: 2px;
-    padding: 0.75rem 0 0;
-    border-left: 0;
-    border-top: 1px solid var(--refund-line);
-    text-align: left;
-  }
+  .iconShell { width: 40px; height: 40px; }
+  .netAmount { padding-left: var(--spacing-md, 0.75rem); }
+  .netCaption { display: none; }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric:nth-child(3) { grid-column: 1 / -1; border-top: 1px solid var(--refund-line); border-left: 0; }
 }
 
 @media (max-width: 440px) {
-  .banner { padding: var(--spacing-lg, 0.875rem); gap: 0.875rem; border-radius: var(--border-radius-md, 12px); }
+  .banner { border-radius: var(--border-radius-md, 12px); }
   .metrics { grid-template-columns: minmax(0, 1fr); }
   .metric + .metric,
   .metric:nth-child(3) { grid-column: auto; border-left: 0; border-top: 1px solid var(--refund-line); }
   .metric { padding: 0.75rem; }
-  .netValue { font-size: 1.6875rem; }
-  .checks { display: grid; gap: 0.5rem; }
+  .netValue { font-size: 1.375rem; }
+  .checks { display: grid; }
 }
 
+/* ---------------------------------------------------------------- animaciones */
 @keyframes refund-appear {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes refund-grow {
+  from { width: 0; }
+  to { width: var(--progress, 0%); }
+}
+
+@keyframes refund-sweep {
+  from { background-position: 200% 0, 0 0; }
+  to { background-position: -200% 0, 0 0; }
+}
+
+@keyframes refund-pulse {
+  0% { opacity: .55; transform: scale(1); }
+  70%, 100% { opacity: 0; transform: scale(1.35); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .banner { animation: none; }
-  .progressFill { transition: none; }
+  .banner,
+  .metric,
+  .unitsFill,
+  .progressFill,
+  .progressTrack[data-pending='true'] .progressFill,
+  .banner .iconShell::after { animation: none; }
 }

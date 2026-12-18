@@ -83,7 +83,7 @@ export interface AppContextState {
   toggleModal: (index: number) => void
   sendNotification: (
     opts?: Partial<ToastMessage>
-  ) => void
+  ) => string | void
 
   setIsOpenOrder: Dispatch<SetStateAction<boolean>>
   setCollapsed: Dispatch<SetStateAction<boolean>>
@@ -463,6 +463,7 @@ const Provider = ({ children }: ProviderProps) => {
 
         return [...next, newMsg]
       })
+      return id
     },
     []
   )

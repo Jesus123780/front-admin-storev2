@@ -2,7 +2,7 @@ import { isWithoutLayout } from './layoutlessRoutes'
 
 describe('isWithoutLayout', () => {
   it('páginas públicas (tema claro forzado)', () => {
-    for (const path of ['/login', '/login/password', '/login/qr', '/invitation/x.y', '/reset-password/abc', '/access/abc']) {
+    for (const path of ['/login', '/login/email', '/login/password', '/login/qr', '/invitation/x.y', '/reset-password/abc', '/access/abc']) {
       expect(isWithoutLayout(path)).toBe(true)
     }
   })

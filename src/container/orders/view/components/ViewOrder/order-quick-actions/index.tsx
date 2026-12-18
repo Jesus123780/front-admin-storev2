@@ -10,8 +10,8 @@ import React, {
 import { Context } from '@/context/Context'
 
 import { SendReceiptWhatsappModal } from '../../../../receipt-whatsapp'
+import { useOrderReceiptPdf } from '../../../../report/useOrderReceiptPdf'
 import styles from './order-quick-actions.module.css'
-import { useOrderReceiptPdf } from './useOrderReceiptPdf'
 
 /** Ancla de la sección "Historial financiero" dentro de la misma página. */
 export const FINANCIAL_HISTORY_ANCHOR = 'order-financial-history'
@@ -117,7 +117,7 @@ export const OrderQuickActions: React.FC<Props> = ({
 
   const downloadPdf = useCallback(async () => {
     try {
-      await download()
+      if (!(await download())) { return }
       sendNotification({ title: 'PDF descargado', description: `Detalle completo de la venta #${pCodeRef} guardado en tu dispositivo.`, backgroundColor: 'success' })
     } catch (cause) {
       notifyError('Comprobante no disponible', cause, 'No fue posible generar el PDF.')
