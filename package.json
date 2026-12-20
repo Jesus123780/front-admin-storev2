@@ -135,6 +135,7 @@
     "electron-builder": "24.13.3",
     "eslint": "8.57.1",
     "eslint-plugin-boundaries": "5.3.1",
+    "eslint-plugin-import": "2.32.0",
     "eslint-plugin-react": "7.37.5",
     "eslint-plugin-react-hooks": "7.0.1",
     "eslint-plugin-simple-import-sort": "12.1.1",
@@ -214,7 +215,7 @@
     "type-check:baseline": "node scripts/typecheck-ratchet.cjs --update",
     "e2e:flows": "playwright test -c playwright.flows.config.ts"
   },
-  "version": "1.0.20",
+  "version": "1.0.21",
   "overrides": {
     "react": "$react",
     "react-dom": "$react-dom",
