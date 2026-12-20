@@ -28,6 +28,9 @@ const MANUAL_UPDATE = process.platform === 'darwin'
 const MANUAL_DOWNLOAD_URL =
   `https://github.com/Jesus123780/front-admin-storev2/releases/latest/download/Venty-Mac-${process.arch === 'arm64' ? 'arm64' : 'x64'}.dmg`
 
+/** Una app de caja puede quedar abierta días: además del arranque, se consulta cada 4 horas. */
+export const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
+
 let initialized = false
 let downloaded = false
 let latestVersion: string | null = null
@@ -62,6 +65,8 @@ const check = async (getWindow: GetWindow): Promise<void> => {
   // Evita llamadas concurrentes que podrían iniciar descargas duplicadas.
   if (pendingCheck) { return pendingCheck }
   if (downloaded) { return }
+  // Una descarga en curso ya resolvió la consulta; otra solo duplicaría el trabajo.
+  if (state?.status === 'downloading') { return }
   pendingCheck = (async () => {
     try {
       await autoUpdater.checkForUpdates()
@@ -202,4 +207,6 @@ export const initializeAutoUpdater = (
 
   // Estado IPC persistido: el frontend puede montarse después de esta llamada.
   void check(getWindow)
+  // unref: el temporizador no debe impedir que la app se cierre.
+  setInterval(() => { void check(getWindow) }, UPDATE_CHECK_INTERVAL_MS).unref()
 }
