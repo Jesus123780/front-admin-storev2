@@ -59,7 +59,7 @@ const config: Config = {
   },
 
   transformIgnorePatterns: [
-    '/node_modules/(?!(pkg-components)/)',
+    '/node_modules/(?!(pkg-components|npm-pkg-hook)/)',
   ],
 
   transform: {

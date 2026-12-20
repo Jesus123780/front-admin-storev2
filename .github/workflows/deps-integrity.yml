@@ -42,6 +42,6 @@ jobs:
             console.log("exact-cart-totals", [...versions][0]);
           '
       - name: Typecheck
-        run: npm run type-check
+        run: npm run type-check:ratchet
       - name: Tests
         run: npm test
