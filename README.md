@@ -300,6 +300,22 @@ Un solo workflow, `.github/workflows/release.yml`, publica Windows y macOS en la
 | `workflow_dispatch` (manual) | Compila y deja los instaladores en **Actions → Artifacts**, sin publicar |
 | Push a `main` | No publica nada |
 
+### Lanzar el release desde la terminal
+
+Antes, confirma que las versiones de `npm-pkg-hook` y `pkg-components` de `package.json` existen en npm (`npm view pkg-components@X.Y.Z version`); si no, `npm ci` falla con `ETARGET`.
+
+```bash
+# Ejecución manual: compila y deja los instaladores en Actions → Artifacts (sin publicar)
+gh workflow run release.yml -R Jesus123780/front-admin-storev2 --ref main
+
+# Release publicada: sube la versión, crea el tag vX.Y.Z y empuja
+npm version patch -m "chore: release %s"
+git push origin main --follow-tags
+
+# Seguir la última ejecución
+gh run watch -R Jesus123780/front-admin-storev2 $(gh run list -R Jesus123780/front-admin-storev2 -w release.yml -L 1 --json databaseId -q '.[0].databaseId')
+```
+
 Jobs, cada uno en su runner:
 
 1. **`preflight`** (`ubuntu-latest`): el tag debe ser igual a `v` + `version` de `package.json`, la variable `AUTH_BROKER_SIGNING_PUBLIC_KEY` no puede estar vacía y la Release del tag no debe existir.
