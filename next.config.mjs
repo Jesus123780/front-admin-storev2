@@ -39,7 +39,9 @@ const exactCartTotalsDir = () => {
   for (const base of [join(__dirname, 'node_modules', 'npm-pkg-hook'), __dirname]) {
     try {
       const entry = require.resolve('exact-cart-totals', { paths: [base] })
-      return entry.slice(0, entry.lastIndexOf('/dist/'))
+      // Separador de la plataforma: en Windows la ruta usa "\" y buscar "/dist/" daba -1 (alias roto).
+      const distIndex = Math.max(entry.lastIndexOf('/dist/'), entry.lastIndexOf('\\dist\\'))
+      if (distIndex !== -1) return entry.slice(0, distIndex)
     } catch {
       // siguiente candidato
     }
