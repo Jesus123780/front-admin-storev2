@@ -1,0 +1,23 @@
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 8px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-neutral-gray, #e5e5e5);
+  border-radius: 10px;
+  background: var(--color-neutral-gray-white, #fafafa);
+  min-width: 0;
+}
+
+.card[data-loading] { display: block; }
+.identity { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.name { overflow-wrap: anywhere; }
+.document { font-variant-numeric: tabular-nums; }
+.facts { display: flex; flex-direction: column; gap: 4px; margin: 0; min-width: 0; }
+.facts > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; }
+.facts dt { color: var(--color-neutral-gray-dark, #6b6b6b); font-size: .75rem; }
+.facts dd { margin: 0; font-size: .8125rem; overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .card { grid-template-columns: minmax(0, 1fr); }
+}

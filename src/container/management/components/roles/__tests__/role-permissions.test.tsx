@@ -15,7 +15,7 @@ import { PermissionMatrix } from '../permissionMatrix/PermissionMatrix'
 import { buildViewIcons } from '../permissionMatrix/presentation'
 import { FormRoles } from '../RoleForm'
 
-jest.mock('npm-pkg-hook', () => ({ useRbacPermissionCatalog: jest.fn(), getDateFormatter: jest.fn(), useModules: jest.fn() }))
+jest.mock('npm-pkg-hook', () => ({ useRbacPermissionCatalog: jest.fn(), getDateFormatter: () => jest.requireActual<{ getDateFormatter: () => unknown }>('pkg-components/hooks/useDateFormatter').getDateFormatter(), useModules: jest.fn() }))
 jest.mock('pkg-components', () => ({
   StatusTag: ({ label, tone }: { label: string, tone: string }) => <span data-tone={tone}>{label}</span>,
   Icon: ({ icon }: { icon: string }) => <i data-icon={icon} />,

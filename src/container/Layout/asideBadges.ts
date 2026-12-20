@@ -1,4 +1,6 @@
-import type { AsideBadges } from 'pkg-components'
+import type { AsideBadge, AsideBadges } from 'pkg-components'
+
+import type { PurchaseAttention } from './usePurchaseAttention'
 
 interface AsideBadgesInput {
   canSeeOrders: boolean
@@ -10,6 +12,30 @@ interface AsideBadgesInput {
   pushNotificationSupported: boolean
   /** `undefined` mientras el hook de notificaciones aún no leyó el permiso. */
   userConsent: NotificationPermission | undefined
+  /** Pendientes de compras; null sin permiso de leer compras. */
+  purchases?: PurchaseAttention | null
+}
+
+const plural = (count: number, one: string, many: string): string => count === 1 ? one : many
+
+/** Lo que exige acción (brand/warning) va primero; lo informativo (neutral) solo si no hay nada urgente. */
+const purchaseBadges = (purchases: PurchaseAttention): Record<string, AsideBadge | undefined> => {
+  const { ordersToApprove, ordersToReceive, receiptsToInvoice, invoicesOverdue, invoicesDueSoon } = purchases
+  return {
+    'purchases/orders': ordersToApprove > 0
+      ? { count: ordersToApprove, tone: 'brand', label: plural(ordersToApprove, 'orden por aprobar', 'órdenes por aprobar') }
+      : ordersToReceive > 0
+        ? { count: ordersToReceive, tone: 'neutral', label: plural(ordersToReceive, 'orden por recibir', 'órdenes por recibir') }
+        : undefined,
+    'purchases/receipts': receiptsToInvoice > 0
+      ? { count: receiptsToInvoice, tone: 'warning', label: plural(receiptsToInvoice, 'recepción por facturar', 'recepciones por facturar') }
+      : undefined,
+    'purchases/invoices': invoicesOverdue > 0
+      ? { count: invoicesOverdue, tone: 'brand', label: plural(invoicesOverdue, 'factura vencida', 'facturas vencidas') }
+      : invoicesDueSoon > 0
+        ? { count: invoicesDueSoon, tone: 'warning', label: plural(invoicesDueSoon, 'factura por vencer', 'facturas por vencer') }
+        : undefined
+  }
 }
 
 const NOTIFICATION_BADGE_LABEL: Partial<Record<NotificationPermission, string>> = {
@@ -21,7 +47,7 @@ const NOTIFICATION_BADGE_LABEL: Partial<Record<NotificationPermission, string>> 
  * Contadores del menú lateral. Claves = rutas del menú (mPath/smPath).
  * Solo arma los badges; la frescura depende de cada fuente (ver Layout): pedidos en
  * vivo por suscripción; ventas de hoy solo con la señal financiera (si canSeeFinance);
- * notificaciones según el permiso del navegador.
+ * notificaciones según el permiso del navegador; compras al navegar dentro de /purchases.
  * El aviso de notificaciones solo aparece con un permiso conocido y no concedido:
  * mientras se inicializa (`undefined`) no se muestra, para que no parpadee.
  */
@@ -32,7 +58,8 @@ export const buildAsideBadges = ({
   salesCount,
   canSeeNotifications,
   pushNotificationSupported,
-  userConsent
+  userConsent,
+  purchases = null
 }: AsideBadgesInput): AsideBadges => {
   const notificationLabel = userConsent ? NOTIFICATION_BADGE_LABEL[userConsent] : undefined
   return {
@@ -44,6 +71,7 @@ export const buildAsideBadges = ({
       : undefined,
     'configuration/notifications': canSeeNotifications && pushNotificationSupported && notificationLabel
       ? { dot: true, tone: 'warning', label: notificationLabel }
-      : undefined
+      : undefined,
+    ...(purchases ? purchaseBadges(purchases) : {})
   }
 }

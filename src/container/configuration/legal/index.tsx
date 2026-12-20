@@ -1,15 +1,18 @@
 'use client'
-
 import { useMutation, useQuery } from '@apollo/client'
+import { getDateFormatter } from 'npm-pkg-hook'
 import {
   AwesomeModal,
   getGlobalStyle,
+  InputDate,
+  InputHooks,
+  InputTimeHours,
+  SegmentedControl,
   SettingsPanel,
   type SettingsValue,
   type SettingsValues,
   Text
 } from 'pkg-components'
-import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import React, {
   useCallback, useContext, useEffect, useId, useMemo, useRef, useState
 } from 'react'
@@ -24,8 +27,10 @@ import {
   type FiscalVersion,
   type LegalProfileView,
   localToIso,
+  PROFILE_CHANGED_PREFIX,
   REASON_MAX_LENGTH,
   scheduledVersionsCount,
+  seenVersionId,
   submissionErrors,
   supersededResult,
   supersededWarning,
@@ -47,11 +52,18 @@ interface UpdateResult extends MutationResult { supersededCount?: number | null 
 /** Consultas que dependen del perfil fiscal: se refrescan tras un cambio. */
 const REFRESHED_QUERIES = ['storeLegalProfile', 'storeTaxProfile']
 
-const dateTime = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' })
-const formatDate = (iso?: string | null): string => {
-  const date = iso ? new Date(iso) : null
-  return date && !Number.isNaN(date.getTime()) ? dateTime.format(date) : 'Sin fecha'
-}
+const EFFECTIVE_OPTIONS = [
+  { value: 'now', label: 'Ahora' },
+  { value: 'later', label: 'En una fecha futura' }
+] as const
+
+const DEFAULT_TIME = '08:00'
+const TIME_SUGGESTIONS = Array.from({ length: 48 }, (_, index) =>
+  `${String(Math.floor(index / 2)).padStart(2, '0')}:${index % 2 ? '30' : '00'}`)
+const COMPLETE_TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+
+const formatDate = (iso?: string | null): string =>
+  getDateFormatter().formatDateTime(iso, { fallback: 'Sin fecha' })
 
 /**
  * Perfil fiscal del comercio: régimen, responsabilidad de IVA y de INC, franquicia y nombre comercial.
@@ -63,6 +75,7 @@ const LegalProfileSettings = () => {
   const { sendNotification } = useContext(Context)
   const reasonId = useId()
   const dateId = useId()
+  const effectiveLabelId = useId()
 
   const { data, loading, error, refetch } = useQuery<{ storeLegalProfile: LegalProfileView | null }>(GET_STORE_LEGAL_PROFILE, {
     skip: !isOwner,
@@ -89,13 +102,36 @@ const LegalProfileSettings = () => {
 
   const [confirming, setConfirming] = useState(false)
   const [scheduled, setScheduled] = useState(false)
-  const [effectiveLocal, setEffectiveLocal] = useState('')
+  const [effectiveDate, setEffectiveDate] = useState<Date | null>(null)
+  const [effectiveTime, setEffectiveTime] = useState(DEFAULT_TIME)
+  // Mismo formato que `datetime-local`: lo consumen submissionErrors y localToIso.
+  const effectiveLocal = effectiveDate && COMPLETE_TIME.test(effectiveTime)
+    ? `${effectiveDate.toLocaleDateString('sv-SE')}T${effectiveTime}`
+    : ''
   const [reason, setReason] = useState('')
   const [formErrors, setFormErrors] = useState<string[]>([])
 
   const sections = useMemo(() => buildLegalSections(view?.personType), [view?.personType])
   const changes = useMemo(() => draftChanges(view, draft), [draft, view])
   const errors = useMemo(() => draftErrors(draft, view?.personType), [draft, view?.personType])
+
+  // Al volver a la pestaña se relee el perfil (otra sesión pudo cambiarlo), salvo con cambios sin guardar o con la
+  // confirmación abierta: ahí se conserva lo que el propietario está editando y el back rechaza si quedó viejo.
+  const editing = useRef(false)
+  editing.current = changes.length > 0 || confirming
+  useEffect(() => {
+    if (!isOwner) {return undefined}
+    const refresh = () => {
+      if (document.visibilityState === 'hidden' || editing.current) {return}
+      refetch().catch(() => undefined)
+    }
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [isOwner, refetch])
 
   const handleChange = useCallback((key: string, value: SettingsValue) => {
     setDraft(current => applyDraftChange(current, key, value))
@@ -108,7 +144,8 @@ const LegalProfileSettings = () => {
 
   const openConfirmation = useCallback(() => {
     setScheduled(false)
-    setEffectiveLocal('')
+    setEffectiveDate(null)
+    setEffectiveTime(DEFAULT_TIME)
     setReason('')
     setFormErrors([])
     setConfirming(true)
@@ -124,11 +161,13 @@ const LegalProfileSettings = () => {
     submitting.current = true
     try {
       const response = await updateProfile({
-        variables: { input: toUpdateInput(draft, reason, scheduled ? localToIso(effectiveLocal) : null) }
+        variables: { input: toUpdateInput(draft, reason, scheduled ? localToIso(effectiveLocal) : null, seenVersionId(view)) }
       })
       const result = response.data?.updateStoreLegalProfile
       if (!result?.success) {
         setFormErrors([result?.message ?? 'No se pudo actualizar el perfil fiscal'])
+        // Otra sesión cambió el perfil: se relee el vigente (el borrador vuelve a él) para no guardar sobre datos viejos.
+        if (result?.message?.startsWith(PROFILE_CHANGED_PREFIX)) {refetch().catch(() => undefined)}
         return
       }
       closeConfirmation()
@@ -149,7 +188,7 @@ const LegalProfileSettings = () => {
     } finally {
       submitting.current = false
     }
-  }, [closeConfirmation, currentValues, draft, effectiveLocal, reason, scheduled, sendNotification, updateProfile])
+  }, [closeConfirmation, currentValues, draft, effectiveLocal, reason, refetch, scheduled, sendNotification, updateProfile, view])
 
   const cancelScheduled = useCallback(async (version: FiscalVersion) => {
     if (cancellingVersion.current) {return}
@@ -266,56 +305,80 @@ const LegalProfileSettings = () => {
         disabled={saving}
         footer
         header={false}
+        hideOnConfirm={false}
         onCancel={closeConfirmation}
         onConfirm={() => { submit().catch(() => undefined) }}
         onHide={closeConfirmation}
-        padding='24px'
+        padding='20px 16px 8px'
         question={false}
         show={confirming}
-        size={MODAL_SIZES.small}
+        size={styles.modal}
         zIndex={getGlobalStyle('--z-index-high')}
       >
         <div className={styles.confirmation} role='alertdialog'>
           <h2>Confirmar cambio del perfil fiscal</h2>
           <ul className={styles.changes}>
             {changes.map(change => (
-              <li key={change.key}><strong>{change.label}:</strong> {change.from} → {change.to}</li>
+              <li className={styles.change} key={change.key}>
+                <span className={styles.changeLabel}>{change.label}</span>
+                <span className={styles.compare}>
+                  <span className={styles.from}>{change.from}</span>
+                  <span aria-label='cambia a' className={styles.arrow} role='img'>→</span>
+                  <span className={styles.to}>{change.to}</span>
+                </span>
+              </li>
             ))}
           </ul>
-          <p className={styles.muted}>Las ventas ya emitidas conservan su impuesto. El cambio queda registrado con tu usuario.</p>
+          <p className={styles.info}>Las ventas ya emitidas conservan su impuesto. El cambio queda registrado con tu usuario.</p>
 
-          <fieldset className={styles.field}>
-            <legend>¿Cuándo empieza a regir?</legend>
-            <label className={styles.option}>
-              <input checked={!scheduled} name='fiscal-effective' onChange={() => { setScheduled(false) }} type='radio' />
-              Ahora
-            </label>
-            <label className={styles.option}>
-              <input checked={scheduled} name='fiscal-effective' onChange={() => { setScheduled(true) }} type='radio' />
-              En una fecha futura
-            </label>
+          <div className={styles.field}>
+            <span id={effectiveLabelId}>¿Cuándo empieza a regir?</span>
+            <SegmentedControl
+              ariaLabelledBy={effectiveLabelId}
+              onChange={value => { setScheduled(value === 'later') }}
+              options={EFFECTIVE_OPTIONS}
+              value={scheduled ? 'later' : 'now'}
+            />
             {scheduled && (
-              <label className={styles.field} htmlFor={dateId}>
-                Fecha y hora de inicio
-                <input id={dateId} onChange={event => { setEffectiveLocal(event.target.value) }} type='datetime-local' value={effectiveLocal} />
-              </label>
+              <div className={styles.schedule}>
+                <InputDate
+                  floating
+                  id={dateId}
+                  ariaLabel='Fecha de inicio'
+                  label=''
+                  minDate={new Date()}
+                  onChange={setEffectiveDate}
+                  onCleanValue={() => { setEffectiveDate(null) }}
+                  placeholder='Fecha de inicio'
+                  showClearButton={Boolean(effectiveDate)}
+                  style={{ width: '100%', height: 44 }}
+                  value={effectiveDate}
+                />
+                <InputTimeHours
+                  onChange={event => { setEffectiveTime(event.target.value) }}
+                  onSelected={setEffectiveTime}
+                  times={TIME_SUGGESTIONS}
+                  value={effectiveTime}
+                />
+              </div>
             )}
-          </fieldset>
+          </div>
           {!scheduled && pendingScheduled > 0 && (
             <p className={styles.notice} role='status'>{supersededWarning(pendingScheduled)}</p>
           )}
 
-          <label className={styles.field} htmlFor={reasonId}>
-            Motivo del cambio
-            <textarea
-              id={reasonId}
-              maxLength={REASON_MAX_LENGTH}
-              onChange={event => { setReason(event.target.value) }}
-              placeholder='Ej.: actualización del RUT'
-              rows={3}
-              value={reason}
-            />
-          </label>
+          <InputHooks
+            as='textarea'
+            density='compact'
+            id={reasonId}
+            maxLength={REASON_MAX_LENGTH}
+            name='fiscal-reason'
+            onChange={event => { setReason(event.target.value) }}
+            required
+            rows={3}
+            title='Motivo del cambio'
+            value={reason}
+          />
 
           {formErrors.length > 0 && (
             <ul className={styles.errors} role='alert'>

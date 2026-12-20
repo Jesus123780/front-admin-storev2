@@ -7,7 +7,7 @@ import type {
  PaymentMethod, SaleCashRounding, SaleFinancials 
 } from '../../types/order'
 import { isCashPayment, isPositiveMoney } from '../helpers/order-financials'
-import { moneyMinor } from '../helpers/order-format'
+import { formatOrderDate, moneyMinor } from '../helpers/order-format'
 
 export type { PaymentMethod }
 
@@ -61,9 +61,12 @@ const OrderPayments: React.FC<Props> = ({ paymentMethod, financials, change, cas
   // Cambio: en efectivo siempre aplica; en otros medios solo se muestra si hay un valor registrado (a revisar).
   const changeMinor = moneyMinor(reportedChange)
   const showChange = cash || isPositiveMoney(reportedChange)
+  // Cambio registrado en un medio no efectivo: a revisar. Se marca también en la cabecera plegada.
+  const reviewRequired = !cash && showChange
 
   return (
     <PaymentBreakdown
+      collapsible
       kind={resolveKind(cash, icon)}
       methodName={name}
       icon={icon}
@@ -74,9 +77,10 @@ const OrderPayments: React.FC<Props> = ({ paymentMethod, financials, change, cas
         // Sin método registrado no se puede afirmar que no aplique: se muestra el valor o "No registrado".
         applies: showChange || !paymentMethod?.name,
         amount: showChange ? bigintToDecimal(changeMinor) : null,
-        reviewRequired: !cash && showChange
+        reviewRequired
       }}
-      trace={{ reference: reference ?? null, registeredAt: registeredAt ?? null }}
+      status={reviewRequired ? { tone: 'review', label: 'Revisar' } : null}
+      trace={{ reference: reference ?? null, registeredAt: registeredAt ? formatOrderDate(registeredAt) : null }}
     />
   )
 }

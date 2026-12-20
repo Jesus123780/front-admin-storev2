@@ -48,10 +48,13 @@ export const ClientsEmpty = ({ status, canCreate, onCreate }: ClientsEmptyProps)
 
 interface ClientsNoResultsProps {
   onClear: () => void
+  /** Término buscado; con `onCreate` habilita crear el cliente a partir de él. */
+  searchTerm?: string
+  onCreate?: () => void
 }
 
 /** Búsqueda o filtros sin coincidencias: se distingue de una lista vacía. */
-export const ClientsNoResults = ({ onClear }: ClientsNoResultsProps) => (
+export const ClientsNoResults = ({ onClear, searchTerm = '', onCreate }: ClientsNoResultsProps) => (
   <div className={styles.stateBox} role='status'>
     <EmptyData
       variant='surprised'
@@ -63,6 +66,11 @@ export const ClientsNoResults = ({ onClear }: ClientsNoResultsProps) => (
       actionLabel='Limpiar filtros'
       onClick={onClear}
     />
+    {onCreate && searchTerm !== '' && (
+      <button type='button' className={styles.secondaryButton} onClick={onCreate}>
+        Crear cliente «{searchTerm}»
+      </button>
+    )}
   </div>
 )
 

@@ -33,6 +33,8 @@ interface ClientsToolbarProps {
   onClear: () => void
   onRefresh: () => void
   refreshing: boolean
+  /** Muestra el indicador de carga dentro del buscador. */
+  searching?: boolean
   updatedAt: Date | null
   resultCount: number
 }
@@ -60,6 +62,7 @@ export const ClientsToolbar = ({
   onClear,
   onRefresh,
   refreshing,
+  searching = false,
   updatedAt,
   resultCount
 }: ClientsToolbarProps) => {
@@ -82,6 +85,7 @@ export const ClientsToolbar = ({
           <InputQuery
             dataForm={{ search: searchInput }}
             handleChange={event => onSearch(event.target.value)}
+            loading={searching}
             placeholder='Buscar por nombre, documento, teléfono o correo'
           />
         </div>

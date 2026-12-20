@@ -109,15 +109,27 @@ export const useScopedSettings = ({
 
   const values = useMemo<SettingsValues>(() => ({ ...confirmed, ...overrides }), [confirmed, overrides])
 
+  // Motivo del último fallo por clave: el aviso emergente desaparece y el estado del campo solo dice «No se guardó».
+  const [failures, setFailures] = useState<Record<string, string>>({})
+  const dismissFailure = useCallback((key: string) => {
+    setFailures(prev => {
+      if (!(key in prev)) { return prev }
+      const rest = { ...prev }
+      delete rest[key]
+      return rest
+    })
+  }, [])
+
   const setFieldStatus = useCallback((key: string, next: SettingsFieldStatus) => {
     clearTimeout(timers.current[key])
+    if (next !== 'error') { dismissFailure(key) }
     setStatus(prev => ({ ...prev, [key]: next }))
     if (next === 'saved') {
       timers.current[key] = setTimeout(() => {
         setStatus(prev => ({ ...prev, [key]: 'idle' }))
       }, SAVED_FEEDBACK_MS)
     }
-  }, [])
+  }, [dismissFailure])
 
   const notifyError = useCallback((description: string, key?: string) => {
     // Motivo del back (response.message / error GraphQL) con la clave afectada.
@@ -173,6 +185,7 @@ export const useScopedSettings = ({
         return rest
       })
       setFieldStatus(key, 'error')
+      setFailures(prev => ({ ...prev, [key]: failure as string }))
       notifyError(failure, key)
       return
     }
@@ -235,6 +248,8 @@ export const useScopedSettings = ({
     resetting,
     customizedKeys,
     onChange,
-    resetKeys
+    resetKeys,
+    failures,
+    dismissFailure
   }
 }

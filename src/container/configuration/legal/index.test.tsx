@@ -35,7 +35,6 @@ jest.mock('../../../context/Context', () => {
   const { createContext } = jest.requireActual('react')
   return { Context: createContext({ sendNotification: (options: unknown) => sendNotification(options) }) }
 })
-jest.mock('pkg-components/stories/organisms/AwesomeModal/constanst', () => ({ MODAL_SIZES: { small: 'small' } }))
 // Dobles mínimos: el panel expone onChange y los valores; el modal muestra su contenido y sus botones.
 jest.mock('pkg-components', () => ({
   getGlobalStyle: () => '1',
@@ -48,6 +47,20 @@ jest.mock('pkg-components', () => ({
       <button onClick={() => { onChange('vatResponsible', 'false') }}>no responsable de IVA</button>
       {children}
     </div>
+  ),
+  SegmentedControl: ({ options, value, onChange }: { options: Array<{ value: string, label: string }>, value: string, onChange: (value: string) => void }) => (
+    <div role='radiogroup'>{options.map(option => (
+      <button aria-checked={option.value === value} aria-label={option.label} key={option.value} onClick={() => { onChange(option.value) }} role='radio' type='button' />
+    ))}</div>
+  ),
+  InputDate: ({ ariaLabel, onChange }: { ariaLabel: string, onChange: (date: Date) => void }) => (
+    <input aria-label={ariaLabel} onChange={event => { onChange(new Date(`${event.target.value}T00:00:00`)) }} />
+  ),
+  InputTimeHours: ({ value, onChange }: { value: string, onChange: (event: { target: { value: string } }) => void }) => (
+    <input aria-label='Hora de inicio' onChange={event => { onChange(event) }} value={value} />
+  ),
+  InputHooks: ({ title, value, onChange }: { title: string, value: string, onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => void }) => (
+    <textarea aria-label={title} onChange={onChange} value={value} />
   ),
   AwesomeModal: ({ show, children, onCancel, onConfirm, confirm, disabled }: { show: boolean, children: React.ReactNode, onCancel: () => void, onConfirm: () => void, confirm: string, disabled?: boolean }) => show
     ? <div><button disabled={disabled} onClick={onCancel}>Cancelar</button><button disabled={disabled} onClick={onConfirm}>{confirm}</button>{children}</div>
@@ -84,8 +97,8 @@ describe('LegalProfileSettings', () => {
     expect((screen.getByText('Guardar cambios') as HTMLButtonElement).disabled).toBe(true)
     openConfirmation()
     const dialog = screen.getByRole('alertdialog')
-    expect(dialog.textContent).toContain('Régimen tributario: Responsable de IVA → Régimen Simple de Tributación (RST)')
-    expect(dialog.textContent).toContain('Responsable de IVA: Según el régimen → No')
+    expect(dialog.textContent).toContain('Régimen tributarioResponsable de IVA→Régimen Simple de Tributación (RST)')
+    expect(dialog.textContent).toContain('Responsable de IVASegún el régimen→No')
   })
 
   it('sin motivo no envía; cancelar tampoco', () => {
@@ -110,11 +123,61 @@ describe('LegalProfileSettings', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
+  it('concurrencia: envía la versión vigente que vio (expectedVersionId)', async () => {
+    query.data = { storeLegalProfile: profile({ currentVersionId: 'v1' }) }
+    render(<LegalProfileSettings />)
+    openConfirmation()
+    fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Actualización del RUT' } })
+    fireEvent.click(screen.getByText('Aplicar ahora'))
+    await waitFor(() => { expect(updateProfile).toHaveBeenCalled() })
+    expect(updateProfile.mock.calls[0][0].variables.input).toMatchObject({ expectedVersionId: 'v1' })
+  })
+
+  it('concurrencia: sin versiones vigentes envía null; con un back anterior (sin el campo) no lo envía', async () => {
+    query.data = { storeLegalProfile: profile({ currentVersionId: null, versions: [] }) }
+    const { unmount } = render(<LegalProfileSettings />)
+    openConfirmation()
+    fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Uno' } })
+    fireEvent.click(screen.getByText('Aplicar ahora'))
+    await waitFor(() => { expect(updateProfile).toHaveBeenCalledTimes(1) })
+    expect(updateProfile.mock.calls[0][0].variables.input.expectedVersionId).toBeNull()
+    unmount()
+    query.data = { storeLegalProfile: profile() }
+    render(<LegalProfileSettings />)
+    openConfirmation()
+    fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Dos' } })
+    fireEvent.click(screen.getByText('Aplicar ahora'))
+    await waitFor(() => { expect(updateProfile).toHaveBeenCalledTimes(2) })
+    expect('expectedVersionId' in updateProfile.mock.calls[1][0].variables.input).toBe(false)
+  })
+
+  it('concurrencia: si otra sesión cambió el perfil, muestra el motivo y relee el vigente', async () => {
+    query.data = { storeLegalProfile: profile({ currentVersionId: 'v1' }) }
+    query.refetch.mockClear()
+    updateProfile.mockResolvedValue({ data: { updateStoreLegalProfile: { success: false, message: 'El perfil fiscal cambió en otra sesión. Recarga la página para ver la versión vigente y vuelve a aplicar tu cambio.' } } })
+    render(<LegalProfileSettings />)
+    openConfirmation()
+    fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Prueba' } })
+    fireEvent.click(screen.getByText('Aplicar ahora'))
+    expect(await screen.findByText(/El perfil fiscal cambió en otra sesión/)).toBeTruthy()
+    expect(query.refetch).toHaveBeenCalled()
+  })
+
+  it('al volver a la pestaña relee el perfil si no hay cambios sin guardar; con cambios, no', () => {
+    query.refetch.mockClear()
+    render(<LegalProfileSettings />)
+    window.dispatchEvent(new Event('focus'))
+    expect(query.refetch).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByText('elegir simple'))
+    window.dispatchEvent(new Event('focus'))
+    expect(query.refetch).toHaveBeenCalledTimes(1)
+  })
+
   it('programado: envía la fecha elegida en ISO', async () => {
     render(<LegalProfileSettings />)
     openConfirmation()
     fireEvent.click(screen.getByLabelText('En una fecha futura'))
-    fireEvent.change(screen.getByLabelText('Fecha y hora de inicio'), { target: { value: '2031-03-01T08:00' } })
+    fireEvent.change(screen.getByLabelText('Fecha de inicio'), { target: { value: '2031-03-01' } })
     fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Ingreso al Simple' } })
     fireEvent.click(screen.getByText('Programar cambio'))
     await waitFor(() => { expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Cambio programado' })) })
@@ -164,7 +227,7 @@ describe('LegalProfileSettings', () => {
     render(<LegalProfileSettings />)
     openConfirmation()
     fireEvent.click(screen.getByLabelText('En una fecha futura'))
-    fireEvent.change(screen.getByLabelText('Fecha y hora de inicio'), { target: { value: '2031-03-01T08:00' } })
+    fireEvent.change(screen.getByLabelText('Fecha de inicio'), { target: { value: '2031-03-01' } })
     fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Ingreso al Simple' } })
     fireEvent.click(screen.getByText('Programar cambio'))
     fireEvent.click(screen.getByText('Programar cambio'))
@@ -225,7 +288,7 @@ describe('LegalProfileSettings', () => {
     render(<LegalProfileSettings />)
     openConfirmation()
     fireEvent.click(screen.getByLabelText('En una fecha futura'))
-    fireEvent.change(screen.getByLabelText('Fecha y hora de inicio'), { target: { value: '2031-03-01T08:00' } })
+    fireEvent.change(screen.getByLabelText('Fecha de inicio'), { target: { value: '2031-03-01' } })
     fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Ingreso al Simple' } })
     fireEvent.click(screen.getByText('Programar cambio'))
     await waitFor(() => { expect(sendNotification).toHaveBeenCalled() })

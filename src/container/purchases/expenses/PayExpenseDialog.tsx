@@ -40,7 +40,8 @@ export const PayExpenseDialog = ({ expense, onClose }: { expense: Expense, onClo
   return (
     <AwesomeModal
       borderRadius='12px' btnCancel btnConfirm cancel='Cancelar' confirm='Registrar pago' customHeight='auto' header hideOnConfirm={false} padding={0}
-      disabled={saving || !amount || (method === 'CASH' && !sessionId)}
+      confirmDisabled={!amount || (method === 'CASH' && !sessionId)}
+      disabled={saving}
       onConfirm={() => { const form = document.getElementById(formId); if (form instanceof HTMLFormElement) {form.requestSubmit()} }}
       onHide={onClose} preventClose={saving} show size={styles.dialog} title={`Pagar el gasto #${expense.number}`}
     >

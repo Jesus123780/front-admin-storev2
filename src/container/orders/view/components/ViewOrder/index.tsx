@@ -91,10 +91,7 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
               handlePrint={handlePrint}
             />
 
-            <RefundStatus
-              summary={refundSummary}
-              originalStatus={order?.statusOrder?.name}
-            />
+            <RefundStatus key={orderCode || '__no_code__'} summary={refundSummary} />
             <div className={styles.content}>
               <div className={styles.left}>
                 <OrderClientInfo

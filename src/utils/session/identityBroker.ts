@@ -31,7 +31,7 @@ const electronIpc = (): ElectronIpc | undefined => {
  * Popup creation is synchronous so browser popup blockers allow the flow.
  */
 const requestIdentityBroker = (
-  purpose: 'ACCOUNT_SWITCH' | 'ACCOUNT_LINK',
+  purpose: 'ACCOUNT_SWITCH' | 'ACCOUNT_LINK' | 'LICENSE_ENROLL',
   targetUserId?: string,
   idStore?: string
 ): Promise<BrokerResult> => {
@@ -140,3 +140,7 @@ export const requestAccountSwitchIdentity = (targetUserId: string, idStore?: str
 
 export const requestAccountLinkIdentity = (): Promise<BrokerResult> =>
   requestIdentityBroker('ACCOUNT_LINK')
+
+/** Owner confirms with Google to activate the subscription (free trial) of the active store. */
+export const requestLicenseEnrollIdentity = (idStore: string): Promise<BrokerResult> =>
+  requestIdentityBroker('LICENSE_ENROLL', undefined, idStore)

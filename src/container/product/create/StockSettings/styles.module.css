@@ -1,5 +1,6 @@
 
-.container {
+.container,
+.collapsible {
   --stock-settings-border: #e7e9ed;
   --stock-settings-muted: #737780;
   --stock-settings-primary: #5797e5;
@@ -12,7 +13,7 @@
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  padding: 1rem;
+  padding: 0.75rem;
   border: 1px solid var(--stock-settings-border);
   border-radius: 12px;
   background: var(--color-base-white, #fff);
@@ -25,7 +26,7 @@
 
 .header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
 }
@@ -34,7 +35,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.125rem;
   min-width: 0;
 }
 
@@ -48,8 +49,8 @@
 .description {
   margin: 0;
   color: var(--stock-settings-muted);
-  font-size: 0.6875rem;
-  line-height: 1.6;
+  font-size: 0.75rem;
+  line-height: 1.4;
 }
 
 /* Switch */
@@ -113,29 +114,16 @@
   cursor: not-allowed;
 }
 
-/* Content */
-
-.content {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding-top: 1rem;
-}
 
 /* Current stock */
-
-
-
-
-
-
 
 /* Fields */
 
 .fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: end;
+  gap: 0.5rem 0.75rem;
 }
 
 .field {
@@ -151,20 +139,21 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0.375rem;
-  font-size: 0.6875rem;
+  width: auto;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
 .optional {
   color: var(--stock-settings-muted);
-  font-size: 0.5625rem;
+  font-size: 0.75rem;
   font-weight: 400;
 }
 
 .input {
   width: 100%;
   min-width: 0;
-  height: 38px;
+  height: 40px;
   box-sizing: border-box;
   padding: 0 0.6875rem;
   border: 1px solid var(--stock-settings-border);
@@ -173,7 +162,7 @@
   background: #fff;
   color: inherit;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
   transition:
     border-color 180ms ease,
@@ -195,21 +184,11 @@
   border-color: var(--stock-settings-danger);
 }
 
-.helper {
-  color: var(--stock-settings-muted);
-  font-size: 0.625rem;
-  line-height: 1.5;
-}
-
 .error {
   color: var(--stock-settings-danger);
-  font-size: 0.625rem;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
-
-/* Optional maximum */
-
-
 
 
 /* Preview */
@@ -217,62 +196,8 @@
 .preview {
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
-  margin-top: 1rem;
-  padding-top: 0.875rem;
+  padding-top: 0.5rem;
   border-top: 1px solid var(--stock-settings-border);
-}
-
-.previewHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.previewTitle {
-  font-size: 0.6875rem;
-  font-weight: 600;
-}
-
-.previewHint {
-  color: var(--stock-settings-muted);
-  font-size: 0.625rem;
-}
-
-.fallbackPreview {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-  padding: 0.75rem;
-  border: 1px solid var(--stock-settings-border);
-  border-radius: 8px;
-}
-
-.previewQuantity {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.3125rem;
-}
-
-.previewQuantity strong {
-  font-size: 1rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.previewQuantity span {
-  color: var(--stock-settings-muted);
-  font-size: 0.6875rem;
-}
-
-.previewDetails {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  color: var(--stock-settings-muted);
-  font-size: 0.625rem;
-  font-variant-numeric: tabular-nums;
 }
 
 .status {
@@ -312,17 +237,10 @@
   color: var(--stock-settings-muted);
 }
 
-.previewDescription {
-  margin: 0;
-  color: var(--stock-settings-muted);
-  font-size: 0.625rem;
-  line-height: 1.5;
-}
-
 /* Unmanaged */
 
 .disabledMessage {
-  margin: 0.75rem 0 0;
+  margin: 0.5rem 0 0;
   color: var(--stock-settings-muted);
   font-size: 0.6875rem;
   line-height: 1.6;
@@ -348,60 +266,48 @@
   }
 }
 
-/* Guided steps */
+/* Compact layout */
 
-.steps {
+.titleRow {
   display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  margin: 1rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.step {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 0.75rem;
-  position: relative;
-}
-
-/* Vertical connector between step numbers */
-.step:not(:last-child)::before {
-  position: absolute;
-  top: 28px;
-  bottom: -12px;
-  left: 11.5px;
-  width: 1px;
-  background: var(--stock-settings-border);
-  content: '';
-}
-
-.stepNumber {
-  display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: rgb(87 151 229 / 12%);
-  color: var(--stock-settings-primary);
-  font-size: 0.75rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.stepBody {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
+  gap: 0.25rem 0.75rem;
   min-width: 0;
 }
 
-.stepTitle {
-  font-size: 0.8125rem;
-  font-weight: 650;
-  line-height: 1.4;
+.titleRow > * {
+  width: auto;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.maxRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-height: 2.5rem;
+}
+
+.maxRow > * {
+  width: auto;
+}
+
+.maxRow .inline {
+  flex: 1 1 8rem;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.maxRow .inline .input {
+  flex: 1 1 5rem;
+  max-width: 140px;
 }
 
 .inline {
@@ -440,7 +346,7 @@
 .note {
   margin: 0;
   color: var(--stock-settings-muted);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 
@@ -452,4 +358,39 @@
 .noteDanger {
   color: var(--stock-settings-danger);
   font-weight: 600;
+}
+
+/* Variante plegable: el marco y el encabezado los pone CollapsibleSection. */
+.collapsible {
+  display: block;
+  padding: 0;
+  border-radius: 12px;
+}
+
+.collapsible .body {
+  margin-top: 0;
+}
+
+.collapsible .disabledMessage {
+  margin: 0;
+}
+
+.subtitleRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: auto;
+  min-width: 0;
+}
+
+.subtitleRow > * {
+  width: auto;
+  flex-shrink: 0;
+}
+
+.subtitleRow > :last-child {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

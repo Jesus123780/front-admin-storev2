@@ -1,0 +1,19 @@
+.avatar {
+  align-items: center;
+  border-radius: 50%;
+  display: inline-flex;
+  flex: 0 0 36px;
+  font-size: 13px;
+  font-weight: 750;
+  height: 36px;
+  justify-content: center;
+  letter-spacing: .02em;
+  width: 36px;
+}
+
+.avatar[data-color='mint'] { color: #176454; background: #dff4eb; }
+.avatar[data-color='blue'] { color: #2e5292; background: #e4edff; }
+.avatar[data-color='ochre'] { color: #85511d; background: #fff0d9; }
+.avatar[data-color='lilac'] { color: #64459c; background: #efe9ff; }
+.avatar[data-color='rose'] { color: #953859; background: #fce6ee; }
+.avatar[data-color='teal'] { color: #126079; background: #ddf3fb; }

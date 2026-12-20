@@ -82,6 +82,7 @@ const trendFor = (ids: string[]): SalesTrend => ({
   totalOrders: 6,
   totalGrossOrders: 6,
   averageTicket: 100,
+  currentNetAverageTicket: 100,
   totalDiscounts: 0,
   totalTaxes: 15,
   totalTips: 0,
@@ -182,6 +183,23 @@ jest.mock('pkg-components', () => {
     StatusTag: ({ label }: { label: string }) => <span data-testid='status-tag'>{label}</span>,
     Table: ({ data, renderBody, titles }: { data: unknown[], renderBody: (data: unknown[], titles: unknown[], first: number) => React.ReactNode[], titles: unknown[] }) => <div role='table'>{renderBody(data, titles, 0)}</div>,
     TableCell: ({ children }: { children: React.ReactNode }) => <div role='cell'>{children}</div>,
+    Section: ({ children }: { children: React.ReactNode }) => <div role='row'>{children}</div>,
+    Skeleton: () => <span data-testid='skeleton' />,
+    Icon: () => null,
+    getGlobalStyle: (token: string) => token,
+    SegmentedControl: ({ options, value, onChange, ariaLabel }: { options: Array<{ value: string, label: string }>, value: string, onChange: (value: string) => void, ariaLabel: string }) => (
+      <div aria-label={ariaLabel} role='radiogroup'>
+        {options.map((option) => (
+          <button aria-checked={option.value === value} key={option.value} onClick={() => onChange(option.value)} role='radio' type='button'>{option.label}</button>
+        ))}
+      </div>
+    ),
+    Pagination: ({ currentPage, items, isVisableButtonLeft, isVisableButtonRight, handleNextPage, handlePrevPage }: { currentPage: number, items: number[], isVisableButtonLeft: boolean, isVisableButtonRight: boolean, handleNextPage: () => void, handlePrevPage: () => void }) => (
+      <nav aria-label='Paginación' data-current={currentPage} data-pages={items.length}>
+        <button aria-label='Página anterior' disabled={!isVisableButtonLeft} onClick={handlePrevPage} type='button' />
+        <button aria-label='Página siguiente' disabled={!isVisableButtonRight} onClick={handleNextPage} type='button' />
+      </nav>
+    ),
     Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     Text: ({ children }: { children: React.ReactNode }) => <span>{children}</span>
   }
@@ -426,32 +444,37 @@ describe('rentabilidad por producto / categoría', () => {
     expect(lastProfitabilityOptions()).toMatchObject({ dimension: 'PRODUCT', order: 'PROFIT_DESC', limit: 10, offset: 0 })
     expect(screen.getAllByTestId('status-tag').map((tag) => tag.textContent)).toEqual(['Bajo costo', 'Sin costo'])
     // Un costo desconocido es «—», no 0 ni «$0».
-    const bread = screen.getByText('Pan').closest('[role="cell"]')?.parentElement as HTMLElement
-    expect(within(bread).getAllByText('—').length).toBeGreaterThanOrEqual(4)
+    const bread = screen.getByText('Pan').closest('[role="row"]') as HTMLElement
+    // Costo, utilidad, margen y markup no calculables, con su motivo.
+    expect(within(bread).getAllByRole('img', { name: /No calculable/ })).toHaveLength(4)
     expect(within(bread).queryByText('$0.00')).not.toBeInTheDocument()
+    // Ganancia y pérdida llevan su tono; un dato desconocido nunca es pérdida.
+    const coffee = screen.getByText('Café').closest('[role="row"]') as HTMLElement
+    expect(within(coffee).getByText('$-5.00').closest('[data-tone]')).toHaveAttribute('data-tone', 'loss')
   })
 
   it('alterna la dimensión y el orden y vuelve a la primera página', () => {
     profitability = { rows: [row({})], total: 25, coverage: null, notes: [] }
     renderChart()
-    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }))
     expect(lastProfitabilityOptions().offset).toBe(10)
     fireEvent.change(screen.getByLabelText('Ordenar por'), { target: { value: 'MARGIN_ASC' } })
     expect(lastProfitabilityOptions()).toMatchObject({ order: 'MARGIN_ASC', offset: 0 })
-    fireEvent.click(screen.getByRole('button', { name: 'Por categoría' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Por categoría' }))
     expect(lastProfitabilityOptions()).toMatchObject({ dimension: 'CATEGORY', order: 'MARGIN_ASC', offset: 0 })
-    expect(screen.getByRole('button', { name: 'Por categoría' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('radio', { name: 'Por categoría' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('heading', { name: 'Rentabilidad por categoría' })).toBeInTheDocument()
   })
 
   it('pagina de 10 en 10 con el total del servidor', () => {
     profitability = { rows: [row({})], total: 25, coverage: null, notes: [] }
     renderChart()
     expect(screen.getByText(/Página 1 de 3 · 25 filas/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+    expect(screen.getByRole('button', { name: 'Página anterior' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }))
     expect(lastProfitabilityOptions().offset).toBe(20)
-    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Página siguiente' })).toBeDisabled()
   })
 
   it('ante un error ofrece reintentar', () => {
@@ -459,6 +482,19 @@ describe('rentabilidad por producto / categoría', () => {
     renderChart()
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(refetchProfitability).toHaveBeenCalledTimes(1)
+  })
+
+  it('mientras carga por primera vez muestra filas esqueleto, no el estado vacío', () => {
+    useDashboardProfitability.mockImplementation(() => [undefined, { loading: true, error: undefined, refetch: refetchProfitability, refreshing: false }])
+    renderChart()
+    expect(screen.getAllByTestId('skeleton').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/No hay ventas con rentabilidad calculable/)).not.toBeInTheDocument()
+  })
+
+  it('las notas del servidor quedan bajo «Cómo se calcula»', () => {
+    profitability = { rows: [row({})], total: 1, coverage: null, notes: ['Utilidad bruta = ingreso sin impuestos − costo.'] }
+    renderChart()
+    expect(screen.getByText('Cómo se calcula').closest('details')).toHaveTextContent('Utilidad bruta = ingreso sin impuestos − costo.')
   })
 
   it('sin filas lo dice en vez de mostrar una tabla vacía muda', () => {

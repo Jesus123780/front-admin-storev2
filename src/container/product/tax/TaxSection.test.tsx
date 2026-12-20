@@ -11,7 +11,10 @@ const mockTaxHooks: { categories: unknown[], profile: unknown } = { categories: 
 jest.mock('npm-pkg-hook', () => new Proxy({}, {
   get: (_target, key) => key === 'useTaxCategories'
     ? () => ({ categories: mockTaxHooks.categories })
-    : key === 'useStoreTaxProfile' ? () => ({ profile: mockTaxHooks.profile }) : () => undefined
+    : key === 'useStoreTaxProfile' ? () => ({ profile: mockTaxHooks.profile })
+      // Formateador real de fechas (es-CO, DD/MM/YYYY, Bogotá).
+      : key === 'getDateFormatter' ? jest.requireActual<{ getDateFormatter: () => unknown }>('pkg-components/hooks/useDateFormatter').getDateFormatter
+        : () => undefined
 }))
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ isOwner: true, can: () => true }) }))
 

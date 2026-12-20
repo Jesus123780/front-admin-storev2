@@ -45,6 +45,8 @@ jest.mock('../../suppliers/SupplierDialog', () => ({
     state ? <button type='button' onClick={() => { void onSubmit({ name: 'Granos del Sur' }, null) }}>Guardar proveedor nuevo</button> : null
 }))
 jest.mock('npm-pkg-hook', () => ({
+  // Formateador real de fechas (es-CO, DD/MM/YYYY, Bogotá) en lugar de un doble.
+  getDateFormatter: () => jest.requireActual<{ getDateFormatter: () => unknown }>('pkg-components/hooks/useDateFormatter').getDateFormatter(),
   PRODUCT_IMPORT_DRAFT_STATUSES: ['PENDING', 'VALIDATING'],
   PRODUCT_IMPORT_FINAL_STATUSES: ['COMPLETED', 'COMPLETED_WITH_ERRORS', 'CANCELLED', 'FAILED'],
   SUPPLIER_DOC_KIND_LABEL: { ELECTRONIC_INVOICE: 'Factura electrónica', POS_TICKET: 'Tiquete POS' },
@@ -60,6 +62,7 @@ jest.mock('npm-pkg-hook', () => ({
     listRows(filter, page)
     return { items: jobId ? rows : [], total: jobId ? rows.length : 0, loading: false, errorMessage: null }
   },
+  useProductImportRowCount: (jobId: string | null, filter: { stockMode?: string }) => ({ total: jobId ? rows.filter(row => !filter.stockMode || row.stockMode === filter.stockMode).length : null, loading: false }),
   useProductImportProgress: () => progressState,
   useProductImportFiles: () => ({ downloading: null, error: null, downloadReport, downloadFailedRows: downloadFailed }),
   useProductImports: () => ({ items: history, total: history.length, loading: false, errorMessage: null })
@@ -69,7 +72,7 @@ const baseSummary: Summary = {
   totalRows: 6, newRows: 4, existingRows: 2, duplicateRows: 0, ambiguousRows: 0, errorRows: 0, warningRows: 1, decisionRows: 0, skippedRows: 1, toCreate: 3, toUpdate: 2,
   unitsIn: 40, purchases: 0, unresolvedCategories: [], unresolvedSuppliers: [], investment: '120000.00', potentialSale: '200000.00', potentialProfit: '60000.00',
   weightedMarginPercent: '35.50', lossRows: 1, unknownProfitRows: 1, taxDistribution: [{ taxCode: 'IVA_19', label: 'IVA 19 %', rows: 4, saleBase: '168067.23', taxAmount: '31932.77' }],
-  targetMarginPercent: '30.00'
+  targetMarginPercent: '30.00', fileCategories: [{ name: 'Granos', rows: 4 }], fileSuppliers: [{ name: 'Sol SAS', rows: 2 }, { name: 'Tostadora', rows: 1 }], categoriesToCreate: 0, supplierLinks: 0
 }
 const baseJob: Job = {
   id: 'job-1', status: 'PENDING', fileName: 'productos.xlsx', totalRows: 6, processedRows: 0, failedRows: 0, createdBy: 'user-1', createdByName: 'Ana', createdAt: '2026-12-01T10:00:00Z',
@@ -163,22 +166,41 @@ describe('Paso 3: categorías y proveedores', () => {
 })
 
 describe('Paso 4: inventario e impuestos', () => {
-  const purchase = { ...baseRow, stockMode: 'PURCHASE', supplier: 'Sol SAS', supplierId: 'sup-1', state: 'NEEDS_DECISION' }
+  // Sin filas omitidas: el alcance «todos» son las filas de la tabla.
+  const stockProps = (overrides: Partial<WizardStepProps> = {}) => props({ summary: { ...baseSummary, skippedRows: 0 }, ...overrides })
+  const invoiceIssue = { level: 'WARNING', code: 'PURCHASE_DOCUMENT_REQUIRED', field: null, message: 'Indica a qué factura del proveedor pertenece esta compra.' }
+  const purchase = { ...baseRow, stockMode: 'PURCHASE', supplier: 'Sol SAS', supplierId: 'sup-1', state: 'NEEDS_DECISION', issues: [invoiceIssue] }
 
-  it('elegir la forma de entrada por fila y en bloque', async () => {
+  it('elegir la forma de entrada por fila y para todas las filas, con confirmación que dice cuántas cambian', async () => {
     rows = [{ ...baseRow, id: 'row-1', rowNumber: 2, name: 'Arroz' }]
-    render(<StockStep {...props()} />)
+    render(<StockStep {...stockProps()} />)
     fireEvent.change(screen.getByLabelText('Forma de entrada, fila 2'), { target: { value: 'PURCHASE' } })
     await waitFor(() => expect(updateRows).toHaveBeenCalledWith('job-1', [{ id: 'row-1', stockMode: 'PURCHASE' }]))
 
-    const bulk = screen.getByRole('group', { name: 'Forma de entrada para las filas del filtro' })
-    fireEvent.click(within(bulk).getByRole('button', { name: 'Solo agregar al catálogo' }))
+    const origin = screen.getByRole('group', { name: /Forma de entrada para todos los productos a importar/ })
+    expect(within(origin).getByRole('button', { name: /Registrar inventario inicial/ })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(origin).getByRole('button', { name: /Solo crear productos/ }))
     expect(bulkUpdate).not.toHaveBeenCalled()
-    fireEvent.click(within(bulk).getByRole('button', { name: 'Aplicar' }))
+    const confirm = screen.getByRole('group', { name: 'Confirmar cambio masivo' })
+    expect(confirm).toHaveTextContent('«Solo crear productos» para 1 producto')
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Aplicar a 1 producto' }))
     await waitFor(() => expect(bulkUpdate).toHaveBeenCalledWith('job-1', { stockMode: 'NONE', filter: {} }))
   })
 
-  it('las compras piden la factura una vez por proveedor y envían documentos y documentKey', async () => {
+  it('con productos seleccionados la acción masiva cambia solo esos, aunque cambie el filtro', async () => {
+    rows = [{ ...baseRow, id: 'row-1', rowNumber: 2, name: 'Arroz' }, { ...baseRow, id: 'row-2', rowNumber: 3, name: 'Lenteja' }]
+    render(<StockStep {...stockProps()} />)
+    fireEvent.click(screen.getByLabelText('Seleccionar Lenteja'))
+    fireEvent.click(screen.getByRole('radio', { name: /Falta información/ }))
+    expect(listRows).toHaveBeenCalledWith({ state: 'NEEDS_DECISION' }, { limit: 50, offset: 0 })
+    const origin = screen.getByRole('group', { name: 'Forma de entrada para 1 producto seleccionado' })
+    fireEvent.click(within(origin).getByRole('button', { name: /Registrar una compra/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar a 1 producto' }))
+    await waitFor(() => expect(updateRows).toHaveBeenCalledWith('job-1', [{ id: 'row-2', stockMode: 'PURCHASE' }]))
+    expect(bulkUpdate).not.toHaveBeenCalled()
+  })
+
+  it('las compras sin factura se agrupan por proveedor, cuentan como pendientes y envían documentos y documentKey', async () => {
     rows = [
       { ...purchase, id: 'row-1', rowNumber: 2, name: 'Arroz' },
       { ...purchase, id: 'row-2', rowNumber: 3, name: 'Lenteja' },
@@ -186,28 +208,38 @@ describe('Paso 4: inventario e impuestos', () => {
       { ...purchase, id: 'row-4', rowNumber: 5, name: 'Sal', supplier: 'Sin registrar', supplierId: null }
     ]
     const existing = { key: 'sup-9:A1', supplierId: 'sup-9', supplierName: 'Otro', docKind: 'POS_TICKET', docPrefix: null, docNumber: 'A1', issueDate: '2026-11-20', dueDate: null }
-    render(<StockStep {...props({ job: { ...baseJob, documents: [existing] }, decisionRows: 4 })} />)
-    const invoices = within(screen.getByRole('region', { name: 'Facturas de compra' }))
-    expect(invoices.getAllByRole('button', { name: 'Guardar factura' })).toHaveLength(2)
-    expect(invoices.getByText(/necesitan un proveedor de tu comercio/)).toBeInTheDocument()
+    render(<StockStep {...stockProps({ job: { ...baseJob, documents: [existing] }, decisionRows: 4 })} />)
+    expect(screen.getByRole('radio', { name: 'Falta información (4)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /4\s*Falta información/ })).toBeInTheDocument()
+    expect(screen.getAllByText('Falta factura').length).toBeGreaterThan(0)
+    // El mensaje del servidor no se repite: la fila ofrece la acción.
+    expect(screen.queryByText(invoiceIssue.message)).not.toBeInTheDocument()
 
-    const save = invoices.getAllByRole('button', { name: 'Guardar factura' })[0]
+    const invoices = within(screen.getByRole('region', { name: 'Facturas de compra' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Completar factura' })[0])
+    expect(invoices.getAllByRole('button', { name: 'Guardar factura' })).toHaveLength(1)
+    fireEvent.click(invoices.getByRole('button', { name: /Sin registrar/ }))
+    expect(invoices.getByText(/necesitan un proveedor/)).toBeInTheDocument()
+    fireEvent.click(invoices.getByRole('button', { name: /Sol SAS/ }))
+
+    const save = invoices.getByRole('button', { name: 'Guardar factura' })
     expect(save).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Prefijo, Sol SAS'), { target: { value: 'fe' } })
     fireEvent.change(screen.getByLabelText('Número de factura, Sol SAS'), { target: { value: ' 123 ' } })
-    fireEvent.change(invoices.getAllByLabelText('Fecha de emisión')[0], { target: { value: '2026-12-01' } })
+    fireEvent.change(invoices.getByLabelText('Fecha de emisión'), { target: { value: '2026-12-01' } })
     fireEvent.click(save)
     await waitFor(() => expect(setDocuments).toHaveBeenCalledWith('job-1', [
       { key: 'sup-9:A1', supplierId: 'sup-9', docKind: 'POS_TICKET', docPrefix: null, docNumber: 'A1', issueDate: '2026-11-20', dueDate: null },
-      { key: 'sup-1:FE123', supplierId: 'sup-1', docKind: 'ELECTRONIC_INVOICE', docPrefix: 'fe', docNumber: '123', issueDate: '2026-12-01', dueDate: null }
+      { key: 'sup-1:FE123', supplierId: 'sup-1', docKind: 'ELECTRONIC_INVOICE', docPrefix: 'FE', docNumber: '123', issueDate: '2026-12-01', dueDate: null }
     ]))
-    await waitFor(() => expect(bulkUpdate).toHaveBeenCalledWith('job-1', { filter: { supplier: 'Sol SAS' }, documentKey: 'sup-1:FE123' }))
+    await waitFor(() => expect(bulkUpdate).toHaveBeenCalledWith('job-1', { filter: { supplier: 'Sol SAS', stockMode: 'PURCHASE' }, documentKey: 'sup-1:FE123' }))
     expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled()
+    expect(screen.getByRole('group', { name: 'Validaciones pendientes' })).toHaveTextContent('4 productos con información pendiente')
   })
 
   it('pide el motivo de la baja y filtra lo que falta', async () => {
     rows = [{ ...baseRow, id: 'row-1', rowNumber: 4, name: 'Leche', kind: 'EXISTING', action: 'UPDATE', matchProductId: 'p-1', stockMode: 'ADJUST', quantityMode: 'SET', state: 'NEEDS_DECISION', currentStock: 10, resultingStock: 4 }]
-    render(<StockStep {...props({ decisionRows: 1 })} />)
+    render(<StockStep {...stockProps({ decisionRows: 1 })} />)
     const reason = screen.getByLabelText('Motivo de la baja, fila 4')
     expect(reason).toHaveAttribute('aria-invalid', 'true')
     fireEvent.change(reason, { target: { value: ' Producto vencido ' } })
@@ -216,22 +248,35 @@ describe('Paso 4: inventario e impuestos', () => {
     fireEvent.change(screen.getByLabelText('Cómo contar la cantidad, fila 4'), { target: { value: 'ADD' } })
     await waitFor(() => expect(updateRows).toHaveBeenLastCalledWith('job-1', [{ id: 'row-1', quantityMode: 'ADD' }]))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Falta información (1)' }))
-    expect(listRows).toHaveBeenLastCalledWith({ state: 'NEEDS_DECISION' }, { limit: 50, offset: 0 })
+    fireEvent.click(screen.getByRole('radio', { name: 'Falta información (1)' }))
+    expect(listRows).toHaveBeenCalledWith({ state: 'NEEDS_DECISION' }, { limit: 50, offset: 0 })
     expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled()
-    expect(screen.getByText(/1 fila con información pendiente/)).toBeInTheDocument()
+    expect(screen.getByText(/1 producto con información pendiente/)).toBeInTheDocument()
   })
 
   it('resuelve el impuesto solo con permiso fiscal', async () => {
     rows = [{ ...baseRow, id: 'row-1', rowNumber: 5, name: 'Gaseosa', taxCode: 'IVA_99', profit: { ...profit, taxLabel: null, taxRate: null, priceIncludesTax: null }, issues: [{ level: 'WARNING', code: 'TAX_UNKNOWN', field: 'taxCode', message: 'El impuesto IVA_99 no existe.' }] }]
-    const view = render(<StockStep {...props()} />)
+    const view = render(<StockStep {...stockProps()} />)
+    expect(screen.getByText('Archivo: IVA_99')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Impuesto, fila 5'), { target: { value: 'IVA_19' } })
     await waitFor(() => expect(updateRows).toHaveBeenCalledWith('job-1', [{ id: 'row-1', taxCode: 'IVA_19' }]))
 
     canTax = false
-    view.rerender(<StockStep {...props()} />)
+    view.rerender(<StockStep {...stockProps()} />)
     expect(screen.queryByLabelText('Impuesto, fila 5')).not.toBeInTheDocument()
     expect(screen.getByText('Se usará el impuesto de la categoría o del comercio.')).toBeInTheDocument()
+  })
+
+  it('el impuesto masivo es una acción explícita sobre el filtro', async () => {
+    rows = [{ ...baseRow, id: 'row-1', rowNumber: 2, name: 'Arroz', profit }]
+    render(<StockStep {...stockProps()} />)
+    expect(screen.queryByRole('button', { name: 'Aplicar impuesto' })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Filtrar por categoría'), { target: { value: 'Granos' } })
+    fireEvent.change(screen.getByLabelText(/Impuesto para los 1 producto del filtro/), { target: { value: 'IVA_19' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar impuesto' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar a 1 producto' }))
+    await waitFor(() => expect(bulkUpdate).toHaveBeenCalledWith('job-1', { taxCode: 'IVA_19', filter: { category: 'Granos' } }))
+    expect(screen.getByText('Precio con impuesto incluido')).toBeInTheDocument()
   })
 })
 

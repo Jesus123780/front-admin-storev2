@@ -27,6 +27,9 @@ export interface PrinterDevice {
   state: 'ready' | 'busy' | 'stopped' | 'offline' | 'unknown'
   reasons: string[]
   pendingJobs?: number | null
+  removable?: boolean
+  transient?: boolean
+  hidden?: boolean
   isSystemDefault: boolean
   isConfiguredDefault: boolean
   eligible: boolean

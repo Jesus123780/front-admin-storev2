@@ -1,0 +1,179 @@
+.dialog {
+  max-width: 980px;
+  width: 95vw;
+}
+
+.body {
+  --rv-border: #e3e6eb;
+  --rv-muted: var(--color-neutral-gray-dark, #626b78);
+  --rv-accent: var(--color-primary-red, #ea1d2c);
+  --rv-focus: var(--color-secondary-blue, #236bfe);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px 20px;
+}
+
+.intro {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+}
+
+.quick {
+  display: flex;
+  gap: 4px;
+  width: auto;
+}
+
+.quick button,
+.linkButton {
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--rv-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  padding: 6px 8px;
+  white-space: nowrap;
+  width: auto;
+}
+
+.linkButton {
+  align-self: flex-start;
+}
+
+.quick button:hover:enabled,
+.linkButton:hover:enabled {
+  background: #fff1f2;
+}
+
+.quick button:focus-visible,
+.linkButton:focus-visible,
+
+/* Table recorta por defecto; los mensajes de error de cada campo deben verse completos. */
+.table,
+.table > div:first-child {
+  overflow: visible !important;
+}
+
+/* Con lote y vencimiento la tabla mide ~890 px y no cabe en el diálogo (máx. 980 px, 95vw): se conserva el
+   desplazamiento horizontal del contenedor de Table. Los errores van en el flujo de la celda, así que no se recortan. */
+.tableWide > div:first-child {
+  overflow-x: auto !important;
+}
+
+.cell {
+  overflow: visible !important;
+  padding-block: 10px !important;
+}
+
+.cell div:has(> input) {
+  margin: 0;
+}
+
+.cell input {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  height: 38px;
+  margin: 0;
+}
+
+.product {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.product strong {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.product small,
+.costField small,
+.muted {
+  color: var(--rv-muted);
+  font-size: 0.75rem;
+}
+
+.costField {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.number,
+.stock {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stock strong {
+  color: #166534;
+}
+
+.fieldError {
+  color: var(--color-primary-red, #ea1d2c);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+.summary {
+  background: #f8f9fb;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.summary dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+}
+
+.summary dl div {
+  display: flex;
+  flex-direction: column;
+  width: auto;
+}
+
+.summary dt {
+  color: var(--rv-muted);
+  font-size: 0.75rem;
+}
+
+.summary dd {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  margin: 0;
+}
+
+.summary p {
+  color: var(--rv-muted);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+
+.error {
+  color: var(--color-feedback-error-dark, #b3261e);
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .table,
+  .table > div:first-child {
+    overflow-x: auto !important;
+  }
+}

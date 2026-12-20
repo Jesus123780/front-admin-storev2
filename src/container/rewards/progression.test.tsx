@@ -14,6 +14,8 @@ const mockRefresh = jest.fn()
 const mockAccess = jest.fn()
 
 jest.mock('npm-pkg-hook', () => ({
+  // Formateador real de fechas (es-CO, DD/MM/YYYY, Bogotá) en lugar de un doble.
+  getDateFormatter: () => jest.requireActual<{ getDateFormatter: () => unknown }>('pkg-components/hooks/useDateFormatter').getDateFormatter(),
   useMerchantRewardsProfile: (...args: unknown[]) => mockProfile(...args),
   useRewardFeatureAccess: (...args: unknown[]) => mockFeatureAccess(...args),
   useRewardsProgramActions: () => ({ acknowledge: mockAcknowledge, refresh: mockRefresh })
@@ -21,6 +23,7 @@ jest.mock('npm-pkg-hook', () => ({
 jest.mock('@/context/AccessContext', () => ({ useAccess: () => mockAccess() }))
 jest.mock('next/link', () => ({ __esModule: true, default: ({ href, children, onClick }: { href: string; children: ReactNode; onClick?: () => void }) => <a href={href} onClick={onClick}>{children}</a> }))
 jest.mock('pkg-components', () => ({
+  useDateFormatter: () => jest.requireActual<{ getDateFormatter: () => unknown }>('pkg-components/hooks/useDateFormatter').getDateFormatter(),
   isFeatureUsable: (state: string) => ['UNLOCKED', 'NOT_GATED', 'PROVISIONAL', 'GRACE_PERIOD'].includes(state),
   FeatureEligibilityNotice: ({ feature }: { feature: { state: string } }) => feature.state === 'GRACE_PERIOD' ? <p role='status'>período de gracia</p> : null,
   numberFormat: (value: number | string, options?: { style?: string }) => {

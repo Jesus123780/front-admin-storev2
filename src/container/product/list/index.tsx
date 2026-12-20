@@ -27,7 +27,8 @@ import {
   type StatusTone,
   StockLevel,
   Table,
-  Text
+  Text,
+  useDateFormatter
 } from 'pkg-components'
 import {
   type ComponentProps, useCallback, useContext, useEffect, useMemo, useRef, useState
@@ -334,6 +335,7 @@ const GridIcon = () => (
 export const TAX_UNCLASSIFIED_PARAM = 'taxUnclassified'
 
 export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: ListProductsProps) => {
+  const { formatDateTime } = useDateFormatter()
   const isDisabledView = mode === 'disabled'
   // Vista tabla / tarjetas (se recuerda por navegador).
   const [layout, setLayout] = useState<ListLayout>('table')
@@ -811,7 +813,7 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
       }
       case 'updated':
         return (
-          <span className={styles.muted} title={product.updatedAt ? new Date(product.updatedAt).toLocaleString('es-CO') : undefined}>
+          <span className={styles.muted} title={product.updatedAt ? formatDateTime(product.updatedAt) : undefined}>
             {relativeTime(product.updatedAt ?? product.createdAt)}
           </span>
         )

@@ -1,0 +1,25 @@
+.card { min-width: 0; }
+
+/*
+ * Filtros de la tarjeta: una sola fila junto al título en escritorio (anchos explícitos: la barra de la
+ * tarjeta se dimensiona por su contenido) y una fila completa y fluida en tableta y móvil.
+ */
+.toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  justify-content: flex-end;
+  width: auto;
+}
+
+.picker { flex: 0 0 auto; width: 322px; }
+.supplier { flex: 0 0 auto; width: 200px; }
+
+@media (max-width: 1100px) {
+  .toolbar { flex-wrap: wrap; justify-content: stretch; width: 100%; }
+  .picker,
+  .supplier { flex: 1 1 240px; min-width: 0; width: auto; }
+  /* El combobox compacto limita su ancho; aquí ocupa su espacio como el selector de fechas. */
+  .supplier > div { max-width: none; }
+}

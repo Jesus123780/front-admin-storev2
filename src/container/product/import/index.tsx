@@ -177,7 +177,8 @@ export const ProductImportWizard = ({ onClose }: { onClose?: () => void }) => {
     if (confirmed) {return index === PROCESS_STEP ? '' : 'Esta importación ya se confirmó.'}
     if (index === 0) {return ''}
     if (!jobId) {return 'Primero carga un archivo.'}
-    if (index > REVIEW_STEP && !reviewReady) {return 'Antes de continuar corrige u omite las filas con errores o por decidir.'}
+    // Solo lo que se resuelve en la revisión: errores y coincidencias dudosas. Lo de pasos posteriores no bloquea aquí.
+    if (index > REVIEW_STEP && !reviewReady) {return 'Antes de continuar corrige u omite los productos con errores y elige las coincidencias pendientes del paso 2.'}
     if (index > CATALOG_STEP && !resolved) {return 'Antes de continuar resuelve las categorías y los proveedores pendientes.'}
     if (index > STOCK_STEP && !stockReady) {return 'Antes de continuar completa la información que falta en inventario e impuestos.'}
     return ''
@@ -271,8 +272,8 @@ export const ProductImportWizard = ({ onClose }: { onClose?: () => void }) => {
               <div className={styles.panelHeading}>
                 <span aria-hidden='true' className={styles.panelNumber}>{active.number}</span>
                 <div className={styles.stack}>
-                  <Text as='h3' weight='bold'>{active.title}</Text>
-                  <Text color='gray-dark' size='sm'>Paso {step + 1} de {WIZARD_STEPS.length} · {active.description}</Text>
+                  <Text as='h3' className={styles.panelTitle} weight='bold'><span className={styles.visuallyHidden}>Paso {step + 1} de {WIZARD_STEPS.length}: </span>{active.title}</Text>
+                  <Text color='gray-dark' size='sm'>{active.description}</Text>
                 </div>
               </div>
               <div aria-live='polite' role='status'>{notice && <div className={styles.notice}><Text size='sm'>{notice}</Text></div>}</div>

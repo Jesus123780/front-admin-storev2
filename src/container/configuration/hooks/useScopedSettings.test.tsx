@@ -86,6 +86,22 @@ describe('useScopedSettings', () => {
     expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se guardó "taxRate"', description: 'Sin permiso' }))
   })
 
+  it('conserva el motivo del fallo hasta que el ajuste se guarda o se descarta el aviso', async () => {
+    const { result } = setup()
+    const reason = 'Los impuestos solo están disponibles para comercios en Colombia: registra el país de la tienda'
+    act(() => { result.current.onChange('taxRate', 50) })
+    await act(async () => { pending[0].resolve({ success: false, message: reason }) })
+    await flush()
+    expect(result.current.failures).toEqual({ taxRate: reason })
+    act(() => { result.current.onChange('taxRate', 7) })
+    expect(result.current.failures).toEqual({})
+    await act(async () => { pending[1].resolve({ success: false, message: reason }) })
+    await flush()
+    expect(result.current.failures.taxRate).toBe(reason)
+    act(() => { result.current.dismissFailure('taxRate') })
+    expect(result.current.failures).toEqual({})
+  })
+
   it('marca guardado si la respuesta falla pero el servidor ya tiene el valor', async () => {
     refetch.mockResolvedValue({ data: { getConfigurations: [{ key: 'taxRate', value: 50 }] } })
     const { result } = setup()

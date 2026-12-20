@@ -2,7 +2,7 @@
 
 import type { SaleSettlement } from 'npm-pkg-hook'
 import {
- CopyToClipboard, Icon, Text 
+  CopyToClipboard, Icon, StatusTag, type StatusTone, Tooltip
 } from 'pkg-components'
 import React from 'react'
 
@@ -27,6 +27,30 @@ type Props = {
   table?: { tableName?: string | null, section?: string | null } | null
 }
 
+/** Tono semántico del estado financiero: devoluciones en su tono propio, cancelada como fallida, pendiente en ámbar. */
+function settlementTone(settlement: Props['settlement']): StatusTone {
+  switch (settlement?.state) {
+    case 'FULLY_REFUNDED':
+    case 'PARTIALLY_REFUNDED':
+      return 'refunded'
+    case 'CANCELLED':
+      return 'failed'
+    default:
+      return 'pending'
+  }
+}
+
+/** «DEVUELTA TOTALMENTE» → «Devuelta totalmente». Solo presentación. */
+function sentenceCase(value: string): string {
+  const lower = value.toLocaleLowerCase('es')
+  return lower.charAt(0).toLocaleUpperCase('es') + lower.slice(1)
+}
+
+/**
+ * Encabezado compacto: identificador con copiar, un único estado visible y una línea de contexto
+ * (fecha, mesa y estado operativo). El estado financiero manda cuando el dinero se movió;
+ * el operativo queda como contexto neutro, sin competir con él.
+ */
 const OrderHeader: React.FC<Props> = ({
   pCodeRef,
   status,
@@ -37,56 +61,81 @@ const OrderHeader: React.FC<Props> = ({
 }) => {
   const safeCode = pCodeRef.trim()
   const operational = status?.trim() || statusOrder?.name?.trim() || 'Estado desconocido'
-  // The financial state wins once money moved back; the operational one stays as context.
   const financial = settlementDisplay(settlement)
-  const label = financial?.label ?? operational
-  // El backend define los colores del estado. Variables del theme como fallback.
-  const badgeStyle: React.CSSProperties = {
-    backgroundColor: financial?.backgroundColor || statusOrder?.backgroundColor || 'var(--color-background-gray-light, #f5f5f5)',
-    color: financial?.color || statusOrder?.color || 'var(--color-text-black, #282828)'
-  }
   const validCreatedAt = parseOrderDate(createdAt)
+  const tableName = table?.tableName?.trim() ?? ''
+  const section = table?.section?.trim() ?? ''
+  const descriptionId = React.useId()
+
+  const statusTag = financial
+    ? <StatusTag size="md" tone={settlementTone(settlement)} label={sentenceCase(financial.label)} />
+    : (
+      // Sin movimiento financiero: estado operativo con los colores configurados en el backend;
+      // sin colores válidos, tono neutro (no se presume éxito).
+      <StatusTag
+        size="md"
+        tone="pending"
+        label={sentenceCase(operational)}
+        color={statusOrder?.color}
+        backgroundColor={statusOrder?.backgroundColor}
+      />
+    )
 
   return (
     <header className={styles.header}>
       <div className={styles.identity}>
-        <p className={styles.eyebrow}>Detalle de la compra</p>
         <div className={styles.heading}>
-          <h1 className={styles.title}>Orden</h1>
-          {safeCode ? (
-            <div className={styles.code}>
-              <Text as='h2' className={styles.codeText} style={{
-                width: 'stretch'
-              }}>
-                #{safeCode}
-              </Text>
+          <h1 className={styles.title}>
+            <span className={styles.titleLabel}>Orden</span>
+            {safeCode
+              ? <span className={styles.code}>#{safeCode}</span>
+              : <span className={styles.codeUnavailable}>Sin código</span>}
+          </h1>
+          {safeCode && (
+            <span className={styles.copy}>
               <CopyToClipboard
                 text={safeCode}
                 label="Copiar código"
                 showText={false}
-                copiedMessage="Copiado"
+                compact
+                copiedMessage="Código copiado"
                 errorMessage="Error al copiar"
               />
-            </div>
-          ) : <span className={styles.codeUnavailable}>Sin código</span>}
+            </span>
+          )}
         </div>
+
+        <p className={styles.meta}>
+          {createdAt && (
+            <span className={styles.metaItem}>
+              <Icon icon="IconSimpleCalendar" size={14} />
+              <time dateTime={validCreatedAt?.toISOString()}>{formatOrderDate(createdAt)}</time>
+            </span>
+          )}
+          {tableName !== '' && (
+            <span className={styles.metaItem}>{tableName}{section !== '' ? ` · ${section}` : ''}</span>
+          )}
+          {financial && (
+            <span className={styles.metaItem} title="Estado del pedido en el flujo de atención">
+              Pedido {sentenceCase(operational)}
+            </span>
+          )}
+        </p>
       </div>
-      <div className={styles.meta}>
-        <span className={styles.badge} style={badgeStyle} title={financial?.description}>{label}</span>
-        {financial && <span className={styles.operational}>Estado operativo: {operational}</span>}
-        {(table?.tableName ?? '') !== '' && (
-          <span className={styles.operational}>
-            {table?.tableName}{(table?.section ?? '') !== '' ? ` · ${table?.section ?? ''}` : ''}
-          </span>
-        )}
-        {createdAt && (
-          <div className={styles.date}>
-            <span aria-hidden="true"><Icon icon="IconSimpleCalendar" size={17} /></span>
-            <time dateTime={validCreatedAt?.toISOString()}>
-              {formatOrderDate(createdAt)}
-            </time>
-          </div>
-        )}
+
+      <div className={styles.status}>
+        {financial
+          ? (
+            // StatusTag no reenvía aria-describedby: el span enfocable lo recibe del Tooltip. La descripción
+            // oculta mantiene el significado accesible aunque el tooltip en portal no esté montado.
+            <Tooltip portal position="bottom" text={financial.description}>
+              <span tabIndex={0} aria-describedby={descriptionId}>
+                {statusTag}
+                <span id={descriptionId} hidden>{financial.description}</span>
+              </span>
+            </Tooltip>
+          )
+          : statusTag}
       </div>
     </header>
   )

@@ -4,8 +4,17 @@ import {
  type RewardsAchievement,useMerchantRewardsProfile, useRewardsProgramActions 
 } from 'npm-pkg-hook'
 import {
-  AchievementBadge, AchievementGallery, ChallengeProgressList, FeatureList, isFeatureUsable, LevelRoadmap, MerchantLevelCard, numberFormat,
-ProgressionPanel, RewardSyncStatus
+  AchievementBadge,
+  AchievementGallery,
+  ChallengeProgressList,
+  FeatureList,
+  isFeatureUsable,
+  LevelRoadmap,
+  MerchantLevelCard,
+  numberFormat,
+  ProgressionPanel,
+  RewardSyncStatus,
+  useDateFormatter
 } from 'pkg-components'
 import { useState } from 'react'
 
@@ -38,6 +47,7 @@ const STATE_DETAIL: Record<string, string> = {
 
 /** `profileQuery` lets the page share one profile request with other sections (e.g. XP history labels). */
 export function ProgressionDashboard({ storeId, profileQuery }: { storeId: string; profileQuery?: ReturnType<typeof useMerchantRewardsProfile> }) {
+  const { formatDateTime } = useDateFormatter()
   const own = useMerchantRewardsProfile(storeId, !profileQuery)
   const profile = profileQuery ?? own
   const actions = useRewardsProgramActions(storeId)
@@ -140,7 +150,7 @@ export function ProgressionDashboard({ storeId, profileQuery }: { storeId: strin
             {data.history.map(h => (
               <li key={h.seq}>
                 <strong>{h.fromLevel ? `${byCode(h.fromLevel).name} → ` : ''}{byCode(h.toLevel).name}</strong>
-                <span className={styles.muted}>{integer(h.fromXp)} → {integer(h.toXp)} XP · {new Date(h.occurredAt).toLocaleString('es-CO')}</span>
+                <span className={styles.muted}>{integer(h.fromXp)} → {integer(h.toXp)} XP · {formatDateTime(h.occurredAt)}</span>
               </li>
             ))}
           </ol>

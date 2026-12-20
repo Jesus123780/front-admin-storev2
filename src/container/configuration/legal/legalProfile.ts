@@ -33,6 +33,8 @@ export interface LegalProfileView {
   incResponsible?: boolean | null
   vatResponsible?: boolean | null
   exemptProducer?: boolean | null
+  /** Versión que rige ahora (null sin versiones). Ausente en un back anterior a la verificación de concurrencia. */
+  currentVersionId?: string | null
   versions: FiscalVersion[]
 }
 
@@ -46,7 +48,19 @@ export interface LegalProfileUpdateInput {
   exemptProducer: boolean | null
   effectiveFrom: string | null
   reason: string
+  /** Versión vigente sobre la que se editó: el back rechaza el guardado si otra sesión la cambió. */
+  expectedVersionId?: string | null
 }
+
+/** Inicio del mensaje del back cuando otra sesión cambió el perfil (TAX_PROFILE_CHANGED_MESSAGE). */
+export const PROFILE_CHANGED_PREFIX = 'El perfil fiscal cambió en otra sesión'
+
+/**
+ * Versión que vio el formulario: null si no había versiones; undefined si el back no informa `currentVersionId`
+ * (entonces no se envía y el back no verifica, como antes).
+ */
+export const seenVersionId = (view: LegalProfileView | null | undefined): string | null | undefined =>
+  view !== null && view !== undefined && Object.prototype.hasOwnProperty.call(view, 'currentVersionId') ? view.currentVersionId ?? null : undefined
 
 export const LEGAL_SECTION_ID = 'fiscal-profile'
 export const SIMPLE_REGIME = 'REGIMEN_SIMPLE'
@@ -267,7 +281,7 @@ export const submissionErrors = (reason: string, scheduled: boolean, effectiveLo
  * @param effectiveFrom ISO de vigencia; null = inmediato.
  * @returns input de `updateStoreLegalProfile`.
  */
-export const toUpdateInput = (draft: SettingsValues, reason: string, effectiveFrom: string | null): LegalProfileUpdateInput => ({
+export const toUpdateInput = (draft: SettingsValues, reason: string, effectiveFrom: string | null, expectedVersionId?: string | null): LegalProfileUpdateInput => ({
   taxRegime: String(draft.taxRegime ?? ''),
   isFranchise: draft.isFranchise === true,
   tradeName: String(draft.tradeName ?? '').trim() || null,
@@ -275,7 +289,8 @@ export const toUpdateInput = (draft: SettingsValues, reason: string, effectiveFr
   vatResponsible: draft.taxRegime === SIMPLE_REGIME ? fromTriState(draft.vatResponsible) : null,
   exemptProducer: fromTriState(draft.exemptProducer),
   effectiveFrom,
-  reason: reason.trim()
+  reason: reason.trim(),
+  ...(expectedVersionId === undefined ? {} : { expectedVersionId })
 })
 
 const STATUS_LABELS: Record<string, string> = {

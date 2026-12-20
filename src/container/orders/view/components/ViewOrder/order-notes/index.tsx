@@ -1,26 +1,28 @@
 'use client'
-import { RippleButton } from 'pkg-components'
+import { getDateFormatter } from 'npm-pkg-hook'
+import { Icon, RippleButton } from 'pkg-components'
 import React, { useId, useState } from 'react'
 
 import styles from './order-notes.module.css'
 import { ORDER_NOTE_MAX_LENGTH, useOrderNotes } from './useOrderNotes'
 
-const formatDate = (iso: string): string => {
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime())
-    ? ''
-    : new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+const formatDate = (iso: string): string => getDateFormatter().formatDateTime(iso)
+
+type Props = {
+  orderCode: string
+  /** Abierta al montar. Por defecto plegada, como el resto de secciones del detalle. */
+  defaultOpen?: boolean
 }
 
-type Props = { orderCode: string }
-
-const OrderNotes: React.FC<Props> = ({ orderCode }) => {
+const OrderNotes: React.FC<Props> = ({ orderCode, defaultOpen = false }) => {
   const {
     notes, state, saving, error, add, reload
   } = useOrderNotes(orderCode)
   const [draft, setDraft] = useState('')
   const fieldId = useId()
   const headingId = useId()
+  const bodyId = useId()
+  const [open, setOpen] = useState(defaultOpen)
   if (!orderCode) {return null}
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -29,11 +31,32 @@ const OrderNotes: React.FC<Props> = ({ orderCode }) => {
   }
 
   return (
-    <section className={styles.container} aria-labelledby={headingId}>
-      <div className={styles.heading}>
-        <h2 id={headingId} className={styles.title}>Notas del pedido</h2>
-        {notes.length > 0 && <span className={styles.count}>{notes.length}</span>}
-      </div>
+    <section className={styles.container} aria-labelledby={headingId} data-open={open}>
+      <h2 className={styles.heading}>
+        <button
+          type='button'
+          className={styles.toggle}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => { setOpen(current => !current) }}
+        >
+          <span className={styles.icon} aria-hidden='true'><Icon icon='IconComment' size={16} /></span>
+          <span id={headingId} className={styles.title}>Notas del pedido</span>
+          <span className={styles.summary}>
+            {/* Plegada, los avisos interiores quedan inertes: la cabecera señala el error. Abierta, el aviso
+                interior (role=alert) ya lo anuncia: el resumen se oculta a lectores para no leerlo dos veces. */}
+            {state === 'error' || error
+              ? <span className={styles.summaryError} aria-hidden={open}>{state === 'error' ? 'No se pudieron cargar' : 'Error al guardar'}</span>
+              : state === 'ready' && notes.length === 0
+                ? !open && 'Sin notas'
+                : notes.length > 0 && <span className={styles.count}>{notes.length}</span>}
+          </span>
+          <span className={styles.chevron} data-open={open} aria-hidden='true'><Icon icon='IconArrowBottom' size={12} /></span>
+        </button>
+      </h2>
+      <div id={bodyId} className={styles.collapse} data-open={open} inert={!open} aria-hidden={!open}>
+        <div className={styles.collapseInner}>
+          <div className={styles.collapseBody}>
       <form className={styles.form} onSubmit={event => { void submit(event) }}>
         <label htmlFor={fieldId} className={styles.srOnly}>Nueva nota</label>
         <textarea
@@ -84,6 +107,9 @@ const OrderNotes: React.FC<Props> = ({ orderCode }) => {
           ))}
         </ul>
       )}
+          </div>
+        </div>
+      </div>
     </section>
   )
 }

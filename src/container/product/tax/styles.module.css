@@ -1,14 +1,19 @@
 .section {
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-sm, 0.5rem);
+    gap: var(--spacing-md, 0.75rem);
     min-width: 0;
 }
 
 .title {
     /* Mismo patrón que el encabezado "Categoría" del formulario: separado de la ayuda anterior y
        con espacio para la etiqueta flotante del primer selector. */
-    margin: var(--spacing-2xl, 1.5rem) 0 var(--spacing-2xl, 1.5rem);
+    margin: 0 0 var(--spacing-xs, 0.25rem);
+}
+
+/* Con selectores: espacio para la etiqueta flotante del primero. */
+.title[data-spaced] {
+    margin-bottom: var(--spacing-md, 0.75rem);
 }
 
 /* Vista previa con el estilo de las ayudas del formulario: sin fondo, legible. */
@@ -36,7 +41,6 @@
 /* Enlace a la configuración: separado del selector siguiente, cuya etiqueta flotante sobresale hacia arriba. */
 .configLink {
     align-self: flex-start;
-    margin-bottom: var(--spacing-lg, 1rem);
     font-size: 0.875rem;
 }
 

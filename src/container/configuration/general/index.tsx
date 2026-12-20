@@ -10,6 +10,7 @@ import {
   useUnclassifiedProducts
 } from 'npm-pkg-hook'
 import {
+  AlertInfo,
   AwesomeModal,
   ChangeHistory,
   getGlobalStyle,
@@ -62,9 +63,13 @@ const HISTORY_LIMIT = 20
  * Store-wide settings. Visible and editable only by the owner (SUPERADMIN);
  * the backend rejects STORE writes from any other member.
  */
+/** Rótulo visible del ajuste para el aviso de error; la clave técnica solo si no está en el esquema. */
+const fieldLabel = (sections: ReadonlyArray<{ fields: ReadonlyArray<{ key: string, label: string }> }>, key: string): string =>
+  sections.flatMap(section => section.fields).find(field => field.key === key)?.label ?? key
+
 export default function GeneralSettings () {
   const { isOwner, ready, loading: accessLoading } = useAccess()
-  const { values, status, loading, onChange, customizedKeys, resetting, resetKeys } = useScopedSettings({
+  const { values, status, loading, onChange, customizedKeys, resetting, resetKeys, failures, dismissFailure } = useScopedSettings({
     scope: ConfigurationScope.STORE,
     componentName: STORE_SETTINGS_COMPONENT,
     defaults: STORE_SETTINGS_DEFAULTS,
@@ -229,6 +234,17 @@ export default function GeneralSettings () {
       status={status}
       values={values}
     >
+      {Object.entries(failures).map(([key, reason]) => (
+        <AlertInfo
+          closeLabel='Cerrar aviso'
+          key={key}
+          message={reason}
+          onClose={() => { dismissFailure(key) }}
+          role='alert'
+          title={`No se guardó «${fieldLabel(sections, key)}»`}
+          type='error'
+        />
+      ))}
       {unclassifiedNotice && (
         <Text role='status'>
           {unclassifiedNotice}{' '}

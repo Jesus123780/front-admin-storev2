@@ -1,5 +1,5 @@
 import {
- fireEvent, render, screen 
+ fireEvent, render, screen, within
 } from '@testing-library/react'
 import type { AccountingAccount } from 'npm-pkg-hook'
 import React from 'react'
@@ -31,8 +31,9 @@ describe('MappingsTable (R7.10)', () => {
     // H1: una cuenta de otro concepto (4235) no se ofrece; un concepto conciliado no se edita.
     const cashSelect = screen.getByLabelText('Cuenta de Cobros en efectivo') as HTMLSelectElement
     expect(cashSelect).toBeDisabled()
+    expect(within(cashSelect.closest('tr') as HTMLElement).getByText('Conciliado')).toBeInTheDocument()
     expect(Array.from(cashSelect.options).map(o => o.value)).toEqual(['a-1105'])
-    const save = screen.getAllByRole('button', { name: 'Guardar' })[2]
+    const save = within(select.closest('tr') as HTMLElement).getByRole('button', { name: 'Guardar' })
     fireEvent.change(select, { target: { value: 'a-4295' } })
     expect(save).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Plan del contador' } })

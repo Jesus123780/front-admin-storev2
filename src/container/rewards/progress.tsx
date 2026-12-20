@@ -1,24 +1,20 @@
+import { getDateFormatter } from 'npm-pkg-hook'
 import { NumberFormat } from 'pkg-components/stories/atoms/NumberFormat'
 import type { ReactNode } from 'react'
 
 import styles from './styles.module.css'
 
 const wholeNumber = new Intl.NumberFormat('es-CO')
-const dateFormat = new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', year: 'numeric' })
 
 export const displayInteger = (value?: string | number): string =>
   value !== undefined && /^-?\d+$/.test(String(value)) ? wholeNumber.format(BigInt(value)) : '—'
 
-export const displayDate = (value: string): string => {
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? '—' : dateFormat.format(date)
-}
+export const displayDate = (value: string): string =>
+  getDateFormatter().formatDate(value, { fallback: '—' })
 
-const monthFormat = new Intl.DateTimeFormat('es-CO', { month: 'long', year: 'numeric', timeZone: 'America/Bogota' })
-/** "2026-11-01T05:00:00Z" → "noviembre de 2026" (Bogotá). */
+/** "2026-11-01T05:00:00Z" → "noviembre de 2026" (zona e idioma del comercio). */
 export const displayMonth = (value: string): string => {
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? '—' : monthFormat.format(date)
+  return getDateFormatter().formatDateIntl(value, { month: 'long', year: 'numeric' }, { fallback: '—' })
 }
 
 export function latestClosedMonth(now = new Date()): string {

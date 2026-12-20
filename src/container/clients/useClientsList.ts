@@ -34,7 +34,8 @@ export const useClientsList = ({ status, sendNotification }: UseClientsListOptio
   const [pageState, setPageState] = useState<PageState>({ key: '', page: 1 })
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
 
-  const search = useDebouncedValue(searchInput.replace(/\s+/g, ' ').trim(), SEARCH_DEBOUNCE_MS)
+  const normalizedSearch = searchInput.replace(/\s+/g, ' ').trim()
+  const search = useDebouncedValue(normalizedSearch, SEARCH_DEBOUNCE_MS)
 
   const filterKey = JSON.stringify({ status, search, sort, dateFilter, customRange })
   const page = pageState.key === filterKey ? pageState.page : 1
@@ -88,6 +89,8 @@ export const useClientsList = ({ status, sendNotification }: UseClientsListOptio
     counts: listState.counts,
     loading,
     refreshing: listState.buttonLoading && !loading,
+    /** Búsqueda en curso: debounce pendiente o consulta con término activo. */
+    searching: normalizedSearch !== search || (search !== '' && (loading || listState.buttonLoading)),
     error: listState.error ?? null,
     updatedAt,
     page: pagination?.currentPage ?? page,
@@ -95,6 +98,8 @@ export const useClientsList = ({ status, sendNotification }: UseClientsListOptio
     totalRecords: pagination?.totalRecords ?? 0,
     filters: {
       searchInput,
+      /** Término ya aplicado a la consulta (tras debounce). */
+      appliedSearch: search,
       sort,
       dateFilter,
       customRange,

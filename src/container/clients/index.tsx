@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import type { Client } from 'npm-pkg-hook'
 import { Pagination } from 'pkg-components'
 import {
- useContext, useMemo, useState 
+ useContext, useEffect, useMemo, useRef, useState 
 } from 'react'
 
 import { useAccess } from '../../context/AccessContext'
@@ -21,10 +21,14 @@ import { ClientsToolbar } from './components/ClientsToolbar'
 import {
  type ClientRouteStatus,clientsPath, DEFAULT_CLIENT_STATUS 
 } from './route'
+import { clientPrefillFromSearch } from './searchPrefill'
 import styles from './styles.module.css'
 import { messageForTransportError, useClientActions } from './useClientActions'
 import { useClientsList } from './useClientsList'
 import type { ClientFormValues } from './validation'
+
+/** Pausa extra tras el debounce antes de abrir el alta: evita interrumpir a quien sigue escribiendo. */
+const AUTO_CREATE_DELAY_MS = 900
 
 interface ConfirmState {
   action: ClientConfirmAction
@@ -56,6 +60,25 @@ export const ClientsView = ({ status = DEFAULT_CLIENT_STATUS }: { status?: Clien
   const { clients, filters, updatedAt } = list
   const hasClients = clients.length > 0
   const transportError = list.error ? messageForTransportError(list.error) : null
+
+  const searchTerm = filters.appliedSearch
+  const openCreateFromSearch = () => {
+    setDialog({ mode: 'create', prefill: clientPrefillFromSearch(searchTerm) ?? undefined, notFoundTerm: searchTerm })
+  }
+
+  // Búsqueda sin coincidencias en activos: abre el alta prellenada una sola vez por término.
+  // En inactivos no se abre sola: el cliente puede existir como activo (riesgo de duplicado).
+  const autoCreatedTerm = useRef('')
+  const shouldAutoCreate = status === 'active' && permissions.canCreate && searchTerm !== '' &&
+    filters.dateFilter === 'all' && !hasClients && !list.searching && !list.loading && !list.error && dialog === null
+  useEffect(() => {
+    if (!shouldAutoCreate || autoCreatedTerm.current === searchTerm) {return undefined}
+    const timer = setTimeout(() => {
+      autoCreatedTerm.current = searchTerm
+      setDialog({ mode: 'create', prefill: clientPrefillFromSearch(searchTerm) ?? undefined, notFoundTerm: searchTerm })
+    }, AUTO_CREATE_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [shouldAutoCreate, searchTerm])
 
   const openEdit = (client: Client) => {
     if (!permissions.canEdit) {return}
@@ -101,7 +124,7 @@ export const ClientsView = ({ status = DEFAULT_CLIENT_STATUS }: { status?: Clien
     if (list.loading && !hasClients) {return <ClientsSkeleton />}
     if (!hasClients) {
       return filters.hasActiveFilters
-        ? <ClientsNoResults onClear={list.actions.clearFilters} />
+        ? <ClientsNoResults onClear={list.actions.clearFilters} onCreate={permissions.canCreate ? openCreateFromSearch : undefined} searchTerm={searchTerm} />
         : <ClientsEmpty status={status} canCreate={permissions.canCreate} onCreate={() => setDialog({ mode: 'create' })} />
     }
     return (
@@ -148,6 +171,7 @@ export const ClientsView = ({ status = DEFAULT_CLIENT_STATUS }: { status?: Clien
           onSort={list.actions.setSort}
           refreshing={list.refreshing}
           resultCount={list.totalRecords}
+          searching={list.searching}
           searchInput={filters.searchInput}
           sort={filters.sort}
           updatedAt={updatedAt}

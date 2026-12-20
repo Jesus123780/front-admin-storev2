@@ -1,11 +1,11 @@
 'use client'
-
+import { getDateFormatter } from 'npm-pkg-hook'
 import {
   AwesomeModal,
   Icon,
   Text
 } from 'pkg-components'
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 
 import { StoreInfoEditForm } from './StoreInfoEditForm'
 import styles from './StoreInfoPanel.module.css'
@@ -42,6 +42,8 @@ interface StoreInfoPanelProps {
   openNow: boolean
   /** The user may edit the store (settings › update). */
   canEdit?: boolean
+  /** Open straight in edit mode (link from /setup). */
+  startEditing?: boolean
 }
 
 const clean = (value: unknown): string => {
@@ -52,10 +54,7 @@ const clean = (value: unknown): string => {
 const formatDate = (value: unknown): string => {
   const raw = clean(value)
   if (!raw) {return ''}
-  const date = new Date(/^\d+$/.test(raw) ? Number(raw) : raw)
-  return Number.isNaN(date.getTime())
-    ? ''
-    : date.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })
+  return getDateFormatter().formatLongDate(raw)
 }
 
 interface RowProps {
@@ -114,9 +113,14 @@ export const StoreInfoPanel = ({
   store,
   statusText,
   openNow,
-  canEdit = false
+  canEdit = false,
+  startEditing = false
 }: StoreInfoPanelProps) => {
   const [editing, setEditing] = useState(false)
+  // Permissions load after mount: enter edit mode as soon as editing is allowed.
+  useEffect(() => {
+    if (show && startEditing && canEdit) {setEditing(true)}
+  }, [canEdit, show, startEditing])
   const close = (): void => {
     setEditing(false)
     onHide()

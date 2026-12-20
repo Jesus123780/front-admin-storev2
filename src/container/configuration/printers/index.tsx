@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from '@apollo/client'
 import {
-  Button, EmptyData, type SettingsFieldStatus, SettingsPanel, type SettingsValue,
+  AwesomeModal, Button, EmptyData, type SettingsFieldStatus, SettingsPanel, type SettingsValue,
 StatusTag
 } from 'pkg-components'
 import React, {
@@ -12,7 +12,8 @@ import React, {
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import {
-  ASSIGN_PRINTER_ROLE, PRINT_TEST_TICKET, PRINTER_OVERVIEW, REFRESH_PRINTERS, SAVE_PRINTER_SETTINGS, SET_DEFAULT_PRINTER
+  ASSIGN_PRINTER_ROLE, CLEAR_PRINTER_QUEUE, PRINT_TEST_TICKET, PRINTER_OVERVIEW, REFRESH_PRINTERS, REMOVE_PRINTER, SAVE_PRINTER_SETTINGS, SET_DEFAULT_PRINTER,
+SET_PRINTER_HIDDEN
 } from './queries'
 import ReceiptTemplate from './ReceiptTemplate'
 import {
@@ -49,13 +50,19 @@ export default function PrintersSettings () {
   const [save] = useMutation<{ savePrinterSettings: PrinterDevice }>(SAVE_PRINTER_SETTINGS)
   const [setDefault] = useMutation<{ setDefaultPrinter: PrinterOverview }>(SET_DEFAULT_PRINTER)
   const [assignRole] = useMutation<{ assignPrinterRole: PrinterOverview }>(ASSIGN_PRINTER_ROLE)
+  const [clearQueue] = useMutation<{ clearPrinterQueue: PrinterOverview }>(CLEAR_PRINTER_QUEUE)
+  const [removePrinter] = useMutation<{ removePrinter: PrinterOverview }>(REMOVE_PRINTER)
+  const [setHidden] = useMutation<{ setPrinterHidden: PrinterOverview }>(SET_PRINTER_HIDDEN)
+  const [removing, setRemoving] = useState<PrinterDevice | undefined>()
+  const [clearing, setClearing] = useState<PrinterDevice | undefined>()
   const [testPrint] = useMutation<{ printTestTicket: { success: boolean, code?: string, message: string, uncertain: boolean } }>(PRINT_TEST_TICKET)
 
   useEffect(() => { if (data?.printerOverview) {setOverview(data.printerOverview)} }, [data])
 
   const devices = useMemo(() => overview?.devices ?? [], [overview])
-  const compatible = devices.filter(d => d.eligible)
-  const others = devices.filter(d => !d.eligible)
+  const compatible = devices.filter(d => d.eligible && !d.hidden)
+  const hiddenPrinters = devices.filter(d => d.hidden)
+  const others = devices.filter(d => !d.eligible && !d.hidden)
   useEffect(() => {
     if (selected && devices.some(d => d.name === selected)) {return}
     const salesPrinter = overview?.roles.find(role => role.role === 'receipt')?.printer
@@ -126,6 +133,41 @@ export default function PrintersSettings () {
     void run('refresh', async () => {
       const r = await refresh()
       setOverview(requireMutationData<PrinterOverview>(r, 'refreshPrinters'))
+    })
+  }
+
+  const onClearQueue = (target: PrinterDevice): void => {
+    void run(`clear:${target.name}`, async () => {
+      const r = await clearQueue({ variables: { name: target.name } })
+      setOverview(requireMutationData<PrinterOverview>(r, 'clearPrinterQueue'))
+      setClearing(undefined)
+      sendNotification({
+        title: 'Cola limpiada',
+        description: `Se cancelaron los trabajos pendientes de ${displayName(target)}.`,
+        backgroundColor: 'success'
+      })
+    })
+  }
+
+  const onHide = (target: PrinterDevice, hidden: boolean): void => {
+    void run(`hide:${target.name}`, async () => {
+      const r = await setHidden({ variables: { name: target.name, hidden } })
+      setOverview(requireMutationData<PrinterOverview>(r, 'setPrinterHidden'))
+      if (hidden) {setSelected(current => (current === target.name ? undefined : current))}
+    })
+  }
+
+  const onRemove = (target: PrinterDevice): void => {
+    void run(`remove:${target.name}`, async () => {
+      const r = await removePrinter({ variables: { name: target.name } })
+      setOverview(requireMutationData<PrinterOverview>(r, 'removePrinter'))
+      setRemoving(undefined)
+      setSelected(current => (current === target.name ? undefined : current))
+      sendNotification({
+        title: 'Impresora eliminada',
+        description: `${displayName(target)} se eliminó del sistema.`,
+        backgroundColor: 'success'
+      })
     })
   }
 
@@ -208,15 +250,31 @@ export default function PrintersSettings () {
                   {isDefault && <StatusTag hideIcon label='Se usa por defecto' size='sm' tone='submitted' />}
                 </div>
                 <div className={styles.actions}>
+                  {!!d.pendingJobs && (
+                    <Button destructive disabled={!canEdit || busy === `clear:${d.name}`} onClick={() => setClearing(d)} type='button'>
+                      Limpiar cola
+                    </Button>
+                  )}
+                  {d.removable && (
+                    <Button destructive disabled={!canEdit || busy === `remove:${d.name}`} onClick={() => setRemoving(d)} type='button'>
+                      Eliminar
+                    </Button>
+                  )}
+                  {d.transient && (
+                    <Button disabled={!canEdit || busy === `hide:${d.name}`} onClick={() => onHide(d, true)} type='button'>
+                      Ocultar
+                    </Button>
+                  )}
                   <Button disabled={!canEdit || busy === `test:${d.name}`} onClick={() => onTest(d.name)} type='button'>
                     {busy === `test:${d.name}` ? 'Imprimiendo…' : 'Imprimir prueba'}
                   </Button>
                 </div>
-                {(d.state === 'stopped' || typeof d.pendingJobs === 'number') && (
+                {(d.state === 'stopped' || d.transient || typeof d.pendingJobs === 'number') && (
                   <div className={styles.printerHelp} role='status'>
                     {typeof d.pendingJobs === 'number' && (
                       <div>{d.pendingJobs === 1 ? '1 trabajo pendiente en la cola' : `${d.pendingJobs} trabajos pendientes en la cola`}</div>
                     )}
+                    {d.transient && <div>Copia de red de la impresora original; no se puede eliminar.</div>}
                     {d.state === 'stopped' && <div>{PAUSED_PRINTER_HELP}</div>}
                     {d.state === 'offline' && !!d.pendingJobs && (
                       <div>La impresora está desconectada. Revisa la cola del sistema antes de reconectarla para evitar impresiones duplicadas.</div>
@@ -228,6 +286,64 @@ export default function PrintersSettings () {
           })}
         </section>
       )}
+
+      <AwesomeModal
+        btnCancel
+        btnConfirm
+        cancel='Cancelar'
+        confirm={clearing && busy === `clear:${clearing.name}` ? 'Limpiando…' : 'Limpiar cola'}
+        customHeight='auto'
+        disabled={!!clearing && busy === `clear:${clearing.name}`}
+        footer
+        header={false}
+        hideOnConfirm={false}
+        onCancel={() => setClearing(undefined)}
+        onConfirm={() => { if (clearing) {onClearQueue(clearing)} }}
+        onHide={() => setClearing(undefined)}
+        padding='20px 16px 8px'
+        question={false}
+        show={!!clearing}
+        size='medium'
+      >
+        {clearing && (
+          <div className={styles.confirm} role='alertdialog'>
+            <h2>Limpiar la cola de impresión</h2>
+            <p>
+              Se cancelarán {clearing.pendingJobs === 1 ? 'el trabajo pendiente' : `los ${clearing.pendingJobs} trabajos pendientes`} de{' '}
+              <strong>{displayName(clearing)}</strong>. Lo que aún no se haya impreso no se imprimirá y esta acción no se puede deshacer.
+            </p>
+          </div>
+        )}
+      </AwesomeModal>
+
+      <AwesomeModal
+        btnCancel
+        btnConfirm
+        cancel='Cancelar'
+        confirm={removing && busy === `remove:${removing.name}` ? 'Eliminando…' : 'Eliminar impresora'}
+        customHeight='auto'
+        disabled={!!removing && busy === `remove:${removing.name}`}
+        footer
+        header={false}
+        hideOnConfirm={false}
+        onCancel={() => setRemoving(undefined)}
+        onConfirm={() => { if (removing) {onRemove(removing)} }}
+        onHide={() => setRemoving(undefined)}
+        padding='20px 16px 8px'
+        question={false}
+        show={!!removing}
+        size='medium'
+      >
+        {removing && (
+          <div className={styles.confirm} role='alertdialog'>
+            <h2>Eliminar impresora</h2>
+            <p>
+              Se eliminará <strong>{displayName(removing)}</strong> del sistema de este equipo, con sus trabajos pendientes, y se quitarán sus asignaciones y ajustes.
+              Para volver a usarla tendrás que instalarla de nuevo. Puede requerir permisos de administrador.
+            </p>
+          </div>
+        )}
+      </AwesomeModal>
 
       {receiptTemplate}
 
@@ -259,6 +375,21 @@ export default function PrintersSettings () {
           status={status[ASSIGNMENTS]}
           values={assignmentValues(overview)}
         />
+      )}
+
+      {!!hiddenPrinters.length && (
+        <section className={styles.card}>
+          <h2>Impresoras ocultas</h2>
+          <p className={styles.help}>No aparecen en la lista ni se usan para tickets. Siguen en el sistema.</p>
+          <ul className={styles.others}>
+            {hiddenPrinters.map(d => (
+              <li key={d.name}>
+                <strong>{displayName(d)}</strong>{' '}
+                <Button disabled={!canEdit || busy === `hide:${d.name}`} onClick={() => onHide(d, false)} type='button'>Mostrar</Button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {!!others.length && (

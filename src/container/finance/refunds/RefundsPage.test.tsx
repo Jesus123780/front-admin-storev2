@@ -38,6 +38,8 @@ let evidence: { data?: { getSalePaymentEvidence: unknown[] }, error?: Error } = 
 const evidenceHook = jest.fn()
 const product = (id: string, name: string, quantity: number) => ({ id, name, quantity, verified: false, choiceGroups: [], extras: [], adjustments: [] })
 let products = [product('line-1', 'Pizza', 2)]
+let pendingList: Array<{ id: string, saleId: string, saleReference: string, amountMinor: string, reason: string, requestedBy: string, requestedAt: string, ageDays: number }> = []
+const pendingHook = jest.fn()
 
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: (name: string) => !denied.has(name), can: () => !denied.has('employees') }) }))
 jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href, className }: { children: React.ReactNode, href: string, className?: string }) => <a href={href} className={className}>{children}</a> }))
@@ -61,7 +63,8 @@ jest.mock('npm-pkg-hook', () => ({
   useSaleRefundLines: (reference: string) => ({ products: reference ? products : [], lines: reference ? lines : {}, summary: reference ? summary : null, loading: false, error: undefined }),
   useSaleRefundAccounting: () => ({ data: accounting ? { getSaleRefundAccounting: accounting } : undefined, refetch: accountingRefetch }),
   useGetSalePaymentEvidence: (reference: string, enabled: boolean) => { evidenceHook(reference, enabled); return evidence },
-  useCashContext: () => ({ data: actorId === null ? undefined : { cashManagementContext: { actorId, isSuperAdmin } } })
+  useCashContext: () => ({ data: actorId === null ? undefined : { cashManagementContext: { actorId, isSuperAdmin } } }),
+  usePendingSaleRefunds: (limit: number, enabled: boolean) => { pendingHook(limit, enabled); return { pending: enabled ? pendingList : [], loading: false, error: undefined, refetch: jest.fn() } }
 }))
 // useFinancialLeaveGuard navega en cliente con el router de la app.
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }))
@@ -136,7 +139,7 @@ const readyCash = async (options: CashOption[]) => {
 describe('RefundsPage', () => {
   beforeEach(() => {
     busy = false; paymentKind = 'CARD'; refunds = []; accounting = null; pendingRefundId = null; actorId = null; isSuperAdmin = false; denied = new Set()
-    evidence = {}; evidenceHook.mockReset()
+    evidence = {}; evidenceHook.mockReset(); pendingList = []; pendingHook.mockReset()
     previewRefundable = '2000000'; summary = { remainingRefundableMinor: '2000000', originalRefundableMinor: '2000000' }
     products = [product('line-1', 'Pizza', 2)]
     lines = { 'line-1': line('line-1') }
@@ -145,6 +148,42 @@ describe('RefundsPage', () => {
     refresh.mockResolvedValue(undefined)
   })
   afterEach(() => jest.restoreAllMocks())
+
+  describe('devoluciones pendientes de confirmar (R-01)', () => {
+    const PENDING = { id: 'r-9', saleId: 's-9', saleReference: 'T-00030946', amountMinor: '2142000', reason: 'Cambio de talla', requestedBy: 'u-1', requestedAt: '2026-04-01T05:01:00.000Z', ageDays: 3 }
+
+    it('sin venta seleccionada lista las pendientes con total, antigüedad y motivo', () => {
+      pendingList = [PENDING, { ...PENDING, id: 'r-10', saleReference: 'T-2', amountMinor: '1000000', ageDays: 0 }]
+      renderPage()
+      const panel = screen.getByRole('region', { name: 'Devoluciones pendientes de confirmar' })
+      expect(within(panel).getByText(/2 devoluciones por/)).toBeTruthy()
+      expect(within(panel).getByRole('article', { name: /Devolución pendiente de T-00030946/ })).toBeTruthy()
+      expect(within(panel).getByText('Hace 3 días')).toBeTruthy()
+      expect(within(panel).getByText('Hoy')).toBeTruthy()
+      expect(within(panel).getAllByText(/Motivo: Cambio de talla/)).toHaveLength(2)
+    })
+
+    it('«Abrir venta» carga esa venta para confirmar o cancelar desde su historial', () => {
+      pendingList = [PENDING]
+      renderPage()
+      fireEvent.click(screen.getByRole('button', { name: 'Abrir la venta T-00030946 para confirmar o cancelar la devolución' }))
+      expect((screen.getByLabelText('Referencia de venta') as HTMLInputElement).value).toBe('T-00030946')
+      expect(screen.queryByRole('region', { name: 'Devoluciones pendientes de confirmar' })).toBeNull()
+    })
+
+    it('sin permiso de lectura no consulta ni muestra el panel', () => {
+      denied = new Set(['getPendingSaleRefunds'])
+      pendingList = [PENDING]
+      renderPage()
+      expect(pendingHook).toHaveBeenCalledWith(50, false)
+      expect(screen.queryByRole('region', { name: 'Devoluciones pendientes de confirmar' })).toBeNull()
+    })
+
+    it('sin pendientes lo dice', () => {
+      renderPage()
+      expect(screen.getByText('No hay devoluciones esperando confirmación.')).toBeTruthy()
+    })
+  })
 
   describe('productos', () => {
     it('producto agotado queda visible, sin selector y con el motivo', () => {

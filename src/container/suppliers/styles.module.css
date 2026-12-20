@@ -389,16 +389,25 @@
 .productSupplierDetails {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--color-neutral-gray);
 }
 
 .productCommercialGrid {
   display: grid;
+  /* Arriba: un mensaje de error bajo un campo no desalinea los vecinos. */
+  align-items: start;
+  gap: 16px 12px;
+  margin-top: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+/* La casilla se centra en la altura del campo compacto (44 px). */
+.productCommercialCheck {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  min-height: 2.75rem;
 }
 
 .productCreationBody > :last-child {

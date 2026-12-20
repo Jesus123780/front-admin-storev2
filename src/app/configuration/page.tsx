@@ -50,6 +50,14 @@ const Configuration = () => {
               badge: 'Solo propietario'
             }]
           : []),
+        ...(can('settings', 'update')
+          ? [{
+              title: 'Configuración inicial',
+              description: 'Lista de pasos básicos: horarios, categorías, productos, mesas e impresora.',
+              icon: 'IconListBullet',
+              href: '/setup'
+            }]
+          : []),
         ...(can('settings')
           ? [{
               title: 'Perfil del negocio',

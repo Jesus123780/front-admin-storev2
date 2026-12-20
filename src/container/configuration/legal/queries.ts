@@ -28,6 +28,7 @@ export const GET_STORE_LEGAL_PROFILE = gql`
       incResponsible
       vatResponsible
       exemptProducer
+      currentVersionId
       versions { ${VERSION_FIELDS} }
     }
   }

@@ -1,0 +1,61 @@
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  min-width: 0;
+}
+
+.figures {
+  align-items: baseline;
+  display: flex;
+  gap: var(--spacing-md);
+  justify-content: space-between;
+}
+
+.percent {
+  color: var(--color-text-black);
+  font-family: var(--font-family-bold);
+  font-size: var(--font-size-5xl);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.count {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-md);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rail for the shared ProgressBar (a page-top loader by default: positioned absolutely). */
+.track {
+  background-color: color-mix(in srgb, var(--color-text-black) 8%, transparent);
+  border-radius: var(--border-radius-full);
+  height: 0.5rem;
+  overflow: hidden;
+  position: relative;
+}
+
+.track > [role='progressbar'] {
+  background: var(--color-primary-red);
+  border-radius: inherit;
+  height: 100%;
+  transition: width 240ms cubic-bezier(0.2, 0, 0, 1), background-color 240ms ease;
+  z-index: auto;
+}
+
+.complete .track > [role='progressbar'] {
+  background: var(--color-feedback-success-dark);
+}
+
+.message {
+  color: var(--color-text-black);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-md);
+  line-height: 1.4;
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track > [role='progressbar'] { transition: none; }
+}

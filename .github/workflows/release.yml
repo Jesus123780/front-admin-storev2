@@ -168,8 +168,17 @@ jobs:
 
       - name: Empaquetar backend
         working-directory: backend-source
+        env:
+          # Configuración NO secreta del escritorio (scripts/desktop-env.cjs la escribe en config/desktop.env,
+          # incluida por config/**/*). Variables del repositorio; los secretos nunca viajan en el binario.
+          DIALECT_DB: ${{ vars.POS_DESKTOP_DIALECT_DB }}
+          PATH_EXTERNAL_OS: ${{ vars.POS_DESKTOP_PATH_EXTERNAL_OS }}
+          REGION: ${{ vars.POS_DESKTOP_REGION }}
+          DEFAULT_CATEGORY: ${{ vars.POS_DESKTOP_DEFAULT_CATEGORY }}
         run: |
           if (Test-Path '.env') { Remove-Item '.env' -Force }
+          node scripts/desktop-env.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Falta configuración del escritorio (variables POS_DESKTOP_*)' }
           node ../scripts/ci/configure-backend-pkg.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Falló la configuración de pkg' }
           npx --yes @yao-pkg/pkg@6.25.0 . --sea --targets "$env:BACKEND_PKG_NODE-win-x64" --output dist/front-back-server.exe
@@ -268,12 +277,19 @@ jobs:
           NODE_GYP_FORCE_PYTHON: ${{ steps.python.outputs.python-path }}
           PYTHON: ${{ steps.python.outputs.python-path }}
           npm_config_python: ${{ steps.python.outputs.python-path }}
+          # Configuración NO secreta del escritorio (scripts/desktop-env.cjs la escribe en config/desktop.env,
+          # incluida por config/**/*). Variables del repositorio; los secretos nunca viajan en el binario.
+          DIALECT_DB: ${{ vars.POS_DESKTOP_DIALECT_DB }}
+          PATH_EXTERNAL_OS: ${{ vars.POS_DESKTOP_PATH_EXTERNAL_OS }}
+          REGION: ${{ vars.POS_DESKTOP_REGION }}
+          DEFAULT_CATEGORY: ${{ vars.POS_DESKTOP_DEFAULT_CATEGORY }}
         run: |
           set -euo pipefail
           npm ci --no-audit --no-fund
           npm run prepare-build
           test -f build/server.js
           rm -f .env
+          node scripts/desktop-env.cjs
           node ../scripts/ci/configure-backend-pkg.cjs
           out="../front-back-server/front-back-server-mac-${MAC_ARCH}"
           mkdir -p ../front-back-server

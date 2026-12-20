@@ -12,7 +12,7 @@ import React, {
 
 import styles from './cash-management.layout.module.css';
 import {
- type OpeningSource, type OpeningStep,validateCashOpening 
+ openingReferenceRequired, type OpeningSource, type OpeningStep, validateCashOpening 
 } from './cash-opening-validation';
 import { CashPaymentSetup } from './CashPaymentSetup';
 
@@ -106,6 +106,7 @@ export function CashOpeningWizard({ register, counts, onCountsChange, methods, s
         catalogReady: methodsReady,
         previousReady
     };
+    const referenceRequired = openingReferenceRequired(source, countedMinor);
     const validation = validateCashOpening(draft);
     const visibleIssue = attempted && validation?.step === step ? validation : null;
     const moveTo = (requested: number) => {
@@ -198,7 +199,7 @@ export function CashOpeningWizard({ register, counts, onCountsChange, methods, s
                                 </div>
                             )}
                             {source !== 'PREVIOUS_SESSION' && (
-                                <InputHooks name='reference' title='Referencia del fondo *' required value={reference} disabled={disabled || submitting} error={visibleIssue?.field === 'reference'} messageError={visibleIssue?.field === 'reference' ? visibleIssue.message : 'Documenta el origen del dinero.'} info='Obligatorio para Tesorería u Otro origen documentado.' placeholder='Ej.: Recibo de tesorería 0045' {...{ maxLength: 200, 'aria-label': 'Referencia del fondo' }} onChange={e => onReferenceChange(e.target.value.slice(0, 200))} />
+                                <InputHooks name='reference' title={referenceRequired ? 'Referencia del fondo *' : 'Referencia del fondo (opcional con base 0)'} required={referenceRequired} value={reference} disabled={disabled || submitting} error={visibleIssue?.field === 'reference'} messageError={visibleIssue?.field === 'reference' ? visibleIssue.message : 'Documenta el origen del dinero.'} info={referenceRequired ? 'Obligatorio para Tesorería u Otro origen documentado.' : 'Con base 0 no entra dinero: la referencia es opcional.'} placeholder='Ej.: Recibo de tesorería 0045' {...{ maxLength: 200, 'aria-label': 'Referencia del fondo' }} onChange={e => onReferenceChange(e.target.value.slice(0, 200))} />
                             )}
                             <InputHooks name='notes' title={notesRequired ? 'Observaciones *' : 'Observaciones (opcionales)'} as='textarea' type='textarea' required={notesRequired} value={notes} disabled={disabled || submitting} error={visibleIssue?.field === 'notes'} messageError={visibleIssue?.field === 'notes' ? visibleIssue.message : 'Explica la diferencia del fondo.'} placeholder='Información adicional sobre la apertura' {...{ maxLength: 1000, rows: 3, 'aria-label': 'Observaciones' }} onChange={e => onNotesChange(e.target.value.slice(0, 1000))} />
                         </div>

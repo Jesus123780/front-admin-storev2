@@ -45,6 +45,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   account: 'Cuenta',
   invitations: 'Invitaciones pendientes',
   links: 'Cuentas vinculadas',
+  setup: 'Configuración inicial',
   configuration: 'Tienda',
   profile: 'Mi perfil',
   general: 'General',

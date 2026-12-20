@@ -3,7 +3,9 @@
 import {
   type ExpenseDocKind, type ExpenseLineInput, type ExpensePaymentMode, newPurchaseRequestKey, useCashSessions, useExpenseCategories, useExpenseMutations, useThirdParties
 } from 'npm-pkg-hook'
-import { AwesomeModal, Button, Text } from 'pkg-components'
+import {
+ AwesomeModal, Button, Text 
+} from 'pkg-components'
 import {
   type FormEvent, useContext, useEffect, useId, useRef, useState
 } from 'react'
@@ -68,7 +70,8 @@ export const ExpenseDialog = ({ show, onClose }: { show: boolean, onClose: () =>
   return (
     <AwesomeModal
       borderRadius='12px' btnCancel btnConfirm cancel='Cancelar' confirm='Registrar gasto' customHeight='auto' header hideOnConfirm={false} padding={0}
-      disabled={saving || !ready}
+      confirmDisabled={!ready}
+      disabled={saving}
       onConfirm={() => { const form = document.getElementById(formId); if (form instanceof HTMLFormElement) {form.requestSubmit()} }}
       onHide={onClose} preventClose={saving} show={show} size={styles.dialog} title='Registrar gasto'
     >

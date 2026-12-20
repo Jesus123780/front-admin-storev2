@@ -8,7 +8,8 @@ import { NextResponse } from 'next/server'
 
 const stat = promisify(fs.stat)
 const unlink = promisify(fs.unlink)
-const baseFilePath = path.join(os.homedir(), 'app_data')
+// Mismo directorio de datos que el backend (PATH_EXTERNAL_OS); antes estaba fijo en ~/app_data.
+const baseFilePath = path.join(os.homedir(), process.env.PATH_EXTERNAL_OS || 'app_data')
 
 /**
  * Handle GET requests for file downloads and delete the file after serving.

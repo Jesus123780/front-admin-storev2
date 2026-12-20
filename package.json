@@ -5,6 +5,7 @@
   },
   "build": {
     "appId": "com.saybackend.nextjs-electronJ",
+    "afterPack": "scripts/adhoc-sign-mac.cjs",
     "asar": true,
     "extraResources": [
       {

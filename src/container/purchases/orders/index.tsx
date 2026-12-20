@@ -1,295 +1,50 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
-  PURCHASE_ORDER_STATUS_LABEL,
-  type PurchaseOrder,
-  type PurchaseOrderInput,
-  type PurchaseOrderStatus,
-  usePurchaseOrderMutations,
-  usePurchaseOrders,
-  useUser
+  type PurchaseOrder, type PurchaseOrderInput, usePurchaseOrderMutations, useUser
 } from 'npm-pkg-hook'
 import {
-  AwesomeModal,
-  Button,
-  Section,
-  StatusTag,
-  Table,
-  TableCell,
-  Text
+  AwesomeModal, Button, formatNumber, Icon, Skeleton, Text
 } from 'pkg-components'
 import {
-  type ComponentProps,
-  type JSX,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState
+  type JSX, useContext, useEffect, useRef, useState
 } from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { PurchaseGuide } from '../components/PurchaseGuide'
+import { mediumDate, money } from '../invoices/invoice-format'
 import styles from '../styles.module.css'
+import {
+  awaitingGoods, ORDER_STATUS, type OrderPermissions, orderUnits, relatedLinks
+} from './order-list'
+import { OrderHistory } from './OrderHistory'
+import { OrderLines } from './OrderLines'
+import ui from './orders.module.css'
+import {
+  OrderListState, OrdersPager, OrdersSummary, OrdersToolbar
+} from './OrdersOverview'
+import { OrdersTable, OrderTag } from './OrdersTable'
 import { PurchaseOrderForm } from './PurchaseOrderForm'
 import { ReceiveDialog } from './ReceiveDialog'
+import { useOrdersList } from './useOrdersList'
 
-type TableColumn = ComponentProps<typeof Table>['titles'][number]
-type PurchaseOrderLine = PurchaseOrder['lines'][number]
 type PurchaseOrderAction = 'approve' | 'cancel' | 'close'
 
-const STATUS_TONE: Record<
-  PurchaseOrderStatus,
-  'success' | 'pending' | 'progress' | 'review' | 'failed'
-> = {
-  DRAFT: 'pending',
-  APPROVED: 'progress',
-  PARTIALLY_RECEIVED: 'review',
-  RECEIVED: 'success',
-  CLOSED: 'success',
-  CANCELLED: 'failed'
-}
-
-const STATUS_FILTERS = [
-  null,
-  'DRAFT',
-  'APPROVED',
-  'PARTIALLY_RECEIVED',
-  'RECEIVED',
-  'CLOSED',
-  'CANCELLED'
-] as const
-
-const ORDER_COLUMNS: TableColumn[] = [
-  {
-    id: 'number',
-    key: 'number',
-    name: '# Orden',
-    width: '120px',
-    minWidth: 100,
-    maxWidth: 200,
-    justify: 'flex-start',
-    dataType: 'text',
-    sortable: false
+/** Confirmación de las acciones que terminan la orden: piden motivo y explican la consecuencia. */
+const END_ACTION_COPY: Record<'cancel' | 'close', { title: string, consequence: string, confirm: string }> = {
+  cancel: {
+    title: 'Cancelar la orden',
+    consequence: 'La orden deja de esperar mercancía. No cambia tus existencias ni crea deuda. No se puede deshacer.',
+    confirm: 'Sí, cancelar orden'
   },
-  {
-    id: 'supplierName',
-    key: 'supplierName',
-    name: 'Proveedor',
-    width: '1.5fr',
-    minWidth: 180,
-    maxWidth: 500,
-    justify: 'flex-start',
-    dataType: 'text',
-    sortable: false
-  },
-  {
-    id: 'issueDate',
-    key: 'issueDate',
-    name: 'Fecha de emisión',
-    width: '160px',
-    minWidth: 140,
-    maxWidth: 300,
-    justify: 'center',
-    dataType: 'date',
-    displayFormat: 'auto',
-    sortable: false
-  },
-  {
-    id: 'expectedDate',
-    key: 'expectedDate',
-    name: 'Fecha esperada',
-    width: '160px',
-    minWidth: 140,
-    maxWidth: 300,
-    justify: 'center',
-    dataType: 'date',
-    displayFormat: 'auto',
-    sortable: false
-  },
-  {
-    id: 'total',
-    key: 'total',
-    name: 'Total estimado',
-    width: '170px',
-    minWidth: 150,
-    maxWidth: 300,
-    justify: 'flex-end',
-    dataType: 'number',
-    sortable: false
-  },
-  {
-    id: 'status',
-    key: 'status',
-    name: 'Estado',
-    width: '190px',
-    minWidth: 160,
-    maxWidth: 300,
-    justify: 'center',
-    dataType: 'text',
-    sortable: false
+  close: {
+    title: 'Cerrar la orden',
+    consequence: 'Se conserva lo recibido en tu inventario. Lo pendiente deja de esperarse. No se puede deshacer.',
+    confirm: 'Sí, cerrar orden'
   }
-]
-
-const LINE_COLUMNS: TableColumn[] = [
-  {
-    id: 'unitName',
-    key: 'unitName',
-    name: 'Producto',
-    width: '1.5fr',
-    minWidth: 180,
-    maxWidth: 500,
-    justify: 'flex-start',
-    dataType: 'text'
-  },
-  {
-    id: 'qtyOrdered',
-    key: 'qtyOrdered',
-    name: 'Pedido',
-    width: '100px',
-    minWidth: 80,
-    maxWidth: 180,
-    justify: 'center',
-    dataType: 'number'
-  },
-  {
-    id: 'qtyReceived',
-    key: 'qtyReceived',
-    name: 'Recibido',
-    width: '100px',
-    minWidth: 80,
-    maxWidth: 180,
-    justify: 'center',
-    dataType: 'number'
-  },
-  {
-    id: 'unitPrice',
-    key: 'unitPrice',
-    name: 'Precio unitario',
-    width: '150px',
-    minWidth: 130,
-    maxWidth: 250,
-    justify: 'flex-end',
-    dataType: 'number'
-  },
-  {
-    id: 'base',
-    key: 'base',
-    name: 'Base gravable',
-    width: '150px',
-    minWidth: 130,
-    maxWidth: 250,
-    justify: 'flex-end',
-    dataType: 'number'
-  },
-  {
-    id: 'tax',
-    key: 'tax',
-    name: 'Impuesto',
-    width: '140px',
-    minWidth: 120,
-    maxWidth: 250,
-    justify: 'flex-end',
-    dataType: 'number'
-  }
-]
-
-const moneyFormatter = new Intl.NumberFormat('es-CO', {
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2
-})
-
-const money = (value: string): string => {
-  return `$ ${moneyFormatter.format(Number(value))}`
-}
-
-/**
- * Renderiza una celda del detalle de productos.
- */
-const renderLineCell = (
-  column: TableColumn,
-  line: PurchaseOrderLine
-): ReactNode => {
-  switch (column.id ?? column.key) {
-    case 'unitName':
-      return (
-        <Text weight='bold'>
-          {line.unitName}
-        </Text>
-      )
-
-    case 'qtyOrdered':
-      return (
-        <span className={styles.numericValue}>
-          {line.qtyOrdered}
-        </span>
-      )
-
-    case 'qtyReceived':
-      return (
-        <span className={styles.numericValue}>
-          {line.qtyReceived}
-        </span>
-      )
-
-    case 'unitPrice':
-      return (
-        <span className={styles.numericValue}>
-          {money(line.unitPrice)}
-        </span>
-      )
-
-    case 'base':
-      return (
-        <span className={styles.numericValue}>
-          {money(line.base)}
-        </span>
-      )
-
-    case 'tax':
-      return (
-        <span className={styles.numericValue}>
-          {money(line.tax)}
-        </span>
-      )
-
-    default:
-      return '—'
-  }
-}
-
-/**
- * Renderiza las filas del detalle de la orden.
- * Las columnas se recorren en su orden visual.
- */
-const renderOrderLines = (
-  data: PurchaseOrderLine[],
-  tableTitles: TableColumn[],
-  indexFirstElem: number
-): JSX.Element[] => {
-  return data.map((line, index) => (
-    <Section
-      columnWidth={tableTitles}
-      key={line.id}
-      odd
-    >
-      {tableTitles.map((column, columnIndex) => (
-        <TableCell
-          key={column.id ?? column.key ?? columnIndex}
-          row={indexFirstElem + index}
-          col={columnIndex}
-          className={styles.purchaseCell}
-          style={{
-            justifyContent: column.justify ?? 'flex-start'
-          }}
-        >
-          {renderLineCell(column, line)}
-        </TableCell>
-      ))}
-    </Section>
-  ))
 }
 
 /**
@@ -303,28 +58,51 @@ export const PurchaseOrdersView = (): JSX.Element => {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { sendNotification } = useContext(Context)
-  const { canOperation, ready, storeId } = useAccess()
+  const { can, canOperation, ready, storeId } = useAccess()
   const [sessionUser] = useUser('')
   const sessionUserId = (sessionUser as { id?: string | null } | null | undefined)?.id
   // Mismo ámbito con que lo escribe el catálogo del proveedor: comercio y usuario de la sesión.
   const catalogPrefillKey = storeId && sessionUserId ? `supplier-catalog-purchase-prefill:${storeId}:${sessionUserId}` : null
-
-  const [status, setStatus] =
-    useState<PurchaseOrderStatus | null>(null)
+  const canRead = canOperation('purchaseOrders', 'QUERY')
+  const model = useOrdersList(ready && canRead)
+  const { list, detail, view, linked, showDetail } = model
+  const mutations = usePurchaseOrderMutations()
+  const permissions: OrderPermissions = {
+    create: canOperation('createPurchaseOrder'),
+    edit: canOperation('updatePurchaseOrder'),
+    approve: canOperation('approvePurchaseOrder'),
+    cancel: canOperation('cancelPurchaseOrder'),
+    close: canOperation('closePurchaseOrder'),
+    receive: canOperation('receiveGoods'),
+    supplier: can('suppliers') && canOperation('thirdParties', 'QUERY') && canOperation('thirdParty', 'QUERY'),
+    products: canOperation('supplierProducts', 'QUERY'),
+    receipts: canOperation('goodsReceipts', 'QUERY') && canOperation('goodsReceipt', 'QUERY'),
+    movements: canOperation('goodsReceiptMovements', 'QUERY'),
+    invoices: canOperation('supplierInvoices', 'QUERY'),
+    payables: canOperation('supplierPayables', 'QUERY')
+  }
+  const units = detail && orderUnits(detail)
+  const links = detail ? relatedLinks(detail, permissions) : []
 
   const [editing, setEditing] =
     useState<{ order: PurchaseOrder | null, prefill?: { thirdPartyId: string, unitIds: string[] } } | null>(null)
 
-  const [detail, setDetail] =
-    useState<PurchaseOrder | null>(null)
-
   const [reason, setReason] = useState('')
+  const [ending, setEnding] = useState<'cancel' | 'close' | null>(null)
+  const acting = useRef(false)
+  /** Una recepción quedó sin confirmar: hasta refrescar la orden no se permite recibir de nuevo (evita duplicarla). */
+  const [verifyingReceipt, setVerifyingReceipt] = useState(false)
+  // «No, mantenerla» reemplaza el panel por las acciones: el foco vuelve al botón que lo abrió.
+  const endTrigger = useRef<HTMLButtonElement>(null)
+  const restoreEndFocus = useRef(false)
+  useEffect(() => {
+    if (ending || !restoreEndFocus.current) {return}
+    restoreEndFocus.current = false
+    endTrigger.current?.focus()
+  }, [ending])
 
   const [receiving, setReceiving] =
     useState<PurchaseOrder | null>(null)
-
-  const list = usePurchaseOrders({ status })
-  const mutations = usePurchaseOrderMutations()
 
   // Cada dirección se atiende una sola vez: un cambio de identidad de las dependencias no vuelve a crear el prefill ni reinicia el formulario.
   const handledQuery = useRef<string | null>(null)
@@ -353,23 +131,6 @@ export const PurchaseOrdersView = (): JSX.Element => {
     sessionStorage.removeItem(catalogPrefillKey)
     router.replace('/purchases/orders')
   }, [canOperation, catalogPrefillKey, queryKey, ready, router, searchParams, sendNotification])
-
-  const blocked = list.loading || mutations.saving
-
-  /**
-   * Conserva las órdenes originales.
-   *
-   * Table puede transformar las fechas cuando el usuario
-   * modifica el formato visual de una columna.
-   *
-   * Las mutaciones y los formularios deben trabajar
-   * siempre con los datos originales.
-   */
-  const ordersById = useMemo(() => {
-    return new Map(
-      list.items.map(order => [order.id, order])
-    )
-  }, [list.items])
 
   const notify = (
     result: {
@@ -419,34 +180,39 @@ export const PurchaseOrdersView = (): JSX.Element => {
   }
 
   const closeDetail = (): void => {
-    setDetail(null)
+    showDetail(null)
     setReason('')
-  }
-
-  const openDetail = (order: PurchaseOrder): void => {
-    setReason('')
-    setDetail(order)
+    setEnding(null)
   }
 
   const act = async (
     action: PurchaseOrderAction,
     order: PurchaseOrder
   ): Promise<void> => {
-    if (mutations.saving) {return}
+    // `saving` llega un render tarde: el ref bloquea el doble clic antes de que el botón se deshabilite.
+    if (mutations.saving || acting.current || !permissions[action]) {return}
 
     if (action !== 'approve' && !reason.trim()) {return}
 
-    const result = action === 'approve'
-      ? await mutations.approvePurchaseOrder(order.id)
-      : action === 'cancel'
-        ? await mutations.cancelPurchaseOrder(
-            order.id,
-            reason.trim()
-          )
-        : await mutations.closePurchaseOrder(
-            order.id,
-            reason.trim()
-          )
+    acting.current = true
+    let result: { success: boolean, message: string | null } | undefined
+    try {
+      result = action === 'approve'
+        ? await mutations.approvePurchaseOrder(order.id)
+        : action === 'cancel'
+          ? await mutations.cancelPurchaseOrder(
+              order.id,
+              reason.trim()
+            )
+          : await mutations.closePurchaseOrder(
+              order.id,
+              reason.trim()
+            )
+    } catch {
+      result = { success: false, message: 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.' }
+    } finally {
+      acting.current = false
+    }
 
     const messages: Record<PurchaseOrderAction, string> = {
       approve: 'Orden aprobada',
@@ -458,288 +224,95 @@ export const PurchaseOrdersView = (): JSX.Element => {
       closeDetail()
     }
   }
-
-  /**
-   * Renderiza las celdas de la tabla principal.
-   */
-  const renderCell = (
-    column: TableColumn,
-    order: PurchaseOrder,
-    formattedOrder: PurchaseOrder
-  ): ReactNode => {
-    switch (column.id ?? column.key) {
-      case 'number':
-        return (
-          <button
-            aria-label={`Ver orden de compra ${order.number}`}
-            className={styles.orderReference}
-            onClick={event => {
-              event.stopPropagation()
-              openDetail(order)
-            }}
-            type='button'
-          >
-            {order.number}
-          </button>
-        )
-
-      case 'supplierName':
-        return (
-          <Text weight='bold'>
-            {order.supplierName}
-          </Text>
-        )
-
-      case 'issueDate':
-        return (
-          <span
-            className={styles.dateValue}
-            title={order.issueDate}
-          >
-            {formattedOrder.issueDate ?? '—'}
-          </span>
-        )
-
-      case 'expectedDate':
-        return (
-          <span
-            className={styles.dateValue}
-            title={order.expectedDate ?? undefined}
-          >
-            {formattedOrder.expectedDate ?? '—'}
-          </span>
-        )
-
-      case 'total':
-        return (
-          <span className={styles.numericValue}>
-            <Text weight='bold'>
-              {money(order.total)}
-            </Text>
-          </span>
-        )
-
-      case 'status':
-        return (
-          <StatusTag
-            label={PURCHASE_ORDER_STATUS_LABEL[order.status]}
-            size='sm'
-            tone={STATUS_TONE[order.status]}
-          />
-        )
-
-      default:
-        return '—'
-    }
+  if (!ready) {
+    return (
+      <section aria-label='Cargando órdenes de compra' className={ui.page} role='status'>
+        <Skeleton borderRadius='12px' height={72} width='100%' />
+        <Skeleton borderRadius='12px' height={240} width='100%' />
+      </section>
+    )
   }
+  if (!canRead) {return <p className={ui.notice} role='alert'>No tienes permiso para consultar órdenes de compra.</p>}
 
-  /**
-   * Renderiza las filas utilizando Section.
-   *
-   * Table entrega las columnas en su orden visual
-   * porque reorderBodyChildren está deshabilitado.
-   */
-  const renderBody = (
-    data: PurchaseOrder[],
-    tableTitles: TableColumn[],
-    indexFirstElem: number
-  ): JSX.Element[] => {
-    return data.map((formattedOrder, index) => {
-      const order = ordersById.get(formattedOrder.id)
-        ?? formattedOrder
-
-      return (
-        <Section
-          className={styles.purchaseOrderRow}
-          columnWidth={tableTitles}
-          key={order.id}
-          odd
-          onClick={() => {
-            openDetail(order)
-          }}
-        >
-          {tableTitles.map((column, columnIndex) => (
-            <TableCell
-              key={column.id ?? column.key ?? columnIndex}
-              row={indexFirstElem + index}
-              col={columnIndex}
-              className={styles.purchaseCell}
-              style={{
-                justifyContent:
-                  column.justify ?? 'flex-start'
-              }}
-            >
-              {renderCell(
-                column,
-                order,
-                formattedOrder
-              )}
-            </TableCell>
-          ))}
-        </Section>
-      )
-    })
-  }
-
-  const canCancel = Boolean(
-    detail &&
-    ['DRAFT', 'APPROVED'].includes(detail.status) &&
-    canOperation('cancelPurchaseOrder')
-  )
-
-  const canClose = Boolean(
-    detail &&
-    ['PARTIALLY_RECEIVED', 'RECEIVED'].includes(
-      detail.status
-    ) &&
-    canOperation('cancelPurchaseOrder')
-  )
+  const canCancel = detail && ['DRAFT', 'APPROVED'].includes(detail.status) && permissions.cancel
+  const canClose = detail && ['PARTIALLY_RECEIVED', 'RECEIVED'].includes(detail.status) && permissions.close
+  const create = () => setEditing({ order: null })
+  const empty = !list.loading && !list.errorMessage && !model.filtered && list.total === 0
+  const guideAction = permissions.create && !mutations.saving
+    ? { label: 'Crear una orden', description: 'Guárdala como borrador y revisa los precios antes de aprobar.', onClick: create }
+    : undefined
 
   return (
-    <section
-      aria-busy={list.loading}
-      className={styles.page}
-    >
-      <header className={styles.header}>
-        <div>
-          <Text
-            as='h1'
-            size='xl'
-            weight='bold'
-          >
-            Órdenes de compra
-          </Text>
-
-          <Text color='gray-dark'>
-            Lo que pides a tus proveedores.
-            La mercancía entra al inventario solo al recibirla.
-          </Text>
-        </div>
-
-        {canOperation('createPurchaseOrder') && (
+    <section aria-busy={list.loading} aria-label='Órdenes de compra' className={ui.page}>
+      <header className={ui.header}>
+        <PurchaseGuide compact current='orders' pageAction={guideAction} />
+        {permissions.create && !empty && (
           <Button
-            primary
+            borderRadius='9px'
             disabled={mutations.saving}
-            onClick={() => {
-              setEditing({ order: null })
-            }}
+            iconName='IconPlus'
+            iconSize={16}
+            onClick={create}
+            padding='0 16px'
+            primary
+            type='button'
           >
             Nueva orden
           </Button>
         )}
       </header>
-
-      {/* Filtros de estado */}
-
-      <div className={styles.toolbar}>
-        <div
-          aria-label='Estado de la orden'
-          className={styles.tabs}
-          role='group'
-        >
-          {STATUS_FILTERS.map(value => (
-            <button
-              aria-pressed={status === value}
-              className={styles.tab}
-              key={value ?? 'all'}
-              onClick={() => {
-                setStatus(value)
-              }}
-              type='button'
-            >
-              {value
-                ? PURCHASE_ORDER_STATUS_LABEL[value]
-                : 'Todas'}
-            </button>
-          ))}
+      {!empty && <OrdersSummary model={model} canReceive={permissions.receive} />}
+      {view.orderId && !detail && linked.errorMessage && (
+        <div className={ui.notice} role='alert'>
+          No se pudo abrir la orden. {linked.errorMessage}
+          <button onClick={closeDetail} type='button'>Volver al listado</button>
         </div>
-
-        <Text color='gray-dark' size='sm'>
-          {list.items.length}
-          {' '}
-          {list.items.length === 1 ? 'orden' : 'órdenes'}
-        </Text>
-      </div>
-
-      {list.errorMessage && (
-        <p
-          className={styles.error}
-          role='alert'
-        >
-          {list.errorMessage}
-        </p>
       )}
-
-      {/* Tabla principal */}
-
-      <div className={styles.tableContainer}>
-        <Table
-          data={list.items}
-          titles={ORDER_COLUMNS}
-          loading={list.loading}
-          renderBody={renderBody}
-
-          header
-          pointer
-          checkbox={false}
-
-          enableColumnDrag={!blocked}
-          enableColumnResize={!blocked}
-          enableKeyboardNav
-          enableColumnFormatting
-
-          autoDetectColumnTypes={false}
-          multiColumnSort={false}
-
-          minColumnWidth={72}
-          maxColumnWidth={600}
-
-          columnStorageKey='purchase.orders.columns.v1'
-
-          reorderBodyChildren={false}
-        />
-
-        {!list.loading &&
-          !list.errorMessage &&
-          list.items.length === 0 && (
-            <div
-              className={styles.tableEmpty}
-              role='status'
-            >
-              <Text weight='bold'>
-                No hay órdenes de compra
-              </Text>
-
-              <Text color='gray-dark' size='sm'>
-                {status
-                  ? 'No hay órdenes disponibles para este estado.'
-                  : 'Las órdenes que registres aparecerán aquí.'}
-              </Text>
-            </div>
-          )}
+      <div className={ui.card}>
+        {!empty && <OrdersToolbar model={model} />}
+        {list.items.length > 0 && !list.errorMessage
+          ? (
+            <>
+              <OrdersTable
+                model={model}
+                onEdit={order => setEditing({ order })}
+                onEnd={(order, action) => { setReason(''); setEnding(action); showDetail(order.id) }}
+                onReceive={setReceiving}
+                permissions={permissions}
+                saving={mutations.saving}
+                verifying={verifyingReceipt}
+              />
+              <OrdersPager model={model} />
+            </>
+          )
+          : <OrderListState model={model} onCreate={permissions.create && !mutations.saving ? create : undefined} />}
       </div>
 
       {/* Creación y edición */}
 
-      <PurchaseOrderForm
+      {editing && <PurchaseOrderForm
         onClose={() => {
           setEditing(null)
-          if (editing?.prefill) {
+          if (editing.prefill) {
             if (catalogPrefillKey) {sessionStorage.removeItem(catalogPrefillKey)}
             router.replace('/purchases/orders')
           }
         }}
         onSubmit={save}
-        order={editing?.order ?? null}
-        prefill={editing?.prefill}
-        show={editing !== null}
+        order={editing.order}
+        prefill={editing.prefill}
+        show
         submitting={mutations.saving}
-      />
+      />}
 
       {/* Recepción de mercancía */}
 
       <ReceiveDialog
         onClose={() => setReceiving(null)}
+        onUncertainOutcome={() => {
+          setVerifyingReceipt(true)
+          void Promise.allSettled([list.refetch(), model.counts.refetch()]).finally(() => setVerifyingReceipt(false))
+        }}
         order={receiving}
       />
 
@@ -748,22 +321,23 @@ export const PurchaseOrdersView = (): JSX.Element => {
       <AwesomeModal
         btnCancel
         btnConfirm={false}
-        cancel='Cerrar'
+        cancel='Volver'
         customHeight='auto'
         header
         onHide={closeDetail}
+        preventClose={mutations.saving}
         padding={0}
         show={detail !== null}
         size={styles.dialog}
         title={detail ? `Orden #${detail.number}` : ''}
       >
         {detail && (
-          <div className={styles.dialogBody}>
+          <div className={`${styles.dialogBody} ${ui.detail}`}>
 
             {/* Encabezado del detalle */}
 
             <div className={styles.detailHeader}>
-              <div className={styles.detailHeading}>
+              <div className={`${styles.detailHeading} ${ui.heading}`}>
                 <Text
                   size='xl'
                   weight='bold'
@@ -772,55 +346,55 @@ export const PurchaseOrdersView = (): JSX.Element => {
                 </Text>
 
                 <Text color='gray-dark' size='sm'>
-                  Emitida el {detail.issueDate}
+                  Emitida el {mediumDate(detail.issueDate)}
                 </Text>
 
                 {detail.expectedDate && (
                   <Text color='gray-dark' size='sm'>
-                    Recepción esperada: {detail.expectedDate}
+                    Entrega prevista el {mediumDate(detail.expectedDate)}
                   </Text>
                 )}
               </div>
 
-              <StatusTag
-                label={PURCHASE_ORDER_STATUS_LABEL[detail.status]}
-                size='sm'
-                tone={STATUS_TONE[detail.status]}
-              />
+              <OrderTag full status={detail.status} />
             </div>
 
-            {/* Productos de la orden */}
-
-            <div className={styles.tableContainer}>
-              <Text weight='bold'>
-                Productos de la orden
-              </Text>
-
-              <Table
-                data={detail.lines}
-                titles={LINE_COLUMNS}
-                renderBody={renderOrderLines}
-
-                header
-                checkbox={false}
-                pointer={false}
-
-                enableColumnDrag={!mutations.saving}
-                enableColumnResize={!mutations.saving}
-                enableKeyboardNav
-                enableColumnFormatting={false}
-
-                autoDetectColumnTypes={false}
-                multiColumnSort={false}
-
-                minColumnWidth={72}
-                maxColumnWidth={600}
-
-                columnStorageKey='purchase.order.lines.columns.v1'
-
-                reorderBodyChildren={false}
-              />
+            <p className={styles.statusHelp}>
+              {ORDER_STATUS[detail.status].help}
+              {awaitingGoods(detail.status) && units && (
+                <strong> Recibido {formatNumber(units.received)} de {formatNumber(units.ordered)} {units.ordered === 1 ? 'unidad' : 'unidades'}. {units.remaining === 1 ? 'Falta' : 'Faltan'} {formatNumber(units.remaining)}.</strong>
+              )}
+            </p>
+            {detail.notes && <p className={ui.notes}>{detail.notes}</p>}
+            <div className={ui.related}>
+              <button
+                aria-expanded={view.history}
+                onClick={() => showDetail(detail.id, !view.history)}
+                type='button'
+              >
+                <Icon color='currentColor' icon='IconHistory' size={17} />
+                {view.history ? 'Ocultar historial' : 'Ver historial'}
+              </button>
+              {links.length > 0 && (
+                <details className={ui.documents}>
+                  <summary>
+                    <Icon color='currentColor' icon='IconBoxes' size={17} />
+                    Proveedor y documentos
+                    <Icon color='currentColor' icon='IconChevronDown' size={16} />
+                  </summary>
+                  <nav aria-label='Enlaces de la orden'>
+                    {links.map(link => (
+                      <Link href={link.href} key={link.key} prefetch={false}>
+                        <Icon color='currentColor' icon={link.icon} size={17} />
+                        {link.label}
+                      </Link>
+                    ))}
+                  </nav>
+                </details>
+              )}
             </div>
+            {view.history && <OrderHistory canRead={permissions.receipts} order={detail} />}
+            <OrderLines order={detail} saving={mutations.saving} />
 
             {/* Resumen financiero */}
 
@@ -858,13 +432,13 @@ export const PurchaseOrdersView = (): JSX.Element => {
               </div>
 
               <Text color='gray-dark' size='sm'>
-                Importe estimado de la orden de compra.
+                Con los costos de la orden. El valor final lo define la factura del proveedor.
               </Text>
             </div>
 
             {/* Motivo registrado */}
 
-            {detail.closeReason && (
+            {detail.closeReason && (!view.history || !detail.closedAt) && (
               <div className={styles.reasonContainer}>
                 <Text size='sm' weight='bold'>
                   Motivo registrado
@@ -876,104 +450,109 @@ export const PurchaseOrdersView = (): JSX.Element => {
               </div>
             )}
 
-            {/* Motivo de cancelación o cierre */}
+            {/* Confirmación de cancelar o cerrar: motivo obligatorio y consecuencia explícita */}
 
-            {(canCancel || canClose) && (
-              <div className={styles.reasonContainer}>
-                <label htmlFor='purchase-order-reason'>
-                  <Text size='sm' weight='bold'>
-                    {canCancel
-                      ? 'Motivo de cancelación'
-                      : 'Motivo de cierre'}
-                  </Text>
+            {ending && (
+              <div className={styles.endPanel} role='group' aria-label={END_ACTION_COPY[ending].title}>
+                <Text weight='bold'>{END_ACTION_COPY[ending].title}</Text>
+                <Text color='gray-dark' size='sm'>{END_ACTION_COPY[ending].consequence}</Text>
+                <label className={styles.field} htmlFor='purchase-order-reason'>
+                  <span>Motivo (obligatorio)</span>
+                  <input
+                    autoFocus
+                    className={styles.reason}
+                    disabled={mutations.saving}
+                    id='purchase-order-reason'
+                    maxLength={300}
+                    onChange={event => {
+                      setReason(event.target.value)
+                    }}
+                    placeholder={ending === 'cancel' ? 'Ej. El proveedor no tiene el producto' : 'Ej. El proveedor no enviará lo que falta'}
+                    value={reason}
+                  />
                 </label>
-
-                <input
-                  id='purchase-order-reason'
-                  className={styles.reason}
-                  disabled={mutations.saving}
-                  onChange={event => {
-                    setReason(event.target.value)
-                  }}
-                  placeholder='Describe el motivo'
-                  value={reason}
-                />
+                <div className={`${styles.actionsRow} ${styles.detailActions}`}>
+                  <Button
+                    disabled={mutations.saving}
+                    onClick={() => {
+                      restoreEndFocus.current = true
+                      setEnding(null)
+                      setReason('')
+                    }}
+                  >
+                    No, mantenerla
+                  </Button>
+                  <Button
+                    disabled={!reason.trim() || mutations.saving}
+                    onClick={() => {
+                      void act(ending, detail)
+                    }}
+                    primary
+                  >
+                    {mutations.saving ? 'Guardando…' : END_ACTION_COPY[ending].confirm}
+                  </Button>
+                </div>
               </div>
             )}
 
-            {/* Acciones */}
+            {/* Acciones: una principal según el estado */}
 
-            <div className={styles.actionsRow}>
-              {detail.status === 'DRAFT' &&
-                canOperation('updatePurchaseOrder') && (
-                  <Button
+            {!ending && (
+              <div className={`${styles.actionsRow} ${styles.detailActions}`}>
+                {(canCancel || canClose) && (
+                  <button
+                    className={styles.dangerLink}
                     disabled={mutations.saving}
+                    ref={endTrigger}
                     onClick={() => {
-                      setEditing({ order: detail })
-                      closeDetail()
+                      setEnding(canCancel ? 'cancel' : 'close')
                     }}
+                    type='button'
                   >
-                    Editar
-                  </Button>
+                    {canCancel ? 'Cancelar orden' : 'Cerrar orden'}
+                  </button>
                 )}
 
-              {['APPROVED', 'PARTIALLY_RECEIVED'].includes(
-                detail.status
-              ) &&
-                canOperation('receiveGoods') && (
-                  <Button
-                    primary
-                    disabled={mutations.saving}
-                    onClick={() => {
-                      setReceiving(detail)
-                      closeDetail()
-                    }}
-                  >
-                    Recibir mercancía
-                  </Button>
-                )}
+                {detail.status === 'DRAFT' &&
+                  permissions.edit && (
+                    <Button
+                      disabled={mutations.saving}
+                      onClick={() => {
+                        setEditing({ order: detail })
+                        closeDetail()
+                      }}
+                    >
+                      Editar
+                    </Button>
+                  )}
 
-              {detail.status === 'DRAFT' &&
-                canOperation('approvePurchaseOrder') && (
-                  <Button
-                    primary
-                    disabled={mutations.saving}
-                    onClick={() => {
-                      void act('approve', detail)
-                    }}
-                  >
-                    Aprobar
-                  </Button>
-                )}
+                {awaitingGoods(detail.status) && !!units?.remaining && permissions.receive && (
+                    <Button
+                      primary
+                      disabled={mutations.saving || verifyingReceipt}
+                      onClick={() => {
+                        setReceiving(detail)
+                        closeDetail()
+                      }}
+                    >
+                      {detail.status === 'PARTIALLY_RECEIVED' ? 'Completar recepción' : 'Recibir mercancía'}
+                    </Button>
+                  )}
 
-              {canCancel && (
-                <Button
-                  disabled={
-                    !reason.trim() ||
-                    mutations.saving
-                  }
-                  onClick={() => {
-                    void act('cancel', detail)
-                  }}
-                >
-                  Cancelar orden
-                </Button>
-              )}
-
-              {canClose && (
-                <Button
-                  disabled={
-                    !reason.trim() ||
-                    mutations.saving
-                  }
-                  onClick={() => {
-                    void act('close', detail)
-                  }}
-                >
-                  Cerrar orden
-                </Button>
-              )}
-            </div>
+                {detail.status === 'DRAFT' &&
+                  permissions.approve && (
+                    <Button
+                      primary
+                      disabled={mutations.saving}
+                      onClick={() => {
+                        void act('approve', detail)
+                      }}
+                    >
+                      {mutations.saving ? 'Aprobando…' : 'Aprobar orden'}
+                    </Button>
+                  )}
+              </div>
+            )}
           </div>
         )}
       </AwesomeModal>

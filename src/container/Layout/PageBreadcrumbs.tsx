@@ -18,7 +18,7 @@ export const PageBreadcrumbs = ({ modules }: { modules: unknown[] }) => {
   const searchParams = useSearchParams()
   const search = searchParams?.toString() ?? ''
   const { canAny, ready } = useAccess()
-  const { label, hidden } = useBreadcrumbContext()
+  const { label, hidden, header } = useBreadcrumbContext()
 
   const trail = useMemo(
     () => buildBreadcrumbs(pathname, search, modules as MenuModule[]),
@@ -38,5 +38,5 @@ export const PageBreadcrumbs = ({ modules }: { modules: unknown[] }) => {
   // The page registered the entity it shows (e.g. product name): it becomes the last level.
   if (label !== null) {items.push({ label, href: null })}
 
-  return <Breadcrumbs items={items} icon={trail.icon} />
+  return <Breadcrumbs {...header} items={items} icon={trail.icon} />
 }

@@ -1,5 +1,5 @@
 'use client'
-
+import { getDateFormatter } from 'npm-pkg-hook'
 import {
   Button, getGlobalStyle, Icon, InputHooks, Loading, Text
 } from 'pkg-components'
@@ -22,11 +22,8 @@ const BRAND = getGlobalStyle('--color-primary-red')
 const MUTED = getGlobalStyle('--color-text-gray-light')
 
 const formatDay = (value?: string | null): string => {
-  if (!value) {return ''}
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? ''
-    : `el ${new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeZone: 'America/Bogota' }).format(date)}`
+  const day = getDateFormatter().formatDate(value)
+  return day ? `el ${day}` : ''
 }
 
 const message = (cause: unknown, fallback: string): string =>

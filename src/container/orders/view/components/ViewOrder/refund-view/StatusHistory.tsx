@@ -15,6 +15,7 @@ export function StatusHistory ({ saleReference, id }: { saleReference: string, i
   return (
     <StatusHistoryCard
       id={id}
+      collapsible
       items={history.items}
       loading={history.loading}
       loadingMore={history.loadingMore}

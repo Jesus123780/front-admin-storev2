@@ -1,8 +1,8 @@
 'use client'
-
 import { gql, useQuery } from '@apollo/client'
 import Image from 'next/image'
 import Link from 'next/link'
+import { getDateFormatter } from 'npm-pkg-hook'
 import {
   AwesomeModal,
   Barcode,
@@ -224,11 +224,7 @@ export const formatPercent = (value: unknown): string => {
 }
 
 const formatDate = (value?: string | null): string => {
-  if (!value) {return '—'}
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+  return getDateFormatter().formatDateTime(value, { fallback: '—' })
 }
 
 /* ------------------------------------------------------------------ */

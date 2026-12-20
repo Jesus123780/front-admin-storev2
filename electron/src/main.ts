@@ -25,6 +25,7 @@ import log from 'electron-log'
 import { attachRealtimeHub } from '../../src/server/realtime/realtimeHub'
 import { readRuntimeConfig } from '../../src/server/runtime/runtimeConfig'
 import { logEvent } from './runtime/log'
+import { sessionSecrets } from './runtime/sessionSecrets'
 import { type RuntimeEndpoints, ServiceOrchestrator } from './runtime/serviceOrchestrator'
 import { ServiceRegistry } from './runtime/serviceRegistry'
 import {
@@ -37,6 +38,7 @@ import {
   findProtocolUrl, HANDOFF_PROTOCOL, handoffPageUrl, parseHandoffUrl
 } from './services/desktopHandoff'
 import { DesktopWhatsapp } from './services/desktopWhatsapp'
+import { appOrigins, windowOpenDecision } from './services/externalNavigation'
 import { backendExecutable, DB_LOCKED_CODE } from './services/startBackend'
 
 // Main-process console (runtime/log events, orchestrator, services) also goes to main.log:
@@ -197,6 +199,8 @@ const startServices = async (): Promise<void> => {
       AUTH_BROKER_SIGNING_PUBLIC_KEY: process.env.AUTH_BROKER_SIGNING_PUBLIC_KEY || __AUTH_BROKER_SIGNING_PUBLIC_KEY__,
       POS_INSTALLATION_ID: persistentInstallationId,
       POS_INSTALLATION_SECRET: persistentInstallationSecret,
+      // Secretos de sesión del backend local por instalación (el binario ya no lleva el .env).
+      ...sessionSecrets(dataDir, persistentInstallationSecret),
       POS_LAN_ENABLED: process.env.POS_LAN_ENABLED ?? (storedLanEnabled ? '1' : '0')
     },
     runtimeEnv: process.env,
@@ -316,6 +320,23 @@ if (!primaryInstance) {
   app.quit()
 } else if (process.env.NODE_ENV !== 'test') {
   if (app.isPackaged) {app.setAsDefaultProtocolClient(HANDOFF_PROTOCOL)}
+
+  // window.open / target=_blank: internal routes stay in an app window (previous behavior); other
+  // http(s) pages go to the system browser so they never get the preload bridge; anything else is denied.
+  // App origins are read on each call: endpoints change when services restart.
+  app.on('web-contents-created', (_event, contents) => {
+    contents.setWindowOpenHandler(({ url }) => {
+      const origins = appOrigins([endpoints?.frontendUrl, endpoints?.lanUrl, is.dev ? devUrl() : null])
+      const decision = windowOpenDecision(url, origins)
+      if (decision.action === 'allow') {return { action: 'allow' }}
+      if (decision.action === 'external') {
+        void shell.openExternal(decision.url).catch(() => logEvent('window', 'external_open_failed'))
+      } else {
+        logEvent('window', 'window_open_denied')
+      }
+      return { action: 'deny' }
+    })
+  })
 
   app.on('second-instance', (_event, argv) => {
     const window = mainWindow ?? BrowserWindow.getAllWindows()[0]

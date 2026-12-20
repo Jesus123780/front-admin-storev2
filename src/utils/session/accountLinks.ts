@@ -131,3 +131,7 @@ export const switchToLinkedAccount = async (userId: string, idStore?: string, pr
 /** Completes a broker transaction whose target account and store were bound by the local backend. */
 export const completeBrokerAccountSwitch = async (transactionId: string, assertion: string): Promise<SessionResponseData> =>
   await request<SessionResponseData>('/identity/complete', { method: 'POST', body: { transactionId, assertion } })
+
+/** Completes the LICENSE_ENROLL broker transaction: the backend links the store and starts the trial. */
+export const completeBrokerLicenseEnrollment = async (transactionId: string, assertion: string): Promise<unknown> =>
+  await request<unknown>('/identity/complete', { method: 'POST', body: { transactionId, assertion } })

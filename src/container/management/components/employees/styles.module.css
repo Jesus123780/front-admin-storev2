@@ -1012,9 +1012,20 @@ fieldset.row_actions .icon_action {
   white-space: normal;
 }
 
+/* Las etiquetas no se parten: con overflow-wrap:anywhere su ancho mínimo cae a un carácter y el texto queda vertical. */
+.employee_card .person_name > :not(:first-child) {
+  flex: none;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
 .employee_card .role_pill {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.employee_meta {
+  align-items: flex-end;
 }
 
 .employee_meta .status_stack {

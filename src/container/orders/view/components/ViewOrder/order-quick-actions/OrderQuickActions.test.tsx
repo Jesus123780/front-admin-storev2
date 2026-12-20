@@ -12,7 +12,10 @@ const notify = jest.fn()
 const download = jest.fn()
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
-jest.mock('pkg-components', () => ({ Icon: () => null }))
+jest.mock('pkg-components', () => ({
+  Icon: () => null,
+  Tooltip: ({ text, children }: { text: string, children: React.ReactNode }) => <>{children}<span role='tooltip'>{text}</span></>
+}))
 jest.mock('../../../../receipt-whatsapp', () => ({ SendReceiptWhatsappModal: () => <div role='dialog'>WhatsApp</div> }))
 jest.mock('../../../../report/useOrderReceiptPdf', () => ({ useOrderReceiptPdf: () => ({ download, downloading: false }) }))
 
@@ -41,8 +44,10 @@ describe('acciones del pedido: devolver y cancelar según el estado de la venta'
     'venta %s: devolver y cancelar quedan deshabilitados con el motivo', (state, reason) => {
       renderActions(state)
       const refund = screen.getByRole('button', { name: /Devolver/ })
-      expect(refund).toBeDisabled()
-      expect(refund).toHaveAttribute('title', expect.stringContaining(reason))
+      // Sigue enfocable para que el motivo sea accesible con teclado; el clic no navega.
+      expect(refund).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.getByRole('tooltip')).toHaveTextContent(reason)
+      fireEvent.click(refund)
       openMenu()
       const cancel = screen.getByRole('menuitem', { name: /Cancelar venta/ })
       expect(cancel).toBeDisabled()

@@ -13,6 +13,19 @@
   justify-content: space-between;
 }
 
+/* La guía ocupa el ancho disponible junto a la acción principal. */
+.header > section {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* La acción principal del encabezado no se parte en dos líneas (el reset global le da width: 100%). */
+.header > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  width: auto;
+}
+
 @media (max-width: 640px) {
   .page { padding: 12px; }
   .header { flex-wrap: wrap; gap: 8px; }
@@ -27,17 +40,33 @@
 
 .tabs {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
 .tab {
   background: transparent;
-  border: 1px solid var(--color-neutral-gray-light, #ddd);
+  border: 1px solid #e3e6eb;
   border-radius: 999px;
   cursor: pointer;
-  padding: 6px 14px;
+  font: inherit;
+  font-size: 0.8125rem;
+  padding: 5px 12px;
+  white-space: nowrap;
+  width: auto;
 }
 
+.tab:hover {
+  border-color: #c9ced6;
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--color-secondary-blue, #236bfe);
+  outline-offset: 2px;
+}
+
+/* Los filtros son botones de alternancia (aria-pressed); aria-selected se mantiene por compatibilidad. */
+.tab[aria-pressed="true"],
 .tab[aria-selected="true"] {
   background: var(--color-primary-red, #ea1d2c);
   border-color: transparent;
@@ -210,16 +239,6 @@
   min-width: 0;
 }
 
-.purchaseOrderRow {
-  cursor: pointer;
-  transition: background-color 160ms ease;
-}
-
-.purchaseOrderRow:hover,
-.purchaseOrderRow:focus-within {
-  background-color: var(--color-primary-red-bg, #f8f8f8);
-}
-
 .purchaseCell {
   display: flex;
   align-items: center;
@@ -228,48 +247,10 @@
   overflow-wrap: anywhere;
 }
 
-.orderReference {
-  padding: 4px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.orderReference:hover {
-  text-decoration: underline;
-}
-
-.orderReference:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
-
 .numericValue {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-align: right;
-}
-
-.dateValue {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.tableEmpty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 180px;
-  padding: 24px;
-  text-align: center;
 }
 
 .detailHeader {
@@ -352,8 +333,98 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .purchaseOrderRow {
-    transition: none;
-  }
+/* Detalle de la orden: qué significa el estado y qué sigue. */
+.statusHelp {
+  background: #f8f9fb;
+  border-radius: 10px;
+  color: var(--color-neutral-gray-dark, #4b5563);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.statusHelp strong {
+  color: var(--color-neutral-black, #1f2937);
+}
+
+.numericValue[data-pending='true'] {
+  color: #b45309;
+  font-weight: 700;
+}
+
+/* Acción destructiva secundaria: texto, lejos de la principal. */
+.dangerLink {
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--color-feedback-error-dark, #b3261e);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin-right: auto;
+  padding: 8px 6px;
+  width: auto;
+}
+
+.dangerLink:hover:enabled {
+  background: #fdecea;
+}
+
+.dangerLink:focus-visible {
+  outline: 2px solid var(--color-secondary-blue, #236bfe);
+  outline-offset: 2px;
+}
+
+.dangerLink:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Acciones del detalle de la orden: alineadas a la derecha sin afectar otros usos de .actionsRow. */
+.detailActions {
+  justify-content: flex-end;
+}
+
+.detailActions > button {
+  width: auto;
+}
+
+/* Confirmación de cancelar o cerrar la orden. */
+.endPanel {
+  border: 1px solid color-mix(in srgb, #b3261e 30%, white);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.endPanel .reason {
+  min-width: 0;
+  width: 100%;
+}
+
+/* Tema oscuro: superficies y bordes fijos del módulo con contraste sobre fondo oscuro. */
+:global([data-theme='dark']) .statusHelp {
+  background: #1d222c;
+  color: #c3cad5;
+}
+
+:global([data-theme='dark']) .dangerLink:hover:enabled {
+  background: #3a1416;
+}
+
+:global([data-theme='dark']) .endPanel {
+  border-color: color-mix(in srgb, #ff7373 40%, #12151c);
+}
+
+:global([data-theme='dark']) .tab {
+  border-color: #3a4150;
+}
+
+:global([data-theme='dark']) .suggestions {
+  background: #171b23;
+  border-color: #2c3340;
 }

@@ -38,3 +38,13 @@ export const taxSummary = (values: SupplierFormValues): string => {
   const selected = TAX_FLAG_LABELS.filter(flag => values[flag.key]).length
   return selected ? count(selected, 'marcada', 'marcadas') : 'Sin marcar'
 }
+
+export const SUPPLIER_STEPS = [
+  { id: 'identity', label: 'Datos', title: 'Identificación' },
+  { id: 'contact', label: 'Contacto', title: 'Contacto y ubicación' },
+  { id: 'terms', label: 'Pago', title: 'Condiciones comerciales' },
+  { id: 'tax', label: 'RUT', title: 'Responsabilidades del RUT' },
+  { id: 'review', label: 'Revisión', title: 'Revisa los datos del proveedor' }
+] as const
+
+export type SupplierStep = typeof SUPPLIER_STEPS[number]['id']

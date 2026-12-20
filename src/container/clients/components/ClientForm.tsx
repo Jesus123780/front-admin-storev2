@@ -54,8 +54,9 @@ export const ClientForm = ({ formId, mode, initialValues, submitting, onSubmit, 
   const submitLock = useRef(false)
 
   const dirty = useMemo(
-    () => (mode === 'create' ? hasClientChanges(EMPTY_VALUES, values) : hasClientChanges(initialValues, values)),
-    [initialValues, mode, values]
+    // En alta la base son los valores iniciales: un prellenado desde la búsqueda no cuenta como cambio pendiente.
+    () => hasClientChanges(initialValues, values),
+    [initialValues, values]
   )
 
   // El diálogo necesita saber si hay cambios para avisar antes de cerrar.

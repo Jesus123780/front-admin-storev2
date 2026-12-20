@@ -1,3 +1,5 @@
+import { getDateFormatter } from 'npm-pkg-hook'
+
 import {
   arr, formatReceiptMoney, paymentRows, rec, receiptRows, str
 } from '../create/receipt/financial-receipt'
@@ -86,18 +88,14 @@ const exactMoney = (value: unknown): string => {
 export const dateTime = (value: unknown): string => {
   const text = str(value)
   if (!text) { return '—' }
-  const date = new Date(text)
-
-  return Number.isNaN(date.getTime())
-    ? text
-    : new Intl.DateTimeFormat('es-CO', { dateStyle: 'short', timeStyle: 'short' }).format(date)
+  return getDateFormatter().formatDateTime(text, { fallback: text })
 }
 
-/** Fecha contable `AAAA-MM-DD` tal cual (sin pasar por `Date`, que la correría un día por la zona horaria). */
+/** Fecha contable `AAAA-MM-DD` con el patrón del comercio; el día civil no se corre por la zona horaria. */
 export const dateOnly = (value: unknown): string => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(str(value))
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(str(value))
 
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : str(value) || '—'
+  return match ? getDateFormatter().formatDate(match[1]) : str(value) || '—'
 }
 
 const CHANNELS: Record<string, string> = { 1: 'Venta en local', 2: 'Pedido online' }

@@ -53,6 +53,14 @@ describe('reglas de identificación', () => {
     expect(validateSupplier(base(), { validFrom: '2026-12-13', reason: 'Actualizó RUT' })).toEqual({})
   })
 
+  it('respeta la última vigencia programada y el límite del motivo', () => {
+    const changes = { validFrom: '2026-12-13', reason: 'Actualizó RUT' }
+    expect(validateSupplier(base(), changes, '2026-12-13').validFrom).toMatch(/posterior/)
+    expect(validateSupplier(base(), changes, '2027-01-01').validFrom).toMatch(/posterior/)
+    expect(validateSupplier(base(), changes, '2026-12-12')).toEqual({})
+    expect(validateSupplier(base(), { ...changes, reason: 'x'.repeat(301) }).reason).toMatch(/300 caracteres/)
+  })
+
   it('ordena los errores como aparecen en pantalla', () => {
     expect(firstErrorField({ email: 'x', name: 'y' })).toBe('name')
     expect(firstErrorField({})).toBeNull()

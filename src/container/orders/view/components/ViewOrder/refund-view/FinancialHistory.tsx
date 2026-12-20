@@ -11,5 +11,5 @@ import React from 'react'
  */
 export function FinancialHistory ({ saleReference, createdAt, id }: { saleReference: string, createdAt?: string | null, id?: string }) {
   const [items, { loading }] = useFinancialActivity(50, saleReference.length > 0, saleReference)
-  return <FinancialHistoryCard id={id} items={items} loading={loading} createdAt={createdAt} />
+  return <FinancialHistoryCard collapsible id={id} items={items} loading={loading} createdAt={createdAt} />
 }

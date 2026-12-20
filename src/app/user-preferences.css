@@ -32,7 +32,6 @@
 
 /* Density: only spacing tokens, multiplied by the density factor. */
 :root[data-density] {
-  overflow: hidden;
   --app-density: 1;
   --spacing-xs: calc(0.125rem * var(--app-density));
   --spacing-sm: calc(0.25rem * var(--app-density));

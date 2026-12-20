@@ -28,6 +28,11 @@ function safeMinor(value: string): bigint | null {
         return null;
     }
 }
+/** La referencia del fondo solo se exige si entra dinero desde tesorería u otro origen documentado. */
+export function openingReferenceRequired(source: OpeningSource, countedMinor: string): boolean {
+    const total = safeMinor(countedMinor);
+    return source !== 'PREVIOUS_SESSION' && total !== null && total > BigInt(0);
+}
 export function validateCashOpening(draft: OpeningDraft): OpeningIssue | null {
     const total = safeMinor(draft.countedMinor);
     const minimum = safeMinor(draft.minimumFloatMinor);
@@ -52,14 +57,15 @@ export function validateCashOpening(draft: OpeningDraft): OpeningIssue | null {
         return { step: 2, field: 'source', message: 'Espera a que se verifique el fondo anterior.' };
     }
     if (draft.source === 'PREVIOUS_SESSION') {
-        if (!draft.previousSessionId || draft.previousRetainedMinor == null) {
+        if (!draft.previousSessionId || draft.previousRetainedMinor === null) {
             return { step: 2, field: 'source', message: 'Selecciona el fondo válido del turno anterior.' };
         }
         if (draft.previousRetainedMinor !== draft.countedMinor && !draft.notes.trim()) {
             return { step: 2, field: 'notes', message: 'Explica la diferencia entre el fondo anterior y el efectivo contado.' };
         }
     }
-    else if (!draft.reference.trim()) {
+    // Con base 0 no entra dinero a la caja: no hay origen que documentar (el backend tampoco lo exige).
+    else if (total > BigInt(0) && !draft.reference.trim()) {
         return { step: 2, field: 'reference', message: 'Documenta el origen del dinero con el número de recibo o comprobante.' };
     }
     return null;

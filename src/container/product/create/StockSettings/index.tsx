@@ -1,7 +1,7 @@
 'use client'
 
 import {
- CheckboxCube, formatNumber,QuantityButton, StockLevel 
+ CheckboxCube, CollapsibleSection, formatNumber,QuantityButton, StockLevel 
 } from 'pkg-components'
 import {
   useEffect,
@@ -38,15 +38,15 @@ export interface StockSettingsProps {
   onValidityChange?: (valid: boolean) => void
   /** Bloquea el stock inicial. Ningún flujo lo activa hoy: desde proveedor empieza en 0 y sigue editable para existencias previas. */
   initialStockLocked?: boolean
+  /** Se muestra como sección plegable (CollapsibleSection) con resumen de existencias al plegar. */
+  collapsible?: boolean
 }
 
 const fmt = (value: number): string => formatNumber(value)
 
 /**
- * Inventario del producto en un solo lugar, guiado en 3 pasos:
- *  1. Cuántas unidades hay hoy (se puede escribir).
- *  2. Desde cuántas avisar (stock mínimo).
- *  3. Opcional: máximo recomendado para saber cuánto reponer.
+ * Inventario del producto en un solo bloque compacto: existencias y stock mínimo en una fila,
+ * máximo recomendado opcional en la siguiente y la barra de nivel solo cuando hay máximo.
  */
 export const StockSettings = ({
   stock,
@@ -60,7 +60,8 @@ export const StockSettings = ({
   onStockChange,
   onValidityChange,
   handleCheckStock,
-  initialStockLocked = false
+  initialStockLocked = false,
+  collapsible = false
 }: StockSettingsProps) => {
   const [enabled, setEnabled] = useState(manageStock)
   const [minInput, setMinInput] = useState(String(minStock))
@@ -148,42 +149,37 @@ export const StockSettings = ({
   const suggestedMax = suggestMaximum(current, minimum ?? 0)
   const canShowStockLevel = enabled && isValid && minimum !== null && maximum !== null && maximum > 0
 
-  return (
-    <section
-      className={[styles.container, !enabled && styles.unmanaged, className].filter(Boolean).join(' ')}
-      aria-label='Inventario del producto'
-    >
-      <div className={styles.header}>
-        <div className={styles.headerContent}>
-          <h3 className={styles.title}>Controlar inventario</h3>
-          <p className={styles.description}>
-            {enabled
-              ? 'El producto se marcará como agotado automáticamente cuando llegue a 0.'
-              : 'Actívalo para llevar la cuenta de unidades y recibir alertas de stock bajo.'}
-          </p>
-        </div>
-
-        <label className={styles.switch}>
-          <input
-            type='checkbox'
-            className={styles.switchInput}
-            checked={enabled}
-            disabled={disabled}
-            onChange={(event) => { handleManageStock(event.target.checked) }}
-            aria-label='Controlar inventario'
-          />
-          <span className={styles.switchTrack} />
-        </label>
-      </div>
-
+  // Estado compacto: la barra de nivel solo aparece cuando hay máximo definido.
+  const statusNode = enabled && !canShowStockLevel && (
+    <span className={[styles.status, styles[isValid ? insights.status : 'inactive']].join(' ')} aria-live='polite'>
+      <span className={styles.statusDot} />
+      {isValid ? insights.statusLabel : 'Revisa los valores'}
+    </span>
+  )
+  const description = enabled
+    ? 'Se marca como agotado al llegar a 0.'
+    : 'Actívalo para llevar la cuenta de unidades y recibir alertas de stock bajo.'
+  const switchNode = (
+    <label className={styles.switch}>
+      <input
+        type='checkbox'
+        className={styles.switchInput}
+        checked={enabled}
+        disabled={disabled}
+        onChange={(event) => { handleManageStock(event.target.checked) }}
+        aria-label='Controlar inventario'
+      />
+      <span className={styles.switchTrack} />
+    </label>
+  )
+  const content = (
+    <>
       {enabled && (
-        <ol className={styles.steps}>
-          {/* Paso 1: stock actual */}
-          <li className={styles.step}>
-            <span className={styles.stepNumber} aria-hidden='true'>1</span>
-            <div className={styles.stepBody}>
-              <span className={styles.stepTitle}>¿Cuántas unidades tienes hoy?</span>
-              <p className={styles.helper}>{initialStockLocked ? 'Las unidades se registran al confirmar la recepción de compra.' : 'Escribe la cantidad o ajústala con − y +.'}</p>
+        <div className={styles.body}>
+          <div className={styles.fields}>
+            {/* Existencias actuales */}
+            <div className={styles.field}>
+              <span className={styles.fieldLabel} aria-hidden='true'>Existencias</span>
               <QuantityButton
                 editable
                 padding='4px 8px'
@@ -196,23 +192,13 @@ export const StockSettings = ({
                 handleIncrement={() => { changeStock(current + 1) }}
                 onChangeQuantity={changeStock}
               />
-              {current === 0 && !initialStockLocked && (
-                <p className={[styles.note, styles.noteDanger].join(' ')} role='status'>
-                  Con 0 unidades el producto se mostrará como agotado.
-                </p>
-              )}
             </div>
-          </li>
 
-          {/* Paso 2: alerta de stock bajo */}
-          <li className={styles.step}>
-            <span className={styles.stepNumber} aria-hidden='true'>2</span>
-            <div className={styles.stepBody}>
-              <label className={styles.stepTitle} htmlFor='stock-settings-minimum'>
-                ¿Desde cuántas unidades te avisamos?
+            {/* Alerta de stock bajo */}
+            <div className={styles.field}>
+              <label className={styles.fieldLabel} htmlFor='stock-settings-minimum' title='Por debajo de este número verás la alerta de stock bajo.'>
+                Stock mínimo <span className={styles.optional}>alerta</span>
               </label>
-              <p className={styles.helper}>Es tu stock mínimo: por debajo de este número verás la alerta de stock bajo.</p>
-
               <div className={styles.inline}>
                 <input
                   id='stock-settings-minimum'
@@ -232,101 +218,96 @@ export const StockSettings = ({
                     type='button'
                     className={styles.suggestion}
                     disabled={disabled}
+                    title={`Usar ${fmt(suggestedMin)} (20% de tu stock)`}
                     onClick={() => { handleMinimum(String(suggestedMin)) }}
                   >
-                    Usar {fmt(suggestedMin)} (20% de tu stock)
+                    Usar {fmt(suggestedMin)}
                   </button>
                 )}
               </div>
-
-              {minError
-                ? <span id='stock-settings-minimum-error' className={styles.error} role='alert'>{minError}</span>
-                : (
-                  <p id='stock-settings-minimum-math' className={[styles.note, insights.isLow ? styles.noteWarning : ''].join(' ')}>
-                    {minimum === 0
-                      ? 'Sin alerta: solo verás el aviso cuando se agote.'
-                      : current === 0
-                        ? `Repón al menos ${fmt(minimum ?? 0)} ${unit} para salir de la alerta.`
-                      : insights.isLow
-                        ? `Ya estás en stock bajo: tienes ${fmt(current)} y el mínimo es ${fmt(minimum ?? 0)}.`
-                        : `Puedes vender ${fmt(insights.sellableBeforeAlert)} ${unit} antes de que se active la alerta.`}
-                  </p>
-                )}
             </div>
-          </li>
-
-          {/* Paso 3: máximo recomendado (opcional) */}
-          <li className={styles.step}>
-            <span className={styles.stepNumber} aria-hidden='true'>3</span>
-            <div className={styles.stepBody}>
-              <CheckboxCube
-                id='stock-settings-has-maximum'
-                checked={hasMaximum}
-                disabled={disabled}
-                size='sm'
-                label='Definir un máximo recomendado (opcional)'
-                onChange={(event) => { handleMaximumToggle(event.target.checked) }}
-              />
-              <p className={styles.helper}>
-                Es la cantidad ideal a tener en bodega. Te dice cuánto reponer y activa la barra de nivel.
-              </p>
-
-              {hasMaximum && (
-                <>
-                  <div className={styles.inline}>
-                    <input
-                      id='stock-settings-maximum'
-                      type='number'
-                      inputMode='numeric'
-                      min={Math.max(1, minimum ?? 0)}
-                      step={1}
-                      value={maxInput}
-                      disabled={disabled}
-                      placeholder={String(suggestedMax)}
-                      onChange={(event) => { handleMaximum(event.target.value) }}
-                      aria-label='Stock máximo recomendado'
-                      aria-invalid={Boolean(maxError)}
-                      aria-describedby={maxError ? 'stock-settings-maximum-error' : 'stock-settings-maximum-math'}
-                      className={[styles.input, maxError && styles.inputError].filter(Boolean).join(' ')}
-                    />
-                    {suggestedMax !== maximum && (
-                      <button
-                        type='button'
-                        className={styles.suggestion}
-                        disabled={disabled}
-                        onClick={() => { handleMaximum(String(suggestedMax)) }}
-                      >
-                        Usar {fmt(suggestedMax)} sugerido
-                      </button>
-                    )}
-                  </div>
-
-                  {maxError
-                    ? <span id='stock-settings-maximum-error' className={styles.error} role='alert'>{maxError}</span>
-                    : insights.toRestock !== null && (
-                      <p id='stock-settings-maximum-math' className={[styles.note, insights.isOverMax ? styles.noteWarning : ''].join(' ')}>
-                        {insights.isOverMax
-                          ? `Tienes ${fmt(insights.overMax)} ${unit} por encima del máximo.`
-                          : insights.toRestock === 0
-                            ? 'Estás justo en el máximo recomendado.'
-                            : `Estás al ${fmt(insights.percentOfMax ?? 0)}% del máximo: para llenarlo faltan ${fmt(insights.toRestock)} ${unit}.`}
-                      </p>
-                    )}
-                </>
-              )}
-            </div>
-          </li>
-        </ol>
-      )}
-
-      {enabled && (
-        <div className={styles.preview}>
-          <div className={styles.previewHeader}>
-            <span className={styles.previewTitle}>Así se verá el nivel</span>
           </div>
 
-          {canShowStockLevel
-            ? (
+          {initialStockLocked && (
+            <p className={styles.note}>Las unidades se registran al confirmar la recepción de compra.</p>
+          )}
+          {current === 0 && !initialStockLocked && (
+            <p className={[styles.note, styles.noteDanger].join(' ')} role='status'>
+              Con 0 unidades el producto se mostrará como agotado.
+            </p>
+          )}
+          {minError
+            ? <span id='stock-settings-minimum-error' className={styles.error} role='alert'>{minError}</span>
+            : (
+              <p id='stock-settings-minimum-math' className={[styles.note, insights.isLow ? styles.noteWarning : ''].join(' ')}>
+                {minimum === 0
+                  ? 'Sin alerta: solo verás el aviso cuando se agote.'
+                  : current === 0
+                    ? `Repón al menos ${fmt(minimum ?? 0)} ${unit} para salir de la alerta.`
+                  : insights.isLow
+                    ? `Ya estás en stock bajo: tienes ${fmt(current)} y el mínimo es ${fmt(minimum ?? 0)}.`
+                    : `Puedes vender ${fmt(insights.sellableBeforeAlert)} ${unit} antes de que se active la alerta.`}
+              </p>
+            )}
+
+          {/* Máximo recomendado (opcional): casilla y valor en la misma fila */}
+          <div className={styles.maxRow}>
+            <CheckboxCube
+              id='stock-settings-has-maximum'
+              checked={hasMaximum}
+              disabled={disabled}
+              size='sm'
+              label='Definir máximo'
+              onChange={(event) => { handleMaximumToggle(event.target.checked) }}
+            />
+            {hasMaximum
+              ? (
+                <div className={styles.inline}>
+                  <input
+                    id='stock-settings-maximum'
+                    type='number'
+                    inputMode='numeric'
+                    min={Math.max(1, minimum ?? 0)}
+                    step={1}
+                    value={maxInput}
+                    disabled={disabled}
+                    placeholder={String(suggestedMax)}
+                    onChange={(event) => { handleMaximum(event.target.value) }}
+                    aria-label='Stock máximo recomendado'
+                    aria-invalid={Boolean(maxError)}
+                    aria-describedby={maxError ? 'stock-settings-maximum-error' : 'stock-settings-maximum-math'}
+                    className={[styles.input, maxError && styles.inputError].filter(Boolean).join(' ')}
+                  />
+                  {suggestedMax !== maximum && (
+                    <button
+                      type='button'
+                      className={styles.suggestion}
+                      disabled={disabled}
+                      title={`Usar ${fmt(suggestedMax)} sugerido`}
+                      onClick={() => { handleMaximum(String(suggestedMax)) }}
+                    >
+                      Usar {fmt(suggestedMax)}
+                    </button>
+                  )}
+                </div>
+                )
+              : <span className={styles.optional}>Opcional: cuánto tener en bodega</span>}
+          </div>
+
+          {hasMaximum && (maxError
+            ? <span id='stock-settings-maximum-error' className={styles.error} role='alert'>{maxError}</span>
+            : insights.toRestock !== null && (
+              <p id='stock-settings-maximum-math' className={[styles.note, insights.isOverMax ? styles.noteWarning : ''].join(' ')}>
+                {insights.isOverMax
+                  ? `Tienes ${fmt(insights.overMax)} ${unit} por encima del máximo.`
+                  : insights.toRestock === 0
+                    ? 'Estás justo en el máximo recomendado.'
+                    : `Estás al ${fmt(insights.percentOfMax ?? 0)}% del máximo: para llenarlo faltan ${fmt(insights.toRestock)} ${unit}.`}
+              </p>
+            ))}
+
+          {canShowStockLevel && (
+            <div className={styles.preview}>
               <StockLevel
                 stock={current}
                 minStock={minimum ?? 0}
@@ -334,28 +315,8 @@ export const StockSettings = ({
                 unit={unit}
                 showStatus
               />
-            )
-            : (
-              <div className={styles.fallbackPreview}>
-                <div className={styles.previewQuantity}>
-                  <strong>{fmt(current)}</strong>
-                  <span>{unit}</span>
-                </div>
-                <div className={styles.previewDetails}>
-                  <span>Mín: {minimum === null ? '—' : fmt(minimum)}</span>
-                  <span>Máx: {hasMaximum && maximum !== null ? fmt(maximum) : 'Sin definir'}</span>
-                </div>
-                <div className={[styles.status, styles[isValid ? insights.status : 'inactive']].join(' ')} aria-live='polite'>
-                  <span className={styles.statusDot} />
-                  {isValid ? insights.statusLabel : 'Revisa los valores'}
-                </div>
-                {isValid && !hasMaximum && (
-                  <p className={styles.previewDescription}>
-                    Define un máximo (paso 3) para ver la barra de nivel.
-                  </p>
-                )}
-              </div>
-            )}
+            </div>
+          )}
         </div>
       )}
 
@@ -364,6 +325,43 @@ export const StockSettings = ({
           El producto se venderá sin límite de unidades. Tus límites configurados se conservan.
         </p>
       )}
+    </>
+  )
+
+  if (collapsible) {
+    return (
+      <CollapsibleSection
+        className={[styles.collapsible, className].filter(Boolean).join(' ')}
+        title='Inventario'
+        subtitle={<span className={styles.subtitleRow}>{statusNode}<span>{description}</span></span>}
+        icon='IconInventory'
+        // El estado ya va en el subtítulo: el resumen solo dice cuántas unidades hay.
+        summary={enabled ? `${fmt(current)} ${current === 1 && unit === 'unidades' ? 'unidad' : unit}` : 'Sin control'}
+        actions={switchNode}
+        density='compact'
+        defaultOpen
+      >
+        {content}
+      </CollapsibleSection>
+    )
+  }
+
+  return (
+    <section
+      className={[styles.container, !enabled && styles.unmanaged, className].filter(Boolean).join(' ')}
+      aria-label='Inventario del producto'
+    >
+      <div className={styles.header}>
+        <div className={styles.headerContent}>
+          <div className={styles.titleRow}>
+            <h3 className={styles.title}>Controlar inventario</h3>
+            {statusNode}
+          </div>
+          <p className={styles.description}>{description}</p>
+        </div>
+        {switchNode}
+      </div>
+      {content}
     </section>
   )
 }

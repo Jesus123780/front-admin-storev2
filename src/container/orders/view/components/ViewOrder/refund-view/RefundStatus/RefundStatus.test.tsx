@@ -1,5 +1,5 @@
 import {
- fireEvent, render, screen 
+ fireEvent, render, screen
 } from '@testing-library/react'
 import React from 'react'
 
@@ -9,11 +9,7 @@ import { RefundStatus } from '.'
 jest.mock('pkg-components', () => ({
   ...jest.requireActual('pkg-components/utils/numberLocale'),
   Icon: () => null,
-  Tag: ({ label }: { label: string }) => <span>{label}</span>,
-  StatusTag: ({ label }: { label: string }) => <span>{label}</span>,
-  Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  // Plegable real de pkg-components: se prueba la interacción, no un doble.
-  Options: (props: Record<string, unknown>) => jest.requireActual('pkg-components/stories/molecules/Acordion').Options(props)
+  Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>
 }))
 
 const line = (over: Record<string, unknown> = {}) => ({
@@ -26,85 +22,157 @@ const summary = (over: Partial<RefundOrderSummaryView> = {}): RefundOrderSummary
   stockIssues: [], lines: [line() as never], ...over
 })
 
+const moneyBar = () => screen.getByRole('progressbar', { name: /importe de mercancía reembolsado/ })
+// Primer botón = cabecera del plegable.
+const head = () => screen.getAllByRole('button')[0]
+const unitsBar = () => screen.getByRole('progressbar', { name: /unidades devueltas/ })
+
 describe('estado de devolución en el detalle del pedido', () => {
   it('sin resumen o sin devoluciones: no muestra nada', () => {
-    const { container, rerender } = render(<RefundStatus summary={null} />)
+    const { container, rerender } = render(<RefundStatus defaultOpen summary={null} />)
     expect(container).toBeEmptyDOMElement()
-    rerender(<RefundStatus summary={summary({ commercialStatus: 'NOT_REFUNDED' })} />)
+    rerender(<RefundStatus defaultOpen summary={summary({ commercialStatus: 'NOT_REFUNDED' })} />)
     expect(container).toBeEmptyDOMElement()
   })
 
   it.each([
-    ['FULLY_REFUNDED', 'Venta devuelta totalmente', 'Devolución total'],
-    ['PARTIALLY_REFUNDED', 'Venta devuelta parcialmente', 'Devolución parcial'],
-    ['REFUND_PENDING', 'Devolución pendiente', 'Pendiente'],
-    ['REVIEW_REQUIRED', 'Devolución en revisión', 'Requiere revisión']
-  ] as const)('%s: título y etiqueta propios', (state, title, label) => {
-    render(<RefundStatus summary={summary({ commercialStatus: state })} originalStatus=' Entregado ' />)
+    ['FULLY_REFUNDED', 'Reembolso total de la mercancía'],
+    ['PARTIALLY_REFUNDED', 'Reembolso parcial de la mercancía'],
+    ['REFUND_PENDING', 'Reembolso pendiente de confirmación'],
+    ['REVIEW_REQUIRED', 'Reembolso en revisión']
+  ] as const)('%s: título propio sin repetir la etiqueta de estado del encabezado', (state, title) => {
+    render(<RefundStatus defaultOpen summary={summary({ commercialStatus: state })} />)
     expect(screen.getByRole('region', { name: title })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: new RegExp(title) })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByText(label)).toBeInTheDocument()
-    expect(screen.getByText('Original: Entregado')).toBeInTheDocument()
+    expect(screen.queryByText(/Devolución total|Devolución parcial|Original:/)).toBeNull()
   })
 
-  it('parcial: importes exactos, unidades y avance del reembolso', () => {
-    render(<RefundStatus summary={summary()} defaultOpen />)
-    expect(screen.getByText('1')).toBeInTheDocument()
+  it('métricas visibles: venta original, reembolso, unidades y neto de mercancía', () => {
+    render(<RefundStatus defaultOpen summary={summary()} />)
+    for (const label of ['Venta original', 'Reembolso confirmado', 'Unidades devueltas', 'Neto de mercancía']) {
+      expect(screen.getByText(label)).toBeInTheDocument()
+    }
     expect(screen.getByText('/ 2')).toBeInTheDocument()
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
     expect(screen.getByText('Pagos conciliados')).toBeInTheDocument()
     expect(screen.getByText('Reposición conciliada')).toBeInTheDocument()
   })
 
-  it('reembolso mayor que la venta o importes inválidos: sin barra de avance (no inventa porcentajes)', () => {
-    const { rerender } = render(<RefundStatus summary={summary({ confirmedRefundMinor: '9000000' })} />)
-    expect(screen.queryByRole('progressbar')).toBeNull()
-    rerender(<RefundStatus summary={summary({ originalMerchandiseMinor: '0' })} />)
-    expect(screen.queryByRole('progressbar')).toBeNull()
-    rerender(<RefundStatus summary={summary({ confirmedRefundMinor: '12.5' })} />)
-    expect(screen.queryByRole('progressbar')).toBeNull()
+  it('el porcentaje de dinero y el de unidades se muestran por separado (pueden diferir)', () => {
+    render(<RefundStatus defaultOpen summary={summary({
+      confirmedRefundMinor: '1800000', effectiveMerchandiseMinor: '5400000',
+      lines: [line({ soldQuantity: 4, returnedQuantity: 2 }) as never]
+    })} />)
+    expect(moneyBar()).toHaveAttribute('aria-valuenow', '25')
+    expect(unitsBar()).toHaveAttribute('aria-valuenow', '50')
+    expect(screen.getByText('25% del importe')).toBeInTheDocument()
+    expect(screen.getByText('50% de las unidades')).toBeInTheDocument()
+  })
+
+  it('reembolso mayor que la venta o importes inválidos: sin barra de dinero (no inventa porcentajes)', () => {
+    const { rerender } = render(<RefundStatus defaultOpen summary={summary({ confirmedRefundMinor: '9000000' })} />)
+    expect(screen.queryByRole('progressbar', { name: /importe/ })).toBeNull()
+    rerender(<RefundStatus defaultOpen summary={summary({ originalMerchandiseMinor: '0' })} />)
+    expect(screen.queryByRole('progressbar', { name: /importe/ })).toBeNull()
+    rerender(<RefundStatus defaultOpen summary={summary({ confirmedRefundMinor: '12.5' })} />)
+    expect(screen.queryByRole('progressbar', { name: /importe/ })).toBeNull()
   })
 
   it('devolución pendiente: avisa que no se descontó del neto', () => {
-    render(<RefundStatus summary={summary({ commercialStatus: 'REFUND_PENDING', pendingRefundMinor: '500000' })} />)
+    render(<RefundStatus defaultOpen summary={summary({ commercialStatus: 'REFUND_PENDING', pendingRefundMinor: '500000' })} />)
     const notice = screen.getByText((_, el) => el?.tagName === 'SPAN' && /^Hay .+ pendiente de confirmación/.test(el.textContent ?? ''))
     expect(notice).toHaveTextContent('No se ha descontado del neto.')
     expect(notice.querySelector('strong')?.textContent).toMatch(/5\.000/)
   })
 
-  it('evidencias sin conciliar: pide revisar pagos y kardex', () => {
-    render(<RefundStatus summary={summary({ verified: false, kardexVerified: false })} />)
+  it('evidencias sin conciliar: quedan visibles y cuentan como pendientes de revisar', () => {
+    render(<RefundStatus defaultOpen summary={summary({ verified: false, kardexVerified: false })} />)
     expect(screen.getByText('Revisar evidencia de pagos')).toBeInTheDocument()
     expect(screen.getByText('Revisar movimientos de stock')).toBeInTheDocument()
+    expect(screen.getByText('2 validaciones por revisar')).toBeInTheDocument()
   })
 
   it('sin reintegro esperado (mercancía sin stock gestionado): kardex conciliado sin reposición', () => {
-    render(<RefundStatus summary={summary({ lines: [line({ expectedRestockedQuantity: 0, restockedQuantity: 0 }) as never] })} />)
+    render(<RefundStatus defaultOpen summary={summary({ lines: [line({ expectedRestockedQuantity: 0, restockedQuantity: 0 }) as never] })} />)
     expect(screen.getByText('Sin reposición requerida')).toBeInTheDocument()
   })
 
-  it('se pliega y despliega; plegada conserva estado y neto en el encabezado', () => {
-    render(<RefundStatus summary={summary({ commercialStatus: 'FULLY_REFUNDED', effectiveMerchandiseMinor: '0', confirmedRefundMinor: '7200000' })} />)
-    const trigger = screen.getByRole('button', { name: /Venta devuelta totalmente/ })
-    // Cerrada al cargar la página: el encabezado ya resume estado y neto.
-    expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    expect(trigger).toHaveTextContent('Devolución total')
-    expect(trigger).toHaveTextContent('Neto de mercancía')
-    fireEvent.click(trigger)
-    expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    fireEvent.click(trigger)
-    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  it('el detalle técnico (RESTOCK/kardex) se despliega bajo demanda', () => {
+    render(<RefundStatus defaultOpen summary={summary()} />)
+    const toggle = screen.getByRole('button', { name: /Ver detalle/ })
+    const details = document.getElementById(toggle.getAttribute('aria-controls') ?? '')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(details).toHaveAttribute('aria-hidden', 'true')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(details).toHaveAttribute('aria-hidden', 'false')
+    expect(details).toHaveTextContent(/movimientos RESTOCK se comprueban contra el kardex/)
   })
 
   it('cada métrica y verificación explica su significado (ayuda accesible)', () => {
-    render(<RefundStatus summary={summary({ verified: false })} defaultOpen />)
+    render(<RefundStatus defaultOpen summary={summary({ verified: false })} />)
     expect(screen.getByRole('img', { name: /No incluye propina ni domicilio/ })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /un reembolso pendiente no se descuenta/ })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /No es el total cobrado ni el saldo pendiente/ })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /Hay diferencias entre los reembolsos/ })).toBeInTheDocument()
   })
 
-  it('defaultOpen: arranca abierta cuando se pide', () => {
-    render(<RefundStatus summary={summary()} defaultOpen />)
-    expect(screen.getByRole('button', { name: /Venta devuelta parcialmente/ })).toHaveAttribute('aria-expanded', 'true')
+  it('plegable: cerrada si está finalizada y verificada; abierta si requiere atención', () => {
+    const { unmount } = render(<RefundStatus summary={summary()} />)
+    const toggle = screen.getByRole('button', { name: /Reembolso parcial de la mercancía/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    unmount()
+    render(<RefundStatus summary={summary({ commercialStatus: 'REVIEW_REQUIRED' })} />)
+    expect(screen.getByRole('button', { name: /Reembolso en revisión/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it.each([
+    ['devolución pendiente', { commercialStatus: 'REFUND_PENDING' as const }],
+    ['evidencias sin conciliar', { verified: false }],
+    ['kardex sin conciliar', { kardexVerified: false }],
+    ['importe pendiente de confirmar', { pendingRefundMinor: '500000' }]
+  ])('sin defaultOpen: %s abre el resumen', (_, over) => {
+    render(<RefundStatus summary={summary(over)} />)
+    expect(head()).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('pasa a requerir atención tras un refetch: se abre', () => {
+    const { rerender } = render(<RefundStatus summary={summary({ commercialStatus: 'NOT_REFUNDED' })} />)
+    rerender(<RefundStatus summary={summary({ commercialStatus: 'REFUND_PENDING', pendingRefundMinor: '500000' })} />)
+    expect(head()).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('status')).toBeTruthy()
+  })
+
+  it('de finalizada y verificada a pendiente: se abre aunque montó plegada', () => {
+    const { rerender } = render(<RefundStatus summary={summary()} />)
+    const toggle = head()
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    const pendingSummary = summary({ commercialStatus: 'REFUND_PENDING', pendingRefundMinor: '500000' })
+    rerender(<RefundStatus summary={pendingSummary} />)
+    expect(head()).toHaveAttribute('aria-expanded', 'true')
+    // Tras la transición, el usuario la pliega: otro refetch aún pendiente no la reabre.
+    fireEvent.click(head())
+    rerender(<RefundStatus summary={{ ...pendingSummary }} />)
+    expect(head()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('el cierre manual se respeta en re-renders sin transición', () => {
+    const pendingSummary = summary({ commercialStatus: 'REFUND_PENDING', pendingRefundMinor: '500000' })
+    const { rerender } = render(<RefundStatus summary={pendingSummary} />)
+    const toggle = head()
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    rerender(<RefundStatus summary={{ ...pendingSummary }} />)
+    expect(head()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('defaultOpen={false} se respeta al montar; una nueva transición a atención abre', () => {
+    const pendingSummary = summary({ commercialStatus: 'REFUND_PENDING', pendingRefundMinor: '500000' })
+    const { rerender } = render(<RefundStatus defaultOpen={false} summary={pendingSummary} />)
+    expect(head()).toHaveAttribute('aria-expanded', 'false')
+    rerender(<RefundStatus defaultOpen={false} summary={summary()} />)
+    rerender(<RefundStatus defaultOpen={false} summary={pendingSummary} />)
+    expect(head()).toHaveAttribute('aria-expanded', 'true')
   })
 })

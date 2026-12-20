@@ -43,4 +43,34 @@ describe('contadores del menú lateral', () => {
     expect(buildAsideBadges({ ...base, salesCount: 2 })['sales/daily']).toEqual({ count: 2, tone: 'neutral', label: 'ventas hoy' })
     expect(buildAsideBadges({ ...base, salesCount: 0 })['sales/daily']).toBeUndefined()
   })
+  describe('compras', () => {
+    const none = { ordersToApprove: 0, ordersToReceive: 0, receiptsToInvoice: 0, invoicesOverdue: 0, invoicesDueSoon: 0 }
+
+    it('sin permiso (null) o sin pendientes no pinta nada', () => {
+      const keys = ['purchases/orders', 'purchases/receipts', 'purchases/invoices']
+      for (const purchases of [null, none]) {
+        const badges = buildAsideBadges({ ...base, purchases })
+        keys.forEach(key => expect(badges[key]).toBeUndefined())
+      }
+    })
+
+    it('órdenes: por aprobar exige atención y tiene prioridad sobre por recibir', () => {
+      expect(buildAsideBadges({ ...base, purchases: { ...none, ordersToApprove: 2, ordersToReceive: 5 } })['purchases/orders'])
+        .toEqual({ count: 2, tone: 'brand', label: 'órdenes por aprobar' })
+      expect(buildAsideBadges({ ...base, purchases: { ...none, ordersToReceive: 1 } })['purchases/orders'])
+        .toEqual({ count: 1, tone: 'neutral', label: 'orden por recibir' })
+    })
+
+    it('recepciones por facturar', () => {
+      expect(buildAsideBadges({ ...base, purchases: { ...none, receiptsToInvoice: 3 } })['purchases/receipts'])
+        .toEqual({ count: 3, tone: 'warning', label: 'recepciones por facturar' })
+    })
+
+    it('facturas: vencidas antes que por vencer', () => {
+      expect(buildAsideBadges({ ...base, purchases: { ...none, invoicesOverdue: 1, invoicesDueSoon: 4 } })['purchases/invoices'])
+        .toEqual({ count: 1, tone: 'brand', label: 'factura vencida' })
+      expect(buildAsideBadges({ ...base, purchases: { ...none, invoicesDueSoon: 4 } })['purchases/invoices'])
+        .toEqual({ count: 4, tone: 'warning', label: 'facturas por vencer' })
+    })
+  })
 })

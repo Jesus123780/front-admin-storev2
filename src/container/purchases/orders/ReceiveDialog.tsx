@@ -1,53 +1,264 @@
 'use client'
 
+import Link from 'next/link'
 import {
- newPurchaseRequestKey, type PurchaseOrder, useGoodsReceiptMutations 
+  type GoodsReceiptInput, newPurchaseRequestKey, type PurchaseOrder, useGoodsReceiptMutations, useInventoryValuations
 } from 'npm-pkg-hook'
-import { AwesomeModal, Text } from 'pkg-components'
 import {
-  type FormEvent, useContext, useEffect, useId, useRef, useState
+  AmountInput, AwesomeModal, getCurrencySymbol, InputDate, InputHooks, Section, Table, TableCell, type TableTitleColumn, Text
+} from 'pkg-components'
+import {
+  type FormEvent, useContext, useEffect, useId, useMemo, useRef, useState
 } from 'react'
 
+import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
-import styles from '../styles.module.css'
+import { money } from '../invoices/invoice-format'
+import { type UnvaluedProduct, ValuationRequiredNotice } from '../invoices/register/ValuationRequiredNotice'
+import { fromMinor } from '../payables/allocation'
+import styles from './receive.module.css'
+import {
+  type ReceiveRow, rowsFromOrder, summarize, toReceiptLines
+} from './receive-draft'
 
-interface ReceiveRow { lineId: string, unitId: string, unitType: 'PRODUCT' | 'EXTRA', name: string, pending: number, qty: number, unitCost: string, lotCode: string, expiresAt: string }
+const BASE_COLUMNS: TableTitleColumn[] = [
+  { id: 'product', key: 'name', name: 'Producto', width: '1.6fr', minWidth: 170, sortable: false, draggable: false },
+  { id: 'pending', key: 'pending', name: 'Falta por recibir', width: '.8fr', minWidth: 104, justify: 'center', sortable: false, draggable: false },
+  { id: 'qty', key: 'qty', name: 'Llega hoy *', width: '.8fr', minWidth: 104, sortable: false, draggable: false },
+  { id: 'cost', key: 'unitCost', name: 'Costo por unidad *', width: '1fr', minWidth: 140, sortable: false, draggable: false },
+  { id: 'stock', key: 'stock', name: 'Tus existencias', width: '.9fr', minWidth: 120, justify: 'flex-end', sortable: false, draggable: false }
+]
+const UNCERTAIN_MESSAGE = 'No sabemos si la recepción quedó registrada. Los datos quedan bloqueados: reintenta (se envía la misma recepción y no se duplicará) o cierra y revisa Recepciones antes de registrar otra.'
+const PRIOR_UNCERTAIN_MESSAGE = 'El intento anterior pudo haberse registrado. Cierra y revisa Recepciones antes de volver a recibir esta orden.'
+const CONFLICT_MESSAGE = 'Esta recepción pudo quedar registrada con los datos anteriores. Cierra y revisa Recepciones antes de volver a recibir esta orden.'
 
-/** Recibir mercancía contra una orden aprobada: mueve inventario al costo indicado (provisional hasta la factura). */
-export const ReceiveDialog = ({ order, onClose }: { order: PurchaseOrder | null, onClose: () => void }) => {
+/** Error GraphQL con respuesta del servidor (sin fallo de red): el servidor contestó, así que el resultado es definitivo. */
+const isServerAnswer = (error: unknown): error is { message: string } => {
+  if (typeof error !== 'object' || error === null) {return false}
+  const { graphQLErrors, networkError } = error as { graphQLErrors?: unknown[], networkError?: unknown }
+  return Array.isArray(graphQLErrors) && graphQLErrors.length > 0 && !networkError
+}
+
+const LOT_COLUMNS: TableTitleColumn[] = [
+  { id: 'lot', key: 'lotCode', name: 'Lote', width: '.9fr', minWidth: 110, sortable: false, draggable: false },
+  { id: 'expires', key: 'expiresAt', name: 'Vence', width: '1fr', minWidth: 140, sortable: false, draggable: false }
+]
+
+/**
+ * Recibir mercancía contra una orden aprobada. Suma existencias al costo indicado, que queda provisional
+ * hasta registrar la factura. El servidor vuelve a validar pendientes, costo conocido y concurrencia;
+ * la clave de idempotencia evita recepciones duplicadas por doble clic o reintento: es estable mientras el diálogo
+ * está abierto y, si un intento queda sin respuesta definitiva, la recepción se congela (misma clave y mismos datos)
+ * hasta reintentar o cerrar.
+ * @param props
+ * @param props.order Orden por recibir; null cierra el diálogo.
+ * @param props.onClose
+ * @param props.onUncertainOutcome Se llama al cerrar si una recepción pudo registrarse sin confirmación: el padre refresca la orden.
+ * @returns Diálogo de recepción.
+ */
+export const ReceiveDialog = ({ order, onClose, onUncertainOutcome }: { order: PurchaseOrder | null, onClose: () => void, onUncertainOutcome?: () => void }) => {
   const formId = useId()
   const { sendNotification } = useContext(Context)
+  const { canOperation } = useAccess()
   const { receiveGoods, saving } = useGoodsReceiptMutations()
-  const requestKey = useRef(newPurchaseRequestKey())
+  /** Se genera al abrir el diálogo y tras una recepción registrada. */
+  const requestKey = useRef('')
   const [rows, setRows] = useState<ReceiveRow[]>([])
   const [notes, setNotes] = useState('')
+  const [showLots, setShowLots] = useState(false)
+  const [touched, setTouched] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+  /** Intento sin respuesta definitiva: se reenvía exactamente este input con la misma clave. */
+  const [pending, setPending] = useState<GoodsReceiptInput | null>(null)
+  const submitting = useRef(false)
+  const uncertain = pending !== null
+  /** Un intento incierto terminó en rechazo o conflicto: el primero pudo registrarse y la orden mostrada puede estar desactualizada. */
+  const [priorUncertain, setPriorUncertain] = useState(false)
+  const locked = saving || uncertain || priorUncertain
 
   useEffect(() => {
     if (!order) {return}
     requestKey.current = newPurchaseRequestKey()
-    setNotes('')
-    setRows(order.lines.filter(line => line.qtyOrdered > line.qtyReceived).map(line => ({
-      lineId: line.id, unitId: line.unitId, unitType: line.unitType, name: line.unitName ?? line.unitId,
-      pending: line.qtyOrdered - line.qtyReceived, qty: line.qtyOrdered - line.qtyReceived, unitCost: line.unitPrice, lotCode: '', expiresAt: ''
-    })))
+    setPending(null); setPriorUncertain(false)
+    setNotes(''); setShowLots(false); setTouched(false); setFormError(null)
+    setRows(rowsFromOrder(order))
   }, [order])
 
-  const setRow = (index: number, patch: Partial<ReceiveRow>) => setRows(current => current.map((row, i) => (i === index ? { ...row, ...patch } : row)))
-  const selected = rows.filter(row => row.qty > 0)
+  const summary = summarize(rows)
+  const valuationUnits = useMemo(() => rows.map(row => ({ unitType: row.unitType, unitId: row.unitId })), [rows.map(row => row.unitId).join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const valuations = useInventoryValuations(valuationUnits, order === null || !canOperation('inventoryValuations', 'QUERY'))
+  const valuationOf = useMemo(() => new Map(valuations.items.map(item => [`${item.unitType}:${item.unitId}`, item])), [valuations.items])
+  // El servidor rechaza sumar a existencias sin costo (VALUATION_OPENING_REQUIRED): se avisa antes de enviar.
+  const unvalued: UnvaluedProduct[] = rows.flatMap((row, index) => {
+    const valuation = valuationOf.get(`${row.unitType}:${row.unitId}`)
+    return summary.checks[index].qty > 0 && valuation && !valuation.opened && valuation.qtyOnHand > 0 ? [{ key: row.lineId, label: row.name, units: valuation.qtyOnHand }] : []
+  })
+  const ready = !saving && !priorUncertain && (uncertain || (summary.valid && unvalued.length === 0))
+
+  // La clave no cambia al editar: el servidor solo la guarda si la recepción se registró, así que un error definitivo
+  // permite corregir y reenviar; ante un resultado incierto la edición queda bloqueada (locked).
+  const setRow = (index: number, patch: Partial<ReceiveRow>) => {
+    setFormError(null)
+    setRows(current => current.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+  }
+  const setAll = (mode: 'pending' | 'zero') => {
+    setRows(current => current.map(row => ({ ...row, qty: mode === 'pending' ? String(row.pending) : '0' })))
+  }
+  const close = () => {
+    if (saving) {return}
+    if (uncertain || priorUncertain) {onUncertainOutcome?.()}
+    onClose()
+  }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!order || selected.length === 0) {return}
-    const result = await receiveGoods(requestKey.current, {
+    setTouched(true)
+    if (!order || !ready || submitting.current) {return}
+    const input: GoodsReceiptInput = pending ?? {
       thirdPartyId: order.thirdPartyId, purchaseOrderId: order.id, notes: notes.trim() || null,
-      lines: selected.map(row => ({ purchaseOrderLineId: row.lineId, unitType: row.unitType, unitId: row.unitId, qty: row.qty, unitCost: row.unitCost, lotCode: row.lotCode || null, expiresAt: row.expiresAt || null }))
-    })
-    sendNotification({
-      title: result?.success ? 'Mercancía recibida' : 'No se pudo recibir',
-      description: result?.success ? `Recepción #${result.receipt?.number ?? ''} registrada: el inventario ya está disponible` : (result?.message ?? 'Error inesperado'),
-      backgroundColor: result?.success ? 'success' : 'error'
-    })
-    if (result?.success) {onClose()}
+      lines: toReceiptLines(rows, summary.checks)
+    }
+    submitting.current = true
+    setFormError(null)
+    let result: Awaited<ReturnType<typeof receiveGoods>> | undefined
+    try {
+      result = await receiveGoods(requestKey.current, input)
+    } catch (error) {
+      if (isServerAnswer(error)) {
+        // El servidor respondió con error (permiso, validación): es definitivo, no incierto.
+        setPending(null)
+        if (pending) { setPriorUncertain(true); setFormError(PRIOR_UNCERTAIN_MESSAGE); return }
+        setFormError(error.message || 'No se pudo registrar la recepción.')
+        return
+      }
+      // Sin respuesta: la recepción pudo o no registrarse. Se conserva la clave y se bloquea la edición.
+      setPending(input)
+      setFormError(`${error instanceof Error && /fetch/i.test(error.message) ? 'Se perdió la conexión con el servidor.' : 'No se pudo confirmar la recepción.'} ${UNCERTAIN_MESSAGE}`)
+      return
+    } finally {
+      submitting.current = false
+    }
+    if (!result) { setPending(input); setFormError(UNCERTAIN_MESSAGE); return }
+    // Respuesta definitiva del servidor: se desbloquea la edición.
+    setPending(null)
+    if (result.success) {
+      requestKey.current = newPurchaseRequestKey()
+      sendNotification({
+        title: `Recepción #${result.receipt?.number ?? ''} registrada`,
+        description: summary.pendingAfter > 0
+          ? `Tus existencias ya suben. La orden queda esperando ${summary.pendingAfter} ${summary.pendingAfter === 1 ? 'unidad' : 'unidades'}.`
+          : 'Tus existencias ya suben. Llegó todo lo pedido: registra la factura cuando la tengas.',
+        backgroundColor: 'success'
+      })
+      onClose()
+      return
+    }
+    if (result.code === 'PURCHASE_IDEMPOTENCY_CONFLICT') {
+      // La clave ya se usó con otros datos: esa recepción quedó registrada. Clave nueva y bloqueo hasta refrescar la orden.
+      requestKey.current = newPurchaseRequestKey()
+      setPriorUncertain(true); setFormError(CONFLICT_MESSAGE)
+      return
+    }
+    if (pending) { setPriorUncertain(true); setFormError(PRIOR_UNCERTAIN_MESSAGE); return }
+    const message = result?.code === 'VALUATION_OPENING_REQUIRED'
+      ? 'Algún producto ya tenía unidades sin costo registrado. Registra ese costo en Valoración del inventario y vuelve a intentarlo.'
+      : result?.message ?? 'No se pudo registrar la recepción. Revisa tu conexión e inténtalo de nuevo.'
+    if (result?.code === 'VALUATION_OPENING_REQUIRED') {void valuations.refetch().catch(() => undefined)}
+    setFormError(message)
+  }
+
+  const columns = showLots ? [...BASE_COLUMNS.slice(0, 4), ...LOT_COLUMNS, BASE_COLUMNS[4]] : BASE_COLUMNS
+
+  const renderCell = (column: TableTitleColumn, row: ReceiveRow, index: number) => {
+    const check = summary.checks[index]
+    const showErrors = touched || row.qty !== String(row.pending)
+    switch (column.id) {
+      case 'product':
+        return (
+          <span className={styles.product}>
+            <strong>{row.name}</strong>
+            <small>Pedido {row.ordered}{row.receivedBefore > 0 ? ` · ya recibiste ${row.receivedBefore}` : ''}</small>
+          </span>
+        )
+      case 'pending':
+        return <span className={styles.number}>{row.pending}</span>
+      case 'qty':
+        return (
+          <InputHooks
+            aria-label={`Unidades de ${row.name} que llegan hoy`}
+            disabled={locked}
+            error={showErrors && Boolean(check.qtyError)}
+            errorMessage={showErrors ? check.qtyError ?? undefined : undefined}
+            id={`receive-qty-${row.lineId}`}
+            inputMode='numeric'
+            name={`receive-qty-${row.lineId}`}
+            onChange={event => setRow(index, { qty: event.target.value.replace(/[^\d]/g, '') })}
+            value={row.qty}
+          />
+        )
+      case 'cost':
+        return (
+          <span className={styles.costField}>
+            <AmountInput
+              allowDecimals
+              allowNegativeValue={false}
+              aria-describedby={check.costError ? `receive-cost-${row.lineId}-error` : undefined}
+              aria-invalid={Boolean(check.costError)}
+              aria-label={`Costo por unidad de ${row.name}, sin impuestos`}
+              decimalsLimit={2}
+              density='compact'
+              disabled={locked || check.qty === 0}
+              id={`receive-cost-${row.lineId}`}
+              name={`receive-cost-${row.lineId}`}
+              onValueChange={value => setRow(index, { unitCost: value === undefined || value === null ? '' : String(value) })}
+              prefix={getCurrencySymbol()}
+              value={row.unitCost}
+            />
+            {check.costError && <span aria-live='polite' className={styles.fieldError} id={`receive-cost-${row.lineId}-error`}>{check.costError}</span>}
+            {check.lineMinor !== null && <small>{check.qty} {check.qty === 1 ? 'unidad' : 'unidades'} = {money(fromMinor(check.lineMinor))}</small>}
+          </span>
+        )
+      case 'lot':
+        return (
+          <InputHooks
+            aria-label={`Lote de ${row.name}`}
+            disabled={locked}
+            id={`receive-lot-${row.lineId}`}
+            maxLength={60}
+            name={`receive-lot-${row.lineId}`}
+            onChange={event => setRow(index, { lotCode: event.target.value })}
+            placeholder='Opcional'
+            value={row.lotCode}
+          />
+        )
+      case 'expires':
+        return (
+          <InputDate
+            ariaLabel={`Fecha de vencimiento de ${row.name}`}
+            date={row.expiresAt ? new Date(`${row.expiresAt}T12:00:00`) : null}
+            disabled={locked}
+            floating
+            id={`receive-expires-${row.lineId}`}
+            onChange={value => setRow(index, { expiresAt: value.toLocaleDateString('sv-SE') })}
+            onCleanValue={() => setRow(index, { expiresAt: '' })}
+            placeholder='Sin fecha'
+            showClearButton={Boolean(row.expiresAt)}
+            style={{ width: '100%' }}
+          />
+        )
+      case 'stock': {
+        const valuation = valuationOf.get(`${row.unitType}:${row.unitId}`)
+        if (!valuation) {return <span className={styles.muted}>—</span>}
+        const after = valuation.qtyOnHand + (check.qtyError ? 0 : check.qty)
+        return (
+          <span aria-label={`Tienes ${valuation.qtyOnHand}; pasarás a tener ${after}`} className={styles.stock} role='img' title='Existencias actuales → después de recibir'>
+            <span aria-hidden='true'>{valuation.qtyOnHand} → <strong>{after}</strong></span>
+          </span>
+        )
+      }
+      default:
+        return null
+    }
   }
 
   return (
@@ -55,41 +266,78 @@ export const ReceiveDialog = ({ order, onClose }: { order: PurchaseOrder | null,
       borderRadius='12px'
       btnCancel
       btnConfirm
-      cancel='Cancelar'
-      confirm='Registrar recepción'
+      cancel={uncertain || priorUncertain ? 'Cerrar y revisar' : 'Cancelar'}
+      confirm={saving ? 'Registrando…' : uncertain ? 'Reintentar recepción' : summary.units > 0 ? `Recibir ${summary.units} ${summary.units === 1 ? 'unidad' : 'unidades'}` : 'Registrar recepción'}
       customHeight='auto'
-      disabled={saving || selected.length === 0}
+      confirmDisabled={!ready}
+      disabled={saving}
       header
       hideOnConfirm={false}
       onConfirm={() => { const form = document.getElementById(formId); if (form instanceof HTMLFormElement) {form.requestSubmit()} }}
-      onHide={onClose}
+      onHide={close}
       padding={0}
+      preventClose={saving}
       show={order !== null}
       size={styles.dialog}
-      title={order ? `Recibir orden #${order.number}` : ''}
+      title={order ? `Recibir mercancía · Orden #${order.number}` : ''}
     >
-      <form className={styles.dialogBody} id={formId} onSubmit={submit}>
-        <Text color='gray-dark' size='sm'>Indica lo que llegó. No se puede recibir más de lo pendiente. El costo queda provisional hasta registrar la factura del proveedor.</Text>
-        <table className={styles.table}>
-          <thead><tr><th>Producto</th><th>Pendiente</th><th>Recibido</th><th>Costo unitario</th><th>Lote</th><th>Vence</th></tr></thead>
-          <tbody>
-            {rows.map((row, index) => (
-              <tr key={row.lineId}>
-                <td>{row.name}</td>
-                <td>{row.pending}</td>
-                <td><input aria-label={`Recibido de ${row.name}`} max={row.pending} min={0} onChange={event => setRow(index, { qty: Math.min(row.pending, Math.max(0, Number.parseInt(event.target.value || '0', 10))) })} step={1} type='number' value={row.qty} /></td>
-                <td><input aria-label={`Costo de ${row.name}`} inputMode='decimal' onChange={event => setRow(index, { unitCost: event.target.value.replace(',', '.') })} value={row.unitCost} /></td>
-                <td><input aria-label={`Lote de ${row.name}`} maxLength={60} onChange={event => setRow(index, { lotCode: event.target.value })} value={row.lotCode} /></td>
-                <td><input aria-label={`Vencimiento de ${row.name}`} onChange={event => setRow(index, { expiresAt: event.target.value })} type='date' value={row.expiresAt} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <label className={styles.field}>
-          <span>Notas</span>
-          <input maxLength={500} onChange={event => setNotes(event.target.value)} value={notes} />
-        </label>
+      <form className={styles.body} id={formId} noValidate onSubmit={submit}>
+        <div className={styles.intro}>
+          <Text size='sm'>
+            Escribe cuántas unidades llegaron hoy de cada producto; lo que no llegue queda pendiente en la orden. El costo por unidad va sin impuestos, como en la orden.
+          </Text>
+          <div className={styles.quick} role='group' aria-label='Cantidades rápidas'>
+            <button disabled={locked} onClick={() => setAll('pending')} type='button'>Llegó todo lo pendiente</button>
+            <button disabled={locked} onClick={() => setAll('zero')} type='button'>Poner todo en 0</button>
+          </div>
+        </div>
+
+        <Table
+          className={showLots ? `${styles.table} ${styles.tableWide}` : styles.table}
+          data={rows}
+          enableColumnFormatting={false}
+          renderBody={(data: ReceiveRow[], titles: TableTitleColumn[]) => data.map((row, index) => (
+            <Section className={styles.row} columnWidth={titles} key={row.lineId}>
+              {titles.map((column, col) => (
+                <TableCell className={styles.cell} col={col} key={column.id} row={index} style={{ justifyContent: column.justify ?? 'flex-start' }}>
+                  {renderCell(column, row, index)}
+                </TableCell>
+              ))}
+            </Section>
+          ))}
+          titles={columns}
+        />
+
+        <button aria-expanded={showLots} className={styles.linkButton} disabled={locked} onClick={() => setShowLots(value => !value)} type='button'>
+          {showLots ? 'Ocultar lote y vencimiento' : '+ Agregar lote y vencimiento (opcional)'}
+        </button>
+
+        <ValuationRequiredNotice checking={valuations.loading} onRecheck={() => { void valuations.refetch().catch(() => undefined) }} products={unvalued} />
+
+        <InputHooks
+          disabled={locked}
+          maxLength={500}
+          name='receive-notes'
+          onChange={event => setNotes(event.target.value)}
+          title='Notas (opcional)'
+          value={notes}
+        />
+
+        <section aria-live='polite' className={styles.summary}>
+          <dl>
+            <div><dt>Llega hoy</dt><dd>{summary.units} {summary.units === 1 ? 'unidad' : 'unidades'}{summary.products > 1 ? ` de ${summary.products} productos` : ''}</dd></div>
+            <div><dt>Valor al costo de la orden</dt><dd>{money(fromMinor(summary.valueMinor))}</dd></div>
+            <div><dt>Quedará pendiente</dt><dd>{summary.pendingAfter} {summary.pendingAfter === 1 ? 'unidad' : 'unidades'}</dd></div>
+          </dl>
+          <p>
+            <strong>Qué pasa al confirmar:</strong> tus existencias suben de inmediato. El costo queda provisional y aún no hay cuenta por pagar: queda un saldo provisional con el proveedor (mercancía recibida sin factura) hasta que registres su factura.
+          </p>
+        </section>
+
+        {(formError ?? (touched ? summary.blocker : null)) && <p className={styles.error} role='alert'>{formError ?? summary.blocker}</p>}
+        {(uncertain || priorUncertain) && <Link className={styles.linkButton} href='/purchases/receipts'>Revisar Recepciones</Link>}
       </form>
     </AwesomeModal>
   )
 }
+

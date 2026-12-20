@@ -9,7 +9,16 @@ import {
   useState
 } from 'react'
 
+interface BreadcrumbHeader {
+  actions?: ReactNode
+  className?: string
+  /** One-line summary under the title. Pass a string or a stable node. */
+  description?: ReactNode
+}
+
 interface BreadcrumbContextValue {
+  header: BreadcrumbHeader | null
+  setHeader: (header: BreadcrumbHeader | null) => void
   /** Name of the entity shown by the page (product, category…), if any. */
   label: string | null
   setLabel: (label: string | null) => void
@@ -19,6 +28,8 @@ interface BreadcrumbContextValue {
 }
 
 const BreadcrumbContext = createContext<BreadcrumbContextValue>({
+  header: null,
+  setHeader: () => {},
   label: null,
   setLabel: () => {},
   hidden: false,
@@ -26,9 +37,10 @@ const BreadcrumbContext = createContext<BreadcrumbContextValue>({
 })
 
 export const BreadcrumbProvider = ({ children }: { children: ReactNode }) => {
+  const [header, setHeader] = useState<BreadcrumbHeader | null>(null)
   const [label, setLabel] = useState<string | null>(null)
   const [hidden, setHidden] = useState(false)
-  const value = useMemo(() => ({ label, setLabel, hidden, setHidden }), [label, hidden])
+  const value = useMemo(() => ({ header, setHeader, label, setLabel, hidden, setHidden }), [header, label, hidden])
   return <BreadcrumbContext.Provider value={value}>{children}</BreadcrumbContext.Provider>
 }
 
@@ -55,4 +67,13 @@ export const useHideBreadcrumbs = (): void => {
     setHidden(true)
     return () => { setHidden(false) }
   }, [setHidden])
+}
+
+/** Uses the existing permission-aware trail and its actions slot. Pass a stable actions node. */
+export const useBreadcrumbHeader = ({ actions, className, description }: BreadcrumbHeader): void => {
+  const { setHeader } = useBreadcrumbContext()
+  useEffect(() => {
+    setHeader({ actions, className, description })
+    return () => { setHeader(null) }
+  }, [actions, className, description, setHeader])
 }

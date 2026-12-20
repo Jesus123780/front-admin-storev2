@@ -11,6 +11,8 @@ type Props = {
   client?: Client | null
   store?: Store | null
   createdAt?: string | null
+  /** Abierta al montar. Por defecto plegada, como el resto de secciones del detalle. */
+  defaultOpen?: boolean
 }
 
 type DetailProps = {
@@ -40,8 +42,10 @@ function Detail({ icon, label, value, href }: DetailProps) {
   )
 }
 
-const OrderClientInfo: React.FC<Props> = ({ client, store, createdAt }) => {
+const OrderClientInfo: React.FC<Props> = ({ client, store, createdAt, defaultOpen = false }) => {
   const headingId = React.useId()
+  const bodyId = React.useId()
+  const [open, setOpen] = React.useState(defaultOpen)
   const fullName = [client?.clientName, client?.clientLastName]
     .filter((value) => typeof value === 'string' && value.trim().length > 0)
     .join(' ')
@@ -50,15 +54,29 @@ const OrderClientInfo: React.FC<Props> = ({ client, store, createdAt }) => {
   const email = store?.emailStore?.trim()
 
   return (
-    <section className={styles.container} aria-labelledby={headingId}>
-      <div className={styles.sectionHeading}>
-        <span className={styles.headingIcon} aria-hidden="true"><Icon icon="IconUser" size={20} /></span>
-        <div>
-          <h2 id={headingId} className={styles.heading}>Cliente</h2>
-          <p className={styles.subtitle}>Información de contacto y entrega</p>
-        </div>
-      </div>
+    <section className={styles.container} aria-labelledby={headingId} data-open={open}>
+      <h2 className={styles.toggleHeading}>
+        <button
+          type="button"
+          className={styles.toggle}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => { setOpen(current => !current) }}
+        >
+          <span className={styles.toggleIcon} aria-hidden="true"><Icon icon="IconUser" size={16} /></span>
+          <span className={styles.toggleCopy}>
+            <span id={headingId} className={styles.toggleTitle}>Cliente</span>
+            <span className={styles.subtitle}>Información de contacto y entrega</span>
+          </span>
+          {/* Plegada: el nombre identifica al cliente sin abrir. */}
+          <span className={styles.summary} aria-hidden={open}>{formatText(fullName, 'Cliente no identificado')}</span>
+          <span className={styles.chevron} data-open={open} aria-hidden="true"><Icon icon="IconArrowBottom" size={12} /></span>
+        </button>
+      </h2>
 
+      <div id={bodyId} className={styles.collapse} data-open={open} inert={!open} aria-hidden={!open}>
+        <div className={styles.collapseInner}>
+          <div className={styles.collapseBody}>
       <p className={styles.name}>{formatText(fullName, 'Cliente no identificado')}</p>
 
       <dl className={styles.details}>
@@ -82,6 +100,9 @@ const OrderClientInfo: React.FC<Props> = ({ client, store, createdAt }) => {
           <Detail icon="IconInfo" label="Descripción" value={store?.description} />
           <Detail icon="IconEmail" label="Correo electrónico" value={email} href={email ? `mailto:${email}` : undefined} />
         </dl>
+      </div>
+          </div>
+        </div>
       </div>
     </section>
   )

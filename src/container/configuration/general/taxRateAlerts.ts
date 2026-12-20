@@ -1,4 +1,5 @@
 import { gql } from '@apollo/client'
+import { getDateFormatter } from 'npm-pkg-hook'
 
 /** Catálogo fiscal con el estado de su tarifa (C6). Consulta local: no depende del paquete de hooks. */
 export const TAX_RATE_ALERTS = gql`
@@ -21,8 +22,6 @@ export interface TaxCategoryAlert {
   alertUntil?: string | null
 }
 
-const longDate = new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
-
 /**
  * Fecha civil `YYYY-MM-DD` en texto ("31 de diciembre de 2026").
  * @param date fecha civil del back.
@@ -30,8 +29,8 @@ const longDate = new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'long
  */
 export const formatCivilDate = (date?: string | null): string | null => {
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {return null}
-  const parsed = new Date(`${date}T00:00:00Z`)
-  return Number.isNaN(parsed.getTime()) ? null : longDate.format(parsed)
+  // Configuración regional del comercio (idioma y zona); la fecha civil no se corre de día.
+  return getDateFormatter().formatLongDate(date) || null
 }
 
 /**

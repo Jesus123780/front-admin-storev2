@@ -17,6 +17,7 @@ import { newIdempotencyKey } from '@/utils/session/idempotencyKey'
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard'
+import { PendingRefundsPanel } from './PendingRefundsPanel'
 import { cashName, RefundCashPicker } from './RefundCashPicker'
 import { RefundFailureAlert } from './RefundFailureAlert'
 import {
@@ -507,6 +508,8 @@ export default function RefundsPage () {
       <h2 id='refund-empty-heading' className={styles.cardTitle}>No encontramos la venta</h2>
       <p className={styles.help}>Revisa la referencia «{searched}» e inténtalo de nuevo.</p>
     </section>}
+    {!preview && !loading && <PendingRefundsPanel canRead={canOperation('getPendingSaleRefunds', 'QUERY')} disabled={working}
+      onOpenSale={reference => { setSaleReference(reference); search(reference) }} />}
     {preview && <>
       {/* Devuelta por completo: no hay pasos que seguir; el stepper queda bloqueado con el motivo. */}
       <ProcessStepper steps={settled ? steps.map(step => ({ ...step, status: 'blocked' as const, reason: 'Venta devuelta por completo' })) : steps}

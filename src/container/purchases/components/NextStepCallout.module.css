@@ -1,0 +1,61 @@
+/* Aviso de siguiente paso (NextStepCallout). */
+.callout {
+  align-items: center;
+  background: color-mix(in srgb, var(--color-secondary-blue, #236bfe) 6%, white);
+  border: 1px solid color-mix(in srgb, var(--color-secondary-blue, #236bfe) 25%, white);
+  border-radius: 12px;
+  color: #173c7a;
+  display: flex;
+  font-size: 0.875rem;
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+.callout[data-tone='warning'] {
+  background: color-mix(in srgb, #b45309 8%, white);
+  border-color: color-mix(in srgb, #b45309 30%, white);
+  color: #7c3d06;
+}
+
+.calloutText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.calloutText span {
+  font-size: 0.8125rem;
+}
+
+.calloutAction {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  flex: 0 0 auto;
+  font: inherit;
+  font-weight: 700;
+  padding: 4px 6px;
+  text-decoration: none;
+  white-space: nowrap;
+  width: auto;
+}
+
+.calloutAction:hover {
+  text-decoration: underline;
+}
+
+.calloutAction:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--color-secondary-blue, #236bfe);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .callout {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}

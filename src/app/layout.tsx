@@ -16,6 +16,7 @@ import { ElectronUpdateModal } from '@/components/ElectronUpdateModal'
 import { LoadingProvider } from '@/components/Loader/Context/Context'
 import { Loader } from '@/components/Loader/index'
 import Context from '@/context/Context'
+import { gtmBootScript, gtmContainerId } from '@/utils/analytics/gtm'
 import { VISUAL_PREFERENCES_BOOT_SCRIPT } from '@/utils/preferences/userPreferences'
 import { isWithoutLayout } from '@/utils/routes/layoutlessRoutes'
 
@@ -24,6 +25,9 @@ import ApolloClientProvider from './providers/ApolloProvider'
 import QueryProvider from './providers/QueryProvider'
 
 // Public routes do not render the admin shell or need its component styles.
+// Opcional y fijado al compilar: el POS local no lo define y no contacta a Google Tag Manager.
+const GTM_CONTAINER_ID = gtmContainerId(process.env.NEXT_PUBLIC_GTM_ID)
+
 const MemoLayout = dynamic(
   () => import('@/container/Layout').then(module => module.MemoLayout),
   { loading: () => <Loader /> }
@@ -54,27 +58,13 @@ export default function RootLayout({
   return (
     // Light until the app theme is resolved: no dark flash on public pages.
     <html data-theme='light' lang='es' style={{ colorScheme: 'light' }} suppressHydrationWarning>
-      <Script
-        id='google-tag-manager'
-        strategy='afterInteractive'
-        dangerouslySetInnerHTML={{
-          __html: `
-            (function(w,d,s,l,i){
-              w[l]=w[l]||[];
-              w[l].push({
-                'gtm.start':new Date().getTime(),
-                event:'gtm.js'
-              });
-              var f=d.getElementsByTagName(s)[0],
-              j=d.createElement(s),
-              dl=l!='dataLayer'?'&l='+l:'';
-              j.async=true;
-              j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;
-              f.parentNode.insertBefore(j,f);
-            })(window,document,'script','dataLayer','GTM-59SFH7N');
-          `
-        }}
-      />
+      {GTM_CONTAINER_ID && (
+        <Script
+          dangerouslySetInnerHTML={{ __html: gtmBootScript(GTM_CONTAINER_ID) }}
+          id='google-tag-manager'
+          strategy='afterInteractive'
+        />
+      )}
 
       <head>
         {/* Runtime endpoints (OS-assigned ports) before any app code runs. */}

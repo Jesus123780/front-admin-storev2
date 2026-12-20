@@ -9,7 +9,7 @@ jest.mock('./ReceiptTemplate', () => ({ __esModule: true, default: () => null })
 
 const profile = { widthDots: 384, codePage: 'cp850', codePageId: 2, cut: 'full', cutFeed: 3, autoCut: 'if-missing', drawer: false, raster: 'gs-v0', qr: 'native', kanjiOff: true, dither: 'threshold', threshold: 128 }
 const dev = (name: string, extra: Record<string, unknown> = {}) => ({
-  name, alias: null, transport: 'cups', description: '', protocol: 'escpos', model: null, state: 'ready', reasons: [],
+  name, alias: null, transport: 'cups', removable: true, transient: false, hidden: false, description: '', protocol: 'escpos', model: null, state: 'ready', reasons: [],
   isSystemDefault: false, isConfiguredDefault: false, eligible: true, listed: true, roles: [], configuredKeys: [], provenance: [], profile, ...extra
 })
 let overview: Record<string, unknown> | undefined
@@ -40,6 +40,9 @@ jest.mock('pkg-components', () => ({
     mockButtonLabels.push(String(children))
     return <button disabled={disabled} onClick={onClick} type='button'>{children}</button>
   },
+  AwesomeModal: ({ show, children, onCancel, onConfirm, confirm }: { show: boolean, children: React.ReactNode, onCancel: () => void, onConfirm: () => void, confirm: string }) => show
+    ? <div><button onClick={onCancel} type='button'>Cancelar</button><button onClick={onConfirm} type='button'>{confirm}</button>{children}</div>
+    : null,
   StatusTag: ({ label }: { label: string }) => <span>{label}</span>,
   EmptyData: ({ title, description }: { title?: string, description?: string }) => <div><p>{title}</p><p>{description}</p></div>,
   SettingsPanel: ({ badge, onChange, onReset, readOnly, values, status }: { badge?: string, onChange: (k: string, v: unknown) => void, onReset?: (k: string[]) => void, readOnly?: boolean, values: Record<string, unknown>, status?: Record<string, string | undefined> }) => (
@@ -95,6 +98,64 @@ describe('PrintersSettings', () => {
     render(<PrintersSettings />)
     fireEvent.click(screen.getAllByRole('button', { name: 'Imprimir prueba' })[1])
     await waitFor(() => expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Cola de impresión en pausa', description: expect.stringMatching(/Impresoras y escáneres.*Revisa los trabajos pendientes.*Reanudar/), backgroundColor: 'error' })))
+  })
+  it('clear queue: only printers with pending jobs, asks first and sends the printer name', async () => {
+    mutations.ClearPrinterQueue = jest.fn(async () => ({ data: { clearPrinterQueue: { ...overview!, devices: [dev('Xprinter'), dev('Cocina', { state: 'stopped', pendingJobs: 0 })] } } }))
+    render(<PrintersSettings />)
+    expect(screen.getAllByRole('button', { name: 'Limpiar cola' })).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar cola' }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Se cancelarán los 10 trabajos pendientes de Cocina')
+    expect(mutations.ClearPrinterQueue).not.toHaveBeenCalled()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Limpiar cola' })[1])
+    await waitFor(() => expect(mutations.ClearPrinterQueue).toHaveBeenCalledWith({ variables: { name: 'Cocina' } }))
+    await waitFor(() => expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Cola limpiada', backgroundColor: 'success' })))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+  it('clear queue: cancelling the confirmation sends nothing; without permission the button is disabled; a failure is reported and keeps the dialog', async () => {
+    render(<PrintersSettings />)
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar cola' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(mutations.ClearPrinterQueue).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar cola' }))
+    mutations.ClearPrinterQueue = jest.fn(async () => { throw new Error('boom') })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Limpiar cola' })[1])
+    await waitFor(() => expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ backgroundColor: 'error' })))
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  })
+  it('remove printer: asks first, sends the name, and only for printers installed in the OS', async () => {
+    mutations.RemovePrinter = jest.fn(async () => ({ data: { removePrinter: { ...overview!, devices: [dev('Xprinter')] } } }))
+    overview = { ...overview!, devices: [...(overview!.devices as unknown[]), dev('Red', { transport: 'tcp', removable: false })] as never }
+    render(<PrintersSettings />)
+    expect(screen.getAllByRole('button', { name: 'Eliminar' })).toHaveLength(2)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Eliminar' })[1])
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Se eliminará Cocina')
+    expect(mutations.RemovePrinter).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar impresora' }))
+    await waitFor(() => expect(mutations.RemovePrinter).toHaveBeenCalledWith({ variables: { name: 'Cocina' } }))
+    await waitFor(() => expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Impresora eliminada', backgroundColor: 'success' })))
+  })
+  it('network copy: shows the note, hides it with its name and lists it again from the hidden section', async () => {
+    overview = { ...overview!, devices: [dev('Xprinter', { isSystemDefault: true }), dev('Copia', { transient: true, removable: false })] }
+    mutations.SetPrinterHidden = jest.fn(async () => ({ data: { setPrinterHidden: { ...overview!, devices: [dev('Xprinter'), dev('Copia', { transient: true, removable: false, hidden: true })] } } }))
+    render(<PrintersSettings />)
+    expect(screen.getByText('Copia de red de la impresora original; no se puede eliminar.')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Ocultar' })).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar' }))
+    await waitFor(() => expect(mutations.SetPrinterHidden).toHaveBeenCalledWith({ variables: { name: 'Copia', hidden: true } }))
+  })
+  it('hidden printers are listed apart with a Mostrar action', async () => {
+    overview = { ...overview!, devices: [dev('Xprinter', { isSystemDefault: true }), dev('Copia', { transient: true, removable: false, hidden: true })] }
+    render(<PrintersSettings />)
+    expect(screen.getByText('Impresoras ocultas')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Configurar Copia' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }))
+    await waitFor(() => expect(mutations.SetPrinterHidden).toHaveBeenCalledWith({ variables: { name: 'Copia', hidden: false } }))
+  })
+  it('clear queue is disabled without settings:update', () => {
+    canEdit = false
+    render(<PrintersSettings />)
+    expect(screen.getByRole('button', { name: 'Limpiar cola' })).toBeDisabled()
   })
   it('without settings:update the panels are read-only and test print is disabled', () => {
     canEdit = false

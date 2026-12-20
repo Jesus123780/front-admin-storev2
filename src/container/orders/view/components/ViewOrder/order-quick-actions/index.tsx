@@ -2,9 +2,9 @@
 
 import { useRouter } from 'next/navigation'
 import type { SaleSettlement } from 'npm-pkg-hook'
-import { Icon } from 'pkg-components'
+import { Icon, Tooltip } from 'pkg-components'
 import React, {
-  useCallback, useContext, useEffect, useMemo, useRef, useState
+  useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState
 } from 'react'
 
 import { Context } from '@/context/Context'
@@ -16,7 +16,13 @@ import styles from './order-quick-actions.module.css'
 /** Ancla de la sección "Historial financiero" dentro de la misma página. */
 export const FINANCIAL_HISTORY_ANCHOR = 'order-financial-history'
 
-type Tone = 'default' | 'whatsapp' | 'danger'
+type Tone = 'default' | 'primary' | 'whatsapp' | 'danger'
+
+/** Orden en que las acciones de la barra pasan al menú cuando no caben (la menos frecuente primero). */
+const COLLAPSE_ORDER = ['copy', 'pdf', 'whatsapp', 'refund', 'print']
+/** Ancho reservado para el botón «Más» y el separador de la acción destructiva. */
+const RESERVED_WIDTH = 64
+const ITEM_GAP = 8
 
 interface QuickAction {
   id: string
@@ -131,7 +137,10 @@ export const OrderQuickActions: React.FC<Props> = ({
   }, [handlePrint])
 
   const showHistory = useCallback(() => {
-    document.getElementById(FINANCIAL_HISTORY_ANCHOR)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const card = document.getElementById(FINANCIAL_HISTORY_ANCHOR)
+    // El historial es plegable: se abre antes de llevar al usuario hasta él.
+    card?.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
+    card?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [])
 
   const go = useCallback((path: string) => {
@@ -144,7 +153,14 @@ export const OrderQuickActions: React.FC<Props> = ({
     : fullyRefunded ? 'La venta ya fue devuelta por completo.' : null
 
   const actions = useMemo<QuickAction[]>(() => {
-    const list: QuickAction[] = [
+    const list: QuickAction[] = []
+    if (handlePrint) {
+      list.push({
+        id: 'print', placement: 'bar', title: 'Imprimir', description: 'Envía el ticket a la impresora.',
+        icon: 'IconPrint', shortcut: 'P', tone: 'primary', run: print
+      })
+    }
+    list.push(
       {
         id: 'whatsapp', placement: 'bar', title: 'Enviar por WhatsApp', short: 'WhatsApp',
         description: 'Comparte el comprobante con el cliente.', icon: 'IconWhatsApp', shortcut: 'W', tone: 'whatsapp',
@@ -154,22 +170,14 @@ export const OrderQuickActions: React.FC<Props> = ({
         id: 'pdf', placement: 'bar', title: 'Descargar PDF', short: 'PDF',
         description: 'Guarda el detalle completo de la venta como archivo.', icon: 'IconDownload', shortcut: 'D', busy: downloading,
         run: downloadPdf
-      }
-    ]
-    if (handlePrint) {
-      list.push({
-        id: 'print', placement: 'bar', title: 'Imprimir', description: 'Envía el ticket a la impresora.',
-        icon: 'IconPrint', shortcut: 'P', run: print
-      })
-    }
-    list.push(
+      },
       {
         id: 'copy', placement: 'bar', title: 'Copiar enlace', short: 'Enlace',
         description: 'Link directo a esta orden.', icon: 'IconLink', shortcut: 'L', run: copyLink
       },
       {
         id: 'refund', placement: 'bar', title: 'Devolver productos', short: 'Devolver',
-        description: 'Reembolso total o parcial y ajuste de inventario.', icon: 'IconRefund', shortcut: 'R',
+        description: 'Reembolso total o parcial y ajuste de inventario.', icon: 'IconRefund', shortcut: 'R', tone: 'danger',
         disabledReason: lockedReason, run: () => { go(`/finance/refunds?sale=${code}`) }
       }
     )
@@ -229,46 +237,108 @@ export const OrderQuickActions: React.FC<Props> = ({
     return () => { document.removeEventListener('pointerdown', onPointerDown) }
   }, [menuOpen])
 
+
+  const barIds = actions.filter(action => action.placement === 'bar').map(action => action.id)
+  const barKey = barIds.join('|')
+  const navRef = useRef<HTMLDivElement>(null)
+  /** Ancho de cada acción medido mientras estaba visible; permite decidir sin volver a pintarla. */
+  const widthsRef = useRef(new Map<string, number>())
+  const [collapsed, setCollapsed] = useState<string[]>([])
+
+  // Desbordamiento: las acciones que no caben pasan al menú «Más», siguiendo COLLAPSE_ORDER.
+  useLayoutEffect(() => {
+    const node = navRef.current
+    if (!node || typeof ResizeObserver === 'undefined') { return }
+    const ids = barKey.split('|')
+    const measure = () => {
+      node.querySelectorAll<HTMLElement>('[data-action-id]').forEach(element => {
+        const id = element.dataset.actionId
+        if (id) { widthsRef.current.set(id, element.offsetWidth) }
+      })
+      const widthOf = (id: string) => (widthsRef.current.get(id) ?? 0) + ITEM_GAP
+      const available = node.clientWidth - RESERVED_WIDTH
+      let used = ids.reduce((total, id) => total + widthOf(id), 0)
+      const next: string[] = []
+      for (const id of COLLAPSE_ORDER) {
+        if (used <= available) { break }
+        if (!ids.includes(id)) { continue }
+        used -= widthOf(id)
+        next.push(id)
+      }
+      setCollapsed(previous => (previous.join('|') === next.join('|') ? previous : next))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => { observer.disconnect() }
+  }, [barKey])
+
   if (!pCodeRef) { return null }
 
   const iconColor = (tone?: Tone): string =>
-    tone === 'whatsapp' ? '#ffffff' : tone === 'danger' ? 'var(--color-icons-primary)' : 'var(--color-icons-black)'
+    tone === 'primary'
+      ? 'var(--color-icons-white, #fff)'
+      : tone === 'whatsapp'
+        ? '#25d366'
+        : tone === 'danger' ? 'var(--color-icons-primary)' : 'var(--color-icons-black)'
 
-  const barActions = actions.filter(action => action.placement === 'bar')
-  const moreActions = actions.filter(action => action.placement === 'more')
+  const isUnavailable = (action: QuickAction) => Boolean(action.disabledReason) || Boolean(action.busy)
+  const barActions = actions.filter(action => action.placement === 'bar' && !collapsed.includes(action.id))
+  const overflowActions = actions
+    .filter(action => action.placement === 'bar' && collapsed.includes(action.id))
+    .map(action => ({ ...action, section: 'Acciones' }))
+  const moreActions = [...overflowActions, ...actions.filter(action => action.placement === 'more')]
   const sections = Array.from(new Set(moreActions.map(action => action.section ?? '')))
+  const regular = barActions.filter(action => action.tone !== 'danger')
+  const destructive = barActions.filter(action => action.tone === 'danger')
+
+  const renderBarAction = (action: QuickAction) => {
+    const unavailable = isUnavailable(action)
+    const button = (
+      <button
+        key={action.id}
+        type='button'
+        data-action-id={action.id}
+        className={[styles.action, styles[`tone_${action.tone ?? 'default'}`]].join(' ')}
+        // aria-disabled (no `disabled`) para que siga enfocable y su motivo sea legible con teclado.
+        aria-disabled={unavailable || undefined}
+        aria-busy={action.busy || undefined}
+        title={action.disabledReason ? undefined : `${action.description}${action.shortcut ? ` (tecla ${action.shortcut})` : ''}`}
+        aria-keyshortcuts={action.shortcut}
+        onClick={() => { if (!unavailable) { void action.run() } }}
+      >
+        <Icon icon={action.icon} size={16} color={iconColor(action.tone)} />
+        <span className={styles.actionLabel}>{action.busy ? 'Generando…' : action.short ?? action.title}</span>
+        {action.shortcut && <kbd className={styles.kbd}>{action.shortcut}</kbd>}
+      </button>
+    )
+    return action.disabledReason
+      ? <Tooltip key={action.id} portal position='bottom' text={action.disabledReason}>{button}</Tooltip>
+      : button
+  }
 
   return (
     <nav className={styles.bar} aria-label='Acciones del comprobante'>
-      <div className={styles.barItems}>
-        {barActions.map(action => (
-          <button
-            key={action.id}
-            type='button'
-            className={[styles.chip, styles[`tone_${action.tone ?? 'default'}`]].join(' ')}
-            disabled={Boolean(action.disabledReason) || Boolean(action.busy)}
-            title={`${action.disabledReason ?? action.description}${action.shortcut ? ` (tecla ${action.shortcut})` : ''}`}
-            aria-keyshortcuts={action.shortcut}
-            onClick={() => { void action.run() }}
-          >
-            <span className={styles.chipIcon} aria-hidden='true'>
-              <Icon icon={action.icon} size={16} color={iconColor(action.tone)} />
-            </span>
-            <span>{action.busy ? 'Generando…' : action.short ?? action.title}</span>
-            {action.shortcut && <kbd className={styles.kbd}>{action.shortcut}</kbd>}
-          </button>
-        ))}
+      <div className={styles.barItems} ref={navRef}>
+        <div className={styles.group}>{regular.map(renderBarAction)}</div>
+        {destructive.length > 0 && (
+          <>
+            <span className={styles.divider} aria-hidden='true' />
+            <div className={styles.group}>{destructive.map(renderBarAction)}</div>
+          </>
+        )}
 
         <div className={styles.more} ref={menuRef}>
           <button
             type='button'
-            className={styles.chip}
+            className={[styles.action, styles.moreButton].join(' ')}
             aria-haspopup='menu'
             aria-expanded={menuOpen}
+            aria-label='Más acciones'
+            title='Más acciones'
             onClick={() => { setMenuOpen(open => !open) }}
           >
-            <span>Más acciones</span>
-            <span className={styles.caret} aria-hidden='true'>▾</span>
+            <Icon icon='IconDotsVertical' size={16} color='var(--color-icons-black)' />
           </button>
 
           {menuOpen && (
@@ -282,12 +352,12 @@ export const OrderQuickActions: React.FC<Props> = ({
                       type='button'
                       role='menuitem'
                       className={[styles.menuItem, styles[`tone_${action.tone ?? 'default'}`]].join(' ')}
-                      disabled={Boolean(action.disabledReason)}
+                      disabled={isUnavailable(action)}
                       aria-keyshortcuts={action.shortcut}
-                      onClick={() => { void action.run() }}
+                      onClick={() => { setMenuOpen(false); void action.run() }}
                     >
-                      <span className={styles.chipIcon} aria-hidden='true'>
-                        <Icon icon={action.icon} size={16} color={iconColor(action.tone)} />
+                      <span className={styles.menuIcon} aria-hidden='true'>
+                        <Icon icon={action.icon} size={16} color={action.tone === 'danger' ? 'var(--color-icons-primary)' : action.tone === 'whatsapp' ? '#25d366' : 'var(--color-icons-black)'} />
                       </span>
                       <span className={styles.menuText}>
                         <span className={styles.menuItemTitle}>{action.title}</span>

@@ -29,6 +29,22 @@
 }
 
 /* En modales embebidos el ancho útil depende del contenedor, no del viewport. */
+/* En página, el layout pinta el encabezado (ruta) como hermano previo dentro del área con scroll:
+   con `height: 100%` el formulario sumaba esa altura y la barra de acciones quedaba bajo el pliegue.
+   El contenedor pasa a columna flexible y el formulario toma solo el alto restante. No aplica embebido. */
+:global(*):has(> .food_component:not(.food_component_embedded)) {
+    display: flex;
+    flex-direction: column;
+}
+
+:global(*):has(> .food_component:not(.food_component_embedded)) > * {
+    flex-shrink: 0;
+}
+
+.food_component:not(.food_component_embedded) {
+    flex: 1 1 0;
+}
+
 .food_component_embedded {
     container-type: inline-size;
 }
@@ -40,17 +56,45 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-@container (min-width: 1080px) {
+/* En el modal manda el ancho del contenedor: se anula la distribución por viewport. */
+.food_component_embedded .product_extras {
+    display: flex;
+}
+
+.food_component_embedded .images_card,
+.food_component_embedded .tag_card {
+    grid-area: auto;
+}
+
+/* Tres columnas: imágenes y tag aprovechan el espacio bajo la vista previa. */
+@container (min-width: 1080px) and (max-width: 1479px) {
     .food_component_embedded .product_details {
         grid-template-areas:
-            'form stock side'
-            'form stock extras';
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(220px, 0.72fr);
+            'form   stock  side'
+            'form   stock  tag'
+            'images images tag';
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(240px, 300px);
     }
+
+    .food_component_embedded .product_extras {
+        display: contents;
+    }
+
+    .food_component_embedded .images_card { grid-area: images; }
+    .food_component_embedded .tag_card { grid-area: tag; }
 
     .food_component_embedded .product_side {
         position: static;
     }
+}
+
+/* Cuatro columnas de alto parecido: datos | inventario + códigos | imágenes + tag | vista previa. */
+@container (min-width: 1480px) {
+    .food_component_embedded .product_details {
+        grid-template-areas: 'form stock extras side';
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr) minmax(220px, 280px);
+    }
+
 }
 
 @container (max-width: 640px) {
@@ -167,20 +211,20 @@
 
 /* =========================================================
    PRODUCT DETAILS
-   4 columnas balanceadas: datos | inventario | imagen+códigos | vista previa+tag.
-   Cada columna mide parecido para que todo quepa en una pantalla de escritorio.
+   4 columnas de alto parecido: datos | inventario + códigos | imágenes + tag | vista previa.
+   Cada columna es una pila propia (sin filas compartidas que estiren tarjetas vecinas).
    ========================================================= */
 
 .product_details {
     display: grid;
     grid-template-areas: 'form stock extras side';
     grid-template-columns:
-        minmax(240px, 1fr)
-        minmax(260px, 1fr)
-        minmax(240px, 1fr)
+        minmax(0, 1.25fr)
+        minmax(0, 1fr)
+        minmax(0, 1fr)
         minmax(220px, 280px);
     align-items: start;
-    gap: var(--spacing-md, 0.75rem);
+    gap: var(--spacing-md, 0.75rem) var(--spacing-lg, 1rem);
     width: 100%;
     min-width: 0;
     padding: var(--spacing-md, 0.75rem) var(--spacing-lg, 1rem);
@@ -203,6 +247,7 @@
     box-sizing: border-box;
 }
 
+.product_stock,
 .product_extras,
 .product_side {
     display: flex;
@@ -216,35 +261,17 @@
     top: 0;
 }
 
-.extras_card {
+.collapsible_card {
+    width: 100%;
+    min-width: 0;
+}
+
+/* Cuerpo de las secciones plegables: misma separación interna que el resto del formulario. */
+.card_body {
     display: flex;
     flex-direction: column;
     gap: var(--spacing-sm, 0.5rem);
     min-width: 0;
-    padding: var(--spacing-md, 0.75rem);
-    background-color: var(--color-base-white);
-    border: var(--border-width-xs, 1px) solid var(--color-neutral-gray);
-    border-radius: var(--border-radius-md, 12px);
-    box-sizing: border-box;
-}
-
-.card_header {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-sm, 0.5rem);
-}
-
-.optional_badge {
-    display: inline-flex;
-    align-items: center;
-    margin-left: auto;
-    padding: 0.125rem 0.5rem;
-    border-radius: 999px;
-    background: var(--color-neutral-gray-light, #f2f2f2);
-    color: var(--color-neutral-gray-dark, #555);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    line-height: 1.4;
 }
 
 /* Código de barras + SKU lado a lado cuando hay espacio */
@@ -255,11 +282,6 @@
     min-width: 0;
 }
 
-.field_error {
-    font-size: 0.75rem;
-    line-height: 1.3;
-    color: var(--color-feedback-error-dark, #b42318);
-}
 
 .codes_grid {
     display: grid;
@@ -373,30 +395,30 @@
 
 /* ---------- Breakpoints ---------- */
 
-/* <1440px: tres columnas; imagen/códigos bajo el inventario */
-@media (max-width: 1440px) {
+/* <1700px (≈1480px útiles junto al menú): tres columnas; imágenes y tag bajo la vista previa. */
+@media (min-width: 1025px) and (max-width: 1699px) {
     .product_details {
         grid-template-areas:
-            'form stock side'
-            'form extras side';
+            'form   stock  side'
+            'form   stock  tag'
+            'images images tag';
         grid-template-columns:
-            minmax(240px, 1fr)
-            minmax(260px, 1fr)
-            minmax(220px, 280px);
+            minmax(0, 1.2fr)
+            minmax(0, 1fr)
+            minmax(240px, 300px);
     }
-}
 
-/* Inventario desactivado: su tarjeta queda pequeña, así que comparte columna con
-   imágenes y códigos en lugar de ocupar una columna entera casi vacía. */
-@media (min-width: 1025px) {
-    .product_details[data-stock='off'] {
-        grid-template-areas:
-            'form stock side'
-            'form extras side';
-        grid-template-columns:
-            minmax(240px, 1fr)
-            minmax(260px, 1fr)
-            minmax(220px, 280px);
+    /* Las tarjetas de imágenes y tag se ubican por separado: el tag bajo la vista previa
+       y las imágenes a lo ancho bajo datos e inventario. */
+    .product_extras {
+        display: contents;
+    }
+
+    .images_card { grid-area: images; }
+    .tag_card { grid-area: tag; }
+
+    .product_side {
+        position: static;
     }
 }
 
@@ -405,9 +427,8 @@
     .product_details {
         grid-template-areas:
             'form side'
-            'stock side'
-            'extras extras';
-        grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+            'stock extras';
+        grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
     }
 }
 

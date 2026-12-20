@@ -4,7 +4,9 @@ import Link from 'next/link'
 import {
   type CancelRefundInput, type ConfirmExternalRefundInput, getDateFormatter, getRefundFailure, refundErrorCode, type SaleRefundView
 } from 'npm-pkg-hook'
-import { StatusTag, type StatusTone } from 'pkg-components'
+import {
+ InputHooks, StatusTag, type StatusTone 
+} from 'pkg-components'
 import {
   type RefObject, useEffect, useRef, useState
 } from 'react'
@@ -181,12 +183,19 @@ export function RefundHistory ({ refunds, canConfirm, actorId = null, superAdmin
       </div>}
       {confirmId === refund.id && <div className={styles.inline} ref={stepRef} role='group' aria-label='Confirmar abono'>
         <p className={styles.help}>Confírmalo solo cuando veas el abono en el portal del banco o del datáfono.{superAdmin ? '' : ' Debe hacerlo un supervisor distinto de quien solicitó la devolución.'}</p>
-        <label className={styles.field}>Número de la anulación o transferencia (opcional)
-          <input value={pendingConfirm(refund.id) ?? externalReference} maxLength={200} readOnly={pendingConfirm(refund.id) !== undefined}
-            aria-invalid={referenceError !== null} aria-describedby={referenceError !== null ? 'refund-reference-error' : undefined}
-            onChange={e => { setExternalReference(e.target.value); setReferenceError(null) }} placeholder='Ej.: aprobación del datáfono o comprobante del banco' />
-        </label>
-        {referenceError !== null && <p id='refund-reference-error' role='alert' className={styles.fieldError}>{referenceError}</p>}
+        <div className={styles.field}>
+          <InputHooks
+            aria-label='Número de la anulación o transferencia (opcional)'
+            errorMessage={referenceError ?? ''}
+            maxLength={200}
+            name={`refund-reference-${refund.id}`}
+            onChange={event => { setExternalReference(event.target.value); setReferenceError(null) }}
+            placeholder='Ej.: aprobación del datáfono o comprobante del banco'
+            readOnly={pendingConfirm(refund.id) !== undefined}
+            title='Número de la anulación o transferencia (opcional)'
+            value={pendingConfirm(refund.id) ?? externalReference}
+          />
+        </div>
         {confirmError !== null && <p role='alert' className={styles.fieldError}><strong>{confirmError.title}.</strong> {confirmError.description}</p>}
         <div className={styles.actions}>
           <button type='button' className={styles.primary} disabled={disabled || submitting} aria-busy={submitting} onClick={() => { void confirm(refund.id) }}>{submitting ? 'Confirmando…' : 'Confirmo que el cliente recibió el dinero'}</button>
@@ -194,9 +203,21 @@ export function RefundHistory ({ refunds, canConfirm, actorId = null, superAdmin
         </div>
       </div>}
       {cancelId === refund.id && <div className={styles.inline} ref={stepRef} role='group' aria-label='Cancelar solicitud'>
-        <label className={styles.field}>Motivo de la cancelación
-          <textarea rows={2} maxLength={500} value={pendingCancel(refund.id) ?? cancelReason} readOnly={pendingCancel(refund.id) !== undefined} onChange={e => { setCancelReason(e.target.value) }} placeholder='Por qué se cancela la solicitud pendiente' />
-        </label>
+        <div className={styles.field}>
+          <InputHooks
+            aria-label='Motivo de la cancelación'
+            as='textarea'
+            errorMessage=''
+            maxLength={500}
+            name={`refund-cancel-reason-${refund.id}`}
+            onChange={event => { setCancelReason(event.target.value) }}
+            placeholder='Por qué se cancela la solicitud pendiente'
+            readOnly={pendingCancel(refund.id) !== undefined}
+            rows={2}
+            title='Motivo de la cancelación'
+            value={pendingCancel(refund.id) ?? cancelReason}
+          />
+        </div>
         <button type='button' className={styles.primary} disabled={disabled || !(pendingCancel(refund.id) ?? cancelReason.trim())} onClick={() => { void cancelRefund(refund.id) }}>Confirmar cancelación pendiente</button>
         <button type='button' className={styles.secondary} disabled={disabled} onClick={closeStep}>Volver</button>
       </div>}

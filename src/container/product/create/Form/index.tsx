@@ -4,8 +4,7 @@ import {
   Column,
   getCurrencySymbol,
   InputHooks,
-  NewSelect,
-  Text
+  NewSelect
 } from 'pkg-components'
 import React from 'react'
 
@@ -46,9 +45,9 @@ interface FormProductProps {
 /** El contador del nombre aparece desde el 80 % del límite. */
 const NAME_COUNTER_FROM = Math.floor(NAME_MAX_LENGTH * 0.8)
 
-/** Reserva siempre su renglón: el formulario no salta cuando aparece o desaparece un error. */
+/** Solo ocupa espacio cuando hay un error que mostrar. */
 const FieldError = ({ message }: { message?: string }) => (
-  <span className={styles.field_error} role={message ? 'alert' : undefined}>{message ?? ''}</span>
+  message ? <span className={styles.field_error} role='alert'>{message}</span> : null
 )
 
 /** Datos principales del producto: nombre, precios, categoría y descripción. */
@@ -73,11 +72,15 @@ export const FormProduct = ({
 
   return (
     <Column as='form' className={styles.form} onSubmit={(event: React.FormEvent) => event.preventDefault()}>
+      <div className={styles.row}>
       <div className={styles.field}>
         <InputHooks
+          density='compact'
           aria-label='Nombre del producto'
           tabIndex={0}
-          error={Boolean(fieldErrors.names)}
+          // Un solo mensaje por campo: el de las reglas del formulario (validation.ts),
+          // pintado por el propio input bajo el campo; sin la validación interna duplicada.
+          errorMessage={fieldErrors.names ?? ''}
           maxLength={NAME_MAX_LENGTH}
           name='names'
           onChange={(event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setName(event.target.value)}
@@ -87,42 +90,63 @@ export const FormProduct = ({
           type='text'
           value={names}
         />
-        <div className={styles.field_meta}>
-          <FieldError message={fieldErrors.names} />
-          {/* Contador solo al acercarse al límite: no distrae en nombres normales. */}
-          {names.length >= NAME_COUNTER_FROM && (
-            <span className={styles.counter} data-over={names.length > NAME_MAX_LENGTH || undefined}>
-              {names.length}/{NAME_MAX_LENGTH}
-            </span>
-          )}
-        </div>
+        {/* Contador solo al acercarse al límite: no distrae en nombres normales. */}
+        {names.length >= NAME_COUNTER_FROM && (
+          <span className={styles.counter} data-over={names.length > NAME_MAX_LENGTH || undefined}>
+            {names.length}/{NAME_MAX_LENGTH}
+          </span>
+        )}
+      </div>
+
+      <div className={styles.field}>
+        <NewSelect
+          density='compact'
+          tabIndex={1}
+          action
+          handleClickAction={handleShowCategories}
+          id='carProId'
+          name='carProId'
+          onChange={handleChange}
+          optionName='pName'
+          options={dataCategoriesProducts || []}
+          required={false}
+          title='Categoría (opcional)'
+          value={values?.carProId}
+        />
+      </div>
       </div>
 
       <div className={styles.row}>
         <div className={styles.field}>
           <AmountInput
-            tabIndex={1}
+            density='compact'
+            tabIndex={2}
             allowDecimals
             decimalsLimit={2}
             maxLength={MONEY_MAX_LENGTH}
             label={pricing.priceLabel}
             name='ProPrice'
+            aria-invalid={Boolean(fieldErrors.ProPrice)}
             onValueChange={onAmount('ProPrice')}
             prefix={getCurrencySymbol()}
             value={values?.ProPrice}
           />
-          {pricing.priceHint && <span className={styles.hint}>{pricing.priceHint}</span>}
+          {/* Sin impuestos la sección «Impuesto» ya lo explica: no se repite aquí. */}
+          {pricing.priceHint && pricing.mode !== 'disabled' && <span className={styles.hint}>{pricing.priceHint}</span>}
           <FieldError message={fieldErrors.ProPrice} />
         </div>
 
         <div className={styles.field}>
           <AmountInput
-            tabIndex={2}
+            density='compact'
+            tabIndex={3}
             allowDecimals
             decimalsLimit={2}
             maxLength={MONEY_MAX_LENGTH}
-            label='Precio anterior'
+            label='Precio anterior (descuento)'
+            title='Úsalo solo si el producto tiene descuento'
             name='ProDescuento'
+            aria-invalid={Boolean(fieldErrors.ProDescuento)}
             onValueChange={onAmount('ProDescuento')}
             prefix={getCurrencySymbol()}
             value={values?.ProDescuento}
@@ -130,10 +154,6 @@ export const FormProduct = ({
           <FieldError message={fieldErrors.ProDescuento} />
         </div>
       </div>
-      <Text as='p' size='sm' color='gray-dark'>
-        Usa «Precio anterior» solo si el producto tiene descuento.
-      </Text>
-
       <div className={styles.delivery}>
         <Checkbox
           checked={freeShipping}
@@ -145,12 +165,14 @@ export const FormProduct = ({
         {!freeShipping && (
           <div className={styles.field}>
             <AmountInput
-              tabIndex={3}
+              density='compact'
+              tabIndex={4}
               allowDecimals
               decimalsLimit={2}
               maxLength={MONEY_MAX_LENGTH}
               label='Precio del domicilio'
               name='ValueDelivery'
+              aria-invalid={Boolean(fieldErrors.ValueDelivery)}
               onValueChange={onAmount('ValueDelivery')}
               prefix={getCurrencySymbol()}
               value={values?.ValueDelivery}
@@ -158,23 +180,6 @@ export const FormProduct = ({
             <FieldError message={fieldErrors.ValueDelivery} />
           </div>
         )}
-      </div>
-
-      <div className={styles.field}>
-        <NewSelect
-          tabIndex={4}
-          action
-          handleClickAction={handleShowCategories}
-          id='carProId'
-          name='carProId'
-          onChange={handleChange}
-          optionName='pName'
-          options={dataCategoriesProducts || []}
-          required={false}
-          title='Categoría del producto'
-          value={values?.carProId}
-        />
-        <span className={styles.hint}>Opcional: puedes asignarla o cambiarla después.</span>
       </div>
 
       <ProductTaxSection
@@ -187,8 +192,9 @@ export const FormProduct = ({
 
       <div className={styles.field}>
         <InputHooks
+          density='compact'
           tabIndex={5}
-          error={Boolean(fieldErrors.ProDescription)}
+          errorMessage={fieldErrors.ProDescription ?? ''}
           maxLength={DESCRIPTION_MAX_LENGTH}
           name='ProDescription'
           onChange={handleChange}
@@ -198,7 +204,6 @@ export const FormProduct = ({
           as='textarea'
           value={values?.ProDescription}
         />
-        <FieldError message={fieldErrors.ProDescription} />
       </div>
     </Column>
   )

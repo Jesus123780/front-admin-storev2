@@ -41,6 +41,8 @@ const csv = () => new File(['x'], 'productos.csv', { type: 'text/csv' })
 
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: (name: string) => !deniedOperations.includes(name), storeId: 'store-1' }) }))
 jest.mock('npm-pkg-hook', () => ({
+  // Formateador real de fechas (es-CO, DD/MM/YYYY, Bogotá) en lugar de un doble.
+  getDateFormatter: () => jest.requireActual<{ getDateFormatter: () => unknown }>('pkg-components/hooks/useDateFormatter').getDateFormatter(),
   PRODUCT_IMPORT_EXTENSIONS: ['.xlsx', '.xls', '.csv'],
   PRODUCT_IMPORT_DRAFT_STATUSES: ['PENDING', 'VALIDATING'],
   PRODUCT_IMPORT_FIELDS: [{ key: 'name', label: 'Nombre', required: true }, { key: 'salePrice', label: 'Precio de venta', required: false }, { key: 'quantity', label: 'Cantidad', required: false }],
@@ -158,7 +160,7 @@ describe('Asistente de importación: archivo', () => {
       rows: [{ rowNumber: 2, name: 'Arroz' }, { rowNumber: 3, name: 'Leche' }],
       replaceJobId: null
     }))
-    expect(await screen.findByRole('button', { name: /Nuevos/ })).toBeInTheDocument()
+    expect(await screen.findByRole('radio', { name: /Nuevos/ })).toBeInTheDocument()
     expect(tab(/Revisar productos/)).toHaveAttribute('aria-current', 'step')
     expect(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}')).toMatchObject({ jobId: 'job-1', step: 1, idempotencyKey: 'key:productos.csv:name|salePrice', mapping: ['name', 'salePrice'] })
 
@@ -196,10 +198,10 @@ describe('Asistente de importación: revisar', () => {
   it('las tarjetas filtran en el servidor y la búsqueda espera antes de consultar', async () => {
     openReview()
     expect(listRows).toHaveBeenLastCalledWith({}, { limit: 50, offset: 0 })
-    fireEvent.click(screen.getByRole('button', { name: /Con errores/ }))
-    expect(screen.getByRole('button', { name: /Con errores/ })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('radio', { name: /Con errores/ }))
+    expect(screen.getByRole('radio', { name: /Con errores/ })).toHaveAttribute('aria-checked', 'true')
     expect(listRows).toHaveBeenLastCalledWith({ issueLevel: 'ERROR' }, { limit: 50, offset: 0 })
-    fireEvent.click(screen.getByRole('button', { name: /Por decidir/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Por decidir/ }))
     expect(listRows).toHaveBeenLastCalledWith({ state: 'NEEDS_DECISION' }, { limit: 50, offset: 0 })
 
     fireEvent.change(screen.getByLabelText('Buscar por nombre o código'), { target: { value: ' arroz ' } })
@@ -214,9 +216,13 @@ describe('Asistente de importación: revisar', () => {
     fireEvent.blur(name)
     await waitFor(() => expect(updateRows).toHaveBeenCalledWith('job-1', [{ id: 'row-1', name: 'Arroz integral' }]))
     expect(await screen.findByText('Cambio guardado.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Precio, fila 2')).toHaveAttribute('aria-invalid', 'true')
+    // El problema se marca en la celda y en una sola línea del estado, sin párrafos en la fila.
+    expect(screen.getByRole('button', { name: 'Precio, fila 2. Falta el precio de venta.' })).toBeInTheDocument()
     expect(screen.getByText('Falta el precio de venta.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Corregir' }))
+    expect(screen.getByLabelText('Precio, fila 2')).toHaveAttribute('aria-invalid', 'true')
 
+    fireEvent.click(screen.getByRole('button', { name: 'Cantidad, fila 2' }))
     const quantity = screen.getByLabelText('Cantidad, fila 2')
     fireEvent.change(quantity, { target: { value: '2,5' } })
     fireEvent.keyDown(quantity, { key: 'Enter' })
@@ -227,12 +233,14 @@ describe('Asistente de importación: revisar', () => {
     expect(updateRows).toHaveBeenCalledTimes(2)
 
     // Vaciar una celda pide dejar el campo sin valor; no envía texto vacío.
+    fireEvent.click(screen.getByRole('button', { name: 'Costo, fila 2' }))
     const cost = screen.getByLabelText('Costo, fila 2')
     fireEvent.change(cost, { target: { value: '' } })
     fireEvent.blur(cost)
     await waitFor(() => expect(updateRows).toHaveBeenLastCalledWith('job-1', [{ id: 'row-1', clearFields: ['unitCost'] }]))
-    fireEvent.change(quantity, { target: { value: '' } })
-    fireEvent.keyDown(quantity, { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: 'Cantidad, fila 2' }))
+    fireEvent.change(screen.getByLabelText('Cantidad, fila 2'), { target: { value: '' } })
+    fireEvent.keyDown(screen.getByLabelText('Cantidad, fila 2'), { key: 'Enter' })
     await waitFor(() => expect(updateRows).toHaveBeenLastCalledWith('job-1', [{ id: 'row-1', clearFields: ['quantity'] }]))
   })
 
@@ -253,6 +261,8 @@ describe('Asistente de importación: revisar', () => {
     await waitFor(() => expect(updateRows).toHaveBeenLastCalledWith('job-1', [{ id: 'row-2', action: 'UPDATE', stockMode: 'PURCHASE' }]))
     fireEvent.change(screen.getByLabelText('Qué hacer, fila 3'), { target: { value: 'data' } })
     await waitFor(() => expect(updateRows).toHaveBeenLastCalledWith('job-1', [{ id: 'row-2', action: 'UPDATE', stockMode: 'NONE', updateFields: ['SALE_PRICE'] }]))
+    // Las opciones avanzadas del existente están en el detalle de la fila.
+    fireEvent.click(screen.getByRole('button', { name: 'Ver detalle, fila 3' }))
     fireEvent.change(screen.getByLabelText('Cómo contar la cantidad, fila 3'), { target: { value: 'SET' } })
     await waitFor(() => expect(updateRows).toHaveBeenLastCalledWith('job-1', [{ id: 'row-2', quantityMode: 'SET' }]))
 
@@ -265,7 +275,7 @@ describe('Asistente de importación: revisar', () => {
   it('la acción masiva se confirma y envía el patch con el filtro activo', async () => {
     openReview()
     expect(screen.queryByRole('group', { name: 'Acciones para las filas del filtro' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Existentes/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Existentes/ }))
     const bulk = screen.getByRole('group', { name: 'Acciones para las filas del filtro' })
     fireEvent.click(within(bulk).getByRole('button', { name: 'Actualizar existencias' }))
     expect(bulkUpdate).not.toHaveBeenCalled()
@@ -281,12 +291,13 @@ describe('Asistente de importación: revisar', () => {
     counts = { BLOCKED: 2, NEEDS_DECISION: 1 }
     const view = openReview()
     expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled()
-    expect(screen.getByText('Para continuar, corrige u omite 2 filas con errores y 1 fila por decidir.')).toBeInTheDocument()
+    expect(screen.getByText('3 productos necesitan revisión')).toBeInTheDocument()
+    expect(screen.getByText('Para continuar corrige u omite 2 productos con errores y decide 1 coincidencia')).toBeInTheDocument()
     fireEvent.click(tab(/Categorías y proveedores/))
-    expect(screen.getByText('Antes de continuar corrige u omite las filas con errores o por decidir.')).toBeInTheDocument()
+    expect(screen.getByText('Antes de continuar corrige u omite los productos con errores y elige las coincidencias pendientes del paso 2.')).toBeInTheDocument()
     expect(tab(/Revisar productos/)).toHaveAttribute('aria-current', 'step')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Omitir las filas con errores' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Omitir 2 con errores' }))
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
     await waitFor(() => expect(bulkUpdate).toHaveBeenCalledWith('job-1', { action: 'SKIP', filter: { state: 'BLOCKED' } }))
 
@@ -310,7 +321,7 @@ describe('Asistente de importación: reanudar', () => {
     const first = render(<ProductImportWizard />)
     await chooseFile()
     fireEvent.click(screen.getByRole('button', { name: 'Cargar y revisar' }))
-    await screen.findByRole('button', { name: /Nuevos/ })
+    await screen.findByRole('radio', { name: /Nuevos/ })
     first.unmount()
 
     render(<ProductImportWizard />)

@@ -79,6 +79,8 @@ import { useCatalogReference } from '../orders/catalog-reference/useCatalogRefer
 import { useDevServerStatus } from '../orders/view/hooks'
 import { MerchantLevelHeader } from '../rewards/MerchantLevelHeader'
 import { RewardsCelebrationHost } from '../rewards/RewardsCelebrationHost'
+import { SetupRedirect } from '../setup/SetupRedirect'
+import { clearSetupRedirectFlags } from '../setup/steps'
 import { AccessGuard, START_PAGE_FLAG } from './AccessGuard'
 import { AccessSync } from './AccessSync'
 import { buildAsideBadges } from './asideBadges'
@@ -93,6 +95,7 @@ import { StoreMembershipCheck } from './StoreMembershipCheck'
 import { StoreSwitcher } from './StoreSwitcher'
 import styles from './styles.module.css'
 import { useNumberLocaleSync } from './useNumberLocaleSync'
+import { usePurchaseAttention } from './usePurchaseAttention'
 import { UserPreferencesSync } from './UserPreferencesSync'
 import { INVITATIONS_OPTION, useStoreSwitch } from './useStoreSwitch'
 import WhatsAppMessageListener from './WhatsAppMessageListener'
@@ -460,6 +463,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // The next sign-in (maybe another employee) must apply its own start page.
   const onClickLogout = useCallback(async (params?: Parameters<typeof logout>[0]) => {
     try { window.sessionStorage.removeItem(START_PAGE_FLAG) } catch { /* storage unavailable */ }
+    try { clearSetupRedirectFlags(window.sessionStorage) } catch { /* storage unavailable */ }
     await logout(params)
   }, [logout])
 
@@ -558,9 +562,12 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   //   financiera (useFinancialRealtime), que se monta solo si canSeeFinance. Sin ese
   //   permiso queda con el valor del montaje y no se reinicia al cambiar de día;
   // - notificaciones: según el permiso del navegador (userConsent).
+  // - compras: órdenes por aprobar/recibir, recepciones por facturar y facturas vencidas o por vencer
+  //   (permiso purchases:read, el mismo que exigen esas consultas); se refrescan al navegar en /purchases.
+  const purchaseAttention = usePurchaseAttention({ skip: !idStore || !canAccess('purchases', 'read'), pathname })
   const asideBadges = useMemo<AsideBadges>(() => buildAsideBadges({
-    canSeeOrders, countOrders, canSeeSales, salesCount: count, canSeeNotifications, pushNotificationSupported, userConsent
-  }), [canSeeOrders, countOrders, canSeeSales, count, canSeeNotifications, pushNotificationSupported, userConsent])
+    canSeeOrders, countOrders, canSeeSales, salesCount: count, canSeeNotifications, pushNotificationSupported, userConsent, purchases: purchaseAttention
+  }), [canSeeOrders, countOrders, canSeeSales, count, canSeeNotifications, pushNotificationSupported, userConsent, purchaseAttention])
 
   const client = useApolloClient()
 
@@ -1112,6 +1119,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           <PosEmbedProvider>
           <TableChargeProvider openPos={openPosForTable}>
           <AccessSync idStore={idStore} />
+          {idStore && <SetupRedirect idStore={idStore} />}
           <UserPreferencesSync />
           {idStore && <WhatsAppMessageListener idStore={idStore} />}
           {idStore && <RewardsCelebrationHost storeId={idStore} paused={salesOpen} />}

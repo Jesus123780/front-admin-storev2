@@ -1,4 +1,4 @@
-import { formatExactMoney } from 'pkg-components'
+import { formatExactMoney, type StatusTone } from 'pkg-components'
 
 /**
  * Formats the exact decimal strings sent by the backend ("-12345.60") with the
@@ -13,14 +13,42 @@ export function formatMoney (value: string | null | undefined): string {
 /** True when an exact decimal string is zero. */
 export const isZero = (value: string | null | undefined): boolean => !value || /^-?0+(\.0+)?$/.test(value)
 
+/** Todos los orígenes que hoy contabiliza el backend (sourceType de journal_entries). */
 export const SOURCE_LABEL: Record<string, string> = {
   SALE_PAYMENT: 'Venta',
+  SALE_COST: 'Costo de venta',
   REFUND_PAYMENT: 'Devolución',
+  REFUND_COST: 'Costo de devolución',
+  PENDING_SALE_LINE: 'Venta pendiente',
+  TABLE_SESSION_ITEM: 'Consumo en mesa',
   CASH_MOVEMENT: 'Movimiento de caja',
   CASH_OPENING: 'Apertura de caja',
   CASH_CLOSING_VARIANCE: 'Diferencia al cierre',
+  INVENTORY_VALUATION: 'Valoración de inventario',
+  ADJUSTMENT: 'Ajuste de inventario',
+  PURCHASE_RECEIPT: 'Recepción de mercancía',
+  PURCHASE_RETURN: 'Devolución a proveedor',
+  SUPPLIER_INVOICE: 'Factura de proveedor',
+  SUPPLIER_CREDIT_NOTE: 'Nota crédito de proveedor',
+  SUPPLIER_PAYMENT: 'Pago a proveedor',
+  ADVANCE_APPLICATION: 'Aplicación de anticipo',
+  EXPENSE_DOCUMENT: 'Gasto',
+  EXPENSE_PAYMENT: 'Pago de gasto',
   REVERSAL: 'Reversión'
 }
+
+export const sourceLabel = (sourceType: string): string => SOURCE_LABEL[sourceType] ?? sourceType
+
+/** "2026-12-18" → fecha local sin desfase de zona horaria; null si no es una fecha de calendario. */
+export const calendarDay = (value: string | null | undefined): Date | null => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? '')
+  if (!match) {return null}
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+export const toCalendarDay = (date: Date): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
 export const ACCOUNT_TYPE_LABEL: Record<string, string> = {
   ASSET: 'Activo',
@@ -73,4 +101,57 @@ export function currentMonth (): { from: string, to: string } {
   const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
   const prefix = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`
   return { from: `${prefix}-01`, to: `${prefix}-${pad(last)}` }
+}
+
+const ZERO = BigInt(0)
+const HUNDRED = BigInt(100)
+
+/** "1234.5" → 123450 (centavos). Lanza si no es un decimal exacto de hasta dos cifras. */
+const toMinor = (value: string): bigint => {
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim())
+  if (!match) {throw new Error(`Monto inválido: ${value}`)}
+  const minor = BigInt(match[2]) * HUNDRED + BigInt((match[3] ?? '').padEnd(2, '0'))
+  return match[1] === '-' ? -minor : minor
+}
+
+/** a − b sobre el texto exacto (sin coma flotante), como decimal con dos cifras. null si algún monto no es exacto. */
+export const subtractExact = (a: string, b: string): string | null => {
+  try {
+    const diff = toMinor(a) - toMinor(b)
+    const abs = diff < ZERO ? -diff : diff
+    return `${diff < ZERO ? '-' : ''}${abs / HUNDRED}.${String(abs % HUNDRED).padStart(2, '0')}`
+  } catch {
+    return null
+  }
+}
+
+/** Un asiento revertido sigue en el diario; su reversión es otro asiento. */
+export const entryStatus = (entry: { reversedBy?: string | null, reversalOf?: string | null }): { label: string, tone: StatusTone } => entry.reversedBy
+  ? { label: 'Revertido', tone: 'expired' }
+  : entry.reversalOf
+    ? { label: 'Reversión', tone: 'review' }
+    : { label: 'Contabilizado', tone: 'success' }
+
+/**
+ * Props de CounterAnimation (pkg-components), con la misma configuración que «Ventas del día». Los centavos solo
+ * se muestran si el monto los tiene, para que un total contable nunca aparezca redondeado. El texto accesible lleva
+ * el decimal exacto del backend; null → «—», nunca un cero inventado.
+ */
+export const moneyCounter = (amount: string | null) => {
+  const digits = amount !== null && /\.\d*[1-9]/.test(amount) ? 2 : 0
+  return {
+    animated: true,
+    animation: 'reel' as const,
+    ariaValueText: amount === null ? 'Sin importe' : formatMoney(amount),
+    direction: 'decrease' as const,
+    duration: 900,
+    formatStyle: 'currency' as const,
+    invalidValue: '—',
+    maximumFractionDigits: digits,
+    minimumFractionDigits: digits,
+    number: amount === null ? Number.NaN : Number(amount),
+    size: '24px',
+    stagger: 45,
+    tone: 'neutral' as const
+  }
 }

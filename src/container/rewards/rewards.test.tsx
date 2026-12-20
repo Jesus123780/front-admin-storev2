@@ -18,6 +18,8 @@ const mockGrants = jest.fn()
 const mockProfile = jest.fn()
 
 jest.mock('npm-pkg-hook', () => ({
+  // Formateador real de fechas (es-CO, DD/MM/YYYY, Bogotá) en lugar de un doble.
+  getDateFormatter: () => jest.requireActual<{ getDateFormatter: () => unknown }>('pkg-components/hooks/useDateFormatter').getDateFormatter(),
   useMerchantRewardsProfile: () => mockProfile(),
   useRewardsOverview: () => mockOverview(),
   useRewardsProgress: (...args: unknown[]) => mockProgress(...args),
@@ -39,6 +41,7 @@ jest.mock('pkg-components/stories/atoms/NumberFormat', () => ({
   NumberFormat: ({ value }: { value: bigint }) => <span>{String(value)}</span>
 }))
 jest.mock('pkg-components', () => ({
+  useDateFormatter: () => jest.requireActual<{ getDateFormatter: () => unknown }>('pkg-components/hooks/useDateFormatter').getDateFormatter(),
   isFeatureUsable: (state: string) => ['UNLOCKED', 'NOT_GATED', 'PROVISIONAL', 'GRACE_PERIOD'].includes(state),
   FeatureEligibilityNotice: ({ feature }: { feature: { state: string } }) => feature.state === 'GRACE_PERIOD' ? <p role='status'>período de gracia</p> : null,
   Icon: () => null,

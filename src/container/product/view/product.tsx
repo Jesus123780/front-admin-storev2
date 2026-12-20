@@ -3,6 +3,7 @@
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import {
+  getDateFormatter,
   timeSuggestions,
   useAvailableProductDays,
   useCategoriesProduct,
@@ -121,10 +122,7 @@ const present = (value: unknown): boolean => value !== null && value !== undefin
 
 const formatDate = (value?: string | number | null): string | null => {
   if (value === null || value === undefined || value === '') {return null}
-  const date = new Date(Number.isFinite(Number(value)) ? Number(value) : String(value))
-  if (Number.isNaN(date.getTime())) {return String(value)}
-
-  return date.toLocaleString('es-CO', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return getDateFormatter().formatDateTime(value, { fallback: String(value) })
 }
 
 /**

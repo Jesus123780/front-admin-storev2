@@ -1,383 +1,246 @@
 'use client'
 
-import {
-  type ProductImportBulkPatch, type ProductImportDocument, type ProductImportDocumentInput, type ProductImportJobPayload, type ProductImportRow,
-  type ProductImportRowFilter, SUPPLIER_DOC_KIND_LABEL, useProductImportMutations, useProductImportRows, useTaxCategories
-} from 'npm-pkg-hook'
-import {
-  Button, formatNumber, InputDate, InputHooks, StatusTag, Text
-} from 'pkg-components'
-import {
- useEffect, useId, useMemo, useState 
-} from 'react'
+import { useTaxCategories } from 'npm-pkg-hook'
+import { Button, Text } from 'pkg-components'
+import { useState } from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
+import { DESTINATION_OPTIONS } from '../../purchases/invoices/register/invoice-draft'
 import { canManageProductTax } from '../tax/ProductTaxSection'
 import {
-  AdjustReasonField, CompactSelect, ConfirmAction, EmptyState, isExistingRow, Money, type Option, PAGE_SIZE, Pager, type PendingAction, percentText,
-  rowsText, type SaveRow, StepFooter
+  CompactSelect, type Option, Pager, productsText, StepFooter
 } from './shared'
 import type { WizardStepProps } from './steps'
+import { BulkConfirm, EntryOrigin } from './stock/EntryOrigin'
+import { InvoiceSection, toDocumentInput } from './stock/InvoiceSection'
+import { type EntryMode, isEntryMode } from './stock/model'
+import stock from './stock/stock.module.css'
+import { StockFilters } from './stock/StockFilters'
+import { type OverviewMetric, StockOverview } from './stock/StockOverview'
+import { StockTable } from './stock/StockTable'
+import { MAX_SELECTION, useStockStep } from './stock/useStockStep'
 import styles from './styles.module.css'
 
-type EntryMode = 'NONE' | 'OPENING' | 'PURCHASE'
-interface InvoiceGroup { key: string, supplierId: string | null, supplierName: string | null, rowIds: string[] }
+export { invoiceKey } from './stock/InvoiceSection'
 
-const ALL = 'all'
-const ENTRY_OPTIONS: Option[] = [
-  { value: 'NONE', label: 'Solo agregar al catálogo' },
-  { value: 'OPENING', label: 'Ya tengo estas unidades' },
-  { value: 'PURCHASE', label: 'Las compré a un proveedor' }
-]
-const ENTRY_HELP: ReadonlyArray<{ title: string, text: string }> = [
-  { title: 'Solo agregar al catálogo', text: 'El producto queda creado sin existencias. Úsalo si todavía no tienes la mercancía.' },
-  { title: 'Ya tengo estas unidades', text: 'Es mercancía que ya está en tu negocio. Entra como inventario inicial con su costo, sin proveedor ni deuda.' },
-  { title: 'Las compré a un proveedor', text: 'Registra la compra con su factura: entra la mercancía y queda la cuenta por pagar al proveedor.' }
-]
-const QUANTITY_OPTIONS: Option[] = [
-  { value: 'ADD', label: 'Sumar a lo que hay' },
-  { value: 'SET', label: 'Dejar en esta cantidad' }
-]
-const DOC_KIND_OPTIONS: Option[] = Object.entries(SUPPLIER_DOC_KIND_LABEL).map(([value, label]) => ({ value, label }))
-const isEntryMode = (value: string): value is EntryMode => value === 'NONE' || value === 'OPENING' || value === 'PURCHASE'
-const distinct = (values: Array<string | null>): string[] => [...new Set(values.filter((value): value is string => Boolean(value)))].sort((a, b) => a.localeCompare(b))
-const toDocumentInput = (document: ProductImportDocument): ProductImportDocumentInput => ({
-  key: document.key, supplierId: document.supplierId, docKind: document.docKind, docPrefix: document.docPrefix, docNumber: document.docNumber,
-  issueDate: document.issueDate, dueDate: document.dueDate
-})
-/** Estable por proveedor y número: volver a guardar la misma factura no crea otra. */
-export const invoiceKey = (supplierId: string, prefix: string, number: string): string => `${supplierId}:${`${prefix}${number}`.replace(/\s+/g, '').toUpperCase()}`
-const dateOf = (value: string): Date | null => value ? new Date(`${value}T12:00:00`) : null
+const BULK_DESTINATIONS = DESTINATION_OPTIONS.map(option => ({ value: option.value, label: option.label }))
 
-const InvoiceForm = ({ group, documents, disabled, onSave, onUse }: {
-  group: InvoiceGroup, documents: ProductImportDocument[], disabled: boolean,
-  onSave: (document: ProductImportDocumentInput) => void, onUse: (documentKey: string) => void
-}) => {
-  const id = useId()
-  const [docKind, setDocKind] = useState(DOC_KIND_OPTIONS[0]?.value ?? '')
-  const [prefix, setPrefix] = useState('')
-  const [number, setNumber] = useState('')
-  const [issueDate, setIssueDate] = useState('')
-  const [dueDate, setDueDate] = useState('')
-  const name = group.supplierName ?? 'este proveedor'
-  const existing: Option[] = documents.filter(document => document.supplierId === group.supplierId).map(document => ({ value: document.key, label: `${document.docPrefix ?? ''}${document.docNumber} · ${document.issueDate}` }))
-  const dueInvalid = dueDate !== '' && issueDate !== '' && dueDate < issueDate
-  const ready = docKind !== '' && number.trim() !== '' && issueDate !== '' && !dueInvalid
-
-  if (!group.supplierId) {
-    return (
-      <li className={styles.sectionCard}>
-        <Text weight='bold'>{group.supplierName ? `«${group.supplierName}»` : 'Productos sin proveedor'}</Text>
-        <Text size='sm'>Para registrar una compra estos productos necesitan un proveedor de tu comercio. Asócialo en el paso 3 o elige otra forma de entrada.</Text>
-      </li>
-    )
-  }
-  return (
-    <li className={styles.sectionCard}>
-      <div className={styles.stack}>
-        <Text weight='bold'>Factura de {name}</Text>
-        <Text color='gray-dark' size='sm'>Se pide una sola vez y se usa para todos los productos comprados a este proveedor.</Text>
-      </div>
-      {existing.length > 0 && (
-        <div className={styles.fieldRow}>
-          <CompactSelect disabled={disabled} label={`Usar una factura ya registrada de ${name}`} options={existing} value='' onChange={onUse} />
-        </div>
-      )}
-      <div className={styles.fieldRow}>
-        <CompactSelect disabled={disabled} label={`Tipo de documento, ${name}`} options={DOC_KIND_OPTIONS} value={docKind} onChange={setDocKind} />
-        <InputHooks aria-label={`Prefijo, ${name}`} disabled={disabled} maxLength={10} name={`${id}-prefix`} title='Prefijo (opcional)' value={prefix} onChange={event => setPrefix(event.target.value)} />
-        <InputHooks aria-label={`Número de factura, ${name}`} disabled={disabled} maxLength={30} name={`${id}-number`} required title='Número' value={number} onChange={event => setNumber(event.target.value)} />
-      </div>
-      <div className={styles.fieldRow}>
-        <InputDate date={dateOf(issueDate)} disabled={disabled} floating id={`${id}-issue`} label='Fecha de emisión' maxDate={new Date()} onChange={value => setIssueDate(value.toLocaleDateString('sv-SE'))} />
-        <InputDate date={dateOf(dueDate)} disabled={disabled} floating id={`${id}-due`} label='Vencimiento (opcional)' showClearButton onChange={value => setDueDate(value.toLocaleDateString('sv-SE'))} onCleanValue={() => setDueDate('')} />
-        <div>
-          <Button
-            disabled={disabled || !ready}
-            primary
-            type='button'
-            onClick={() => onSave({
-              key: invoiceKey(group.supplierId ?? '', prefix.trim(), number.trim()), supplierId: group.supplierId ?? '', docKind, docPrefix: prefix.trim() || null,
-              docNumber: number.trim(), issueDate, dueDate: dueDate || null
-            })}
-          >
-            Guardar factura
-          </Button>
-        </div>
-      </div>
-      {dueInvalid && <Text className={styles.cellError} role='alert' size='sm'>El vencimiento no puede ser anterior a la fecha de emisión.</Text>}
-    </li>
-  )
-}
-
-const EntryCell = ({ row, documents, disabled, onSave }: { row: ProductImportRow, documents: ProductImportDocument[], disabled: boolean, onSave: SaveRow }) => {
-  const existing = isExistingRow(row)
-  const document = documents.find(item => item.key === row.documentKey)
-  return (
-    <div className={styles.decision}>
-      <CompactSelect
-        disabled={disabled}
-        label={`Forma de entrada, fila ${row.rowNumber}`}
-        options={ENTRY_OPTIONS}
-        value={row.stockMode === 'ADJUST' ? '' : row.stockMode}
-        onChange={value => { if (isEntryMode(value)) {void onSave({ id: row.id, stockMode: value })} }}
-      />
-      {existing && row.stockMode !== 'NONE' && row.stockMode !== 'PURCHASE' && (
-        <CompactSelect
-          disabled={disabled}
-          label={`Cómo contar la cantidad, fila ${row.rowNumber}`}
-          options={QUANTITY_OPTIONS}
-          value={row.quantityMode}
-          onChange={value => { void onSave({ id: row.id, quantityMode: value === 'SET' ? 'SET' : 'ADD' }) }}
-        />
-      )}
-      {row.stockMode === 'ADJUST' && <Text size='sm'>Quedarán menos unidades de las que hay: es una baja de existencias.</Text>}
-      {(row.stockMode === 'ADJUST' || Boolean(row.adjustReason)) && <AdjustReasonField disabled={disabled} row={row} onSave={onSave} />}
-      {row.stockMode === 'PURCHASE' && (
-        <Text color='gray-dark' size='sm'>{document ? `Factura ${document.docPrefix ?? ''}${document.docNumber}` : 'Falta la factura de compra.'}</Text>
-      )}
-      {existing && row.currentStock !== null && (
-        <Text color='gray-dark' size='sm'>Hay {formatNumber(row.currentStock)}{row.resultingStock !== null ? ` · quedarán ${formatNumber(row.resultingStock)}` : ''}</Text>
-      )}
-    </div>
-  )
-}
+const groupKeyOf = (supplierId: string | null, supplier: string | null) => supplierId ?? `name:${supplier ?? ''}`
 
 /** Paso 4: origen de la mercancía, facturas de compra e impuestos. */
-export const StockStep = ({ jobId, job, canEdit, blockedRows, decisionRows, onBack, onNext }: WizardStepProps) => {
+export const StockStep = ({ jobId, job, summary, canEdit, blockedRows, decisionRows, onBack, onNext }: WizardStepProps) => {
   const access = useAccess()
   const canTax = canManageProductTax(access)
-  const mutations = useProductImportMutations()
   const { categories: taxCategories = [] } = useTaxCategories({ skip: !canTax }) ?? {}
-  const [onlyMissing, setOnlyMissing] = useState(false)
-  const [supplier, setSupplier] = useState(ALL)
-  const [category, setCategory] = useState(ALL)
-  const [page, setPage] = useState(0)
-  const [pending, setPending] = useState<PendingAction | null>(null)
+  const state = useStockStep(jobId, summary?.skippedRows ?? 0)
   const [bulkTax, setBulkTax] = useState('')
-  const [feedback, setFeedback] = useState('')
-  const [failure, setFailure] = useState('')
+  const [bulkPurchaseTax, setBulkPurchaseTax] = useState('')
+  const [bulkDestination, setBulkDestination] = useState('')
+  const [openInvoice, setOpenInvoice] = useState<string | null>(null)
 
-  const filter = useMemo<ProductImportRowFilter>(() => ({
-    ...(onlyMissing ? { state: 'NEEDS_DECISION' as const } : {}),
-    ...(supplier !== ALL ? { supplier } : {}),
-    ...(category !== ALL ? { category } : {})
-  }), [category, onlyMissing, supplier])
-  const list = useProductImportRows(jobId, filter, { limit: PAGE_SIZE, offset: page * PAGE_SIZE })
-  const totalPages = Math.max(1, Math.ceil(list.total / PAGE_SIZE))
-  useEffect(() => {
-    if (!list.loading && !list.errorMessage && page > totalPages - 1) {setPage(totalPages - 1)}
-  }, [list.loading, list.errorMessage, page, totalPages])
-
+  const { list, selection } = state
   const documents = job?.documents ?? []
-  const rows = list.items
-  const disabled = !canEdit || mutations.saving
-  const narrowed = onlyMissing || supplier !== ALL || category !== ALL
-  const supplierOptions: Option[] = [{ value: ALL, label: 'Todos los proveedores' }, ...distinct([...rows.map(row => row.supplier), supplier === ALL ? null : supplier]).map(value => ({ value, label: value }))]
-  const categoryOptions: Option[] = [{ value: ALL, label: 'Todas las categorías' }, ...distinct([...rows.map(row => row.category), category === ALL ? null : category]).map(value => ({ value, label: value }))]
+  const disabled = !canEdit || state.saving
   const taxOptions: Option[] = taxCategories.map(tax => ({ value: tax.code, label: tax.label }))
-  const invoiceGroups = useMemo(() => {
-    const groups = new Map<string, InvoiceGroup>()
-    for (const row of rows) {
-      if (row.stockMode !== 'PURCHASE' || row.documentKey || row.action === 'SKIP') {continue}
-      const key = row.supplierId ?? `name:${row.supplier ?? ''}`
-      const group = groups.get(key) ?? { key, supplierId: row.supplierId, supplierName: row.supplier, rowIds: [] }
-      group.rowIds.push(row.id)
-      groups.set(key, group)
-    }
-    return [...groups.values()]
-  }, [rows])
-
-  const report = (result: ProductImportJobPayload, done: string): boolean => {
-    setFeedback(result.success ? done : '')
-    setFailure(result.success ? '' : result.message || 'No se pudo guardar el cambio. Inténtalo de nuevo.')
-    return result.success
-  }
-  const saveRow: SaveRow = async patch => jobId ? report(await mutations.updateProductImportRows(jobId, [patch]), 'Cambio guardado.') : false
-  const askBulk = (label: string, patch: Omit<ProductImportBulkPatch, 'filter'>) => {
-    if (!jobId) {return}
-    setPending({ label, rows: list.total, run: async () => { report(await mutations.bulkUpdateProductImportRows(jobId, { ...patch, filter }), `«${label}» se aplicó a ${rowsText(list.total)}.`) } })
-  }
-  const assignInvoice = async (group: InvoiceGroup, documentKey: string) => {
-    if (!jobId) {return}
-    // Con nombre de proveedor el cambio cubre todas sus filas, no solo las de esta página.
-    const result = group.supplierName
-      ? await mutations.bulkUpdateProductImportRows(jobId, { filter: { supplier: group.supplierName }, documentKey })
-      : await mutations.updateProductImportRows(jobId, group.rowIds.map(id => ({ id, documentKey })))
-    report(result, 'Factura guardada para los productos de este proveedor.')
-  }
-  const saveInvoice = async (group: InvoiceGroup, document: ProductImportDocumentInput) => {
-    if (!jobId) {return}
-    const saved = await mutations.setProductImportDocuments(jobId, [...documents.filter(item => item.key !== document.key).map(toDocumentInput), document])
-    if (report(saved, '')) {await assignInvoice(group, document.key)}
-  }
-  const changeFilter = (apply: () => void) => { apply(); setPage(0); setPending(null) }
-
+  const counting = blockedRows === null || decisionRows === null
   const blocked = blockedRows ?? 0
   const missing = decisionRows ?? 0
-  const counting = blockedRows === null || decisionRows === null
   const canContinue = Boolean(jobId) && !counting && blocked === 0 && missing === 0
 
-  return (
-    <div className={styles.panel}>
-      <ul className={`${styles.metrics} ${styles.plainList}`}>
-        {ENTRY_HELP.map(item => (
-          <li className={styles.sectionCard} key={item.title}>
-            <Text weight='bold'>{item.title}</Text>
-            <Text color='gray-dark' size='sm'>{item.text}</Text>
-          </li>
-        ))}
-      </ul>
+  // Alcance de las acciones masivas: la selección manda; sin selección, las filas del filtro.
+  const selected = selection.size
+  const scopeLabel = selected > 0
+    ? `${productsText(selected)} ${selected === 1 ? 'seleccionado' : 'seleccionados'}`
+    : state.narrowed ? `los ${productsText(list.total)} del filtro` : `todos los productos a importar (${productsText(state.scopeRows)})`
+  const selectedModes = new Set([...selection.values()].map(row => row.stockMode))
+  const current: EntryMode | null = selected > 0
+    ? (selectedModes.size === 1 ? [...selectedModes].find(isEntryMode) ?? null : null)
+    : (Object.entries(state.modeCounts).find(([, count]) => state.scopeRows > 0 && count === state.scopeRows)?.[0] as EntryMode | undefined) ?? null
 
-      <div className={styles.toolbar}>
-        <button aria-pressed={onlyMissing} className={styles.chip} type='button' onClick={() => changeFilter(() => setOnlyMissing(current => !current))}>
-          Falta información ({counting ? '…' : formatNumber(missing)})
-        </button>
-        <div className={styles.mappingSelect}><CompactSelect label='Filtrar por proveedor' options={supplierOptions} value={supplier} onChange={value => changeFilter(() => setSupplier(value))} /></div>
-        <div className={styles.mappingSelect}><CompactSelect label='Filtrar por categoría' options={categoryOptions} value={category} onChange={value => changeFilter(() => setCategory(value))} /></div>
-        <Text aria-live='polite' color='gray-dark' role='status' size='sm'>{list.loading ? 'Cargando…' : rowsText(list.total)}</Text>
+  const importing = summary ? summary.totalRows - summary.skippedRows : null
+  const complete = importing === null || counting ? null : Math.max(0, importing - blocked - missing)
+  const pendingInvoices = state.invoiceGroups.length
+  const metrics: OverviewMetric[] = [
+    { id: 'rows', label: 'Productos a importar', value: importing, hint: summary && summary.skippedRows > 0 ? `${summary.skippedRows} omitidos` : undefined },
+    { id: 'complete', label: 'Completos', value: complete, tone: 'success' },
+    { id: 'pending', label: 'Falta información', value: decisionRows, tone: 'warning', active: state.stateFilter === 'NEEDS_DECISION', onSelect: () => state.setStateFilter('NEEDS_DECISION') },
+    { id: 'blocked', label: 'Por corregir', value: blockedRows, tone: 'danger', active: state.stateFilter === 'BLOCKED', onSelect: () => state.setStateFilter('BLOCKED') },
+    { id: 'suppliers', label: 'Proveedores', value: summary ? summary.fileSuppliers.length : null },
+    {
+      id: 'invoices', label: 'Facturas pendientes', value: state.invoiceLoading && pendingInvoices === 0 ? null : pendingInvoices, tone: 'warning',
+      onSelect: () => { setOpenInvoice(state.invoiceGroups[0]?.key ?? null); document.getElementById('stock-invoices')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }) }
+    }
+  ]
+  const progress = importing && complete !== null ? Math.round((complete / importing) * 100) : 0
+
+  const openInvoiceFor = (supplierId: string | null, supplier: string | null) => {
+    setOpenInvoice(groupKeyOf(supplierId, supplier))
+    document.getElementById('stock-invoices')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }
+  const pendingParts = [
+    blocked > 0 ? `${productsText(blocked)} por corregir` : '',
+    missing > 0 ? `${productsText(missing)} con información pendiente` : ''
+  ].filter(Boolean)
+
+  return (
+    <div className={`${styles.panel} ${stock.step}`}>
+      <div className={stock.intro}>
+        <Text className={stock.blockHint} size='sm'>
+          Indica cómo entra cada producto a tu inventario, registra las facturas de las compras y confirma su impuesto.
+        </Text>
+        <div aria-label={`Productos completos: ${progress} %`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress} className={stock.progress} role='progressbar'>
+          <span className={stock.progressBar} style={{ width: `${progress}%` }} />
+        </div>
       </div>
 
-      {canEdit && list.total > 0 && (
-        <div aria-label='Forma de entrada para las filas del filtro' className={styles.bulk} role='group'>
-          {pending
-            ? <ConfirmAction pending={pending} saving={mutations.saving} onDone={() => setPending(null)} />
-            : <>
-              <Text size='sm'>Para {narrowed ? `las ${rowsText(list.total)} de este filtro` : `todas las ${rowsText(list.total)}`}:</Text>
-              {ENTRY_OPTIONS.map(option => (
-                <Button disabled={disabled} key={option.value} type='button' onClick={() => { if (isEntryMode(option.value)) {askBulk(option.label, { stockMode: option.value })} }}>{option.label}</Button>
-              ))}
-              {QUANTITY_OPTIONS.map(option => (
-                <Button disabled={disabled} key={option.value} type='button' onClick={() => askBulk(option.label, { quantityMode: option.value === 'SET' ? 'SET' : 'ADD' })}>{option.label}</Button>
-              ))}
-            </>}
-        </div>
+      <StockOverview metrics={metrics} />
+
+      {canEdit && (
+        <EntryOrigin
+          counts={state.modeCounts}
+          current={current}
+          disabled={disabled}
+          scopeLabel={scopeLabel}
+          scopeRows={state.scopeRows}
+          showQuantity={(summary?.existingRows ?? 0) > 0}
+          onAsk={state.ask}
+        />
+      )}
+      {state.request && <BulkConfirm request={state.request} saving={state.saving} onApply={state.apply} onCancel={state.cancel} />}
+
+      <div aria-live='polite' role='status'>{state.feedback && <Text className={stock.feedback} size='sm'>{state.feedback}</Text>}</div>
+      {(state.failure || list.errorMessage) && <div className={styles.alert} role='alert'><Text>{state.failure || list.errorMessage}</Text></div>}
+
+      {(pendingInvoices > 0 || (summary?.purchases ?? 0) > 0) && (
+        <InvoiceSection
+          disabled={disabled}
+          documents={documents}
+          groups={state.invoiceGroups}
+          open={openInvoice ?? (pendingInvoices === 1 ? state.invoiceGroups[0].key : null)}
+          partial={state.invoiceScanPartial}
+          usedInvoices={summary?.purchases ?? 0}
+          onOpen={setOpenInvoice}
+          onSave={(group, document) => { void state.saveInvoice(group, document, documents.map(toDocumentInput)) }}
+          onUse={(group, documentKey) => { void state.assignInvoice(group, documentKey) }}
+        />
       )}
 
-      <div aria-live='polite' role='status'>{feedback && <Text color='gray-dark' size='sm'>{feedback}</Text>}</div>
-      {(failure || list.errorMessage) && <div className={styles.alert} role='alert'><Text>{failure || list.errorMessage}</Text></div>}
-
-      {invoiceGroups.length > 0 && (
-        <section aria-label='Facturas de compra' className={styles.panel}>
-          <Text as='h4' weight='bold'>Facturas de compra</Text>
-          <ul className={styles.cardList}>
-            {invoiceGroups.map(group => (
-              <InvoiceForm
-                disabled={disabled}
-                documents={documents}
-                group={group}
-                key={group.key}
-                onSave={document => { void saveInvoice(group, document) }}
-                onUse={documentKey => { void assignInvoice(group, documentKey) }}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section aria-label='Entrada de mercancía' className={styles.panel}>
-        <Text as='h4' weight='bold'>Entrada de mercancía</Text>
-        <div aria-busy={list.loading} className={`${styles.tableWrap} ${styles.stockEntryTable}`}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th scope='col'>Fila</th>
-                <th scope='col'>Producto</th>
-                <th className={styles.numeric} scope='col'>Cantidad</th>
-                <th className={styles.numeric} scope='col'>Costo</th>
-                <th scope='col'>Proveedor</th>
-                <th scope='col'>Forma de entrada</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(row => (
-                <tr className={row.state === 'SKIPPED' ? styles.rowSkipped : undefined} key={row.id}>
-                  <td className={styles.numeric}>{row.rowNumber}</td>
-                  <td>
-                    {row.name ?? 'Sin nombre'}
-                    {row.state === 'NEEDS_DECISION' && <div><StatusTag label='Falta información' size='sm' tone='pending' /></div>}
-                    <ul className={styles.issues}>
-                      {row.issues.map(issue => <li className={`${styles.issue} ${issue.level === 'ERROR' ? styles.issueError : ''}`} key={`${issue.code}-${issue.field ?? ''}`}>{issue.message}</li>)}
-                    </ul>
-                  </td>
-                  <td className={styles.numeric}>{row.quantity === null ? '—' : formatNumber(row.quantity)}</td>
-                  <td className={styles.numeric}><Money value={row.unitCost} /></td>
-                  <td>{row.supplier ?? '—'}</td>
-                  <td>{row.action === 'SKIP' ? <Text color='gray-dark' size='sm'>No se importará.</Text> : <EntryCell disabled={disabled} documents={documents} row={row} onSave={saveRow} />}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!list.loading && rows.length === 0 && <div className={styles.empty}>{narrowed ? 'Ningún producto coincide con este filtro.' : 'No hay productos en esta importación.'}</div>}
+      <section aria-labelledby='stock-products-title' className={stock.block}>
+        <div className={stock.blockHead}>
+          <Text as='h4' className={stock.blockTitle} id='stock-products-title' weight='bold'>Productos</Text>
+          <Text className={stock.blockHint} size='sm'>Revisa cantidad, costo, forma de entrada e impuesto de cada producto.</Text>
         </div>
-      </section>
+        <StockFilters
+          blockedRows={blockedRows}
+          categories={summary?.fileCategories.map(item => item.name) ?? []}
+          category={state.category}
+          loading={list.loading}
+          narrowed={state.narrowed}
+          pendingRows={decisionRows}
+          query={state.query}
+          stateFilter={state.stateFilter}
+          supplier={state.supplier}
+          suppliers={summary?.fileSuppliers.map(item => item.name) ?? []}
+          total={list.total}
+          onCategory={state.setCategory}
+          onClear={state.clearFilters}
+          onQuery={state.setQuery}
+          onState={state.setStateFilter}
+          onSupplier={state.setSupplier}
+        />
 
-      <section aria-label='Impuestos' className={styles.panel}>
-        <div className={styles.stack}>
-          <Text as='h4' weight='bold'>Impuestos</Text>
-          <Text color='gray-dark' size='sm'>
-            {canTax
-              ? 'Revisa el impuesto de cada producto. Cambiar el de varios a la vez es una acción aparte: una categoría puede tener productos con impuestos distintos.'
-              : 'No tienes permiso para cambiar impuestos. Donde el archivo no trae un impuesto válido se usará el de la categoría o el del comercio.'}
-          </Text>
-        </div>
-        {canTax && narrowed && list.total > 0 && !pending && (
-          <div aria-label='Impuesto para las filas del filtro' className={styles.bulk} role='group'>
-            <div className={styles.mappingSelect}><CompactSelect disabled={disabled} label='Impuesto para las filas del filtro' options={taxOptions} value={bulkTax} onChange={setBulkTax} /></div>
-            <Button disabled={disabled || bulkTax === ''} type='button' onClick={() => askBulk(`Impuesto ${taxOptions.find(option => option.value === bulkTax)?.label ?? bulkTax}`, { taxCode: bulkTax })}>
-              Aplicar a {rowsText(list.total)}
-            </Button>
+        {canEdit && (selected > 0 || (canTax && state.narrowed && list.total > 0)) && (
+          <div aria-label={`Acciones para ${scopeLabel}`} className={stock.selectionBar} role='group'>
+            <Text size='sm' weight='bold'>{selected > 0 ? scopeLabel : `Filtro: ${productsText(list.total)}`}</Text>
+            {selected >= MAX_SELECTION && <Text className={stock.blockHint} size='sm'>Máximo {MAX_SELECTION} a la vez.</Text>}
+            {selected > 0 && <button className={stock.linkButton} type='button' onClick={state.clearSelection}>Quitar selección</button>}
+            {canTax && (
+              <span className={stock.taxBulk}>
+                <span className={stock.filterSelect}>
+                  <CompactSelect disabled={disabled} label={`Impuesto para ${scopeLabel}`} options={taxOptions} placeholder='Cambiar impuesto…' value={bulkTax} onChange={setBulkTax} />
+                </span>
+                <Button
+                  border='gray'
+                  color='black'
+                  disabled={disabled || bulkTax === ''}
+                  size='small'
+                  type='button'
+                  onClick={() => state.ask(
+                    `Impuesto ${taxOptions.find(option => option.value === bulkTax)?.label ?? bulkTax}`,
+                    'Reemplaza el impuesto de cada producto. Revisa que todos tengan el mismo tratamiento tributario.',
+                    { taxCode: bulkTax }
+                  )}
+                >
+                  Aplicar impuesto
+                </Button>
+              </span>
+            )}
+            <span className={stock.taxBulk}>
+              <span className={stock.filterSelect}>
+                <CompactSelect disabled={disabled} label={`IVA de compra para ${scopeLabel}`} options={taxOptions} placeholder='IVA de compra…' value={bulkPurchaseTax} onChange={setBulkPurchaseTax} />
+              </span>
+              <span className={stock.filterSelect}>
+                <CompactSelect disabled={disabled} label={`Destinación para ${scopeLabel}`} options={BULK_DESTINATIONS} placeholder='Destinación…' value={bulkDestination} onChange={setBulkDestination} />
+              </span>
+              <Button
+                border='gray'
+                color='black'
+                disabled={disabled || (bulkPurchaseTax === '' && bulkDestination === '')}
+                size='small'
+                type='button'
+                onClick={() => state.ask(
+                  'IVA de compra',
+                  'Define el impuesto que factura el proveedor y la destinación de las líneas que entran como compra. No cambia el impuesto de venta.',
+                  {
+                    ...(bulkPurchaseTax ? { purchaseTaxCode: bulkPurchaseTax } : {}),
+                    ...(bulkDestination === 'TAXED' || bulkDestination === 'EXEMPT' || bulkDestination === 'EXCLUDED' ? { purchaseDestination: bulkDestination } : {})
+                  }
+                )}
+              >
+                Aplicar a compras
+              </Button>
+            </span>
           </div>
         )}
-        {rows.length === 0
-          ? <EmptyState title='Sin productos para mostrar' />
-          : (
-            <div className={styles.tableWrap}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th scope='col'>Producto</th>
-                    <th scope='col'>Impuesto del archivo</th>
-                    <th scope='col'>Impuesto que se aplicará</th>
-                    <th scope='col'>Precio incluye impuesto</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map(row => {
-                    const issue = row.issues.find(item => item.field === 'taxCode')
-                    const profit = row.profit
-                    return (
-                      <tr key={row.id}>
-                        <td>{row.name ?? 'Sin nombre'}</td>
-                        <td>{row.taxCode ?? '—'}</td>
-                        <td>
-                          {profit?.taxLabel ? `${profit.taxLabel}${profit.taxRate ? ` (${percentText(profit.taxRate)})` : ''}` : '—'}
-                          {issue && <div className={`${styles.issue} ${issue.level === 'ERROR' ? styles.issueError : ''}`}>{issue.message}</div>}
-                          {issue && canTax && (
-                            <div className={styles.decision}>
-                              <CompactSelect disabled={disabled} label={`Impuesto, fila ${row.rowNumber}`} options={taxOptions} value='' onChange={value => { void saveRow({ id: row.id, taxCode: value }) }} />
-                            </div>
-                          )}
-                          {issue && !canTax && <div className={styles.issue}>Se usará el impuesto de la categoría o del comercio.</div>}
-                        </td>
-                        <td>{profit?.priceIncludesTax === null || profit?.priceIncludesTax === undefined ? '—' : profit.priceIncludesTax ? 'Sí' : 'No'}</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+
+        <StockTable
+          canTax={canTax}
+          disabled={disabled}
+          documents={documents}
+          loading={list.loading}
+          rows={list.items}
+          selected={new Set(selection.keys())}
+          selectionFull={selected >= MAX_SELECTION}
+          taxOptions={taxOptions}
+          onInvoice={row => openInvoiceFor(row.supplierId, row.supplier)}
+          onSave={state.saveRow}
+          onToggle={state.toggleRow}
+          onTogglePage={state.togglePage}
+        />
+        {!list.loading && list.items.length === 0 && (
+          <div className={stock.empty} role='status'>
+            {state.narrowed
+              ? <>Ningún producto coincide con este filtro. <button className={stock.linkButton} type='button' onClick={state.clearFilters}>Limpiar filtros</button></>
+              : 'No hay productos en esta importación.'}
+          </div>
+        )}
+        <Pager loading={list.loading} page={state.page} total={list.total} onPage={state.setPage} />
       </section>
 
-      <Pager loading={list.loading} page={page} total={list.total} onPage={setPage} />
-
-      <StepFooter
-        hint={counting || canContinue ? '' : `Para continuar completa u omite ${[blocked > 0 ? `${rowsText(blocked)} con errores` : '', missing > 0 ? `${rowsText(missing)} con información pendiente` : ''].filter(Boolean).join(' y ')}.`}
-        nextDisabled={!canContinue}
-        onBack={onBack}
-        onNext={onNext}
-      />
+      <div className={stock.footer}>
+        {!counting && pendingParts.length > 0 && (
+          <div aria-label='Validaciones pendientes' aria-live='polite' className={stock.pending} role='group'>
+            <Text size='sm'>Para continuar resuelve u omite: {pendingParts.join(' y ')}.</Text>
+            {blocked > 0 && <button className={stock.linkButton} type='button' onClick={() => state.setStateFilter('BLOCKED')}>Ver por corregir</button>}
+            {missing > 0 && <button className={stock.linkButton} type='button' onClick={() => state.setStateFilter('NEEDS_DECISION')}>Ver pendientes</button>}
+          </div>
+        )}
+        <StepFooter
+          nextDisabled={!canContinue}
+          onBack={onBack}
+          onNext={onNext}
+        />
+      </div>
     </div>
   )
 }

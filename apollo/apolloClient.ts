@@ -255,7 +255,7 @@ const BACKEND_SUBSCRIPTIONS = new Set([
  * Streams re-authorized by the backend on every event: they run on the cash link,
  * which refreshes the token before connecting and restarts the stream on rotation.
  */
-const CREDENTIAL_BOUND_SUBSCRIPTIONS = new Set(['cashManagementChanged', 'tableActivity', 'inventoryAvailability', 'pendingSalesActivity'])
+const CREDENTIAL_BOUND_SUBSCRIPTIONS = new Set(['cashManagementChanged', 'tableActivity', 'inventoryAvailability', 'pendingSalesActivity', 'whatsappSessionChanged'])
 
 function isBackendSubscription(query: Parameters<typeof getMainDefinition>[0]): boolean {
   const def = getMainDefinition(query)

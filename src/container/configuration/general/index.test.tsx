@@ -12,7 +12,9 @@ const settings = {
   customizedKeys: [] as string[],
   resetting: false,
   onChange: jest.fn(),
-  resetKeys: jest.fn(async () => undefined)
+  resetKeys: jest.fn(async () => undefined),
+  failures: {} as Record<string, string>,
+  dismissFailure: jest.fn()
 }
 const impactQuery = jest.fn(async (options: { variables: { change: Record<string, unknown> } }) => ({ options,
   data: { taxProfileImpact: { total: 5, changed: 3, before: [{ code: 'IVA_19', count: 3 }, { code: 'INC_8', count: 2 }], after: [{ code: 'SIN_IMPUESTO', count: 5 }] } } }))
@@ -24,6 +26,8 @@ jest.mock('../../../context/Context', () => {
   return { Context: createContext({ sendNotification: jest.fn() }) }
 })
 jest.mock('npm-pkg-hook', () => ({
+  // Formateador real de fechas (es-CO, DD/MM/YYYY, Bogotá) en lugar de un doble.
+  getDateFormatter: () => jest.requireActual<{ getDateFormatter: () => unknown }>('pkg-components/hooks/useDateFormatter').getDateFormatter(),
   ConfigurationScope: { STORE: 'STORE' },
   useGetConfigurationEvents: () => ({ events: [], loading: false, refetch: jest.fn() }),
   useStoreTaxProfile: () => ({ profile: null, refetch: jest.fn() }),
@@ -33,6 +37,9 @@ jest.mock('npm-pkg-hook', () => ({
 jest.mock('pkg-components/stories/organisms/AwesomeModal/constanst', () => ({ MODAL_SIZES: { small: 'small' } }))
 // Dobles mínimos: el panel expone onChange/onReset; el modal muestra el mensaje y sus botones.
 jest.mock('pkg-components', () => ({
+  AlertInfo: ({ title, message, onClose, closeLabel }: { title: string, message: string, onClose: () => void, closeLabel: string }) => (
+    <div role='alert'><strong>{title}</strong><p>{message}</p><button onClick={onClose}>{closeLabel}</button></div>
+  ),
   getGlobalStyle: () => '1',
   Text: ({ children, role }: { children: React.ReactNode, role?: string }) => <p role={role}>{children}</p>,
   ChangeHistory: () => null,
@@ -119,5 +126,24 @@ describe('GeneralSettings: confirmación de cambios fiscales (R4.07/H6)', () => 
     // La única consulta permitida es la del aviso de tarifas (C6), que no lleva `change`.
     const simulations = impactQuery.mock.calls.filter(([options]) => (options as { variables?: { change?: unknown } })?.variables?.change !== undefined)
     expect(simulations).toHaveLength(0)
+  })
+})
+
+describe('GeneralSettings: motivo visible cuando un ajuste no se guarda', () => {
+  afterEach(() => { settings.failures = {}; settings.dismissFailure.mockClear() })
+
+  it('muestra el motivo del backend con el rótulo del ajuste y permite cerrarlo', () => {
+    settings.failures = { taxEnabled: 'Los impuestos solo están disponibles para comercios en Colombia: registra el país de la tienda' }
+    render(<GeneralSettings />)
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain('No se guardó «Activar impuestos»')
+    expect(alert.textContent).toContain('registra el país de la tienda')
+    fireEvent.click(screen.getByText('Cerrar aviso'))
+    expect(settings.dismissFailure).toHaveBeenCalledWith('taxEnabled')
+  })
+
+  it('sin fallos no muestra avisos de error', () => {
+    render(<GeneralSettings />)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

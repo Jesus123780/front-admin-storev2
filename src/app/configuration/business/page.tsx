@@ -18,7 +18,9 @@ export default function Page() {
     const idStore = dataStore?.idStore
     if (!idStore) {return}
     const slug = String(dataStore?.storeName ?? '').replace(/ /g, '-')
-    router.replace(`/dashboard/${slug}/${String(idStore)}`)
+    // ?edit=info (from /setup) opens the store info form on arrival.
+    const edit = new URLSearchParams(window.location.search).get('edit') === 'info' ? '?edit=info' : ''
+    router.replace(`/dashboard/${slug}/${String(idStore)}${edit}`)
   }, [dataStore?.idStore, dataStore?.storeName, router])
 
   return <Loader />

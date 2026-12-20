@@ -1,0 +1,345 @@
+/* Rentabilidad por producto / categoría. Superficies neutras; el color se reserva para el significado (ganancia/pérdida). */
+
+.root {
+  --pf-gain: var(--color-feedback-success-dark, #50a773);
+  --pf-loss: var(--color-text-error, #e00);
+  --pf-muted: var(--color-neutral-gray-dark, #666);
+  --pf-text: var(--color-text-black, #282828);
+  --pf-line: var(--color-neutral-gray, #e5e5e5);
+  --pf-surface: var(--color-base-white, #fff);
+  --pf-subtle: var(--color-neutral-gray-white, #f9f9f9);
+  --pf-ease: 160ms ease;
+
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  color: var(--pf-text);
+}
+
+/* ---------- Encabezado ---------- */
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.heading {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  width: auto;
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.subtitle {
+  width: auto;
+  margin: 0;
+  color: var(--pf-muted);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.controls {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Control segmentado compacto: ancho del contenido, no de la fila. */
+.controls .segmented {
+  width: auto;
+  padding: 3px;
+  border-radius: 10px;
+}
+
+.controls .segmented > button {
+  min-height: 30px;
+  padding-inline: 12px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.order {
+  width: 200px;
+  min-width: 0;
+}
+
+/* ---------- Avisos ---------- */
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: auto;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-feedback-warning-dark, #cc870f) 28%, transparent);
+  background: color-mix(in srgb, var(--color-feedback-warning-dark, #cc870f) 7%, var(--pf-surface));
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.notice > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* ---------- Tabla ---------- */
+
+.tableFrame {
+  min-width: 0;
+  transition: opacity var(--pf-ease);
+}
+
+.tableFrame[data-refreshing] {
+  opacity: 0.6;
+}
+
+.tableFrame [role='grid'] {
+  border-radius: 10px;
+  border-color: var(--pf-line);
+}
+
+.tableFrame [role='grid'] > [role='row']:first-child {
+  background: var(--pf-subtle);
+}
+
+.tableFrame [role='grid'] > [role='row']:first-child > * {
+  color: var(--pf-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.hint {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 4px;
+  border-radius: 50%;
+  cursor: help;
+}
+
+.hint:focus-visible {
+  outline: 2px solid var(--color-secondary-blue, #236bfe);
+  outline-offset: 2px;
+}
+
+.row {
+  border-bottom-color: color-mix(in srgb, var(--pf-line) 70%, transparent);
+  transition: background-color var(--pf-ease);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.row .cellText,
+.row .cellNumeric {
+  display: flex;
+  min-height: 48px;
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.row .cellText {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  white-space: normal;
+}
+
+.row .cellNumeric {
+  align-items: center;
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Nombre completo hasta dos líneas; el título nativo muestra el resto. */
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.profit {
+  font-weight: 700;
+}
+
+.figure {
+  font-variant-numeric: tabular-nums;
+}
+
+.figure[data-tone='gain'] { color: var(--pf-gain); }
+.figure[data-tone='loss'] { color: var(--pf-loss); }
+.figure[data-tone='zero'] { color: var(--pf-muted); }
+
+/* Distinto de 0 y de pérdida: guion atenuado. */
+.missing {
+  color: color-mix(in srgb, var(--pf-muted) 70%, transparent);
+  font-weight: 400;
+}
+
+.percent {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.bar {
+  display: block;
+  width: 56px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-neutral-gray-light, #f5f5f5);
+}
+
+.barFill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--pf-muted);
+  transform-origin: left center;
+  transition: transform 200ms ease;
+}
+
+.barFill[data-tone='gain'] { background: color-mix(in srgb, var(--pf-gain) 75%, var(--pf-surface)); }
+.barFill[data-tone='loss'] { background: color-mix(in srgb, var(--pf-loss) 70%, var(--pf-surface)); }
+
+/* ---------- Estados ---------- */
+
+.empty,
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 16px;
+  border: 1px dashed var(--pf-line);
+  border-radius: 10px;
+  text-align: center;
+}
+
+.empty p,
+.error p {
+  width: auto;
+  margin: 0;
+  text-align: center;
+}
+
+.emptyTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.error {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--pf-loss) 25%, transparent);
+  background: color-mix(in srgb, var(--pf-loss) 4%, var(--pf-surface));
+}
+
+/* ---------- Pie ---------- */
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.pageInfo {
+  color: var(--pf-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.method {
+  color: var(--pf-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.method summary {
+  width: max-content;
+  border-radius: 4px;
+  color: var(--pf-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.method summary:focus-visible {
+  outline: 2px solid var(--color-secondary-blue, #236bfe);
+  outline-offset: 2px;
+}
+
+.method ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+/* ---------- Ancho del widget ---------- */
+
+@container (max-width: 560px) {
+  .controls,
+  .order {
+    width: 100%;
+  }
+
+  .controls .segmented {
+    flex: 1 1 auto;
+  }
+
+  .pager {
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tableFrame,
+  .row,
+  .barFill {
+    transition: none;
+  }
+}

@@ -21,6 +21,7 @@ import {
     BarCodes,
     Button,
     Checkbox,
+    CollapsibleSection,
     Column,
     DaySelector,
     getGlobalStyle,
@@ -277,6 +278,9 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     // Galería: pendiente mientras el producto no existe; editable al momento después.
     const galleryRef = useRef<CatalogGalleryHandle>(null);
     const [coverPreview, setCoverPreview] = useState<string | null>(null);
+    // Secciones plegables del paso Detalles: imágenes abierta (portada), códigos y tag opcionales plegados.
+    const [imagesOpen, setImagesOpen] = useState(true);
+    const [codesOpen, setCodesOpen] = useState(false);
 
     const handleOpenModalDessert = () => {
         setOpenModalDessert((previous) => !previous);
@@ -962,6 +966,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
 
                 <div className={styles.product_stock}>
                     <StockSettings
+                        collapsible
                         // Con el producto creado el inventario no se cambia desde aquí: el backend
                         // solo lo mueve por entradas, ventas o ajustes de inventario.
                         disabled={isProductCreated}
@@ -983,40 +988,25 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                             El inventario ya quedó registrado. Para cambiarlo usa el módulo de inventario o la edición del producto.
                         </p>
                     )}
-                    {isProductCreated && (
-                        <p className={styles.locked_note} role="note">
-                            El inventario ya quedó registrado. Para cambiarlo usa el módulo de inventario o la edición del producto.
-                        </p>
-                    )}
-                </div>
 
-                <div className={styles.product_extras}>
-                    <section className={styles.extras_card}>
-                        <CatalogGallery
-                            ref={galleryRef}
-                            key={productId ? `product-${productId}` : `new-product-${formEpoch}`}
-                            entityType="PRODUCT"
-                            entityId={productId ? String(productId) : null}
-                            itemName={names}
-                            title="Imágenes del producto"
-                            aspect={10 / 9}
-                            onCoverChange={setCoverPreview}
-                        />
-                    </section>
-
-                    <section className={styles.extras_card} aria-label="Códigos del producto">
-                        <header className={styles.card_header}>
-                            <Text size="md" weight="semibold">Códigos</Text>
-                            <span className={styles.optional_badge}>Opcional</span>
-                        </header>
-                        <Text size="sm" color="gray-dark">
-                            Si los dejas vacíos se generan automáticamente.
-                        </Text>
+                    <CollapsibleSection
+                        className={styles.collapsible_card}
+                        title="Códigos"
+                        subtitle="Opcionales: se generan si quedan vacíos"
+                        icon="IconBarcode"
+                        summary={[values?.ProBarCode, values?.pCode].filter(Boolean).join(' · ') || 'Automáticos'}
+                        density="compact"
+                        // Un error en los códigos abre la sección para que se vea.
+                        open={codesOpen || Boolean(visibleDetailsErrors.ProBarCode || visibleDetailsErrors.pCode)}
+                        onOpenChange={setCodesOpen}
+                    >
+                        <div className={styles.card_body}>
                         <div className={styles.codes_grid}>
                             <div className={styles.code_field}>
                                 <InputHooks
+                                    density="compact"
                                     tabIndex={6}
-                                    error={Boolean(visibleDetailsErrors.ProBarCode)}
+                                    errorMessage={visibleDetailsErrors.ProBarCode ?? ''}
                                     maxLength={BARCODE_MAX_LENGTH}
                                     name="ProBarCode"
                                     onChange={handleChange}
@@ -1025,14 +1015,12 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                                     type="text"
                                     value={values?.ProBarCode ?? ''}
                                 />
-                                {visibleDetailsErrors.ProBarCode && (
-                                    <span className={styles.field_error} role="alert">{visibleDetailsErrors.ProBarCode}</span>
-                                )}
                             </div>
                             <div className={styles.code_field}>
                                 <InputHooks
+                                    density="compact"
                                     tabIndex={7}
-                                    error={Boolean(visibleDetailsErrors.pCode)}
+                                    errorMessage={visibleDetailsErrors.pCode ?? ''}
                                     // El SKU se asigna al crear; después no se modifica desde este flujo.
                                     disabled={isProductCreated}
                                     maxLength={SKU_MAX_LENGTH}
@@ -1043,9 +1031,6 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                                     type="text"
                                     value={values?.pCode ?? ''}
                                 />
-                                {visibleDetailsErrors.pCode && (
-                                    <span className={styles.field_error} role="alert">{visibleDetailsErrors.pCode}</span>
-                                )}
                             </div>
                         </div>
                         <Text size="sm" color="gray-dark">
@@ -1057,21 +1042,43 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                             </div>
                         )}
 
-                    </section>
+                        </div>
+                    </CollapsibleSection>
+                </div>
 
-                    <section className={styles.extras_card} aria-label="Tags del producto">
-                        <header className={styles.card_header}>
-                            <Icon
-                                icon="IconTag"
-                                size={18}
-                                color={getGlobalStyle('--color-icons-black')}
-                            />
-                            <Text size="md" weight="semibold">Tag</Text>
-                            <span className={styles.optional_badge}>Opcional</span>
-                        </header>
-                        <Text size="sm" color="gray-dark">
-                            Crea uno con Enter o toca uno guardado para asignarlo.
-                        </Text>
+                <div className={styles.product_extras}>
+                    <CollapsibleSection
+                        className={`${styles.collapsible_card} ${styles.images_card}`}
+                        title="Imágenes"
+                        icon="IconFileUpload"
+                        summary={coverPreview ? 'Con portada' : 'Sin imágenes'}
+                        density="compact"
+                        open={imagesOpen}
+                        onOpenChange={setImagesOpen}
+                    >
+                        <CatalogGallery
+                            ref={galleryRef}
+                            key={productId ? `product-${productId}` : `new-product-${formEpoch}`}
+                            entityType="PRODUCT"
+                            entityId={productId ? String(productId) : null}
+                            itemName={names}
+                            title="Imágenes del producto"
+                            hideTitle
+                            density="compact"
+                            aspect={10 / 9}
+                            onCoverChange={setCoverPreview}
+                        />
+                    </CollapsibleSection>
+
+                    <CollapsibleSection
+                        className={`${styles.collapsible_card} ${styles.tag_card}`}
+                        title="Tag"
+                        subtitle="Enter crea uno · toca uno guardado para asignarlo"
+                        icon="IconTag"
+                        summary={tags?.tag || 'Sin tag'}
+                        density="compact"
+                    >
+                        <div className={styles.card_body}>
 
                         <InputTags
                             disabled={false}
@@ -1128,7 +1135,8 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                                 })}
                             </ul>
                         )}
-                    </section>
+                        </div>
+                    </CollapsibleSection>
                 </div>
 
                 <aside className={styles.product_side}>
@@ -1136,7 +1144,11 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                         <MemoCardProductSimple
                             del={false}
                             edit={false}
-                            onTargetClick={() => galleryRef.current?.openPicker()}
+                            onTargetClick={() => {
+                                // Plegada, la galería es `inert`: se abre antes de lanzar el selector.
+                                setImagesOpen(true);
+                                requestAnimationFrame(() => galleryRef.current?.openPicker());
+                            }}
                             sum={checkStock}
                             handleDecrement={handleDecreaseStock}
                             handleIncrement={handleIncreaseStock}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useModules } from 'npm-pkg-hook'
+import { getDateFormatter,useModules } from 'npm-pkg-hook'
 import {
   AlertInfo,
   Button,
@@ -70,13 +70,8 @@ const countPermissionDiff = (before: RolePermissions, after: RolePermissions): n
   return count
 }
 
-const DATE_FORMAT = new Intl.DateTimeFormat('es', { dateStyle: 'medium' })
-
-const formatDate = (value: string | null): string | null => {
-  if (!value) {return null}
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? null : DATE_FORMAT.format(date)
-}
+const formatDate = (value: string | null): string | null =>
+  getDateFormatter().formatDate(value) || null
 
 /**
  * Form for creating and updating custom roles.

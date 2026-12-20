@@ -1,7 +1,8 @@
 .form {
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-md, 0.75rem);
+    /* 16 px entre filas: deja sitio a la etiqueta flotante del control siguiente. */
+    gap: var(--spacing-lg, 1rem);
     width: 100%;
     min-width: 0;
 }
@@ -13,38 +14,37 @@
     min-width: 0;
 }
 
-/* Precio de venta + precio anterior en una fila */
+/* Pares relacionados (nombre + categoría, precio + precio anterior) en una fila; se apilan
+   solo cuando cada campo quedaría por debajo de ~11rem. */
 .row {
     display: grid;
-    /* Dos columnas solo si cada una tiene ancho para un rótulo largo; si no, se apilan. */
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-    gap: var(--spacing-md, 0.75rem);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    align-items: start;
+    gap: var(--spacing-lg, 1rem) var(--spacing-md, 0.75rem);
 }
 
+/* Envío gratis + costo del domicilio en la misma fila. */
 .delivery {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-sm, 0.5rem);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--spacing-md, 0.75rem);
+    min-height: 2.75rem;
+}
+
+.delivery > :first-child {
+    width: auto;
 }
 
 .field_error {
     display: block;
-    min-height: 1rem;
     font-size: 0.75rem;
     line-height: 1.3;
     color: var(--color-feedback-error-dark, #b42318);
 }
 
-.field_meta {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--spacing-sm, 0.5rem);
-    min-width: 0;
-}
-
 .counter {
-    margin-left: auto;
+    align-self: flex-end;
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
     color: var(--color-text-gray-light, #717171);
@@ -64,4 +64,13 @@
     .row {
         grid-template-columns: minmax(0, 1fr);
     }
+
+    .delivery {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* Importes con error: mismo borde que InputHooks inválido. */
+.field input[aria-invalid='true'] {
+    border-color: var(--color-feedback-error-dark, #b42318);
 }

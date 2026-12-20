@@ -3,7 +3,10 @@ import {
  gql, useMutation, useQuery 
 } from '@apollo/client'
 import {
- Button, Icon, Text 
+  Button,
+  Icon,
+  Text,
+  useDateFormatter
 } from 'pkg-components'
 import React, {
  useEffect, useRef, useState 
@@ -81,6 +84,7 @@ const noop = (): void => {}
 export const DeletedExtras: React.FC<DeletedExtrasProps> = ({
   pId, highlightExPid = null, highlightOptionId = null, defaultOpen = false, onRestored
 }) => {
+  const { formatDate } = useDateFormatter()
   const [open, setOpen] = useState(defaultOpen)
   const [message, setMessage] = useState<string | null>(null)
   const { data, refetch } = useQuery<{ ExtProductFoodsDeleted: DeletedExtra[] | null }>(DELETED_EXTRAS, {
@@ -174,7 +178,7 @@ export const DeletedExtras: React.FC<DeletedExtrasProps> = ({
             dataExtra={extras}
             highlightExPid={highlightExPid}
             renderImage={extra => <ExtraImageSlot name={extra.extraName ?? ''} src={storeImageUrl(extra.extraImage) ?? '/api/images/placeholder-image.webp'} readOnly onPick={noop} onRemove={noop} />}
-            renderNote={extra => (extra.updatedAt ? `Eliminado el ${new Date(extra.updatedAt).toLocaleDateString()}` : 'Eliminado')}
+            renderNote={extra => (extra.updatedAt ? `Eliminado el ${formatDate(extra.updatedAt)}` : 'Eliminado')}
             renderActions={extra => (
               <Button type='button' disabled={loading} onClick={() => { void onRestore(extra as DeletedExtra) }}>Restaurar</Button>
             )}
@@ -201,7 +205,7 @@ export const DeletedExtras: React.FC<DeletedExtrasProps> = ({
                             {noGroup ? 'Categoría: ya no existe' : `Categoría: ${option.groupName ?? 'Sin nombre'}${groupGone ? ' (también eliminada)' : ''}`}
                           </Text>
                           {option.updatedAt && (
-                            <Text className={itemStyles.stockHint}>Eliminada el {new Date(option.updatedAt).toLocaleDateString()}</Text>
+                            <Text className={itemStyles.stockHint}>Eliminada el {formatDate(option.updatedAt)}</Text>
                           )}
                         </div>
                       </div>

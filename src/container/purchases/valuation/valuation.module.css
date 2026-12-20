@@ -1,0 +1,239 @@
+.page {
+  --vl-border: var(--color-neutral-gray-light, #e3e6eb);
+  --vl-muted: var(--color-neutral-gray-dark, #626b78);
+  --vl-accent: var(--color-primary-red, #ea1d2c);
+  --vl-focus: var(--color-secondary-blue, #236bfe);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 24px;
+}
+
+.callout {
+  background: color-mix(in srgb, #b45309 8%, white);
+  border: 1px solid color-mix(in srgb, #b45309 30%, white);
+  border-radius: 12px;
+  color: #7c3d06;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.875rem;
+  gap: 4px;
+  padding: 12px 14px;
+}
+
+.linkButton {
+  background: none;
+  border: 0;
+  color: var(--vl-accent);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 0;
+  text-align: left;
+  width: fit-content;
+}
+
+.toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.toolbar [role='search'] {
+  flex: 1 1 280px;
+  max-width: 380px;
+  min-width: 0;
+}
+
+.toolbar [role='search'] > div {
+  background: white;
+  border: 1px solid var(--vl-border);
+  border-radius: 10px;
+  height: 40px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filter {
+  align-items: center;
+  background: white;
+  border: 1px solid var(--vl-border);
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  gap: 6px;
+  padding: 6px 12px;
+  width: auto;
+}
+
+.filter[aria-checked='true'] {
+  background: color-mix(in srgb, var(--vl-accent) 8%, white);
+  border-color: var(--vl-accent);
+  color: var(--vl-accent);
+}
+
+.count {
+  background: #f1f2f4;
+  border-radius: 999px;
+  color: var(--vl-muted);
+  font-size: 0.6875rem;
+  min-width: 20px;
+  padding: 1px 6px;
+  text-align: center;
+}
+
+.filter:focus-visible,
+.linkButton:focus-visible,
+.statusTag:focus-visible {
+  border-radius: 999px;
+  outline: 2px solid var(--vl-focus);
+  outline-offset: 2px;
+}
+
+.rowPending {
+  box-shadow: inset 3px 0 0 #b45309;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.number {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  width: 100%;
+}
+
+.statusTag {
+  display: inline-flex;
+}
+
+.costCell {
+  overflow: visible !important;
+}
+
+.costField {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.costField div:has(> input) {
+  margin: 0;
+}
+
+.costField input {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  height: 36px;
+  margin: 0;
+  padding: 0 10px;
+  text-align: right;
+}
+
+.hint,
+.muted {
+  color: var(--vl-muted);
+  font-size: 0.75rem;
+}
+
+.footer {
+  align-items: center;
+  background: white;
+  border: 1px solid var(--vl-border);
+  border-radius: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 10px 14px;
+  position: sticky;
+  z-index: 2;
+}
+
+.footer[data-active='true'] {
+  border-color: color-mix(in srgb, var(--vl-accent) 35%, var(--vl-border));
+  box-shadow: 0 6px 20px rgb(0 0 0 / 6%);
+}
+
+.footerText {
+  flex: 1 1 0;
+  font-size: 0.875rem;
+  margin: 0;
+  min-width: 0;
+}
+
+.footerButton {
+  flex: 0 0 auto;
+  width: auto !important;
+}
+
+.confirmModal[role='dialog'] {
+  max-width: 520px;
+  width: min(520px, calc(100vw - 32px));
+}
+
+.confirmBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 24px 16px;
+}
+
+.confirmList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.confirmList li {
+  border-bottom: 1px solid var(--vl-border);
+  display: flex;
+  font-size: 0.875rem;
+  gap: 12px;
+  justify-content: space-between;
+  padding-bottom: 6px;
+}
+
+.confirmList .number {
+  width: auto;
+}
+
+.confirmTotal {
+  display: flex;
+  font-size: 1rem;
+  justify-content: space-between;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .page { padding: 16px; }
+  .footer { flex-direction: column; align-items: stretch; }
+}
+
+.legend {
+  color: var(--color-neutral-gray-dark, #626b78);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+
+.legend strong {
+  color: var(--color-neutral-black, #1f2937);
+}

@@ -76,6 +76,10 @@ export interface CatalogGalleryProps {
   onChange?: (images: CatalogImage[]) => void
   /** Current cover (pending preview or stored image), e.g. for a preview card. */
   onCoverChange?: (src: string | null) => void
+  /** Densidad de la galería (`compact` en formularios densos). */
+  density?: 'default' | 'compact'
+  /** Oculta el título visualmente cuando la sección contenedora ya lo muestra. */
+  hideTitle?: boolean
 }
 
 export interface CatalogGalleryHandle {
@@ -108,7 +112,9 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
   aspect = 1,
   disabled = false,
   onChange,
-  onCoverChange
+  onCoverChange,
+  density = 'default',
+  hideTitle = false
 }, ref) {
   const { sendNotification } = useContext(Context)
   const limit = CATALOG_IMAGE_LIMITS[entityType]
@@ -379,6 +385,8 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
     <>
       <ImageGallery
         fileInputRef={fileInputRef}
+        density={density}
+        hideTitle={hideTitle}
         images={galleryImages}
         limit={limit}
         title={title}

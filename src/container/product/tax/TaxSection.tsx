@@ -100,7 +100,7 @@ export const TaxSection = ({
 
   return (
     <section aria-label='Impuesto' className={styles.section}>
-      <Text as='h3' className={styles.title} color='black' size='xl' weight={700}>Impuesto</Text>
+      <Text as='h3' className={styles.title} color='black' size='lg' data-spaced={pricing.mode !== 'disabled' || undefined} weight={700}>Impuesto</Text>
       {pricing.mode === 'disabled' && (
         <>
           <AlertInfo
@@ -116,6 +116,7 @@ export const TaxSection = ({
       {pricing.mode !== 'disabled' && (
       <fieldset aria-label='Impuesto del producto' className={styles.fieldset} disabled={readOnly}>
       <NewSelect
+        density='compact'
         error={Boolean(error)}
         getOptionValue={(option) => `${option?.code ?? ''}`}
         id='taxCode'
@@ -129,6 +130,7 @@ export const TaxSection = ({
       />
       {error && <span className={styles.error} role='alert'>{error}</span>}
       <NewSelect
+        density='compact'
         getOptionValue={(option) => `${option?.value ?? ''}`}
         id='priceIncludesTax'
         name='priceIncludesTax'

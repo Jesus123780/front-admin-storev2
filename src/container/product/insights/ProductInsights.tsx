@@ -1,7 +1,7 @@
 'use client'
 
 import { useQuery } from '@apollo/client'
-import { useProductInventory } from 'npm-pkg-hook'
+import { getDateFormatter,useProductInventory } from 'npm-pkg-hook'
 import {
   Column, LoaderSubItem, numberFormat, Row, Text, TREND_COLORS, TrendChart, type TrendTooltipRow
 } from 'pkg-components'
@@ -32,11 +32,7 @@ const clockOf = (now: Date): { year: number, month: number } => {
 
 const formatDate = (value?: string | number | null): string => {
   if (value === null || value === undefined || value === '') { return '' }
-  const date = new Date(Number.isFinite(Number(value)) ? Number(value) : String(value))
-
-  return Number.isNaN(date.getTime())
-    ? String(value)
-    : date.toLocaleString('es-CO', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return getDateFormatter().formatDateTime(value, { fallback: String(value) })
 }
 
 interface Movement { id: string, label: string, delta: number, reason: string | null, createdAt: string }

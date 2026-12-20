@@ -9,6 +9,7 @@ import styles from '../SupplierForm.module.css'
 
 interface TaxFlagsFieldProps {
   idPrefix: string
+  disabled?: boolean
   values: SupplierFormValues
   onChange: (key: TaxFlagKey, checked: boolean) => void
 }
@@ -17,7 +18,7 @@ interface TaxFlagsFieldProps {
  * Responsabilidades del RUT como tarjetas seleccionables (CheckboxCube con ícono, título y explicación como
  * etiqueta) y una ayuda ampliada en el ícono de información. Marcada o con foco, la tarjeta dibuja su borde.
  */
-export const TaxFlagsField = ({ idPrefix, values, onChange }: TaxFlagsFieldProps) => (
+export const TaxFlagsField = ({ idPrefix, values, onChange, disabled = false }: TaxFlagsFieldProps) => (
   <fieldset className={styles.flagGrid}>
     <legend className={styles.srOnly}>Responsabilidades tributarias del RUT</legend>
     {TAX_FLAG_LABELS.map(flag => {
@@ -27,6 +28,7 @@ export const TaxFlagsField = ({ idPrefix, values, onChange }: TaxFlagsFieldProps
           <CheckboxCube
             checked={checked}
             className={styles.flagCheck}
+            disabled={disabled}
             id={`${idPrefix}-${flag.key}`}
             label={(
               <span className={styles.flagLabel}>

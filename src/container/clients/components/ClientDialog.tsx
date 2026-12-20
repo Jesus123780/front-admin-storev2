@@ -6,13 +6,14 @@ import {
  useCallback, useEffect, useId, useMemo, useRef, useState 
 } from 'react'
 
+import type { ClientPrefill } from '../searchPrefill'
 import styles from '../styles.module.css'
 import type { ClientFormValues } from '../validation'
 import { ClientDetails } from './ClientDetails'
 import { ClientForm } from './ClientForm'
 
 export type ClientDialogState =
-  | { mode: 'create' }
+  | { mode: 'create', prefill?: ClientPrefill, /** Término buscado sin coincidencias que originó el alta. */ notFoundTerm?: string }
   | { mode: 'view' | 'edit', client: Client }
 
 interface ClientDialogProps {
@@ -107,9 +108,15 @@ export const ClientDialog = ({ state, submitting, canEdit, onClose, onCreate, on
     >
       {state?.mode === 'create' && (
         <div className={styles.dialogBody}>
+          {state.notFoundTerm && (
+            <p className={styles.notFoundNotice} role='status'>
+              <strong>No encontramos ningún cliente con «{state.notFoundTerm}».</strong>
+              <span>¿Deseas crearlo como cliente nuevo? Revisa los datos antes de guardar.</span>
+            </p>
+          )}
           <ClientForm
             key='create'
-            initialValues={{ clientName: '', clientLastName: '', ClientAddress: '', clientNumber: '', ccClient: '', gender: 1 }}
+            initialValues={{ clientName: '', clientLastName: '', ClientAddress: '', clientNumber: '', ccClient: '', gender: 1, ...state.prefill }}
             mode='create'
             formId={formId}
             onDirtyChange={handleDirtyChange}

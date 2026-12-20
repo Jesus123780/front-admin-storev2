@@ -16,12 +16,15 @@ const mockOps = jest.fn()
 const mockCampaignActions = { activate: jest.fn(), pause: jest.fn(), end: jest.fn(), createBudget: jest.fn(), closeBudget: jest.fn(), createCampaign: jest.fn(), createExternalItem: jest.fn(), retryDelivery: jest.fn() }
 
 jest.mock('npm-pkg-hook', () => ({
+  // Formateador real de fechas (es-CO, DD/MM/YYYY, Bogotá) en lugar de un doble.
+  getDateFormatter: () => jest.requireActual<{ getDateFormatter: () => unknown }>('pkg-components/hooks/useDateFormatter').getDateFormatter(),
   useRewardsProgramDraft: () => mockDraft(),
   useRewardsProgramActions: () => ({ preview: mockPreview, publish: mockPublish }),
   useRewardsCampaignOperations: () => mockOps(),
   useRewardsCampaignActions: () => mockCampaignActions
 }))
 jest.mock('pkg-components', () => ({
+  useDateFormatter: () => jest.requireActual<{ getDateFormatter: () => unknown }>('pkg-components/hooks/useDateFormatter').getDateFormatter(),
   isFeatureUsable: (state: string) => ['UNLOCKED', 'NOT_GATED', 'PROVISIONAL', 'GRACE_PERIOD'].includes(state),
   FeatureEligibilityNotice: ({ feature }: { feature: { state: string } }) => feature.state === 'GRACE_PERIOD' ? <p role='status'>período de gracia</p> : null,
   AchievementBadge: ({ name }: { name: string }) => <span>{`medalla ${name}`}</span>,

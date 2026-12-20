@@ -1,0 +1,200 @@
+/* Facturas de proveedor: superficies neutras, bordes suaves, espaciado 4/8. */
+.page {
+  --inv-surface: var(--color-base-white, #fff);
+  --inv-border: var(--color-neutral-gray-light, #e7e7e7);
+  --inv-muted: var(--color-neutral-gray-dark, #6b6b6b);
+  --inv-danger: var(--color-feedback-error-dark, #b3261e);
+  --inv-warning: var(--color-feedback-warning-dark, #9a5b00);
+  --inv-focus: var(--color-secondary-blue, #236bfe);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 24px 24px;
+}
+
+/* Encabezado */
+.header { align-items: flex-start; display: flex; gap: 16px; justify-content: space-between; }
+/* La guía ocupa el ancho disponible junto a la acción principal. */
+.header > section { flex: 1 1 auto; min-width: 0; }
+.headerText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.primaryAction { border-radius: 12px !important; flex: 0 0 auto; padding: 10px 16px !important; white-space: nowrap; }
+.primaryAction:focus-visible { outline: 2px solid var(--inv-focus); outline-offset: 2px; }
+
+/* Indicadores */
+/* Dos grupos de indicadores (periodo y saldos a hoy) lado a lado; se apilan cuando no caben. */
+.kpis { display: grid; gap: 12px 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.kpiFootnote { color: var(--inv-muted); font-size: 0.75rem; margin: 0; }
+/* Destino de los accesos de los indicadores: el foco programático no dibuja anillo. */
+.kpiTarget { scroll-margin-top: 12px; }
+.kpiTarget:focus { outline: none; }
+.kpiError { color: var(--inv-danger); font-size: 0.8125rem; margin: 0; }
+
+.kpiButton,
+.textButton {
+  background: none;
+  border: 0;
+  color: var(--color-primary-red, #ea1d2c);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0;
+  text-align: left;
+}
+
+.kpiButton:hover,
+.textButton:hover { text-decoration: underline; }
+.kpiButton:focus-visible,
+.textButton:focus-visible,
+.link:focus-visible,
+.iconButton:focus-visible { border-radius: 6px; outline: 2px solid var(--inv-focus); outline-offset: 2px; }
+
+/* Barra de herramientas */
+/* Barra de filtros: fila 1 búsqueda + proveedor, fila 2 estados + contador. Controles de 40 px (chips 32 px), radio xs. */
+.toolbar {
+  --inv-control-h: 40px;
+  --inv-control-radius: var(--border-radius-xs, 6px);
+  --inv-control-bg: var(--color-background-white, var(--color-base-white, #fff));
+  --inv-control-border: color-mix(in srgb, var(--color-neutral-gray-silver, #c4c4c4) 45%, transparent);
+  --inv-control-border-hover: color-mix(in srgb, var(--color-neutral-gray-silver, #c4c4c4) 80%, transparent);
+  --inv-accent: var(--color-primary-red, #ea1d2c);
+  background: var(--inv-surface);
+  border: 1px solid var(--inv-border);
+  border-radius: var(--border-radius-sm, 10px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+}
+
+.toolbarRow { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+
+.toolbarSearch { flex: 1 1 320px; min-width: 0; }
+
+.toolbarSearch form > div {
+  background: var(--inv-control-bg);
+  border: 1px solid var(--inv-control-border);
+  border-radius: var(--inv-control-radius);
+  box-sizing: border-box;
+  height: var(--inv-control-h);
+  padding: 0 8px 0 4px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.toolbarSearch form > div:hover { border-color: var(--inv-control-border-hover); }
+.toolbarSearch form > div:focus-within {
+  border-color: var(--inv-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--inv-focus) 18%, transparent);
+}
+.toolbarSearch input { font-size: 0.875rem; padding: 0; }
+
+/* El token de borde se atenúa solo dentro del combobox: misma línea visual que la búsqueda. */
+.toolbarSupplier {
+  --color-neutral-gray-silver: var(--inv-control-border);
+  flex: 0 1 260px;
+  min-width: 200px;
+}
+.toolbarSupplier > div { max-width: none; min-width: 0; }
+
+/* Chips de estado: sin borde en reposo; el seleccionado se tiñe con el acento. Selector doble para ganar a la variante. */
+.toolbarChips.toolbarChips { flex: 0 1 auto; gap: 4px; width: auto; }
+.toolbarChips.toolbarChips > button[role='radio'] {
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--inv-control-radius);
+  color: var(--inv-muted);
+  font-size: 0.8125rem;
+  min-height: 32px;
+  padding: 0 10px;
+}
+.toolbarChips.toolbarChips > button[role='radio']:hover:not(:disabled):not([data-selected]) {
+  background: color-mix(in srgb, var(--color-neutral-gray-silver, #c4c4c4) 16%, transparent);
+  color: var(--color-text-black, currentColor);
+}
+.toolbarChips.toolbarChips > button[role='radio'][data-selected] {
+  background: color-mix(in srgb, var(--inv-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--inv-accent) 35%, transparent);
+  color: var(--inv-accent);
+}
+
+.toolbarCount { color: var(--inv-muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; margin-left: auto; white-space: nowrap; }
+
+/* Tabla */
+.tableCard { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tableWrap { min-width: 0; transition: opacity 180ms ease; }
+.tableRefreshing { opacity: 0.6; }
+.inlineError { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+.cellStack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cellMeta { color: var(--inv-muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.ellipsis { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.link {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 0;
+  text-align: left;
+}
+
+.link:hover { color: var(--color-primary-red, #ea1d2c); }
+
+.amount { display: block; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; width: 100%; }
+.amountMuted { color: var(--inv-muted); }
+
+.due { border-radius: 999px; font-size: 0.6875rem; font-weight: 700; padding: 1px 8px; width: fit-content; white-space: nowrap; }
+.due_overdue { background: color-mix(in srgb, var(--inv-danger) 10%, transparent); color: var(--inv-danger); }
+.due_soon { background: color-mix(in srgb, var(--inv-warning) 12%, transparent); color: var(--inv-warning); }
+
+.iconButton {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--inv-border);
+  border-radius: 8px;
+  color: var(--inv-muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 32px;
+  justify-content: center;
+  transition: background 150ms ease, border-color 150ms ease;
+  width: 32px;
+}
+
+.iconButton:hover { background: var(--color-neutral-gray-white, #f5f5f5); border-color: var(--inv-muted); color: var(--color-text-black, #1f1f1f); }
+
+.tableEmpty {
+  align-items: center;
+  border: 1px dashed var(--inv-border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.tableEmptyIcon {
+  align-items: center;
+  background: var(--color-neutral-gray-white, #f5f5f5);
+  border-radius: 999px;
+  display: inline-flex;
+  height: 40px;
+  justify-content: center;
+  margin-bottom: 4px;
+  width: 40px;
+}
+
+.pager { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+
+@media (max-width: 640px) {
+  .page { padding: 12px; }
+  .header { align-items: flex-start; flex-wrap: wrap; }
+  .toolbarSupplier { flex: 1 1 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tableWrap, .iconButton, .toolbarSearch form > div { transition: none; }
+}

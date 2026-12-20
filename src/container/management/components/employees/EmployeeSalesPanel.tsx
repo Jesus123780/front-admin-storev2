@@ -1,6 +1,6 @@
 'use client'
-
 import { gql, useQuery } from '@apollo/client'
+import { getDateFormatter } from 'npm-pkg-hook'
 import {
   AlertInfo, formatExactMoney, RankingChart, TREND_COLORS, TrendChart
 } from 'pkg-components'
@@ -48,9 +48,8 @@ interface ChartPoint {
 
 const periods = [7, 30, 90]
 const money = (minor: string) => formatExactMoney(BigInt(minor), { currency: 'COP' })
-const dateLabel = (date: string) => new Intl.DateTimeFormat('es', {
-  day: 'numeric', month: 'short', timeZone: 'UTC'
-}).format(new Date(`${date}T00:00:00Z`))
+// Día civil AAAA-MM-DD en el idioma del comercio ("5 dic"); no se corre por la zona horaria.
+const dateLabel = (date: string) => getDateFormatter().formatDateIntl(date, { day: 'numeric', month: 'short' })
 const percent = (part: number, total: number) => new Intl.NumberFormat('es', {
   style: 'percent', maximumFractionDigits: 1
 }).format(total ? part / total : 0)

@@ -12,7 +12,11 @@
 .panel{width:min(100%,1240px);min-width:0;background:var(--order-surface);border:1px solid var(--order-border);border-radius:var(--order-radius);box-shadow:var(--box-shadow-2xs,0 4px 12px #00000008);container-type:inline-size}
 .content{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,355px);gap:clamp(1rem,2vw,1.625rem);align-items:start;padding:clamp(0.875rem,2.3vw,1.75rem)}
 .left,.right{min-width:0;display:flex;flex-direction:column;gap:var(--order-gap)}
-.right{position:sticky;top:var(--spacing-xl,16px)}
+/* La barra de acciones (order-quick-actions) también es sticky en top:0: el resumen se fija debajo
+   de ella (8 + 32 + 8 px + 1 px de borde) y los anclajes por scroll no quedan tapados. */
+.content{--order-actions-height:49px}
+.right{position:sticky;top:calc(var(--order-actions-height) + var(--spacing-xl,16px))}
+.left>*,.right>*{scroll-margin-top:calc(var(--order-actions-height) + var(--spacing-xl,16px))}
 .left>*,.right>*{animation:order-enter 440ms var(--order-ease) both}
 .left>*:nth-child(2),.right>*:nth-child(2){animation-delay:45ms}.left>*:nth-child(3),.right>*:nth-child(3){animation-delay:85ms}
 @keyframes order-enter{from{transform:translateY(9px)}to{transform:translateY(0)}}

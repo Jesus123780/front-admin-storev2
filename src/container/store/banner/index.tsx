@@ -157,6 +157,16 @@ export const Banner = ({
 
   const [showInfo, setShowInfo] = useState(false)
   const { can } = useAccess()
+  // ?edit=info (from /setup): open the info panel straight in edit mode, once.
+  const [editOnOpen, setEditOnOpen] = useState(false)
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('edit') !== 'info') {return}
+    setShowInfo(true)
+    setEditOnOpen(true)
+    url.searchParams.delete('edit')
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+  }, [])
 
   // --------------------------------------------------
   // BANNER PROPS
@@ -206,7 +216,8 @@ export const Banner = ({
       <BannerStore {...props} />
       <StoreInfoPanel
         show={showInfo}
-        onHide={() => setShowInfo(false)}
+        onHide={() => { setShowInfo(false); setEditOnOpen(false) }}
+        startEditing={editOnOpen}
         store={store as StoreInfo}
         statusText={props.open}
         openNow={Boolean(props.openNow)}

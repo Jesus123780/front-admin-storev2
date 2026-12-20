@@ -11,6 +11,9 @@ const DEVICE_FIELDS = gql`
     state
     reasons
     pendingJobs
+    removable
+    transient
+    hidden
     isSystemDefault
     isConfiguredDefault
     eligible
@@ -65,6 +68,21 @@ export const ASSIGN_PRINTER_ROLE = gql`
 
 export const PRINT_TEST_TICKET = gql`
   mutation PrintTestTicket($name: String!) { printTestTicket(name: $name) { success code message uncertain jobId } }
+`
+
+export const CLEAR_PRINTER_QUEUE = gql`
+  ${OVERVIEW_FIELDS}
+  mutation ClearPrinterQueue($name: String!) { clearPrinterQueue(name: $name) { ...PrinterOverviewFields } }
+`
+
+export const REMOVE_PRINTER = gql`
+  ${OVERVIEW_FIELDS}
+  mutation RemovePrinter($name: String!) { removePrinter(name: $name) { ...PrinterOverviewFields } }
+`
+
+export const SET_PRINTER_HIDDEN = gql`
+  ${OVERVIEW_FIELDS}
+  mutation SetPrinterHidden($name: String!, $hidden: Boolean!) { setPrinterHidden(name: $name, hidden: $hidden) { ...PrinterOverviewFields } }
 `
 
 export const PREVIEW_RECEIPT_TICKET = gql`

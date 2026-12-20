@@ -3,172 +3,318 @@
 import { useRouter } from 'next/navigation'
 import {
   type GoodsReceipt,
+  type GoodsReceiptLine,
   newPurchaseRequestKey,
+  useGoodsReceiptLoader,
   useGoodsReceiptMutations,
-  useGoodsReceipts,
   useSupplierCreditMutations
 } from 'npm-pkg-hook'
 import {
-  AwesomeModal,
-  Button,
-  InputHooks,
-  Section,
-  StatusTag,
-  Table,
-  TableCell,
-  type TableTitleColumn,
-  Text
+  formatExactMoney,
+  getGlobalStyle,
+  Icon,
+  Pagination
 } from 'pkg-components'
 import {
-  useContext,
-  useMemo,
-  useState
+  useCallback, useContext, useEffect, useMemo, useRef, useState
 } from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
-import styles from '../styles.module.css'
+import { buildPaginationItems } from '../../management/helpers'
+import { PurchaseGuide } from '../components/PurchaseGuide'
+import { RelatedFilter, useRelatedFilter } from '../components/RelatedFilter'
+import { ReceiptDetailPanel } from './components/ReceiptDetailPanel'
+import {
+  ReceiptsEmpty, ReceiptsError, ReceiptsNoResults, ReceiptsSkeleton
+} from './components/ReceiptsStates'
+import { ReceiptsSummary } from './components/ReceiptsSummary'
+import { ReceiptsTable } from './components/ReceiptsTable'
+import { ReceiptsToolbar } from './components/ReceiptsToolbar'
+import { RECEIPTS_PAGE_SIZE } from './receipt-format'
+import styles from './receipts.module.css'
+import { useReceiptsView } from './useReceiptsView'
 
-const money = (value: string) => `$ ${Number(value).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
-
-const receiptColumns: TableTitleColumn[] = [
-  { id: 'number', key: 'number', name: '#', width: '.55fr', minWidth: 76, justify: 'flex-start', sortable: true, dataType: 'number' },
-  { id: 'supplier', key: 'supplier', name: 'Proveedor', width: '1.5fr', minWidth: 150, sortable: true },
-  { id: 'date', key: 'date', name: 'Fecha', width: '1fr', minWidth: 125, sortable: true, dataType: 'date' },
-  { id: 'products', key: 'products', name: 'Productos', width: '.7fr', minWidth: 100, justify: 'flex-end', sortable: true, dataType: 'number' },
-  { id: 'cost', key: 'cost', name: 'Costo', width: '.9fr', minWidth: 120, justify: 'flex-end', sortable: true, dataType: 'number' },
-  { id: 'status', key: 'status', name: 'Estado', width: '.8fr', minWidth: 110, sortable: true }
-]
-
-/** Recepciones de mercancía: entradas de inventario valoradas (Dr Inventario / Cr Recepciones por facturar). */
+/**
+ * Recepciones de mercancía: entradas de inventario valoradas (Dr Inventario / Cr Recepciones por facturar).
+ * Consulta con filtros, orden y paginación en el servidor; detalle en panel lateral sin perder la posición.
+ */
 export const GoodsReceiptsView = () => {
   const router = useRouter()
   const { sendNotification } = useContext(Context)
   const { canOperation } = useAccess()
-  const [status, setStatus] = useState<'POSTED' | 'REVERSED' | null>(null)
-  const [detail, setDetail] = useState<GoodsReceipt | null>(null)
-  const [reason, setReason] = useState('')
-  const list = useGoodsReceipts({ status })
+  const permissions = useMemo(() => ({
+    canOpenOrders: canOperation('purchaseOrders', 'QUERY'),
+    canInvoice: canOperation('registerSupplierInvoice'),
+    canReturn: canOperation('returnGoodsToSupplier'),
+    canReverse: canOperation('reverseGoodsReceipt'),
+    canOpenSuppliers: canOperation('thirdParties', 'QUERY'),
+    canOpenProducts: canOperation('productFoodsAll', 'QUERY'),
+    canOpenInvoices: canOperation('supplierInvoices', 'QUERY'),
+    canOpenMovements: canOperation('goodsReceiptMovements', 'QUERY')
+  }), [canOperation])
+  const scope = useRelatedFilter('order')
+  const view = useReceiptsView({ canQuerySuppliers: canOperation('thirdParties', 'QUERY'), purchaseOrderId: scope.id })
   const { reverseGoodsReceipt, saving } = useGoodsReceiptMutations()
   const credit = useSupplierCreditMutations()
-  const [returnQty, setReturnQty] = useState<Record<string, string>>({})
-  const rows = useMemo(() => list.items.map(receipt => ({
-    id: receipt.id,
-    number: receipt.number,
-    supplier: receipt.supplierName,
-    date: receipt.accountingDate,
-    products: receipt.lines.length,
-    cost: Number(receipt.cost),
-    status: receipt.status === 'POSTED' ? 'Registrada' : 'Revertida',
-    receipt
-  })), [list.items])
+  const { loadGoodsReceipt } = useGoodsReceiptLoader()
+  /**
+   * Clave de idempotencia por intención de devolución (línea + cantidad + motivo). Se reutiliza en los reintentos:
+   * si la primera llegó al servidor pero la respuesta se perdió, el reintento devuelve la ya registrada y no duplica.
+   * Cambiar cantidad o motivo es otra intención y lleva clave nueva (el servidor rechaza la misma clave con otro
+   * contenido). Se descarta tras el éxito.
+   */
+  const returnKeys = useRef(new Map<string, { intent: string, key: string }>())
 
-  const returnLine = async (lineId: string) => {
-    const result = await credit.returnGoodsToSupplier(newPurchaseRequestKey(), lineId, Number.parseInt(returnQty[lineId] || '0', 10), reason)
-    sendNotification({
-      title: result?.success ? 'Devolución registrada' : 'No se pudo devolver',
-      description: result?.success ? `Salió del inventario al costo de compra (${result.cost ?? ''})` : (result?.message ?? 'Error inesperado'),
-      backgroundColor: result?.success ? 'success' : 'error'
-    })
-    if (result?.success) { setDetail(null); setReason(''); setReturnQty({}) }
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [snapshot, setSnapshot] = useState<GoodsReceipt | null>(null)
+  // Versión vigente si sigue en la página; si un filtro la sacó de la página, la última conocida.
+  const detail = view.findReceipt(selectedId) ?? (snapshot?.id === selectedId ? snapshot : null)
+
+  // `?receipt=<id>` guarda la recepción abierta: al volver desde el proveedor, la orden, un producto o una
+  // factura (botón Atrás), el panel se reabre. Se lee con window.location para no exigir Suspense en la página.
+  const syncUrl = useCallback((id: string | null) => {
+    const params = new URLSearchParams(window.location.search)
+    if (id) {params.set('receipt', id)} else {params.delete('receipt')}
+    const query = params.toString()
+    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`)
+  }, [])
+  const openDetail = useCallback((receipt: GoodsReceipt) => {
+    setSelectedId(receipt.id)
+    setSnapshot(receipt)
+    syncUrl(receipt.id)
+  }, [syncUrl])
+  const closeDetail = useCallback(() => { setSelectedId(null); syncUrl(null) }, [syncUrl])
+  // Solo al montar: la URL de llegada decide qué recepción reabrir (el ref evita repetirlo si el loader cambia).
+  const restored = useRef(false)
+  const openedOrder = useRef<string | null>(null)
+  useEffect(() => {
+    if (restored.current) {return}
+    restored.current = true
+    const id = new URLSearchParams(window.location.search).get('receipt')
+    if (!id) {return}
+    openedOrder.current = scope.id
+    setSelectedId(id)
+    loadGoodsReceipt(id)
+      .then(fresh => {
+        if (fresh && (!scope.id || fresh.purchaseOrderId === scope.id)) {setSnapshot(fresh)} else { setSelectedId(null); syncUrl(null) }
+      })
+      .catch(() => { setSelectedId(null); syncUrl(null) })
+  }, [loadGoodsReceipt, scope.id, syncUrl])
+
+  // Una sola entrega lleva al detalle. Si hay varias, el comercio elige la que quiere consultar.
+  const { list, filters } = view
+  useEffect(() => {
+    if (!scope.id || openedOrder.current === scope.id || list.loading || list.initialLoading || list.errorMessage) {return}
+    openedOrder.current = scope.id
+    const receipt = list.items[0]
+    if (!selectedId && list.total === 1 && receipt?.purchaseOrderId === scope.id) {openDetail(receipt)}
+  }, [list.errorMessage, list.initialLoading, list.items, list.loading, list.total, openDetail, scope.id, selectedId])
+
+  const goToInvoice = useCallback((receipt: GoodsReceipt) => {
+    const params = new URLSearchParams({ supplier: receipt.thirdPartyId, receipt: receipt.id })
+    router.push(`/purchases/invoices?${params}`)
+  }, [router])
+  const goToOrder = useCallback((receipt: GoodsReceipt) => {
+    if (!receipt.purchaseOrderId) {return}
+    router.push(`/purchases/orders?${new URLSearchParams({ order: receipt.purchaseOrderId })}`)
+  }, [router])
+  const goToOrders = useCallback(() => router.push('/purchases/orders'), [router])
+
+  const failed = (title: string, error: unknown) => sendNotification({
+    title,
+    description: error instanceof Error && error.message ? error.message : 'Error de conexión. Intenta de nuevo.',
+    backgroundColor: 'error'
+  })
+
+  // El panel puede mostrar una recepción que el filtro ya sacó de la página: se relee del servidor.
+  const refreshSnapshot = async (id: string) => {
+    try {
+      const fresh = await loadGoodsReceipt(id)
+      if (fresh) {setSnapshot(current => current?.id === id ? fresh : current)}
+    } catch {
+      // La devolución ya quedó registrada; la lista se refresca por sí sola.
+    }
   }
 
-  const reverse = async (receipt: GoodsReceipt) => {
-    const result = await reverseGoodsReceipt(receipt.id, reason)
+  const returnLine = async (line: GoodsReceiptLine, qty: number, reason: string): Promise<boolean> => {
+    const intent = `${qty}|${reason}`
+    const pending = returnKeys.current.get(line.id)
+    const key = pending?.intent === intent ? pending.key : newPurchaseRequestKey()
+    returnKeys.current.set(line.id, { intent, key })
+    let result: Awaited<ReturnType<typeof credit.returnGoodsToSupplier>>
+    try {
+      result = await credit.returnGoodsToSupplier(key, line.id, qty, reason)
+    } catch {
+      // Sin respuesta no se sabe si el servidor la registró: se releen recepción, lista e indicadores
+      // para que el usuario vea las cantidades vigentes antes de reintentar (con otra cantidad la clave cambia).
+      if (selectedId) {void refreshSnapshot(selectedId)}
+      view.list.refetch().catch(() => undefined)
+      view.summary.refetch().catch(() => undefined)
+      sendNotification({
+        title: 'No se pudo devolver',
+        description: 'No pudimos confirmar la devolución. Revisa las cantidades actualizadas antes de intentarlo de nuevo.',
+        backgroundColor: 'error'
+      })
+      return false
+    }
+    if (result?.success) {
+      returnKeys.current.delete(line.id)
+      if (selectedId) {void refreshSnapshot(selectedId)}
+    }
+    sendNotification({
+      title: result?.success ? 'Devolución registrada' : 'No se pudo devolver',
+      description: result?.success
+        ? `Salió del inventario al costo de compra (${formatExactMoney(result.cost ?? '0')})`
+        : (result?.message ?? 'Error inesperado'),
+      backgroundColor: result?.success ? 'success' : 'error'
+    })
+    return Boolean(result?.success)
+  }
+
+  const reverse = async (receipt: GoodsReceipt, reason: string): Promise<boolean> => {
+    let result: Awaited<ReturnType<typeof reverseGoodsReceipt>>
+    try {
+      result = await reverseGoodsReceipt(receipt.id, reason)
+    } catch (error) {
+      failed('No se pudo revertir', error)
+      return false
+    }
     sendNotification({
       title: result?.success ? 'Recepción revertida' : 'No se pudo revertir',
       description: result?.success ? 'Se retiró el inventario y se reversó el asiento' : (result?.message ?? 'Error inesperado'),
       backgroundColor: result?.success ? 'success' : 'error'
     })
-    if (result?.success) { setDetail(null); setReason('') }
+    if (result?.success && result.receipt) {setSnapshot(result.receipt)}
+    return Boolean(result?.success)
+  }
+
+  const hasRows = list.items.length > 0
+  // «Sin recepciones» solo si el comercio no tiene ninguna; si no, es «sin coincidencias».
+  const storeIsEmpty = view.summary.summary !== null && view.summary.summary.total === 0 && !view.filtered && !scope.id
+  const clearScope = () => { scope.remove(); view.setPage(1) }
+  const noResultsCopy = scope.id && !view.filtered && !filters.status
+    ? 'Esta orden todavía no tiene recepciones registradas.'
+    : filters.status === 'REVERSED'
+    ? 'No hay recepciones revertidas con los filtros actuales.'
+    : filters.status === 'POSTED'
+      ? 'No hay recepciones registradas con los filtros actuales.'
+      : 'Prueba con otro número, proveedor o rango de fechas.'
+
+  const renderBody = () => {
+    if (list.errorMessage && !hasRows) {return <ReceiptsError message={list.errorMessage} onRetry={() => { void list.refetch() }} />}
+    if (list.initialLoading) {return <ReceiptsSkeleton />}
+    if (!hasRows) {
+      if (storeIsEmpty) {return <ReceiptsEmpty onOpenOrders={permissions.canOpenOrders ? goToOrders : null} />}
+      return (
+        <ReceiptsNoResults
+          description={noResultsCopy}
+          onClear={view.filtered ? view.clear : filters.status ? () => view.change({ status: null }) : scope.id ? clearScope : null}
+        />
+      )
+    }
+    return (
+      <>
+        {list.errorMessage && (
+          <div className={styles.notice} role='alert'>
+            No se pudo actualizar la lista: {list.errorMessage}{' '}
+            <button className={styles.secondaryButton} onClick={() => { void list.refetch() }} type='button'>Reintentar</button>
+          </div>
+        )}
+        <ReceiptsTable
+          loading={list.loading}
+          onInvoice={goToInvoice}
+          onOpenOrder={goToOrder}
+          onSortChange={view.onSortChange}
+          onView={openDetail}
+          page={view.page}
+          pageSize={RECEIPTS_PAGE_SIZE}
+          permissions={permissions}
+          receipts={list.items}
+          selectedId={selectedId}
+          totalPages={view.totalPages}
+        />
+        {view.totalPages > 1 && (
+          <footer className={styles.pagination}>
+            <span className={styles.resultMeta}>Página {view.page} de {view.totalPages}</span>
+            <Pagination
+              currentPage={view.page}
+              handleNextPage={() => view.setPage(view.page + 1)}
+              handleOnClick={view.setPage}
+              handlePrevPage={() => view.setPage(view.page - 1)}
+              isVisableButtonLeft={view.page > 1}
+              isVisableButtonRight={view.page < view.totalPages}
+              isVisableButtons
+              items={buildPaginationItems(view.totalPages)}
+              loading={list.loading}
+            />
+          </footer>
+        )}
+      </>
+    )
   }
 
   return (
-    <section className={styles.page}>
-      <header className={styles.header}>
-        <div>
-          <Text as='h1' size='xl' weight='bold'>Recepciones de mercancía</Text>
-          <Text color='gray-dark'>Revisa las entradas de mercancía y factura las unidades pendientes.</Text>
-        </div>
-        {canOperation('purchaseOrders', 'QUERY') && <Button onClick={() => router.push('/purchases/orders')}>Ver órdenes de compra</Button>}
-      </header>
-
-      <div aria-label='Estado' className={styles.tabs} role='tablist'>
-        {([null, 'POSTED', 'REVERSED'] as const).map(value => (
-          <button aria-selected={status === value} className={styles.tab} key={value ?? 'all'} onClick={() => setStatus(value)} role='tab' type='button'>
-            {value === 'POSTED' ? 'Registradas' : value === 'REVERSED' ? 'Revertidas' : 'Todas'}
+    <section aria-busy={list.loading} className={styles.page}>
+      {/* El título lo pone el encabezado global; aquí van la explicación y el acceso a órdenes. */}
+      <div className={styles.intro}>
+        <PurchaseGuide current='receipts' />
+        {permissions.canOpenOrders && (
+          <button className={styles.linkButton} onClick={goToOrders} type='button'>
+            <Icon color={getGlobalStyle('--color-primary-red')} icon='IconInvoice' size={16} />
+            Órdenes de compra
           </button>
-        ))}
+        )}
       </div>
 
-      {list.errorMessage && <p className={styles.error} role='alert'>{list.errorMessage}</p>}
+      {scope.id && (
+        <RelatedFilter
+          description={scope.movements && permissions.canOpenMovements ? 'Abre una recepción para consultar sus movimientos de inventario.' : 'Solo se muestran las recepciones de esta orden.'}
+          label={scope.orderLabel}
+          onRemove={clearScope}
+        />
+      )}
 
-      <Table
-        titles={receiptColumns}
-        data={rows}
-        loading={list.loading}
-        enableKeyboardNav
-        enableColumnResize
-        enableColumnDrag
-        columnStorageKey='venty.purchases.receipts.table.v1'
-        renderBody={(data: typeof rows, titles: TableTitleColumn[]) => data.map((row, rowIndex) => (
-          <Section key={row.id} columnWidth={titles}>
-            <TableCell row={rowIndex} col={0}>
-              <button aria-label={`Abrir recepción ${row.number}`} className={styles.receiptLink} onClick={() => setDetail(row.receipt)} type='button'>#{row.number}</button>
-            </TableCell>
-            <TableCell row={rowIndex} col={1}>{row.supplier}</TableCell>
-            <TableCell row={rowIndex} col={2}>{row.date}</TableCell>
-            <TableCell row={rowIndex} col={3}><span className={styles.receiptNumber}>{row.products}</span></TableCell>
-            <TableCell row={rowIndex} col={4}><span className={styles.receiptNumber}>{money(row.receipt.cost)}</span></TableCell>
-            <TableCell row={rowIndex} col={5}>
-              <StatusTag label={row.status} size='sm' tone={row.receipt.status === 'POSTED' ? 'success' : 'failed'} />
-            </TableCell>
-          </Section>
-        ))}
+      {!storeIsEmpty && (
+        <ReceiptsSummary
+          errorMessage={view.summary.errorMessage}
+          loading={view.summary.loading}
+          onShowPending={filters.pendingInvoice ? null : () => view.change({ pendingInvoice: true, status: filters.status === 'REVERSED' ? null : filters.status })}
+          summary={view.summary.summary}
+        />
+      )}
+
+      {!storeIsEmpty && (
+        <ReceiptsToolbar
+          filters={filters}
+          onChange={view.change}
+          onClear={view.clear}
+          onSearch={view.setSearchInput}
+          searchInput={view.searchInput}
+          loading={list.loading}
+          searching={list.loading && view.searchInput.trim() !== ''}
+          summary={view.summary.summary}
+          suppliers={canOperation('thirdParties', 'QUERY') ? view.suppliers : null}
+          total={list.initialLoading || list.errorMessage ? null : list.total}
+        />
+      )}
+
+      <div aria-busy={list.loading} className={styles.tableWrap}>
+        {renderBody()}
+      </div>
+
+      <ReceiptDetailPanel
+        busy={saving || credit.saving}
+        onClose={closeDetail}
+        onInvoice={goToInvoice}
+        onOpenOrder={goToOrder}
+        onReturn={returnLine}
+        onReverse={reverse}
+        open={detail !== null}
+        permissions={permissions}
+        // Al cerrar se conserva la última mostrada para que el panel no se vacíe durante la animación de salida.
+        receipt={detail ?? snapshot}
       />
-      {!list.loading && !list.errorMessage && rows.length === 0 && <Text color='gray-dark'>No hay recepciones para este estado.</Text>}
-
-      <AwesomeModal btnCancel btnConfirm={false} cancel='Cerrar' customHeight='auto' header onHide={() => setDetail(null)} padding={0} show={detail !== null} size={styles.dialog} title={detail ? `Recepción #${detail.number}` : ''}>
-        {detail && (
-          <div className={styles.dialogBody}>
-            <Text>{detail.supplierName} · {detail.accountingDate} · {money(detail.cost)}</Text>
-            <div className={styles.tableScroll}><table className={styles.table}>
-              <thead><tr><th>Producto</th><th>Cantidad</th><th>Costo unitario</th><th>Costo</th><th>Facturado</th><th>Devuelto</th><th>Lote / vence</th><th>Devolver (sin facturar)</th></tr></thead>
-              <tbody>
-                {detail.lines.map(line => (
-                  <tr key={line.id}>
-                    <td>{line.unitName}</td><td>{line.qty}</td><td>{money(line.unitCost)}</td><td>{money(line.cost)}</td>
-                    <td>{line.qtyInvoiced}</td><td>{line.qtyReturned}</td><td>{[line.lotCode, line.expiresAt].filter(Boolean).join(' · ') || '—'}</td>
-                    <td>
-                      {detail.status === 'POSTED' && line.qty > line.qtyInvoiced + line.qtyReturned && canOperation('returnGoodsToSupplier') && (
-                        <span className={styles.actionsRow}>
-                          <InputHooks name={`return-${line.id}`} aria-label={`Unidades a devolver de ${line.unitName ?? ''}`} range={{ min: 1, max: line.qty - line.qtyInvoiced - line.qtyReturned }} step={1} onChange={event => setReturnQty(current => ({ ...current, [line.id]: event.target.value }))} type='number' value={returnQty[line.id] ?? ''} />
-                          <Button disabled={!reason.trim() || !returnQty[line.id] || credit.saving} onClick={() => { void returnLine(line.id) }}>Devolver</Button>
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table></div>
-            {detail.status === 'POSTED' && canOperation('registerSupplierInvoice') && detail.lines.some(line => line.qty > line.qtyInvoiced + line.qtyReturned) && (
-              <div className={styles.actionsRow}>
-                <Button primary onClick={() => {
-                  const params = new URLSearchParams({ supplier: detail.thirdPartyId, receipt: detail.id })
-                  router.push(`/purchases/invoices?${params}`)
-                }}>Facturar recepción</Button>
-              </div>
-            )}
-            {detail.reverseReason && <Text color='gray-dark'>Revertida: {detail.reverseReason}</Text>}
-            {detail.status === 'POSTED' && canOperation('reverseGoodsReceipt') && (
-              <div className={styles.actionsRow}>
-                <input aria-label='Motivo del reverso' className={styles.reason} maxLength={300} onChange={event => setReason(event.target.value)} placeholder='Motivo (reverso por error o devolución por daño)' value={reason} />
-                <Button disabled={!reason.trim() || saving} onClick={() => { void reverse(detail) }}>Revertir recepción</Button>
-              </div>
-            )}
-          </div>
-        )}
-      </AwesomeModal>
     </section>
   )
 }

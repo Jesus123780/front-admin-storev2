@@ -1,8 +1,17 @@
 'use client'
 
 import {
-  PRODUCT_IMPORT_DRAFT_STATUSES, PRODUCT_IMPORT_FINAL_STATUSES, type ProductImportJob, type ProductImportRowFilter, type ProductImportStatus,
-  useProductImportFiles, useProductImportMutations, useProductImportProgress, useProductImportRows, useProductImports
+  getDateFormatter,
+  PRODUCT_IMPORT_DRAFT_STATUSES,
+  PRODUCT_IMPORT_FINAL_STATUSES,
+  type ProductImportJob,
+  type ProductImportRowFilter,
+  type ProductImportStatus,
+  useProductImportFiles,
+  useProductImportMutations,
+  useProductImportProgress,
+  useProductImportRows,
+  useProductImports
 } from 'npm-pkg-hook'
 import {
   Button, Checkbox, formatNumber, StatusTag, Text
@@ -36,8 +45,7 @@ const durationText = (ms: number | null): string => {
 }
 const dateText = (value: string | null): string => {
   if (!value) {return '—'}
-  const date = new Date(/^\d+$/.test(value) ? Number(value) : value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })
+  return getDateFormatter().formatDateTime(value, { fallback: value })
 }
 
 const Metric = ({ label, children }: { label: string, children: ReactNode }) => <div className={styles.metric}><dt>{label}</dt><dd>{children}</dd></div>

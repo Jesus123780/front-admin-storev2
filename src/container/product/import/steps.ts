@@ -19,7 +19,7 @@ export const WIZARD_STEPS: readonly WizardStep[] = [
   { id: 'file', number: '01', icon: 'IconExcel', title: 'Importar archivo', description: 'Descargar plantilla, cargar Excel o CSV y asociar columnas' },
   { id: 'review', number: '02', icon: 'IconSearch', title: 'Revisar productos', description: 'Detectar coincidencias, duplicados y errores' },
   { id: 'catalog', number: '03', icon: 'IconLink', title: 'Categorías y proveedores', description: 'Resolver relaciones y crear registros faltantes' },
-  { id: 'stock', number: '04', icon: 'IconInventory', title: 'Inventario e impuestos', description: 'Validar cantidades, costos, configuración tributaria y origen de mercancía' },
+  { id: 'stock', number: '04', icon: 'IconInventory', title: 'Inventario e impuestos', description: 'Cómo entra la mercancía, facturas de compra e impuestos de cada producto' },
   { id: 'profit', number: '05', icon: 'IconSales', title: 'Análisis financiero', description: 'Revisar inversión, utilidad potencial y rentabilidad antes de confirmar' },
   { id: 'process', number: '06', icon: 'IconSuccess', title: 'Importar productos', description: 'Procesamiento, seguimiento, notificaciones y reporte final' }
 ]

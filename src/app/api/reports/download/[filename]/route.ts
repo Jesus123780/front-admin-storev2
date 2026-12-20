@@ -12,7 +12,8 @@ const stat = promisify(fs.stat)
  * Base directory where the backend writes generated report files
  * (mirrors `PATH_EXTERNAL_OS`, default `app_data` under the user home).
  */
-const baseFilePath = path.join(os.homedir(), 'app_data')
+// Mismo directorio de datos que el backend (PATH_EXTERNAL_OS); antes estaba fijo en ~/app_data.
+const baseFilePath = path.join(os.homedir(), process.env.PATH_EXTERNAL_OS || 'app_data')
 
 interface RouteParams {
   filename: string

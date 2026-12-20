@@ -1,0 +1,234 @@
+.page {
+  --rc-border: #e3e6eb;
+  --rc-muted: var(--color-neutral-gray-dark, #626b78);
+  --rc-accent: var(--color-primary-red, #ea1d2c);
+  --rc-focus: var(--color-secondary-blue, #236bfe);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 24px;
+}
+
+.flow {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stepCard {
+  background: var(--color-base-white, #fff);
+  border: 1px solid var(--rc-border);
+  border-radius: 12px;
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  transition: opacity 160ms ease;
+}
+
+.stepCard[data-disabled='true'] {
+  opacity: 0.6;
+}
+
+.stepBadge {
+  align-items: center;
+  background: #f1f2f4;
+  border-radius: 999px;
+  color: var(--rc-muted);
+  display: inline-flex;
+  flex: 0 0 28px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  height: 28px;
+  justify-content: center;
+}
+
+.stepCard[data-done='true'] .stepBadge {
+  background: var(--rc-accent);
+  color: #fff;
+}
+
+.stepBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.stepHead {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.version {
+  background: #f1f2f4;
+  border-radius: 999px;
+  color: var(--rc-muted);
+  font-size: 0.75rem;
+  padding: 2px 8px;
+}
+
+.warning {
+  background: color-mix(in srgb, #b45309 8%, white);
+  border: 1px solid color-mix(in srgb, #b45309 30%, white);
+  border-radius: 10px;
+  color: #7c3d06;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8125rem;
+  gap: 4px;
+  padding: 10px 12px;
+}
+
+.warningText {
+  color: #7c3d06;
+  font-size: 0.8125rem;
+  margin: 0;
+}
+
+.link {
+  color: var(--rc-accent);
+  font-weight: 700;
+  text-decoration: none;
+  width: fit-content;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+/* Tabla de insumos: la lista de cada select flota sobre las filas (Table recorta por defecto). */
+.table,
+.table > div:first-child {
+  overflow: visible !important;
+}
+
+.row {
+  z-index: 0;
+}
+
+.row:focus-within,
+.row:has([data-open='true']) {
+  z-index: 2;
+}
+
+.cell {
+  overflow: visible !important;
+  padding-block: 8px !important;
+}
+
+.cell div:has(> input:not([role='combobox'])) {
+  margin: 0;
+}
+
+.cell input:not([role='combobox']) {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  height: 38px;
+  margin: 0;
+  padding: 0 10px;
+  text-align: right;
+}
+
+.number {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  width: 100%;
+}
+
+.muted {
+  color: var(--rc-muted);
+  font-size: 0.75rem;
+}
+
+.textButton,
+.addButton {
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--rc-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  padding: 6px 8px;
+  width: auto;
+}
+
+.addButton {
+  align-self: flex-start;
+}
+
+.textButton:hover:enabled,
+.addButton:hover:enabled {
+  background: #fff1f2;
+}
+
+.textButton:disabled,
+.addButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.textButton:focus-visible,
+.addButton:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--rc-focus);
+  outline-offset: 2px;
+}
+
+.costSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0;
+}
+
+.costSummary div {
+  display: flex;
+  flex-direction: column;
+  width: auto;
+}
+
+.costSummary dt {
+  color: var(--rc-muted);
+  font-size: 0.75rem;
+}
+
+.costSummary dd {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.actions > button {
+  width: auto;
+}
+
+.error {
+  color: var(--color-feedback-error-dark, #b3261e);
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .page { padding: 16px; }
+  .stepCard { padding: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepCard { transition: none; }
+}

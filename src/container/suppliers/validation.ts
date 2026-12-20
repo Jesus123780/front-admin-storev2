@@ -1,6 +1,7 @@
 import {
  docTypeAllowed, previewNitDv, type SupplierFormValues 
 } from './form'
+import type { SupplierStep } from './sections'
 
 /**
  * Validación en línea del formulario de proveedor. Replica las reglas de `validateThirdParty` del backend
@@ -9,11 +10,11 @@ import {
  */
 export type SupplierField =
   | 'kind' | 'docType' | 'docNumber' | 'dv' | 'name' | 'tradeName' | 'contactName' | 'phone' | 'email'
-  | 'municipalityCode' | 'address' | 'paymentTermDays' | 'notes' | 'validFrom' | 'reason'
+  | 'municipalityCode' | 'address' | 'paymentTermDays' | 'notes' | 'simpleRegime' | 'validFrom' | 'reason'
 
 export type SupplierErrors = Partial<Record<SupplierField, string>>
 
-export type SupplierSection = 'identity' | 'contact' | 'terms' | 'tax'
+export type SupplierSection = Exclude<SupplierStep, 'review'>
 
 export const SECTION_OF_FIELD: Readonly<Record<SupplierField, SupplierSection>> = {
   kind: 'identity',
@@ -29,6 +30,7 @@ export const SECTION_OF_FIELD: Readonly<Record<SupplierField, SupplierSection>> 
   address: 'contact',
   paymentTermDays: 'terms',
   notes: 'terms',
+  simpleRegime: 'tax',
   validFrom: 'tax',
   reason: 'tax'
 }
@@ -43,7 +45,12 @@ const tooLong = (value: string, max: number, label: string): string | undefined 
 
 export interface ProfileChange { validFrom: string, reason: string }
 
-export const validateSupplier = (values: SupplierFormValues, profileChange: ProfileChange | null = null): SupplierErrors => {
+export const validateSupplier = (
+  values: SupplierFormValues,
+  profileChange: ProfileChange | null = null,
+  latestValidFrom?: string,
+  validateFlags = true
+): SupplierErrors => {
   const errors: SupplierErrors = {}
   const docNumber = values.docNumber.replace(/[\s.]/g, '').toUpperCase()
   if (!docNumber) {
@@ -89,9 +96,16 @@ export const validateSupplier = (values: SupplierFormValues, profileChange: Prof
   }
   const notes = tooLong(values.notes, 500, 'Notas')
   if (notes) {errors.notes = notes}
+  if (validateFlags && values.simpleRegime && values.largeTaxpayer) {
+    errors.simpleRegime = 'Gran contribuyente y Régimen SIMPLE son incompatibles. Revisa las opciones marcadas.'
+  }
   if (profileChange) {
     if (!profileChange.validFrom) {errors.validFrom = 'Indica desde qué fecha aplica el cambio.'}
+    else if (latestValidFrom && profileChange.validFrom <= latestValidFrom) {
+      errors.validFrom = `Elige una fecha posterior al ${latestValidFrom}.`
+    }
     if (!profileChange.reason.trim()) {errors.reason = 'Explica brevemente el cambio; queda en el historial.'}
+    else if (profileChange.reason.trim().length > 300) {errors.reason = 'El motivo admite hasta 300 caracteres.'}
   }
   return errors
 }
@@ -107,6 +121,9 @@ const SERVER_FIELD: Readonly<Record<string, SupplierField>> = {
   THIRD_PARTY_PHONE_INVALID: 'phone',
   THIRD_PARTY_MUNICIPALITY_INVALID: 'municipalityCode',
   THIRD_PARTY_TERM_INVALID: 'paymentTermDays',
+  THIRD_PARTY_PROFILE_DATE_INVALID: 'validFrom',
+  THIRD_PARTY_PROFILE_REASON_REQUIRED: 'reason',
+  THIRD_PARTY_PROFILE_CONFLICT: 'simpleRegime',
   THIRD_PARTY_PROFILE_NOT_AFTER: 'validFrom'
 }
 
