@@ -234,5 +234,10 @@
     "type-check": "tsc --noEmit",
     "e2e:flows": "playwright test -c playwright.flows.config.ts"
   },
-  "version": "1.0.19"
+  "version": "1.0.19",
+  "overrides": {
+    "react": "$react",
+    "react-dom": "$react-dom",
+    "react-grid-layout": "1.5.4"
+  }
 }
