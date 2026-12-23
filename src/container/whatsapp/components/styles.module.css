@@ -618,3 +618,5 @@
 .unlinkConfirmButtons > * {
   width: auto;
 }
+
+:where([data-dashboard-widget]) .mainContent { padding: 0; }

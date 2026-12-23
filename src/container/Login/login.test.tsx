@@ -239,6 +239,46 @@ describe('Login', () => {
         consoleError.mockRestore()
     })
 
+    it('redirige a vincular el dispositivo sin notificar un error genérico', async () => {
+        const replace = jest.fn()
+        const popup = { location: { replace }, close: jest.fn() }
+        window.open = jest.fn(() => popup as unknown as Window)
+        replace.mockImplementation(() => {
+            queueMicrotask(() => {
+                const event = new MessageEvent('message', {
+                    origin: 'https://auth-broker-service.vercel.app',
+                    data: { type: 'auth-broker-result', transactionId: 'a5c2f9f0-a645-4ed3-9c7b-42c386901cf9', status: 'success', assertion: 'signed-broker-assertion' }
+                })
+                Object.defineProperty(event, 'source', { value: popup })
+                window.dispatchEvent(event)
+            })
+        })
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+        const fetchMock = jest.fn()
+        Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: fetchMock })
+        fetchMock
+            .mockResolvedValueOnce({
+                ok: true,
+                status: 201,
+                json: async () => ({ success: true, data: {
+                    transactionId: 'a5c2f9f0-a645-4ed3-9c7b-42c386901cf9',
+                    authorizationUrl: 'https://auth-broker-service.vercel.app/authorize/a5c2f9f0-a645-4ed3-9c7b-42c386901cf9?state=sealed-state'
+                } })
+            } as Response)
+            .mockResolvedValueOnce({
+                ok: false,
+                status: 403,
+                json: async () => ({ success: false, code: 'DEVICE_NOT_PAIRED', error: 'Dispositivo no vinculado' })
+            } as Response)
+        renderLogin()
+        fireEvent.click(screen.getByRole('button', { name: 'Continuar con Google' }))
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+        expect(mockSendNotification).not.toHaveBeenCalledWith(expect.objectContaining({ backgroundColor: 'error' }))
+        expect(mockSetSession).not.toHaveBeenCalled()
+        consoleError.mockRestore()
+    })
+
     it('ignora resultados Electron de otras transacciones', async () => {
         let resultListener: ((event: unknown, payload?: unknown) => void) | undefined
         const ipc = {
@@ -293,6 +333,39 @@ describe('Login', () => {
             description: expect.stringContaining('ventanas emergentes')
         }))
         expect(mockSetAlertBox).not.toHaveBeenCalled()
+    })
+
+    it('descarta el enlace de una invitación que ya no sirve y el siguiente intento es un ingreso normal', async () => {
+        window.history.pushState({}, '', '/login?next=%2Finvitation%2Fdead.token')
+        const replaceState = jest.spyOn(window.history, 'replaceState')
+        const popup = { closed: false, close: jest.fn(), location: { replace: jest.fn() } }
+        window.open = jest.fn(() => popup as unknown as Window)
+        const start = jest.fn().mockResolvedValue({
+            ok: false, status: 400, headers: { get: () => null },
+            json: async () => ({ success: false, code: 'INVITATION_INVALID', error: 'La invitación no es válida.' })
+        })
+        Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: start })
+        try {
+            renderLogin()
+            fireEvent.click(screen.getByRole('button', { name: 'Continuar con Google' }))
+            await waitFor(() => expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({
+                backgroundColor: 'error',
+                description: expect.stringContaining('Este enlace de invitación ya no sirve')
+            })))
+            expect(JSON.parse(start.mock.calls[0][1].body)).toEqual(expect.objectContaining({ purpose: 'INVITATION', invitationToken: 'dead.token' }))
+            expect(replaceState).toHaveBeenCalledWith(window.history.state, '', '/login')
+            expect(window.location.search).toBe('')
+
+            await waitFor(() => expect(screen.getByRole('button', { name: 'Continuar con Google' })).toBeEnabled())
+            fireEvent.click(screen.getByRole('button', { name: 'Continuar con Google' }))
+            await waitFor(() => expect(start).toHaveBeenCalledTimes(2))
+            const retry = JSON.parse(start.mock.calls[1][1].body)
+            expect(retry.purpose).toBe('LOGIN')
+            expect(retry.invitationToken).toBeUndefined()
+        } finally {
+            replaceState.mockRestore()
+            window.history.replaceState({}, '', '/')
+        }
     })
 
     it('libera el botón y avisa una sola vez si se cierra Google antes de responder', async () => {

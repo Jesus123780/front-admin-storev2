@@ -8,7 +8,7 @@ import { PurchaseOrdersView } from './index'
 const cancelOrder = jest.fn(async () => ({ success: true, message: null }))
 const approveOrder = jest.fn(async () => ({ success: true, message: null }))
 const order = {
-  id: 'po-1', number: 7, thirdPartyId: 's1', supplierName: 'Proveedor Uno', status: 'APPROVED', issueDate: '2026-12-18', expectedDate: null,
+  updatedAt: '2026-12-20T10:00:00.000Z', id: 'po-1', number: 7, thirdPartyId: 's1', supplierName: 'Proveedor Uno', status: 'APPROVED', issueDate: '2026-12-18', expectedDate: null,
   approvedAt: '2026-12-18T12:00:00.000Z', createdAt: '2026-12-18T11:00:00.000Z', closedAt: null,
   subtotal: '12000.00', tax: '0.00', total: '12000.00', closeReason: null,
   lines: [{ id: 'l1', unitId: 'p1', unitType: 'PRODUCT', unitName: 'Gaseosa', qtyOrdered: 3, qtyReceived: 1, unitPrice: '4000.00', base: '12000.00', tax: '0.00' }]
@@ -107,6 +107,8 @@ describe('Órdenes de compra: detalle', () => {
     const approve = screen.getByRole('button', { name: 'Aprobar orden' })
     fireEvent.click(approve); fireEvent.click(approve)
     expect(approveOrder).toHaveBeenCalledTimes(1)
+    // Aprueba la versión que está viendo: si otra persona la cambió, el servidor la rechaza.
+    expect(approveOrder).toHaveBeenCalledWith(order.id, '2026-12-20T10:00:00.000Z')
     await act(async () => { resolve({ success: true, message: null }) })
   })
 

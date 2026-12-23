@@ -86,7 +86,7 @@ export function minorCOP(raw: string | null | undefined): string {
 }
 
 function isPositiveMinor(raw: string | null | undefined): boolean {
-  return typeof raw === 'string' && /^(0|[1-9]\d*)$/.test(raw) && BigInt(raw) > 0n
+  return typeof raw === 'string' && /^(0|[1-9]\d*)$/.test(raw) && BigInt(raw) > BigInt(0)
 }
 
 /** Opcional: desglose financiero detallado, adicional al banner RefundStatus. */

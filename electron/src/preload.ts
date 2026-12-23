@@ -72,3 +72,9 @@ contextBridge.exposeInMainWorld('posRuntime', {
     printManagerPort: number | null
   } | null>
 })
+
+/** Stable device id of this installation (see services/deviceIdentity). */
+contextBridge.exposeInMainWorld('posDevice', {
+  getId: () => ipcRenderer.invoke('device:get-id') as Promise<string | null>,
+  adoptId: (candidate: string) => ipcRenderer.invoke('device:adopt-id', candidate) as Promise<string | null>
+})

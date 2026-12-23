@@ -2,6 +2,7 @@ import React from 'react'
 
 /** Dobles de pkg-components para las pruebas del asistente: mismos nombres accesibles, sin estilos. */
 export const pkgComponentsMock = {
+  getGlobalStyle: (token: string) => `var(${token})`,
   Button: ({ children, primary, border, color, size, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean, border?: string, size?: string }) => { void primary; void border; void color; void size; return <button {...props}>{children}</button> },
   CheckboxCube: ({ checked, label, onChange, disabled, id }: { checked: boolean, label: React.ReactNode, id: string, disabled?: boolean, onChange: (event: React.ChangeEvent<HTMLInputElement>) => void }) => (
     <label><input checked={checked} disabled={disabled} id={id} type='checkbox' onChange={onChange} />{label}</label>
@@ -9,6 +10,7 @@ export const pkgComponentsMock = {
   Checkbox: ({ checked, label, onChange, disabled }: { checked: boolean, label: string, disabled?: boolean, onChange: () => void }) => (
     <label><input checked={checked} disabled={disabled} type='checkbox' onChange={onChange} />{label}</label>
   ),
+  formatExactMoney: (value: string) => `$ ${value}`,
   formatNumber: (value: number) => String(value),
   Icon: () => null,
   InputDate: ({ label, date, disabled, onChange }: { label: string, date?: Date | null, disabled?: boolean, onChange: (date: Date) => void }) => (

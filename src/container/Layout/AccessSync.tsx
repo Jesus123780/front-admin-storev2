@@ -44,9 +44,17 @@ export const AccessSync = ({ idStore }: { idStore: string }) => {
   }
 
   // Real time: suspended/removed → leave now; role changed → reload permissions.
+  // Owners too: a revoked device ends any account's session on that browser.
   useAccessRealtime({
-    idStore: access && !access.isOwner ? idStore : null,
+    idStore: access ? idStore : null,
     onEvent: event => {
+      if (event.reason === 'DEVICE_REVOKED') {
+        resetAccessSnapshot()
+        revokeSession(event.message)
+        return
+      }
+      // Membership events never concern the owner (same as before).
+      if (access?.isOwner) {return}
       if (event.kind === 'REVOKED') {
         resetAccessSnapshot()
         void leaveRevokedStore(event.message)

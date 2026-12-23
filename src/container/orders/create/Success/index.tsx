@@ -1,6 +1,8 @@
 import { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime'
 import Link from 'next/link'
-import { SalesActionTypes, useManageQueryParams } from 'npm-pkg-hook'
+import {
+ SalesActionTypes, useManageQueryParams, type useSales 
+} from 'npm-pkg-hook'
 import {
   AwesomeModal,
   getGlobalStyle,
@@ -23,12 +25,14 @@ interface ISuccessSaleModal {
   router: AppRouterInstance
   openCurrentSale: boolean
   setOpenCurrentSale: (boolean: boolean) => void
-  dispatch: (args: unknown) => void
+  dispatch: ReturnType<typeof useSales>['dispatch']
   handlePrint: () => void
   handleDownLoad: () => void
   handleCloseModal: () => void
-  /** Total cobrado (opcional, para el resumen). */
+  /** Total registrado de la venta (opcional, para el resumen). */
   total?: number | string | null
+  /** Efectivo cobrado cuando se aceptó redondeo (menor que el total); null sin redondeo. */
+  collected?: number | null
   /** Cliente de la venta (opcional): nombre y teléfono para precargar WhatsApp. */
   clientName?: string | null
   clientPhone?: string | null
@@ -66,6 +70,7 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
   handleDownLoad = () => { return },
   handleCloseModal = () => { return },
   total = null,
+  collected = null,
   clientName = null,
   clientPhone = null,
   printInfo,
@@ -141,8 +146,17 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
     }
   ]
 
-  const totalLabel = total !== null && total !== undefined && total !== ''
-    ? String(numberFormat(Number(total), { style: 'currency', minimumFractionDigits: 0, maximumFractionDigits: 0 }))
+  // Mismo formato que el panel de cobro (numberFormat de pkg-components, 2 decimales fijos):
+  // el importe se ve igual en el carrito, el cobro y la confirmación, con o sin centavos.
+  const money = (value: number) => String(numberFormat(value, {
+    style: 'currency',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }))
+  const totalValue = total !== null && total !== undefined && total !== '' ? Number(total) : null
+  const totalLabel = totalValue !== null && Number.isFinite(totalValue) ? money(totalValue) : null
+  const collectedLabel = totalLabel && typeof collected === 'number' && Number.isFinite(collected) && collected < (totalValue ?? 0)
+    ? money(collected)
     : null
 
   return (
@@ -188,8 +202,14 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
             <dl className={styles.meta}>
               {totalLabel && (
                 <div>
-                  <dt>Total</dt>
+                  <dt>{collectedLabel ? 'Total de la venta' : 'Total'}</dt>
                   <dd>{totalLabel}</dd>
+                </div>
+              )}
+              {collectedLabel && (
+                <div>
+                  <dt>Cobrado en efectivo</dt>
+                  <dd>{collectedLabel}</dd>
                 </div>
               )}
               {clientName && (

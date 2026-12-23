@@ -198,25 +198,32 @@ const SETUP_FLOW_PREFIXES = ['/setup', '/schedules', '/categories', '/products',
 export const isSetupFlowPath = (pathname: string): boolean =>
   SETUP_FLOW_PREFIXES.some(prefix => pathname === prefix || pathname.startsWith(`${prefix}/`))
 
-export type SetupRedirectDecision = 'wait' | 'done' | 'redirect'
+export type SetupRedirectDecision = 'wait' | 'done' | 'redirect' | 'plans'
+
+export const PLANS_PATH = '/planes'
 
 /**
  * Only the first route of the session with the status loaded is evaluated: once
  * decided ('done' or 'redirect') the caller stores the flag, so later navigation
  * (e.g. /orders with a stale cache) never sends the merchant away mid-operation.
+ * An owner whose store has no license yet sees the plans first; /planes continues to /setup.
  */
 export const decideSetupRedirect = ({
-  pathname, accessReady, canConfigure, status, alreadyEvaluated
+  pathname, accessReady, canConfigure, status, alreadyEvaluated, planChoice = 'no'
 }: {
   pathname: string
   accessReady: boolean
   canConfigure: boolean
   status: Pick<StoreSetupStatus, 'requiredComplete' | 'dismissed'> | null | undefined
   alreadyEvaluated: boolean
+  /** Whether the owner still has to choose a plan ('unknown' while the license loads). */
+  planChoice?: 'unknown' | 'yes' | 'no'
 }): SetupRedirectDecision => {
   if (alreadyEvaluated) {return 'done'}
   if (!accessReady) {return 'wait'}
   if (!canConfigure) {return 'done'}
+  if (planChoice === 'unknown') {return 'wait'}
+  if (planChoice === 'yes') {return pathname === PLANS_PATH ? 'done' : 'plans'}
   if (!status) {return 'wait'}
   return !status.requiredComplete && !status.dismissed && !isSetupFlowPath(pathname) ? 'redirect' : 'done'
 }

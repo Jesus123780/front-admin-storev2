@@ -41,6 +41,8 @@
 /* Enlace a la configuración: separado del selector siguiente, cuya etiqueta flotante sobresale hacia arriba. */
 .configLink {
     align-self: flex-start;
+    color: var(--color-text-black, #282828);
+    text-decoration: underline;
     font-size: 0.875rem;
 }
 

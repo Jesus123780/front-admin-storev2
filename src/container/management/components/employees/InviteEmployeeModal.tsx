@@ -48,6 +48,20 @@ interface FormState {
 
 const EMPTY: FormState = { name: '', email: '', phone: '', idRole: '' }
 
+/** La invitación dejó de estar pendiente antes de enviarse: su enlace no sirve y no se ofrece para copiar. */
+const SETTLED: Partial<Record<InvitationDelivery['status'], { title: string, message: string, type: 'info' | 'warning' }>> = {
+  REVOKED: {
+    title: 'La invitación no se envió',
+    message: 'La invitación fue reemplazada o revocada mientras se enviaba. Revisa el estado del empleado.',
+    type: 'warning'
+  },
+  ACCEPTED: {
+    title: 'El empleado ya aceptó la invitación',
+    message: 'El empleado ya aceptó la invitación. No hace falta enviar otra.',
+    type: 'info'
+  }
+}
+
 export const InviteEmployeeModal = ({ show, roles, employee = null, onClose, onCreateRole }: Props) => {
   const resend = employee?.status === 'INVITED'
   const inviteAgain = employee?.status === 'REVOKED'
@@ -127,7 +141,7 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose, onC
       setResult(delivery)
       sendNotification({
         title: 'Invitación',
-        description: delivery.status === 'SENT' ? 'Invitación enviada.' : 'No se pudo enviar; comparte el enlace.',
+        description: SETTLED[delivery.status]?.title ?? (delivery.status === 'SENT' ? 'Invitación enviada.' : 'No se pudo enviar; comparte el enlace.'),
         backgroundColor: delivery.status === 'SENT' ? 'success' : 'warning'
       })
     } catch (error) {
@@ -154,7 +168,19 @@ export const InviteEmployeeModal = ({ show, roles, employee = null, onClose, onC
       onCancel={close}
       onHide={close}
     >
-      {result ? (
+      {result && SETTLED[result.status] ? (
+        <div className={styles.result}>
+          <Text as='h3' font='bold' size='lg'>
+            {SETTLED[result.status]?.title}
+          </Text>
+
+          <AlertInfo message={SETTLED[result.status]?.message ?? ''} type={SETTLED[result.status]?.type ?? 'info'} />
+
+          <div className={styles.form_actions}>
+            <Button type='button' onClick={close}>Cerrar</Button>
+          </div>
+        </div>
+      ) : result ? (
         <div className={styles.result}>
           <div className={result.status === 'SENT' ? styles.result_icon_ok : styles.result_icon_fail} aria-hidden='true'>
             <Icon

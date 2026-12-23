@@ -9,6 +9,7 @@ import {
   useCategoriesProduct,
   useImageUploaderProduct,
   useProductInventory,
+  useProductProfitability,
   useUpdateAvailableProductDays,
   useUpdateProductCategory
 } from 'npm-pkg-hook'
@@ -21,14 +22,12 @@ import {
   CopyToClipboard,
   DaySelector,
   Divider,
-  getGlobalStyle,
   HeaderSteps,
   LoaderSubItem,
   NewSelect,
   numberFormat,
   OptionalExtraProducts,
   PercentBadge,
-  QuantityButton,
   Row,
   StatusTag,
   type StatusTone,
@@ -44,9 +43,16 @@ import React, {
 import { CatalogGallery } from '@/components/CatalogGallery'
 import { CatalogImageViewer } from '@/components/CatalogGallery/Viewer'
 import { CommitmentsLocatorButton } from '@/components/CommitmentsLocatorButton'
+import { PROFIT_VERDICT } from '@/components/ProfitVerdict/verdict'
+import { useAccess } from '@/context/AccessContext'
 
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems'
 import { ProductInsights } from '../insights/ProductInsights'
+import { ProductProfitabilityAlert } from '../profitability/ProductProfitabilityAlert'
+import { ProductProfitabilityPanel } from '../profitability/ProductProfitabilityPanel'
+import { ProductProfitabilityStock } from '../profitability/ProductProfitabilityStock'
+import { ProductProfitabilityTrend } from '../profitability/ProductProfitabilityTrend'
+import { StockEntry } from '../stock-entry/StockEntry'
 import styles from './styles.module.css'
 
 interface IProductViewProps {
@@ -60,15 +66,15 @@ interface IProductViewProps {
   sendNotification?: (notification?: { title?: string, description?: string, backgroundColor?: string }) => void
   modal?: boolean
   loading?: boolean
-  nameStore?: string
+  nameStore?: string | null
   pName?: string
   ProDescription?: string
   ProDescuento?: string
   ProPrice?: string
   ProImage?: string
-  store?: { city: { cName: string } }
+  store?: object
   tag?: { nameTag: string | null }
-  storeName?: string
+  storeName?: string | null
   showDessert?: boolean
   propsUploadProductImage?: ReturnType<typeof useImageUploaderProduct>
   setModal?: (boolean?: boolean) => void
@@ -84,6 +90,7 @@ interface IProductViewProps {
   currentStock?: number
   /** Units committed to open table tabs and what is still sellable. */
   reservedStock?: number | null
+  blockedStock?: number | null
   availableStock?: number | null
   pCode?: string | null
   stock?: number | string | null
@@ -107,15 +114,20 @@ interface IProductViewProps {
   sTateLogistic?: number | null
   createdAt?: string | null
   updatedAt?: string | null
-  handleRestockProduct?: (targetStock: number) => Promise<boolean> | boolean
   handleUpdateImageProduct?: () => void
   handleCheckStock?: () => void
-  dissertProps?: Parameters<typeof OptionalExtraProducts>[0]
+  dissertProps?: Partial<Parameters<typeof OptionalExtraProducts>[0]>
   propsExtra?: Record<string, unknown>
 }
 
-const STEPS = ['Resumen', 'Inventario', 'Disponibilidad', 'Imagen', 'Adicionales']
+const STEPS = ['Resumen', 'Inventario', 'Disponibilidad', 'Imagen', 'Adicionales', 'Rentabilidad']
+const EXTRAS_STEP = STEPS.indexOf('Adicionales')
+const PROFITABILITY_STEP = STEPS.indexOf('Rentabilidad')
+/** Sin finance.read la pestaña «Rentabilidad» no existe (es la última: los índices de las demás no cambian). */
+const STEPS_WITHOUT_FINANCE = STEPS.filter((_, index) => index !== PROFITABILITY_STEP)
 /** Below this many sellable units the product is low on stock. */
+/** Icono y texto juntos y centrados aunque el botón ocupe toda la columna (móvil). */
+const ACTION_CONTENT = { justifyContent: 'center' } as const
 const LOW_STOCK = 5
 
 const present = (value: unknown): boolean => value !== null && value !== undefined && String(value).trim() !== '' && String(value) !== '0'
@@ -176,6 +188,7 @@ export const ProductView: React.FC<IProductViewProps> = ({
   checkStock = false,
   currentStock = 0,
   reservedStock = null,
+  blockedStock = null,
   availableStock = null,
   pCode = null,
   ProQuantity = null,
@@ -193,7 +206,6 @@ export const ProductView: React.FC<IProductViewProps> = ({
   pState = null,
   createdAt = null,
   updatedAt = null,
-  handleRestockProduct = () => false,
   handleCheckStock = () => { },
   dissertProps = {},
   propsExtra = {}
@@ -243,31 +255,27 @@ export const ProductView: React.FC<IProductViewProps> = ({
 
   /* -------------------------------- inventory ------------------------------- */
   const [stockFloor, setStockFloor] = useState<number>(Number(currentStock) || 0)
-  const [targetStock, setTargetStock] = useState<number>(Number(currentStock) || 0)
-  const [restocking, setRestocking] = useState<boolean>(false)
-  useEffect(() => {
-    const floor = Number(currentStock) || 0
-    setStockFloor(floor)
-    setTargetStock((prev) => Math.max(Number(prev) || 0, floor))
-  }, [currentStock])
-  const entry = Math.max(targetStock - stockFloor, 0)
+  useEffect(() => { setStockFloor(Number(currentStock) || 0) }, [currentStock])
 
   const { commitments, refetch: refetchInventory } = useProductInventory({ pId: productId, skip: !checkStock })
   const reserved = Number(reservedStock) || commitments.reduce((sum, item) => sum + item.outstanding, 0)
+  // Lo apartado por daño o vencimiento no lo espera ningún pedido.
+  const setAside = Math.min(reserved, Math.max(0, Number(blockedStock) || 0))
+  const ordered = reserved - setAside
   const available = availableStock === null || availableStock === undefined ? Math.max(0, stockFloor - reserved) : Number(availableStock)
 
-  const onRestock = async () => {
-    if (targetStock <= stockFloor) {return}
-    setRestocking(true)
-    try {
-      if (await handleRestockProduct(targetStock)) {
-        setStockFloor(targetStock)
-        void refetchInventory()
-      }
-    } finally {
-      setRestocking(false)
-    }
+  const onRestocked = (stock: number) => {
+    setStockFloor(stock)
+    void refetchInventory()
   }
+
+  /* ------------------------------ profitability ----------------------------- */
+  // Motor único del servidor (el mismo de la tabla de rentabilidad del tablero). Sin permiso de finanzas no se consulta
+  // (el servidor respondería FORBIDDEN): sin pestaña, sin etiqueta y sin alerta.
+  const { can } = useAccess()
+  const canReadFinance = can('finance', 'read')
+  const [profitability, { loading: loadingProfitability, error: profitabilityError }] = useProductProfitability(productId, { skip: !canReadFinance })
+  const profitVerdict = profitability && profitability.verdict !== 'UNKNOWN' ? PROFIT_VERDICT[profitability.verdict] : null
 
   /* --------------------------------- header --------------------------------- */
   const price = Number(ProPrice) || 0
@@ -278,7 +286,9 @@ export const ProductView: React.FC<IProductViewProps> = ({
     : available <= 0 ? { label: 'Agotado', tone: 'failed' } : available <= LOW_STOCK ? { label: 'Stock bajo', tone: 'pending' } : { label: 'Con stock', tone: 'success' }
   const statusItems: Array<{ label: string, tone: StatusTone } | null> = [
     pState === null || pState === undefined ? null : Number(pState) === 1 ? { label: 'Activo', tone: 'success' } : { label: 'Inactivo', tone: 'review' },
-    stockTag
+    stockTag,
+    // Con la alerta de rentabilidad visible, el veredicto ya está dicho ahí: no se repite como etiqueta.
+    profitVerdict && !profitability?.alert ? { label: profitVerdict.label, tone: profitVerdict.tone } : null
   ]
   const statuses = statusItems.filter((item): item is { label: string, tone: StatusTone } => item !== null)
   const tags = [
@@ -309,35 +319,44 @@ export const ProductView: React.FC<IProductViewProps> = ({
 
   return (
     <div className={styles.view}>
-      {/* Header: identity, price and actions in one row */}
-      <Row alignItems='center' className={styles.header}>
-        <Image alt={pName || 'Producto'} className={styles.thumb} height={64} src={imageSrc} width={64} />
-        <Column style={{ gap: 4, minWidth: 0, flex: 1 }}>
-          <Text size='xl' weight='bold'>{pName}</Text>
-          <Row alignItems='center' style={{ gap: 6, flexWrap: 'wrap' }}>
+      {/* Header: identity · price · actions. Una sola fila en escritorio; se reacomoda sin scroll horizontal. */}
+      <header className={styles.header}>
+        <Image alt={pName || 'Producto'} className={styles.thumb} height={56} src={imageSrc} width={56} />
+        <div className={styles.identity}>
+          <div className={styles.titleRow}>
+            <Text as='h2' className={styles.name} title={pName ?? undefined}>{pName}</Text>
+            {productId && (
+              <span className={styles.copy}>
+                <CopyToClipboard compact label='Copiar ID del producto' onCopySuccess={() => { sendNotification({ backgroundColor: 'success', description: 'ID del producto copiado.', title: 'Copiado' }) }} showText={false} text={productId} />
+              </span>
+            )}
+          </div>
+          <div className={styles.statuses}>
             {statuses.map(item => <StatusTag key={item.label} label={item.label} size='sm' tone={item.tone} />)}
             {tags.map(label => <Tag backgroundColor='primary' color='primary' key={label} label={label} rounded='full' size='xs' variant='soft' weight='semibold' />)}
-            {productId && <CopyToClipboard label='Copiar ID' onCopySuccess={() => { sendNotification({ backgroundColor: 'success', description: 'ID del producto copiado.', title: 'Copiado' }) }} showText={false} text={productId} />}
-          </Row>
-        </Column>
-        <Column alignItems='flex-end' style={{ gap: 2, width: 'auto' }}>
-          <Text size='2xl' weight='bold'>{numberFormat(price)}</Text>
+          </div>
+        </div>
+        <div className={styles.price}>
+          <span className={styles.priceNow}>{numberFormat(price)}</span>
           {before > 0 && before !== price && (
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-              <s style={{ color: getGlobalStyle('--color-neutral-gray-dark'), fontSize: '0.8125rem' }}>{numberFormat(before)}</s>
+            <span className={styles.priceBefore}>
+              <s>{numberFormat(before)}</s>
               <PercentBadge baseValue={ProDescuento} compareValue={ProPrice} precision={0} size='small' className={styles.discount_badge} />
-            </div>
+            </span>
           )}
-        </Column>
-        <Row alignItems='center' style={{ gap: 8, width: 'auto' }}>
-          <Button disabled={!productId} iconName='IconEdit' iconPosition='left' onClick={() => { if (productId) {router.push(`/products/edit?pId=${productId}`)} }} padding='6px 14px' fontSize='13px'>Editar</Button>
-          <Button iconName='IconPlus' iconPosition='left' onClick={() => { setStep(STEPS.length - 1); if (!modal) {setModal()} }} primary padding='6px 14px' fontSize='13px'>Adicionales</Button>
-          <Button iconName='IconBox' iconPosition='left' onClick={() => { setShowDessert(!showDessert) }} primary padding='6px 14px' fontSize='13px'>Sobremesa</Button>
-          <Button iconName='IconDelete' iconPosition='left' onClick={() => { setAlertModal(true) }} padding='6px 14px' fontSize='13px'>Eliminar</Button>
-        </Row>
-      </Row>
+        </div>
+        {/* Jerarquía: editar (principal), adicionales y sobremesa (neutras), eliminar (destructiva, sin relleno). */}
+        <div className={styles.actions}>
+          <Button borderRadius='10px' className={styles.action} disabled={!productId} fontSize='13px' iconName='IconEdit' iconPosition='left' iconSize={16} onClick={() => { if (productId) {router.push(`/products/edit?pId=${productId}`)} }} padding='0 14px' primary styles={ACTION_CONTENT}>Editar</Button>
+          <Button borderRadius='10px' className={styles.action} fontSize='13px' iconName='IconPlus' iconPosition='left' iconSize={16} neutral onClick={() => { setStep(EXTRAS_STEP); if (!modal) {setModal()} }} padding='0 14px' styles={ACTION_CONTENT}>Adicionales</Button>
+          <Button borderRadius='10px' className={styles.action} fontSize='13px' iconName='IconBox' iconPosition='left' iconSize={16} neutral onClick={() => { setShowDessert(!showDessert) }} padding='0 14px' styles={ACTION_CONTENT}>Sobremesa</Button>
+          <Button borderRadius='10px' className={`${styles.action} ${styles.actionDanger}`} destructive fontSize='13px' iconName='IconDelete' iconPosition='left' iconSize={16} onClick={() => { setAlertModal(true) }} padding='0 14px' styles={ACTION_CONTENT}>Eliminar</Button>
+        </div>
+      </header>
 
-      <HeaderSteps active={step} setActive={setStep} steps={STEPS} style={{ marginBottom: 0 }} />
+      {canReadFinance && <ProductProfitabilityAlert onShowDetail={() => { setStep(PROFITABILITY_STEP) }} profitability={profitability} />}
+
+      <HeaderSteps active={step} setActive={setStep} steps={canReadFinance ? STEPS : STEPS_WITHOUT_FINANCE} style={{ marginBottom: 0 }} />
 
       {/* Only the active panel scrolls (if needed); the modal itself does not. */}
       <div className={styles.panel}>
@@ -400,10 +419,11 @@ export const ProductView: React.FC<IProductViewProps> = ({
                     <div className={styles.fields4}>
                       <Field label='En existencia'>{stockFloor}</Field>
                       <Field label='En pedidos'>
-                        {reserved}
+                        {ordered}
                         {' '}
-                        <CommitmentsLocatorButton count={reserved} label='Ver dónde' name={pName} unitId={productId} />
+                        <CommitmentsLocatorButton count={ordered} label='Ver dónde' name={pName} unitId={productId} />
                       </Field>
+                      {setAside > 0 && <Field label='Apartadas'>{setAside}</Field>}
                       <Field label='Disponible'>{available}</Field>
                       <Field label='Estado'><StatusTag label={stockTag.label} size='sm' tone={stockTag.tone} /></Field>
                     </div>
@@ -417,25 +437,12 @@ export const ProductView: React.FC<IProductViewProps> = ({
                       </div>
                     )}
                     <Divider />
-                    <SectionTitle>Registrar entrada</SectionTitle>
-                    <div className={styles.inline}>
-                      <div className={styles.quantity}>
-                      <QuantityButton
-                        handleDecrement={() => { setTargetStock((prev) => Math.max((Number(prev) || stockFloor) - 1, stockFloor)) }}
-                        handleIncrement={() => { setTargetStock((prev) => Math.max(Number(prev) || stockFloor, stockFloor) + 1) }}
-                        quantity={targetStock}
-                        showNegativeButton={targetStock <= stockFloor}
-                      />
-                      </div>
-                      <Button disabled={restocking || entry === 0} loading={restocking} onClick={() => { void onRestock() }} primary padding='6px 14px' fontSize='13px'>
-                        {`Agregar entrada (+${entry})`}
-                      </Button>
-                    </div>
-                    <Text color='gray-dark' size='xs'>Solo se puede aumentar desde aquí. Las salidas ocurren por ventas o ajustes de inventario.</Text>
+                    <SectionTitle>Subir existencias</SectionTitle>
+                    <StockEntry name={pName ?? ''} onApplied={onRestocked} unitId={String(productId ?? '')} />
                   </>
                   )}
             </div>
-            <ProductInsights pId={productId} showKardex={checkStock} />
+            <ProductInsights onApplied={onRestocked} pId={productId ?? ''} showKardex={checkStock} />
           </div>
         )}
 
@@ -487,7 +494,15 @@ export const ProductView: React.FC<IProductViewProps> = ({
           </div>
         )}
 
-        {step === 4 && (
+        {canReadFinance && step === PROFITABILITY_STEP && (
+          <>
+            <ProductProfitabilityPanel actionContext={productId ? { productId, productName: pName, stockManaged: checkStock, inEditForm: false } : undefined} failed={Boolean(profitabilityError)} loading={loadingProfitability} profitability={profitability} />
+            <ProductProfitabilityTrend productId={productId} />
+            <ProductProfitabilityStock productId={productId} profitability={profitability} stockManaged={checkStock} />
+          </>
+        )}
+
+        {step === EXTRAS_STEP && (
           loading
             ? <LoaderSubItem />
             : <ExtrasProductsItems dataExtra={dataExtra || []} dataOptional={dataOptional || []} editing={true} modal={modal} pId={pId} propsExtra={propsExtra} />

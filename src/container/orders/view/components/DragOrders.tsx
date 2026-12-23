@@ -418,7 +418,7 @@ export function DragOrders ({
       />
       {/* Jira-style minimap to move horizontally across many columns (mouse / touch);
           keyboard users scroll the focusable board region itself. */}
-      <HorizontalScrollWrapper targetId={BOARD_SCROLL_ID} columns={groups[0]?.placement === 'main' ? groups[0].columnIds.length : 0} className="orders-board-minimap" />
+      <HorizontalScrollWrapper targetId={BOARD_SCROLL_ID} columns={groups[0]?.placement === 'main' ? groups[0].columnIds.length : 0} className={`orders-board-minimap ${styles.boardMinimap}`} />
     </div>
   )
 }

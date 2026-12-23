@@ -201,6 +201,9 @@ export const useScopedSettings = ({
     void persist(key, value)
   }, [persist, skip])
 
+  /** Keys with a value saved on the server (answered), even if it equals the default. */
+  const storedKeys = useMemo(() => Object.keys(stored), [stored])
+
   /** Keys whose effective value differs from the default. */
   const customizedKeys = useMemo(
     () => Object.keys(defaults).filter(key => key in stored && stored[key] !== defaults[key]),
@@ -247,6 +250,7 @@ export const useScopedSettings = ({
     loading: loading && configurations.length === 0,
     resetting,
     customizedKeys,
+    storedKeys,
     onChange,
     resetKeys,
     failures,

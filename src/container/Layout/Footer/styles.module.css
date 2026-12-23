@@ -261,6 +261,11 @@
   .footer {
     display: block;
   }
+
+  /* Los avisos (Toast) se apoyan sobre la barra inferior en vez de taparla. */
+  :root:has(.footer) {
+    --toast-bottom-offset: var(--mobile-footer-height, 4.25rem);
+  }
 }
 
 /* ==========================================

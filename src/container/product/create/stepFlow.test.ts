@@ -12,6 +12,7 @@ import {
   resolveStepMove,
   resolveStepStatuses,
   snapshotDetails,
+  snapshotReplay,
   type StepFlowState
 } from './stepFlow'
 
@@ -134,6 +135,15 @@ describe('cambios pendientes de Detalles', () => {
     expect(buildDetailsUpdate('p1', saved, saved)).toBeNull()
   })
 
+  it('alta repetida: sin correcciones no edita; volver a «heredar» el impuesto sí se envía', () => {
+    const current = snapshotDetails({ ...form, values: { ...form.values, supplyType: 'PURCHASED' } })
+    const created = { pName: 'Combo doble', ProPrice: 1000, ProDescuento: 0, ValueDelivery: null, ProDescription: 'rico', carProId: 'c1', ProBarCode: '770', taxCode: null, priceIncludesTax: null, supplyType: 'PURCHASED', ProDelivery: 0 }
+    expect(buildDetailsUpdate('p1', snapshotReplay(created, current), current, { taxCode: null })).toBeNull()
+    expect(buildDetailsUpdate('p1', snapshotReplay({ ...created, taxCode: 'IVA_19' }, current), current, { taxCode: null, priceIncludesTax: null }))
+      .toEqual({ pId: 'p1', taxCode: null, priceIncludesTax: null })
+    expect(buildDetailsUpdate('p1', snapshotReplay({ ...created, ValueDelivery: 300 }, current), current)).toMatchObject({ ValueDelivery: 500 })
+  })
+
   it('envío gratis pone el domicilio en 0 y marca el producto', () => {
     const saved = snapshotDetails(form)
     const free = snapshotDetails({ ...form, freeShipping: true })
@@ -144,6 +154,13 @@ describe('cambios pendientes de Detalles', () => {
     const saved = snapshotDetails(form)
     const cleared = snapshotDetails({ ...form, values: { ...form.values, carProId: '', ProBarCode: '' } })
     expect(buildDetailsUpdate('p1', saved, cleared)).toBeNull()
+  })
+
+  it('el tipo de producto viaja al elegirlo y no se borra', () => {
+    const saved = snapshotDetails(form)
+    const typed = snapshotDetails({ ...form, values: { ...form.values, supplyType: 'PREPARED' } })
+    expect(buildDetailsUpdate('p1', saved, typed)).toEqual({ pId: 'p1', supplyType: 'PREPARED' })
+    expect(buildDetailsUpdate('p1', typed, saved)).toBeNull()
   })
 
   it('el impuesto solo viaja si cambió', () => {

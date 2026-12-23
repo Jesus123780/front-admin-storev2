@@ -1,10 +1,13 @@
 import { fetchJson } from 'npm-pkg-hook'
 
 import { backendBaseUrl } from '../network/backendUrl'
+import { DEVICE_NOT_PAIRED } from './devicePairing'
 import { buildSessionCookies, type SessionResponseData } from './buildSessionCookies'
 
 interface PasswordLoginResponse {
   success?: boolean
+  /** DEVICE_NOT_PAIRED (403): the store requires paired devices. */
+  code?: string
   error?: string
   data?: SessionResponseData
   /** Failed attempts left before the account is locked (401). */
@@ -23,7 +26,7 @@ const minutes = (seconds: number): string => {
 export class PasswordLoginError extends Error {
   constructor (
     message: string,
-    readonly kind: 'INVALID' | 'LOCKED_ACCOUNT' | 'LOCKED_DEVICE' | 'OTHER',
+    readonly kind: 'INVALID' | 'LOCKED_ACCOUNT' | 'LOCKED_DEVICE' | 'DEVICE_NOT_PAIRED' | 'OTHER',
     readonly attemptsLeft: number | null = null,
     readonly retryAfterSeconds: number | null = null
   ) {
@@ -42,6 +45,12 @@ export const loginErrorFrom = (status: number | undefined, payload: PasswordLogi
         `Tu acceso con contraseña está bloqueado por reintentos. Podrás intentarlo de nuevo en ${wait}. Mientras tanto puedes ingresar con Google o recuperar tu contraseña (eso también te desbloquea).`,
         'LOCKED_ACCOUNT', 0, payload?.retryAfterSeconds ?? null
       )
+  }
+  if (status === 403 && payload?.code === DEVICE_NOT_PAIRED) {
+    return new PasswordLoginError(
+      payload.error ?? 'Este dispositivo no está vinculado al comercio. Pide a un administrador el código de vinculación.',
+      'DEVICE_NOT_PAIRED'
+    )
   }
   if (status === 401) {
     const left = typeof payload?.attemptsLeft === 'number' ? payload.attemptsLeft : null

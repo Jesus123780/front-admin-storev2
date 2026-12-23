@@ -46,7 +46,10 @@ export const VoidInvoice = ({ invoice, reason, onReason, onCancel, onVoid, savin
         ) : (
           <div className={styles.voidReason}>
             <Text as='p' size='md'>
-              Se revertirán el asiento contable y el ajuste de costo. La mercancía quedará pendiente de facturar y las existencias no cambiarán.
+              Se revertirán el asiento contable y el ajuste de costo. La mercancía quedará pendiente de facturar.
+            </Text>
+            <Text as='p' size='md' weight='bold'>
+              Las unidades seguirán en tu inventario. Si la mercancía no se queda contigo, después de anular regístrala con «Devolver al proveedor» en Recepciones.
             </Text>
             <Text as='p' color='gray-dark' size='md'>
               Si hubo movimientos posteriores que afectaron el costo de estos productos, el sistema impedirá la anulación.

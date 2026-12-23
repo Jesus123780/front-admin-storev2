@@ -65,7 +65,7 @@ export class DesktopWhatsapp {
       timingSafeEqual(Buffer.from(supplied), Buffer.from(this.token))
   }
 
-  backendEnv(frontendPort: number): NodeJS.ProcessEnv {
+  backendEnv(frontendPort: number): Record<'WHATSAPP_SERVICE_URL' | 'WHATSAPP_SERVICE_TOKEN', string> {
     return {
       WHATSAPP_SERVICE_URL: `http://${HOST}:${frontendPort}${PATH}`,
       WHATSAPP_SERVICE_TOKEN: this.token

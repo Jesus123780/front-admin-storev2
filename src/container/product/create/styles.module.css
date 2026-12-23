@@ -694,6 +694,37 @@
     }
 }
 /* Nota bajo un bloque que ya no se edita desde el flujo (inventario tras crear). */
+/* Pregunta del tipo de producto: primera respuesta del paso Detalles. */
+.supply_type {
+    display: grid;
+    gap: var(--spacing-md, 1rem);
+    margin-bottom: var(--spacing-md, 1rem);
+}
+
+.supply_chosen {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm, 0.5rem);
+}
+
+.supply_chosen > :last-child { margin-left: auto; }
+
+.supply_choice {
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: var(--spacing-xl, 2rem) var(--spacing-lg, 1rem);
+    box-sizing: border-box;
+}
+
+.entry_cost { display: grid; }
+
+.purchase_note {
+    display: grid;
+    justify-items: start;
+    gap: var(--spacing-sm, 0.5rem);
+}
+
 .locked_note {
     margin: var(--spacing-sm, 0.5rem) 0 0;
     font-size: 0.75rem;

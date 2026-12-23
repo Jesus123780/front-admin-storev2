@@ -18,6 +18,33 @@
 .notice .detail { opacity: .82; }
 .notice a { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 40px; color: var(--color-primary-red2, #c00000); text-underline-offset: 3px; font-weight: 600; }
 .notice a:focus-visible { outline: 2px solid var(--color-secondary-blue, #0062ff); outline-offset: 3px; border-radius: 4px; }
-.ok { border-color: var(--color-neutral-gray, #e6e6e6); }
-.waiting { color: var(--color-text-gray-light, #666666); }
+/* Informativo: una línea secundaria sin contenedor; solo lo que exige acción lleva tarjeta. */
+.ok,
+.waiting {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin-top: var(--spacing-sm, 0.5rem);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text-gray-light, #666666);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+.ok::before {
+  content: 'i';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 14px;
+  height: 14px;
+  margin-top: 1px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 0.625rem;
+  font-weight: 700;
+  font-style: normal;
+}
 @media (prefers-reduced-motion: reduce) { .notice a { scroll-behavior: auto; } }

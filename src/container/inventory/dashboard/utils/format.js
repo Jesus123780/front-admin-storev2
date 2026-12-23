@@ -2,18 +2,16 @@
  * Formatting helpers for the commercial dashboard. These centralize locale and
  * currency handling so widgets never implement ad-hoc number/date formatting.
  *
- * Numbers and money go through pkg-components (`numberFormat`, `formatNumber`),
- * which follow the store "Formato numérico" and "Moneda" settings
- * (setNumberLocale / setNumberCurrency). Never npm-pkg-hook's numberFormat.
+ * Monetary labels use Colombian separators and the configured currency.
  */
 
 import { getDateFormatter, toDate } from 'npm-pkg-hook'
 import {
+  formatExactMoney,
   formatNumber as formatLocaleNumber,
   getCurrencySymbol as getStoreCurrencySymbol,
   getNumberCurrency,
-  getNumberLocale,
-  numberFormat
+  getNumberLocale
 } from 'pkg-components'
 
 /** Locale/currency activos de la tienda (getters: cambian con la configuración). */
@@ -44,21 +42,25 @@ const toSafeNumber = (value) => {
 }
 
 /**
- * Formats a monetary value with the store number format and currency.
+ * Formats a monetary value with Colombian separators and the store currency.
  *
- * @param {number} value - Numeric amount.
+ * @param {number|string} value - Numeric amount or exact decimal.
  * @param {object} [options] - Overrides.
  * @param {string} [options.currency] - ISO 4217 currency code.
  * @returns {string} Formatted currency string (empty-safe).
  */
 export const formatCurrency = (value, options = {}) => {
   const { currency } = options
-  return String(numberFormat(toSafeNumber(value), {
+  if (typeof value === 'string') {
+    return formatExactMoney(value, { locale: 'es-CO', currency, hideZeroCents: false })
+  }
+  return new Intl.NumberFormat('es-CO', {
+    currencyDisplay: 'narrowSymbol',
     style: 'currency',
     currency: currency ?? getNumberCurrency(),
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
-  }))
+  }).format(toSafeNumber(value)).replace(/\u00a0/g, ' ')
 }
 
 /**
@@ -138,7 +140,7 @@ export const formatPercentage = (value, options = {}) => {
 /**
  * Human-readable label describing what a KPI comparison measures.
  *
- * @param {('day'|'15-days'|'month'|'custom')} preset - Active period preset.
+ * @param {('day'|'15-days'|'month'|'custom')} [preset] - Active period preset.
  * @returns {string} Comparison description for tooltips/subtitles.
  */
 export const getComparisonLabel = (preset) => {

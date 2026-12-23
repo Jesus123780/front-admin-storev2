@@ -27,7 +27,7 @@ export const localSigningKey = (dataDir: string): string => {
   return value
 }
 
-export const sessionSecrets = (dataDir: string, installationSecret: string | undefined, env: NodeJS.ProcessEnv = process.env): SessionSecrets => {
+export const sessionSecrets = (dataDir: string, installationSecret: string | undefined, env: Readonly<Record<string, string | undefined>> = process.env): SessionSecrets => {
   const base = installationSecret && installationSecret.length >= 32 ? installationSecret : localSigningKey(dataDir)
   return {
     JWT_SECRET: env.JWT_SECRET || derive(base, 'jwt'),

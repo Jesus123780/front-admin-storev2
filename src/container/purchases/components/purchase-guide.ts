@@ -146,7 +146,7 @@ export const PURCHASE_STAGES: Readonly<Record<PurchaseStageId, PurchaseStage>> =
     tips: [
       { id: 'return', title: 'Devolver mercancía sin facturar', detail: 'Usa la devolución al proveedor. Si esas unidades ya están facturadas, registra una nota crédito sobre la factura.' },
       { id: 'reverse', title: 'Recibiste por error', detail: 'Puedes reversar la recepción mientras no tenga factura, devoluciones ni movimientos posteriores de esos productos.' },
-      { id: 'no-cost', title: 'Producto sin costo', detail: 'Si tenía unidades sin costo, primero registra su costo en Valoración del inventario.' }
+      { id: 'no-cost', title: 'Producto sin costo', detail: 'Si tenía unidades sin costo, escribe cuánto te costaron en el mismo aviso que aparece al recibir.' }
     ]
   },
   invoices: {

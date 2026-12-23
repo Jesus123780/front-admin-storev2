@@ -122,7 +122,9 @@ export const WIDGET_SPECS: Record<string, WidgetSpec> = {
   SalesByCategory: { minW: 4, prefW: 5, maxW: 8, h: 7, minH: 5, maxH: 9, flow: 'fixed', grow: 'free' },
   Reports: { minW: 8, prefW: 15, maxW: 15, h: 8, minH: 6, maxH: 12, flow: 'fixed', grow: 'free' },
   TeamStore: { minW: 4, prefW: 5, maxW: 15, h: 3, minH: 2, maxH: 8, flow: 'cards', cardMinPx: 280, cardGapPx: 12, cardRowPx: 88 },
-  Devices: { minW: 4, prefW: 4, maxW: 15, h: 4, minH: 3, maxH: 10, flow: 'cards', cardMinPx: 280, cardGapPx: 12, cardRowPx: 240 },
+  // Rows of a session list, ~56px per device. minH 3 leaves room to disclose the details of one
+  // device without scrolling a two-row box.
+  Devices: { minW: 4, prefW: 4, maxW: 15, h: 3, minH: 3, maxH: 10, flow: 'cards', cardMinPx: 260, cardGapPx: 16, cardRowPx: 56 },
   WhatsAppDashboard: { minW: 4, prefW: 5, maxW: 7, h: 4, minH: 3, maxH: 6, flow: 'fixed' },
   Categories: { minW: 5, prefW: 10, maxW: 15, h: 3, minH: 2, maxH: 6, flow: 'reflow' },
   Clients: { minW: 4, prefW: 5, maxW: 8, h: 5, minH: 4, maxH: 8, flow: 'fixed' },

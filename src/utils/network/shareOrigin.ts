@@ -54,31 +54,52 @@ const fetchLanOrigin = async (): Promise<string | null> => {
     return normalizeOrigin(endpoints?.lanUrl)
   }
   const response = await fetch('/api/runtime/lan-origin', { cache: 'no-store', credentials: 'same-origin' })
-  if (!response.ok) {return null}
+  // A failed query is not «no network»: the screen explains each case differently.
+  if (!response.ok) {throw new Error(`lan-origin ${response.status}`)}
   const body = await response.json() as { origin?: unknown }
   return normalizeOrigin(body?.origin)
 }
 
 /**
- * Origen para compartir enlaces de esta app con otros dispositivos.
- * @returns `origin` (null hasta montar en el navegador) y `reachable` (false si sigue siendo localhost).
+ * - pending: aún se consulta;
+ * - ready: `origin` se puede abrir desde la red local;
+ * - unavailable: el acceso por red está desactivado o el equipo no tiene red local;
+ * - failed: no se pudo consultar la dirección.
  */
-export const useShareOrigin = (): { origin: string | null, reachable: boolean } => {
-  const [state, setState] = useState<{ origin: string | null, reachable: boolean }>({ origin: null, reachable: true })
+export type ShareOriginStatus = 'pending' | 'ready' | 'unavailable' | 'failed'
+
+export interface ShareOriginState {
+  origin: string | null
+  reachable: boolean
+  status: ShareOriginStatus
+}
+
+/**
+ * Origen para compartir enlaces de esta app con otros dispositivos.
+ * @returns `origin` (null hasta montar en el navegador), `reachable` (false si sigue siendo localhost) y `status`.
+ */
+export const useShareOrigin = (): ShareOriginState => {
+  const [state, setState] = useState<ShareOriginState>({ origin: null, reachable: true, status: 'pending' })
 
   useEffect(() => {
     const { origin, hostname } = window.location
     const initial = resolveShareOrigin({ origin, hostname })
-    setState(initial)
-    if (initial.reachable) {return undefined}
+    if (initial.reachable) {
+      setState({ ...initial, status: 'ready' })
+      return undefined
+    }
+    setState({ ...initial, status: 'pending' })
 
     let cancelled = false
     fetchLanOrigin()
       .then((lanOrigin) => {
-        if (!cancelled) {setState(resolveShareOrigin({ origin, hostname, lanOrigin }))}
+        if (cancelled) {return}
+        const resolved = resolveShareOrigin({ origin, hostname, lanOrigin })
+        setState({ ...resolved, status: resolved.reachable ? 'ready' : 'unavailable' })
       })
       .catch(() => {
-        // Sin dirección de red: se conserva localhost y la pantalla lo avisa.
+        // Se conserva localhost (no alcanzable) y la pantalla explica que la consulta falló.
+        if (!cancelled) {setState({ ...initial, status: 'failed' })}
       })
     return () => { cancelled = true }
   }, [])

@@ -4,18 +4,22 @@ import {
  useReportCatalog, useReportsExport, useThirdParties
 } from 'npm-pkg-hook'
 import {
-  ButtonSuccess,
-  Column,
+  Button,
+  ContextualEmptyState,
+  StatusTag,
   Icon,
+  NewSelect,
   ReportDateRangePicker,
-  type ReportDateRangeValue,
-  Text
+  type ReportDateRangeValue
 } from 'pkg-components'
 import {
   type FC,
+  type KeyboardEvent,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState
 } from 'react'
 
@@ -23,7 +27,7 @@ import { Context } from '@/context/Context'
 
 import { useAccess } from '../../../context/AccessContext'
 import { DEFAULT_TIME_ZONE, useStoreSettings } from '../../../hooks/useAppSettings'
-import { toYMD } from './helpers'
+import { formatReportPeriod, statusVisual, toYMD } from './helpers'
 import { RecentReportRequests } from './RecentReportRequests'
 import { ReportCatalog } from './ReportCatalog'
 import type {
@@ -57,15 +61,15 @@ const normalizeProgress = (value: number): number =>
  *
  * @returns The inclusive last-30-days range.
  */
-const createDefaultRange = (): ReportDateRangeValue => {
-  const now = new Date()
-  const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const startDate = new Date(
-    endDate.getFullYear(),
-    endDate.getMonth(),
-    endDate.getDate() - 29
-  )
+const FORMATS = ['XLSX', 'CSV'] as const
+const FISCAL_REPORTS = new Set(['financial.taxes', 'financial.taxesDetail', 'financial.profit'])
 
+const createDefaultRange = (timezone: string): ReportDateRangeValue => {
+  // The picker represents a civil date in the browser calendar, while the request carries the store timezone.
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
+  const part = (type: string) => Number(parts.find(value => value.type === type)?.value)
+  const endDate = new Date(part('year'), part('month') - 1, part('day'))
+  const startDate = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate() - 29)
   return { startDate, endDate, preset: 'last30' }
 }
 
@@ -96,8 +100,11 @@ export const ReportDownloadsPanel: FC = () => {
     isSubmitting,
     isProcessing,
     progress,
+    error: exportError,
     recentRequests,
     isLoadingRecent,
+    recentError,
+    refetchRecent,
     submit,
     downloadReport,
     cancel,
@@ -108,7 +115,7 @@ export const ReportDownloadsPanel: FC = () => {
     autoDownload: true
   }) as UseReportsExportResult
 
-  const [range, setRange] = useState<ReportDateRangeValue>(createDefaultRange)
+  const [range, setRange] = useState<ReportDateRangeValue>(() => createDefaultRange(timeZone))
   const [exportFormat, setExportFormat] = useState<ReportFormat>('XLSX')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [supplierId, setSupplierId] = useState('')
@@ -116,7 +123,7 @@ export const ReportDownloadsPanel: FC = () => {
   const suppliers = useThirdParties({ role: 'SUPPLIER', status: null, limit: 200, skip: !canOperation('thirdParties', 'QUERY') })
 
   const allReports = useMemo<ReportDefinition[]>(
-    () => categories.flatMap((category) => category.reports),
+    () => [...new Map(categories.flatMap(category => category.reports).map(report => [report.id, report])).values()],
     [categories]
   )
 
@@ -155,6 +162,9 @@ export const ReportDownloadsPanel: FC = () => {
       return 'La fecha final no puede ser anterior a la inicial.'
     }
 
+    const from = Date.parse(toYMD(range.startDate))
+    const to = Date.parse(toYMD(range.endDate))
+    if ((to - from) / 86400000 + 1 > 400) return 'El periodo no puede superar 400 días.'
     return undefined
   }, [range.endDate, range.startDate])
 
@@ -162,19 +172,8 @@ export const ReportDownloadsPanel: FC = () => {
     effectiveSelected.size > 0 &&
     rangeError === undefined &&
     !isSubmitting &&
-    !isProcessing
-
-  const categoriesSelected = useMemo(() => {
-    const labels = new Set<string>()
-
-    for (const category of categories) {
-      if (category.reports.some((report) => effectiveSelected.has(report.id))) {
-        labels.add(category.label)
-      }
-    }
-
-    return Array.from(labels)
-  }, [categories, effectiveSelected])
+    !isProcessing &&
+    !catalogError
 
   const handleToggleReport = useCallback((reportId: string): void => {
     const report = reportsById.get(reportId)
@@ -222,18 +221,88 @@ export const ReportDownloadsPanel: FC = () => {
     })
   }, [exportFormat])
 
-  const handleGenerate = useCallback(async (): Promise<void> => {
-    if (!canGenerate) {return}
+  const submittingRef = useRef(false)
+  const fiscal = Array.from(effectiveSelected).some(id => FISCAL_REPORTS.has(id))
+  const exportTimezone = fiscal ? DEFAULT_TIME_ZONE : timeZone
 
-    await submit({
+  const handleGenerate = useCallback(async (): Promise<void> => {
+    if (!canGenerate || submittingRef.current) return
+    submittingRef.current = true
+    try {
+      await submit({
       reportIds: Array.from(effectiveSelected),
       format: exportFormat,
       startDate: toYMD(range.startDate),
       endDate: toYMD(range.endDate),
-      timezone: timeZone,
+      timezone: exportTimezone,
       filters: supplierId ? Object.fromEntries(Array.from(effectiveSelected).filter(id => id.startsWith('purchases.')).map(id => [id, { thirdPartyId: [supplierId] }])) : {}
-    })
-  }, [canGenerate, effectiveSelected, exportFormat, range.endDate, range.startDate, submit, timeZone, supplierId])
+      })
+    } finally {
+      submittingRef.current = false
+    }
+  }, [canGenerate, effectiveSelected, exportFormat, range.endDate, range.startDate, submit, exportTimezone, supplierId])
+
+  const selectableIds = useMemo(
+    () => allReports.filter(report => report.enabled && report.supportedFormats.includes(exportFormat)).map(report => report.id),
+    [allReports, exportFormat]
+  )
+  const allSelected = selectableIds.length > 0 && selectableIds.every(id => effectiveSelected.has(id))
+
+  // Ambos botones se desmontan al usarse: el foco pasa al complementario o, si no existe, al título del catálogo.
+  const selectAllRef = useRef<HTMLButtonElement>(null)
+  const clearSelectionRef = useRef<HTMLButtonElement>(null)
+  const catalogTitleRef = useRef<HTMLHeadingElement>(null)
+  const pendingFocus = useRef<'selectAll' | 'clear' | null>(null)
+  useEffect(() => {
+    const target = pendingFocus.current
+    if (!target) {return}
+    pendingFocus.current = null
+    const complementary = target === 'clear' ? clearSelectionRef.current : selectAllRef.current
+    const focusTarget = complementary ?? catalogTitleRef.current
+    focusTarget?.focus()
+  }, [selected])
+
+  const handleSelectAll = useCallback((): void => {
+    // Solo agrega lo elegible en el formato actual: lo elegido en otro formato se conserva.
+    pendingFocus.current = 'clear'
+    setSelected(previous => new Set([...previous, ...selectableIds]))
+  }, [selectableIds])
+  const handleClearSelection = useCallback((): void => {
+    pendingFocus.current = 'selectAll'
+    setSelected(new Set())
+  }, [])
+
+  /** Nombres de lo que se va a exportar (sin consultas extra: el catálogo ya está en memoria). */
+  const selectedNames = useMemo(
+    () => allReports.filter(report => effectiveSelected.has(report.id)).map(report => report.name),
+    [allReports, effectiveSelected]
+  )
+  const hasPurchases = Array.from(effectiveSelected).some(id => id.startsWith('purchases.'))
+  // Se limpia solo cuando el usuario ya no tiene compras elegidas. Se deriva de `selected`, no de
+  // effectiveSelected: un catálogo vacío por error de red no debe borrar el filtro de proveedor.
+  const hasChosenPurchases = Array.from(selected).some(id => id.startsWith('purchases.'))
+  useEffect(() => {
+    if (!hasChosenPurchases) {setSupplierId('')}
+  }, [hasChosenPurchases])
+
+  const formatRefs = useRef<Partial<Record<ReportFormat, HTMLButtonElement | null>>>({})
+  /** Radiogroup con tabindex itinerante: las flechas mueven la selección y el foco. */
+  const handleFormatKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>): void => {
+    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown'
+      ? 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
+    if (step === 0) {return}
+    event.preventDefault()
+    const current = FORMATS.indexOf(exportFormat as typeof FORMATS[number])
+    const next = FORMATS[(current + step + FORMATS.length) % FORMATS.length]
+    setExportFormat(next)
+    formatRefs.current[next]?.focus()
+  }, [exportFormat])
+  const supplierOptions = useMemo(
+    () => suppliers.items.map(supplier => ({ id: String(supplier.id), name: String(supplier.name) })),
+    [suppliers.items]
+  )
+  const supplierName = supplierOptions.find(option => option.id === supplierId)?.name
 
   const showProgress = Boolean(
     activeJob && (
@@ -241,238 +310,87 @@ export const ReportDownloadsPanel: FC = () => {
     )
   )
   const progressValue = normalizeProgress(progress)
-  const formattedPeriod = rangeError === undefined
-    ? `${toYMD(range.startDate)} → ${toYMD(range.endDate)}`
-    : 'Periodo no válido'
+  const unavailableCount = allReports.length - selectableIds.length
+  // Only reports known to the loaded catalog count: an empty catalog (network error) must not claim a format mismatch.
+  const unsupportedCount = Array.from(selected).filter(id => reportsById.has(id) && !effectiveSelected.has(id)).length
+  const completed = activeJob?.status === 'COMPLETED'
+  const generateLabel = isSubmitting ? 'Solicitando…' : isProcessing ? 'Generando…' : effectiveSelected.size > 0
+    ? `Generar ${effectiveSelected.size} ${effectiveSelected.size === 1 ? 'reporte' : 'reportes'}` : 'Generar reporte'
 
   return (
-    <Column className={styles.panel}>
-      <header className={styles.header}>
-        <div className={styles.headerText}>
-          <Text as='p' size='sm' className={styles.muted}>
-            Genera reportes de tu operación, inventario, ventas y facturación.
-            Elige la información, el periodo y el formato que necesitas.
-          </Text>
+    <div className={styles.panel}>
+      <header className={styles.pageHeader}>
+        <span className={styles.pageIcon} aria-hidden='true'><Icon icon='IconChart' size={24} color='currentColor' /></span>
+        <div className={styles.pageTitle}>
+          <h1>Centro de reportes</h1>
+          <p>Selecciona, genera y descarga la información de tu comercio.</p>
+        </div>
+        <div className={styles.headerActions}>
+          {selectableIds.length > 0 && <span className={styles.selectionCount} aria-live='polite'>{effectiveSelected.size} de {selectableIds.length} seleccionados</span>}
+          {!allSelected && selectableIds.length > 0 && <button ref={selectAllRef} type='button' className={styles.utilityButton} onClick={handleSelectAll}>Seleccionar todos</button>}
+          {selected.size > 0 && <button ref={clearSelectionRef} type='button' className={styles.utilityButton} onClick={handleClearSelection}>Limpiar selección</button>}
         </div>
       </header>
-
-      <section className={styles.section} aria-labelledby='report-period-title'>
-        <Text
-          as='h3'
-          id='report-period-title'
-          size='md'
-          weight='semibold'
-          className={styles.sectionTitle}
-        >
-          Periodo del reporte
-        </Text>
-        <ReportDateRangePicker
-          label=''
-          value={range}
-          onChange={setRange}
-          error={rangeError}
-        />
-      </section>
-
-      <section className={styles.section} aria-labelledby='report-catalog-title'>
-        <div className={styles.sectionHead}>
-          <Text
-            as='h3'
-            id='report-catalog-title'
-            size='md'
-            weight='semibold'
-            className={styles.sectionTitle}
-          >
-            Selecciona los reportes
-          </Text>
-          {effectiveSelected.size > 0 && (
-            <span className={styles.selectedPill} aria-live='polite'>
-              {effectiveSelected.size} {effectiveSelected.size === 1 ? 'seleccionado' : 'seleccionados'}
-            </span>
+      <div className={styles.layout}>
+        <section className={styles.main} aria-labelledby='report-catalog-title'>
+          <div className={styles.sectionHead}>
+            <div><h2 ref={catalogTitleRef} id='report-catalog-title' tabIndex={-1}>Catálogo de reportes</h2>{allReports.length > 0 && <p>{allReports.length} reportes en el catálogo{unavailableCount > 0 ? ` · ${unavailableCount} no disponibles` : ''}</p>}</div>
+          </div>
+          {catalogError ? <ContextualEmptyState appearance='plain' icon='IconWarning' tone='error' title='No se pudo cargar la lista de reportes' description='Revisa la conexión con el servidor e inténtalo de nuevo.' actions={[{ id: 'retry', label: 'Reintentar', onClick: () => { void refetchCatalog() } }]} /> : (
+            <ReportCatalog categories={categories} isLoading={isCatalogLoading} selected={selected} format={exportFormat} onToggle={handleToggleReport} onToggleCategory={handleToggleCategory} />
           )}
-        </div>
-
-        {catalogError
-          ? (
-            <div className={styles.stateBox} role='alert'>
-              <Text size='sm' weight='semibold'>
-                No se pudo cargar el catálogo de reportes.
-              </Text>
-              <Text size='xs' className={styles.muted}>
-                Revisa tu conexión con el servidor e inténtalo nuevamente.
-              </Text>
-              <button
-                type='button'
-                className={styles.retryButton}
-                onClick={() => { void refetchCatalog() }}
-              >
-                Reintentar
-              </button>
-            </div>
-          )
-          : (
-            <ReportCatalog
-              categories={categories}
-              isLoading={isCatalogLoading}
-              selected={selected}
-              format={exportFormat}
-              onToggle={handleToggleReport}
-              onToggleCategory={handleToggleCategory}
-            />
-          )}
-      </section>
-
-      {Array.from(effectiveSelected).some(id => id.startsWith('purchases.')) && canOperation('thirdParties', 'QUERY') && <section className={styles.section}>
-        <label>Proveedor para los reportes de compras<select aria-label='Proveedor para reportes de compras' value={supplierId} onChange={event => setSupplierId(event.target.value)}><option value=''>Todos los proveedores</option>{suppliers.items.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>
-        {suppliers.errorMessage && <p role='alert'>{suppliers.errorMessage}</p>}
-      </section>}
-      <section className={styles.section} aria-labelledby='report-format-title'>
-        <Text
-          as='h3'
-          id='report-format-title'
-          size='md'
-          weight='semibold'
-          className={styles.sectionTitle}
-        >
-          Formato de exportación
-        </Text>
-        <div className={styles.formatRow} role='group' aria-label='Formato de exportación'>
-          <button
-            type='button'
-            aria-pressed={exportFormat === 'XLSX'}
-            className={`${styles.formatOption} ${exportFormat === 'XLSX' ? styles.formatActive : ''}`}
-            onClick={() => setExportFormat('XLSX')}
-          >
-            <span className={styles.formatIcon} aria-hidden='true'>
-              <Icon icon='IconExcel' size={22} />
-            </span>
-            <span className={styles.formatMeta}>
-              <span className={styles.formatName}>Excel</span>
-              <span className={styles.formatExt}>.xlsx · Una hoja por reporte</span>
-            </span>
-            <span className={styles.formatCheck} aria-hidden='true'>
-              <Icon icon='IconMiniCheck' size={14} />
-            </span>
-          </button>
-
-          <button
-            type='button'
-            aria-pressed={exportFormat === 'CSV'}
-            className={`${styles.formatOption} ${exportFormat === 'CSV' ? styles.formatActive : ''}`}
-            onClick={() => setExportFormat('CSV')}
-          >
-            <span className={styles.formatIcon} aria-hidden='true'>
-              <Icon icon='IconDownload' size={22} />
-            </span>
-            <span className={styles.formatMeta}>
-              <span className={styles.formatName}>CSV</span>
-              <span className={styles.formatExt}>
-                {effectiveSelected.size > 1 ? '.zip · Un CSV por reporte' : '.csv · Texto plano'}
-              </span>
-            </span>
-            <span className={styles.formatCheck} aria-hidden='true'>
-              <Icon icon='IconMiniCheck' size={14} />
-            </span>
-          </button>
-        </div>
-        {selected.size > effectiveSelected.size && (
-          <Text size='xs' className={styles.formatHint}>
-            Algunos reportes seleccionados no están disponibles en {exportFormat}.
-            Cambiar el formato puede volver a habilitarlos.
-          </Text>
-        )}
-      </section>
-
-      <section className={styles.summary} aria-label='Resumen de la exportación'>
-        <div className={styles.summaryHeading}>
-          <Text size='sm' weight='semibold'>Resumen de exportación</Text>
-          <Text size='xs' className={styles.muted}>Revisa los datos antes de generar</Text>
-        </div>
-        <div className={styles.summaryInfo}>
-          <div className={styles.summaryRow}>
-            <Text size='xs' className={styles.summaryLabel}>Reportes</Text>
-            <Text size='sm' weight='semibold'>{effectiveSelected.size}</Text>
-          </div>
-          <div className={styles.summaryRow}>
-            <Text size='xs' className={styles.summaryLabel}>Categorías</Text>
-            <Text size='sm' className={styles.summaryValue}>
-              {categoriesSelected.length > 0 ? categoriesSelected.join(', ') : '—'}
-            </Text>
-          </div>
-          <div className={styles.summaryRow}>
-            <Text size='xs' className={styles.summaryLabel}>Periodo</Text>
-            <Text size='sm' className={styles.summaryValue}>{formattedPeriod}</Text>
-          </div>
-          <div className={styles.summaryRow}>
-            <Text size='xs' className={styles.summaryLabel}>Formato</Text>
-            <Text size='sm' weight='semibold'>
-              {exportFormat === 'CSV' && effectiveSelected.size > 1 ? 'CSV (ZIP)' : exportFormat}
-            </Text>
-          </div>
-        </div>
-        <div className={styles.generateWrap}>
-          <ButtonSuccess
-            text={isSubmitting ? 'Solicitando reporte…' : 'Generar reporte'}
-            onClick={() => { void handleGenerate() }}
-            loading={isSubmitting}
-            disabled={!canGenerate}
-          />
-          {effectiveSelected.size === 0 && (
-            <Text size='xs' className={styles.hintText}>
-              Selecciona al menos un reporte disponible.
-            </Text>
-          )}
-          {rangeError && (
-            <Text size='xs' className={styles.hintText}>
-              Corrige el periodo para continuar.
-            </Text>
-          )}
-        </div>
-      </section>
-
-      {showProgress && activeJob && (
-        <section className={styles.progressCard} aria-live='polite' aria-label='Progreso de generación'>
-          <div className={styles.progressHead}>
-            <span className={styles.spinner} aria-hidden='true' />
-            <Text size='sm' weight='semibold'>
-              {activeJob.status === 'PENDING' ? 'Reporte en cola' : 'Generando reporte'}
-            </Text>
-            {activeJob.stage && (
-              <Text size='xs' className={styles.muted}>· {activeJob.stage}</Text>
-            )}
-            <span className={styles.progressPct}>{progressValue}%</span>
-          </div>
-          <div
-            className={styles.progressTrack}
-            role='progressbar'
-            aria-label='Porcentaje de generación'
-            aria-valuenow={progressValue}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div className={styles.progressBar} style={{ width: `${progressValue}%` }} />
-          </div>
-          <div className={styles.progressActions}>
-            <button
-              type='button'
-              className={styles.linkButtonMuted}
-              onClick={() => { void cancel(activeJob.id) }}
-              aria-label='Cancelar generación del reporte actual'
-            >
-              Cancelar generación
-            </button>
-          </div>
         </section>
-      )}
-
-      <RecentReportRequests
-        requests={recentRequests}
-        isLoading={isLoadingRecent}
-        onDownload={downloadReport}
-        onRetry={retry}
-        onCancel={cancel}
-      />
-    </Column>
+        <aside className={styles.side} aria-label='Resumen de la exportación'>
+          <section className={styles.sideCard}>
+            <h2>Configurar exportación</h2>
+            <div className={styles.configField}>
+              <ReportDateRangePicker label='Periodo' value={range} onChange={setRange} error={rangeError} />
+              <span className={styles.muted}>{exportTimezone}{fiscal && timeZone !== exportTimezone ? ' · Hora fiscal de Colombia' : ''}</span>
+            </div>
+            <div className={styles.configField}>
+              <h3 id='report-format-title'>Formato de archivo</h3>
+              <div className={styles.formatRow} role='radiogroup' aria-labelledby='report-format-title' onKeyDown={handleFormatKeyDown}>
+                {FORMATS.map(format => (
+                  <button key={format} ref={node => { formatRefs.current[format] = node }} type='button' role='radio' aria-label={format === 'XLSX' ? 'Excel' : 'CSV'} aria-checked={exportFormat === format} tabIndex={exportFormat === format ? 0 : -1} className={styles.formatOption} onClick={() => setExportFormat(format)}>
+                    <span className={styles.formatHeading}><Icon color={format === 'XLSX' ? undefined : 'currentColor'} icon={format === 'XLSX' ? 'IconExcel' : 'IconInvoice'} size={22} /><strong>{format === 'XLSX' ? 'Excel (XLSX)' : 'CSV'}</strong>{exportFormat === format && <Icon color='currentColor' icon='IconMiniCheck' size={15} />}</span>
+                    <span className={styles.formatDescription}>{format === 'XLSX' ? 'Una hoja por reporte.' : 'Un CSV o un ZIP con varios archivos.'}</span>
+                  </button>
+                ))}
+              </div>
+              {unsupportedCount > 0 && <p className={styles.hintText}>{unsupportedCount} {unsupportedCount === 1 ? 'reporte elegido no está disponible' : 'reportes elegidos no están disponibles'} en {exportFormat === 'XLSX' ? 'Excel' : 'CSV'}.</p>}
+            </div>
+            {hasPurchases && canOperation('thirdParties', 'QUERY') && (
+              <div className={styles.configField}>
+                <NewSelect<{ id: string, name: string }> ariaLabel='Proveedor para los reportes de compras' autoSelectDefault={false} clearable density='compact' emptyMessage='No hay proveedores con ese nombre.' getOptionLabel={option => option.name} getOptionValue={option => option.id} loading={suppliers.loading} name='report-supplier' onValueChange={value => setSupplierId(value ? String(value) : '')} options={supplierOptions} placeholder='Todos los proveedores' title='Proveedor (reportes de compras)' value={supplierId || null} />
+                {suppliers.errorMessage && <p className={styles.errorText} role='alert'>No se pudieron consultar los proveedores.</p>}
+              </div>
+            )}
+            <div className={styles.summary}>
+              <div className={styles.summaryHeading}><h3>Resumen de selección</h3><strong className={styles.summaryCount}>{effectiveSelected.size}</strong></div>
+              {selectedNames.length === 0 ? <p className={styles.muted}>Aún no has seleccionado reportes.</p> : <ul className={styles.selectedList}>{selectedNames.slice(0, 3).map((name, index) => <li key={index}>{name}</li>)}{selectedNames.length > 3 && <li className={styles.muted}>Y {selectedNames.length - 3} más</li>}</ul>}
+              {exportFormat === 'CSV' && effectiveSelected.size > 1 && <p className={styles.muted}>Se descargará un archivo ZIP con {effectiveSelected.size} CSV.</p>}
+              {supplierName && hasPurchases && <p className={styles.muted}>Proveedor: {supplierName}</p>}
+            </div>
+            <div className={styles.generateWrap}>
+              <Button primary size='medium' type='button' className={styles.generateButton} styles={{ color: undefined, outline: undefined, cursor: undefined }} disabled={!canGenerate} loading={isSubmitting} iconSize={18} onClick={() => { void handleGenerate() }}>{generateLabel}</Button>
+              {effectiveSelected.size === 0 && <p className={styles.hintText}>Selecciona al menos un reporte.</p>}
+              {rangeError && <p className={styles.hintText}>Corrige el periodo para continuar.</p>}
+            </div>
+          </section>
+          {showProgress && activeJob && (
+            <section className={styles.progressCard} aria-live='polite' aria-label='Progreso de generación'>
+              <div className={styles.progressHead}><StatusTag label={activeJob.status === 'PENDING' ? 'En cola' : 'Generando reporte'} tone={statusVisual(activeJob.status).tone} /><strong>{progressValue}%</strong></div>
+              {activeJob.stage && <p className={styles.muted}>{activeJob.stage}</p>}
+              <progress className={styles.progressBar} aria-label='Porcentaje de generación' max={100} value={progressValue} />
+              <button className={styles.historyAction} type='button' onClick={() => { void cancel(activeJob.id) }}>Cancelar generación</button>
+            </section>
+          )}
+          {completed && <div className={styles.progressCard} role='status'><StatusTag tone='success' label='Reporte generado' /><p className={styles.muted}>{formatReportPeriod(activeJob.startDate, activeJob.endDate)} · Disponible en solicitudes recientes.{activeJob.recordsProcessed === 0 ? ' El archivo contiene 0 filas de datos.' : ''}</p></div>}
+          {(exportError || activeJob?.status === 'FAILED') && <div className={styles.progressCard} role='alert'><StatusTag tone='failed' label='No se pudo generar' /><p className={styles.muted}>{exportError || 'Puedes reintentar la solicitud desde el historial.'}</p></div>}
+        </aside>
+      </div>
+      <RecentReportRequests requests={recentRequests} isLoading={isLoadingRecent} error={recentError} onRefresh={refetchRecent} onDownload={downloadReport} onRetry={retry} retryDisabled={isProcessing || isSubmitting} onCancel={cancel} />
+    </div>
   )
 }
 

@@ -21,6 +21,8 @@ import React, {
 
 import { CatalogGallery } from '../../../components/CatalogGallery'
 import { Context } from '../../../context/Context'
+import { StockOrigins } from '../origins/StockOrigins'
+import { StockEntry } from '../stock-entry/StockEntry'
 import styles from './ExtraEditDialog.module.css'
 
 const EDIT_EXTRA_PRODUCT = gql`
@@ -174,7 +176,8 @@ export const ExtraEditDialog: React.FC<ExtraEditDialogProps> = ({
       setError('El precio no puede ser negativo.')
       return
     }
-    if (manageStock && !wasManaged && addUnits < 1) {
+    // Con unidades de antes basta: exigir más obligaría a inventar una entrada.
+    if (manageStock && !wasManaged && resultingStock < 1) {
       setError('Indica cuántas unidades hay disponibles para empezar a controlar el stock.')
       return
     }
@@ -214,6 +217,13 @@ export const ExtraEditDialog: React.FC<ExtraEditDialogProps> = ({
     } finally {
       setSaving(false)
     }
+  }
+
+  // Una entrada, una merma o apartar unidades se registran al momento: solo queda refrescar lo que se ve.
+  const stockChanged = (stock?: number): void => {
+    if (stock !== undefined) {setLatestStock(stock)}
+    void client.refetchQueries({ include: [...EXTRA_QUERIES, 'inventoryEntryContext'] }).catch(() => undefined)
+    void onSaved?.()
   }
 
   return (
@@ -289,7 +299,21 @@ export const ExtraEditDialog: React.FC<ExtraEditDialogProps> = ({
               successColor='green'
             />
 
-            {manageStock && (
+            {/* Ya controlado: cada entrada dice de dónde sale y se registra al momento, aparte de «Guardar cambios». */}
+            {manageStock && wasManaged && (
+              <>
+                <StockEntry
+                  disabled={saving}
+                  name={name || (extra.extraName ?? '')}
+                  onApplied={stockChanged}
+                  unitId={extra.exPid}
+                  unitType='EXTRA'
+                />
+                <StockOrigins onChanged={stockChanged} refreshKey={persistedStock} unitId={extra.exPid} unitType='EXTRA' />
+              </>
+            )}
+
+            {manageStock && !wasManaged && (
               <div className={styles.stockBody}>
                 <div className={styles.stockRow}>
                   <div>

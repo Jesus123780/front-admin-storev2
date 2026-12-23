@@ -1,35 +1,57 @@
 'use client'
 
-import { useLocalBackendIp } from 'npm-pkg-hook'
 import {
+  CopyToClipboard,
+  Icon,
   ImageQRCode,
-  Row
+  Text
 } from 'pkg-components'
 import React from 'react'
 
+import { useShareOrigin } from '@/utils/network/shareOrigin'
+
 import styles from '../styles.module.css'
 
+/**
+ * Address to open this POS from another device of the local network: the address with a
+ * copy action and the QR, always visible to scan it directly.
+ */
 export const QrCode = () => {
-  const { urlBackend, lanDisabled } = useLocalBackendIp()
+  // The desktop app serves the LAN on its own port, not on the one of this window: only it knows the address.
+  const { origin, status } = useShareOrigin()
 
-  if (lanDisabled) {
-    // Desktop with LAN access off: the backend only listens on this machine.
+  if (status === 'unavailable' || status === 'failed') {
     return (
-      <Row style={{ width: '100%', height: '100%' }}>
-        <div className={styles.main}>
-          <p className={styles.qrCard}>Acceso desde otros dispositivos desactivado</p>
-        </div>
-      </Row>
+      <div className={styles.qrWidget}>
+        <span aria-hidden='true' className={styles.qrIcon}><Icon icon='IconQrCode' size={20} /></span>
+        <Text as='p' className={styles.qrText} size='sm'>
+          {status === 'failed' ? 'No pudimos consultar la dirección de red. Recarga la página.' : 'Acceso desde otros dispositivos desactivado o sin red local'}
+        </Text>
+      </div>
     )
   }
 
+  const url = status === 'ready' && origin !== null ? origin : ''
   return (
-    <Row style={{ width: '100%', height: '100%' }}>
-      <div className={styles.main}>
-          <div className={styles.qrCard}>
-            <ImageQRCode value={urlBackend ?? ''} size={256} />
-          </div>
+    <div className={styles.qrWidget}>
+      <div className={styles.qrHead}>
+        <span aria-hidden='true' className={styles.qrIcon}><Icon icon='IconQrCode' size={20} /></span>
+        <div className={styles.qrCopy}>
+          <Text as='p' className={styles.qrText} size='sm'>Abre el POS desde otro equipo de tu red</Text>
+        </div>
       </div>
-    </Row>
+      {url !== '' && (
+        <div className={styles.qrActions}>
+          <span className={styles.qrUrl}>
+            <CopyToClipboard compact label='Copiar enlace' text={url} />
+          </span>
+        </div>
+      )}
+      {url !== '' && (
+        <div className={styles.qrImage}>
+          <ImageQRCode size={176} value={url} />
+        </div>
+      )}
+    </div>
   )
 }

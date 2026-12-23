@@ -9,10 +9,7 @@ import {
   useRouter,
   useSearchParams
 } from 'next/navigation'
-import {
-  Cookies,
-  useLogout
-} from 'npm-pkg-hook'
+import { useLogout } from 'npm-pkg-hook'
 import { ROUTES } from 'pkg-components'
 import React, {
   Fragment,
@@ -24,7 +21,13 @@ import React, {
 import { Context } from '@/context/Context'
 
 import { ACCESS_REVOKED_FLAG } from '../src/utils/access/revokeSession'
+import { clearSessionCookies } from '../src/utils/session/sessionCookies'
 import { isLoggedVar } from './helpers/is-logged-var'
+import {
+  hasSessionTraces,
+  SESSION_EXPIRED_ROUTES,
+  shouldExpireSessionAt
+} from './helpers/session-presence'
 import {
   getAccessToken,
   hasUsableAccessToken,
@@ -52,14 +55,6 @@ const SESSION_EXPIRED_FLAG = 'app.session.expired'
  * puede consumir su propia marca antes de terminar la navegación.
  */
 const SESSION_LOGOUT_HANDLED_FLAG = 'app.session.logout-handled'
-
-/**
- * Rutas públicas donde mostramos el aviso de sesión expirada.
- */
-const SESSION_EXPIRED_ROUTES = new Set<string>([
-  ROUTES.index,
-  ROUTES.login
-])
 
 /**
  * Consulta local de Apollo.
@@ -174,7 +169,7 @@ export default function Auth({ children }: AuthProps) {
 
         // Rutas públicas sin rastro de sesión (visitante anónimo): no hay
         // nada que recuperar, no se llama al backend.
-        const hadSession = Boolean(getAccessToken() || Cookies.get('usuario'))
+        const hadSession = hasSessionTraces(getAccessToken())
         if (!hadSession) {
           return
         }
@@ -188,9 +183,14 @@ export default function Auth({ children }: AuthProps) {
           return
         }
 
-        // El refresh falló. Solo expiramos si existía una sesión
-        // anterior; no debemos afectar al usuario que no ha iniciado
-        // sesión y está visitando una ruta pública.
+        // El refresh falló. En una ruta pública ajena a /login (invitación,
+        // registro, recuperar contraseña...) son cookies residuales: se
+        // limpian sin expirar ni redirigir, el visitante conserva la página.
+        if (!shouldExpireSessionAt(pathname)) {
+          clearSessionCookies()
+          return
+        }
+
         isLoggedVar({
           state: false,
           expired: true,
@@ -201,6 +201,11 @@ export default function Auth({ children }: AuthProps) {
         // Conservamos el comportamiento existente para errores
         // explícitos de validación.
         if (typeof error === 'string') {
+          if (!shouldExpireSessionAt(pathname)) {
+            try { clearSessionCookies() } catch { /* cookies no disponibles */ }
+            return
+          }
+
           isLoggedVar({
             state: false,
             expired: true,
@@ -341,6 +346,10 @@ export default function Auth({ children }: AuthProps) {
         // Aunque falle el logout interno, continuamos con el flujo
         // de navegación y evitamos repetir el proceso.
       } finally {
+        // El logout sin redirección no pasa por /api/auth/signout: el comercio y el nombre de sesión
+        // sobrevivían y el siguiente ingreso consultaba un comercio ajeno (pantalla vacía).
+        try { clearSessionCookies() } catch { /* cookies no disponibles */ }
+
         // Reset del estado reactivo.
         isLoggedVar({
           state: false,

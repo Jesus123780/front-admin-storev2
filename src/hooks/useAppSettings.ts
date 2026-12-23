@@ -37,6 +37,8 @@ export interface StoreSettings {
   defaultPrepTimeMinutes: number
   orderCancelWindowMinutes: number
   newOrderSound: boolean
+  /** Interruptor del comercio para los anuncios por voz de la caja. */
+  checkoutVoice: boolean
   lowStockThreshold: number
   notifyLowStock: boolean
   trackStockMovements: boolean
@@ -63,6 +65,8 @@ export interface UserPreferences {
   keyboardShortcuts: boolean
   soundEnabled: boolean
   soundVolume: number
+  /** Lee en voz alta total, pago confirmado, cambio y cobros pendientes en la caja. */
+  voiceAnnouncements: boolean
   toastPosition: string
   showOrderToasts: boolean
   quietHoursEnabled: boolean

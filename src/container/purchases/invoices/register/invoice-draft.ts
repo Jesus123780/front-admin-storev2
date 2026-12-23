@@ -102,6 +102,9 @@ export const headerErrors = (header: DraftHeader, today: string): Partial<Record
   return errors
 }
 
+/** Filas marcadas, aunque aún no tengan cantidad: lo que el usuario ve como parte de la factura. */
+export const includedRows = (rows: readonly DraftRow[]): DraftRow[] => rows.filter(row => row.include)
+
 /** Filas que se enviarán. */
 export const selectedRows = (rows: readonly DraftRow[]): DraftRow[] => rows.filter(row => row.include && row.qty > 0)
 
@@ -131,6 +134,19 @@ export const lineBaseMinor = (row: Pick<DraftRow, 'qty' | 'unitPrice'>): bigint 
   const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(row.unitPrice)
   if (!match || !Number.isInteger(row.qty) || row.qty < 1) {return null}
   return (BigInt(match[1]) * BigInt(100) + BigInt((match[2] ?? '').padEnd(2, '0'))) * BigInt(row.qty)
+}
+
+/** Estado del cálculo de impuestos en el servidor. `UNAVAILABLE`: el usuario no tiene permiso para la vista previa. */
+export type TaxCalculation = 'LOADING' | 'READY' | 'ERROR' | 'UNAVAILABLE'
+
+/** Por qué una línea aún no tiene impuesto calculado. Sin cantidad o costo no se pide: nunca es «Calculando…». */
+export const missingTaxText = (row: Pick<DraftRow, 'include' | 'qty' | 'unitPrice'>, calculation: TaxCalculation): string => {
+  if (!row.include) {return '—'}
+  if (!Number.isInteger(row.qty) || row.qty < 1) {return 'Falta la cantidad'}
+  if (lineBaseMinor(row) === null) {return 'Falta el costo'}
+  if (calculation === 'ERROR') {return 'No se pudo calcular'}
+  if (calculation === 'UNAVAILABLE') {return 'Al registrar'}
+  return calculation === 'LOADING' ? 'Calculando…' : '—'
 }
 
 export interface StepState {
@@ -236,7 +252,7 @@ export const stepStates = (input: {
   const lines: StepState = input.prefillPending
     ? { complete: false, blocker: 'Confirmando los productos seleccionados…' }
     : selected.length === 0
-      ? { complete: false, blocker: input.flow === 'DIRECT' ? 'Agrega al menos un producto' : 'Incluye al menos una línea por facturar' }
+      ? { complete: false, blocker: includedRows(input.rows).length > 0 ? 'Escribe la cantidad de los productos' : input.flow === 'DIRECT' ? 'Agrega al menos un producto' : 'Incluye al menos una línea por facturar' }
       : lineFailures
         ? { complete: false, blocker: 'Completa la cantidad, el costo unitario y cómo vendes cada producto' }
         // Un impuesto que el servidor rechazaría se corrige aquí, donde está el dato; no se deja avanzar a la revisión.

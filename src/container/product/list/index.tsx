@@ -3,30 +3,22 @@
 import {
  gql, useApolloClient, useQuery, type WatchQueryOptions 
 } from '@apollo/client'
-import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ProductStatus,
-  useRestockProduct,
   useStore,
+  useUnprofitableProducts,
   useUpdateManageStock,
   useUpdateStatusProduct
 } from 'npm-pkg-hook'
 import {
-  CheckboxCubeToMemo,
   EmptyData,
   getGlobalStyle,
   Icon,
   MiniCardProduct,
   type ModalOrigin,
   Pagination,
-  SearchBar,
-  Section,
-  StatusTag,
-  type StatusTone,
-  StockLevel,
-  Table,
   Text,
   useDateFormatter
 } from 'pkg-components'
@@ -34,37 +26,39 @@ import {
   type ComponentProps, useCallback, useContext, useEffect, useMemo, useRef, useState
 } from 'react'
 
-import { CommitmentsLocatorButton } from '@/components/CommitmentsLocatorButton'
-
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import { usePosEmbed } from '../../../context/PosEmbedContext'
-import { useStoreSettings } from '../../../hooks/useAppSettings'
 import { useRefreshOnSales } from '../../../hooks/useRefreshOnSales'
 import { buildPaginationItems } from '../../management/helpers'
 import { DisableProductDialog } from '../disable/DisableProductDialog'
+import { StopCountingDialog } from '../update/StopCountingDialog'
+import {
+  inventoryColumns, type InventoryProduct, STATUS_INFO, statusOf
+} from './inventory'
+import { inventoryCells } from './InventoryCells'
+import { InventoryTable, InventoryTableCard, InventoryTableEmpty } from './InventoryTable'
+import tableStyles from './inventoryTable.module.css'
+import { INVENTORY_PRODUCT_FIELDS, PRODUCT_CATEGORIES } from './inventory.queries'
 import { productPagesFreshness } from './pageCache'
+import { type InventorySummary, ProductListKpis, type StockFilterValue } from './ProductListKpis'
+import { UnprofitableProductsDialog } from './UnprofitableProductsDialog'
+import { type ListLayout, ProductListToolbar } from './ProductListToolbar'
 import {
   BarcodeZoomModal,
-  DAY_NAMES,
   DETAIL_CHILD_MODAL_Z_INDEX,
-  discountPercent,
-  FALLBACK_IMAGE,
   formatCount,
   formatMoney,
-  formatPercent,
-  formatSold,
   type ProductAction,
   ProductDetailDrawer,
-  resolveImage,
   RestockModal,
   RowActionsMenu
 } from './ProductActions'
-import { ProductCode } from './ProductCode'
-import {
-  reservedOf, sellableOf, shortageOf, type StockStatus, stockStatusOf
-} from './stock'
+import { sellableOf } from './stock'
 import styles from './styles.module.css'
+import { useLowStockThreshold } from './useLowStockThreshold'
+
+export { effectiveMin } from './inventory'
 
 const PAGE_SIZE = 20
 
@@ -75,111 +69,52 @@ type NextFetchPolicy = Extract<WatchQueryOptions['nextFetchPolicy'], (...args: n
  * con todos los datos del producto que expone ProductFood.
  */
 const PRODUCTS_INVENTORY = gql`
-  query productsInventory($search: String, $page: Int, $max: Int, $categories: [ID], $pState: Int, $taxUnclassified: Boolean) {
-    productFoodsAll(search: $search, page: $page, max: $max, categories: $categories, pState: $pState, taxUnclassified: $taxUnclassified) {
+  query productsInventory(
+    $search: String, $page: Int, $max: Int, $categories: [ID], $pState: Int, $taxUnclassified: Boolean, $stockStatus: ProductInventoryFilter
+  ) {
+    productFoodsAll(
+      search: $search, page: $page, max: $max, categories: $categories, pState: $pState, taxUnclassified: $taxUnclassified, stockStatus: $stockStatus
+    ) {
       pagination {
         totalRecords
         totalPages
         currentPage
       }
       data {
-        pId
-        pName
-        pCode
-        ProBarCode
-        ProImage
-        ProPrice
-        ProDescuento
-        ProDescription
-        ProOutstanding
-        ProDelivery
-        ValueDelivery
-        getOneTags {
-          nameTag
-        }
-        vat
-        # Categoría fiscal efectiva (null con impuestos desactivados).
-        taxPreview {
-          code
-          label
-        }
-        stock
-        manageStock
-        minStock
-        maxStock
-        stockStatus
-        reservedStock
-        availableStock
-        shortageStock
-        carProId
-        pState
-        createdAt
-        updatedAt
-        totalSold
-        extrasCount
-        getAllAvailableProduct {
-          dayAvailable
-          startDate
-          endDate
-        }
+        ...InventoryProductFields
       }
     }
   }
+  ${INVENTORY_PRODUCT_FIELDS}
 `
 
-/** Totales de toda la tienda (no solo la página cargada). */
+/** Unidades vendidas netas de toda la tienda (rollup de ventas; no depende de los filtros). */
 const INVENTORY_TOTALS = gql`
   query productsInventoryTotals {
-    getTotalProductsInStock
     getTotalProductsSold
   }
 `
 
-const PRODUCT_CATEGORIES = gql`
-  query productsInventoryCategories {
-    catProductsAll {
-      carProId
-      pName
+/**
+ * Indicadores del catálogo calculados en el servidor sobre TODO el resultado filtrado (búsqueda,
+ * categoría, fiscal), no sobre la página. No dependen de la página, del filtro de estado ni de la
+ * vista Tabla/Tarjetas: cambiar cualquiera de ellos se sirve desde la caché de Apollo.
+ */
+const INVENTORY_SUMMARY = gql`
+  query productInventorySummary($search: String, $categories: [ID], $taxUnclassified: Boolean) {
+    productInventorySummary(search: $search, categories: $categories, taxUnclassified: $taxUnclassified) {
+      total
+      managed
+      unmanaged
+      available
+      lowStock
+      outOfStock
+      overStock
+      stockValue
     }
   }
 `
 
-interface InventoryProduct {
-  pId: string
-  pName: string
-  pCode?: string | null
-  ProBarCode?: string | null
-  ProImage?: string | null
-  ProPrice?: number | null
-  ProDescuento?: number | null
-  ProDescription?: string | null
-  vat?: number | null
-  taxPreview?: { code: string, label: string } | null
-  stock?: number | null
-  manageStock?: boolean | null
-  minStock?: number | null
-  maxStock?: number | null
-  stockStatus?: StockStatus | null
-  /** Comprometido en cuentas abiertas de mesa (tiempo real vía useInventoryAvailability). */
-  reservedStock?: number | null
-  /** max(0, stock − reservado): lo que aún se puede vender. */
-  availableStock?: number | null
-  /** max(0, reservado − stock): comprometido por encima de lo físico. */
-  shortageStock?: number | null
-  carProId?: string | null
-  pState?: number | null
-  createdAt?: string | null
-  updatedAt?: string | null
-  ProOutstanding?: number | null
-  ProDelivery?: number | null
-  ValueDelivery?: number | null
-  getOneTags?: { nameTag?: string | null } | null
-  /** Unidades vendidas netas (pedidos concluidos − devoluciones). */
-  totalSold?: number | null
-  /** Adicionales activos (extras + opcionales). */
-  extrasCount?: number | null
-  getAllAvailableProduct?: Array<{ dayAvailable?: number | null, startDate?: string | null, endDate?: string | null }> | null
-}
 
 
 interface InventoryResult {
@@ -189,106 +124,12 @@ interface InventoryResult {
   } | null
 }
 
-interface InventoryColumn {
-  id: string
-  key: string
-  name: string
-  width?: string
-  minWidth?: number
-  justify?: 'flex-start' | 'flex-end' | 'center'
-  sortable?: boolean
-  draggable?: boolean
-  resizable?: boolean
-  arrow?: boolean
-}
+/** Columnas del listado general (todas, en el orden canónico). */
+const COLUMNS = inventoryColumns()
 
-const BASE_COLUMNS: InventoryColumn[] = [
-  { id: 'product', key: 'product', name: 'Producto', width: '2.4fr', minWidth: 240 },
-  { id: 'code', key: 'code', name: 'Código', width: '1.5fr', minWidth: 150 },
-  { id: 'category', key: 'category', name: 'Categoría', width: '1fr', minWidth: 130 },
-  { id: 'price', key: 'price', name: 'Precio', width: '1fr', minWidth: 130, justify: 'flex-end' },
-  { id: 'sold', key: 'sold', name: 'Vendidas', width: '0.8fr', minWidth: 100, justify: 'flex-end' },
-  { id: 'info', key: 'info', name: 'Detalles', width: '1.4fr', minWidth: 190 },
-  { id: 'value', key: 'value', name: 'Valor en stock', width: '1fr', minWidth: 170, justify: 'flex-end' },
-  { id: 'stock', key: 'stock', name: 'Existencias', width: '1.8fr', minWidth: 220 },
-  { id: 'status', key: 'status', name: 'Stock', width: '0.9fr', minWidth: 120 },
-  { id: 'updated', key: 'updated', name: 'Actualizado', width: '0.9fr', minWidth: 140 },
-  { id: 'actions', key: 'actions', name: 'Acciones', width: '168px', minWidth: 168, justify: 'center' }
-]
-
-// Columnas fijas: sin ordenar, arrastrar ni redimensionar.
-const COLUMNS: InventoryColumn[] = BASE_COLUMNS.map(column => ({
-  sortable: false, draggable: false, resizable: false, arrow: false, ...column
-}))
-
-const STATUS_INFO: Record<StockStatus, { label: string, tone: StatusTone }> = {
-  AVAILABLE: { label: 'Disponible', tone: 'success' },
-  LOW_STOCK: { label: 'Stock bajo', tone: 'pending' },
-  OUT_OF_STOCK: { label: 'Agotado', tone: 'failed' },
-  OVERSTOCK: { label: 'Sobre stock', tone: 'progress' },
-  UNMANAGED: { label: 'Sin control', tone: 'expired' }
-}
-
-type StockFilter = '' | 'MANAGED' | StockStatus
-
-const STATUS_FILTERS: Array<{ value: StockFilter, label: string }> = [
-  { value: '', label: 'Todos los productos' },
-  { value: 'MANAGED', label: 'Con control de stock' },
-  { value: 'AVAILABLE', label: 'Disponibles' },
-  { value: 'LOW_STOCK', label: 'Stock bajo' },
-  { value: 'OUT_OF_STOCK', label: 'Agotados' },
-  { value: 'OVERSTOCK', label: 'Sobre stock' },
-  { value: 'UNMANAGED', label: 'Sin control de stock' }
-]
+type StockFilter = StockFilterValue
 
 const SKELETON_ROWS = Array.from({ length: 6 }, (_, index) => ({ pId: `skeleton-${index}`, __skeleton: true }))
-
-const RELATIVE = new Intl.RelativeTimeFormat('es', { numeric: 'auto' })
-
-const toNumber = (value: unknown): number | null => {
-  if (value === null || value === undefined || value === '') {return null}
-  const number = Number(value)
-  return Number.isFinite(number) ? number : null
-}
-
-
-/** Valor del inventario de un producto: precio × unidades (0 si no lleva stock). */
-const stockValue = (product: InventoryProduct): number => {
-  const price = toNumber(product.ProPrice) ?? 0
-  const stock = Math.max(0, toNumber(product.stock) ?? 0)
-  return price * stock
-}
-
-/** Valor por defecto de "Umbral de stock bajo" (Configuración › Inventario). */
-const DEFAULT_LOW_STOCK_THRESHOLD = 5
-
-/** Mínimo con el que un producto entra en "stock bajo": el suyo (> 0) o el umbral de la tienda. */
-export const effectiveMin = (product: InventoryProduct, threshold: number): number => {
-  const own = toNumber(product.minStock)
-  return own !== null && own > 0 ? own : threshold
-}
-
-/**
- * Estado de inventario sobre lo VENDIBLE en tiempo real (físico − comprometido en mesas;
- * ver stockStatusOf). `stockStatus` del backend solo es respaldo cuando la fila no trae
- * `availableStock`. Difiere a propósito de reportes/alertas del backend, que miden lo físico.
- */
-const statusOf = (product: InventoryProduct, threshold: number = DEFAULT_LOW_STOCK_THRESHOLD): StockStatus =>
-  stockStatusOf(product, effectiveMin(product, threshold))
-
-const relativeTime = (value?: string | null): string => {
-  if (!value) {return '—'}
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {return '—'}
-  const seconds = Math.round((date.getTime() - Date.now()) / 1000)
-  const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
-    ['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]
-  ]
-  for (const [unit, size] of units) {
-    if (Math.abs(seconds) >= size) {return RELATIVE.format(Math.round(seconds / size), unit)}
-  }
-  return 'hace un momento'
-}
 
 interface ListProductsProps {
   /** Dentro de otra vista (p. ej. el selector Punto de venta / Listado): sin título propio. */
@@ -305,7 +146,6 @@ interface ListProductsProps {
 /** pState de los productos eliminados (borrado lógico). */
 const DISABLED_STATE = 0
 
-type ListLayout = 'table' | 'cards'
 const LAYOUT_KEY = 'venty:products:list-layout'
 
 const readLayout = (): ListLayout => {
@@ -315,21 +155,6 @@ const readLayout = (): ListLayout => {
     return 'table'
   }
 }
-
-const TableIcon = () => (
-  <svg aria-hidden='true' fill='none' height='16' viewBox='0 0 24 24' width='16'>
-    <path d='M3 6h18M3 12h18M3 18h18' stroke='currentColor' strokeLinecap='round' strokeWidth='2' />
-  </svg>
-)
-
-const GridIcon = () => (
-  <svg aria-hidden='true' fill='none' height='16' viewBox='0 0 24 24' width='16'>
-    <rect height='7' rx='1.5' stroke='currentColor' strokeWidth='2' width='7' x='3' y='3' />
-    <rect height='7' rx='1.5' stroke='currentColor' strokeWidth='2' width='7' x='14' y='3' />
-    <rect height='7' rx='1.5' stroke='currentColor' strokeWidth='2' width='7' x='3' y='14' />
-    <rect height='7' rx='1.5' stroke='currentColor' strokeWidth='2' width='7' x='14' y='14' />
-  </svg>
-)
 
 /** R4.01: parámetro de URL del filtro "Sin categoría fiscal". */
 export const TAX_UNCLASSIFIED_PARAM = 'taxUnclassified'
@@ -349,15 +174,16 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
   // Los productos eliminados no se venden: sin carrito en esa vista.
   const cart = isDisabledView ? null : posCart
   const router = useRouter()
-  const { canOperation } = useAccess()
+  const { canOperation, can } = useAccess()
+  const canReadFinance = can('finance', 'read')
+  // Conteo de la tarjeta y lista del diálogo en una sola consulta (de mayor a menor pérdida).
+  const [unprofitableData, { loading: unprofitableLoading, error: unprofitableError }] = useUnprofitableProducts({ limit: 20, skip: !canReadFinance })
+  const [showUnprofitable, setShowUnprofitable] = useState(false)
   // "Umbral de stock bajo" de la tienda: mínimo para productos sin mínimo propio.
-  const { settings: storeSettings } = useStoreSettings()
-  const lowStockThreshold = Number.isFinite(Number(storeSettings?.lowStockThreshold))
-    ? Number(storeSettings.lowStockThreshold)
-    : DEFAULT_LOW_STOCK_THRESHOLD
+  const lowStockThreshold = useLowStockThreshold()
   const canEditProduct = canOperation('editProductFoods')
   const canDeleteProduct = canOperation('updateProductFoods', 'MUTATION')
-  const canRestock = canOperation('restockProduct', 'MUTATION')
+  const canRestock = canOperation('registerInventoryEntry')
   const canManageStock = canOperation('updateManageStock', 'MUTATION')
   const canRestore = canOperation('updateStatusProduct')
   const canWriteOff = canOperation('adjustInventoryStock', 'MUTATION')
@@ -374,7 +200,6 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
   }
 
   // Acciones con los hooks de pkg-hook.
-  const [restockProduct] = useRestockProduct()
   // La tupla del hook tiene un tipo de unión; se fija la firma de la función.
   const [updateManageStock] = useUpdateManageStock() as unknown as [
     (input: { pId: string, stock: number, manageStock: boolean }) => Promise<{ success?: boolean, message?: string } | undefined>
@@ -382,14 +207,15 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
 
   const [detailId, setDetailId] = useState<string | null>(null)
   const [restockTarget, setRestockTarget] = useState<InventoryProduct | null>(null)
+  /** Producto que se dejará de contar, a la espera de confirmación. */
+  const [stopCountingTarget, setStopCountingTarget] = useState<InventoryProduct | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<InventoryProduct | null>(null)
-  const [restocking, setRestocking] = useState(false)
   const [restoringId, setRestoringId] = useState<string | null>(null)
   // Código de barras ampliado y el punto desde donde se abrió (anima el modal).
   const [zoom, setZoom] = useState<{ product: InventoryProduct, origin: ModalOrigin | null } | null>(null)
   // Misma situación que useUpdateManageStock: se fija la firma de la función de la tupla.
   const [updateStatusProduct] = useUpdateStatusProduct() as unknown as [
-    (input: { pId: string, pState: number }) => Promise<{ success?: boolean, message?: string } | null>
+    (input: { pId: string, pState: number, expectedState?: number | null }) => Promise<{ success?: boolean, message?: string } | null>
   ]
 
   // Enlazable con ?search=<pId|nombre> (p. ej. desde el detalle de una venta): arranca ya filtrado.
@@ -422,8 +248,15 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     max: PAGE_SIZE,
     categories: category ? [category] : [],
     pState: isDisabledView ? DISABLED_STATE : undefined,
+    taxUnclassified: taxUnclassified || undefined,
+    // Filtrado en el servidor: el conteo y la paginación corresponden al filtro, no a la página.
+    stockStatus: status || undefined
+  }), [search, page, category, isDisabledView, taxUnclassified, status])
+  const summaryVariables = useMemo(() => ({
+    search: search || undefined,
+    categories: category ? [category] : [],
     taxUnclassified: taxUnclassified || undefined
-  }), [search, page, category, isDisabledView, taxUnclassified])
+  }), [search, category, taxUnclassified])
   const pageKeyOf = useCallback(
     (variables: Record<string, unknown> | undefined) => productPagesFreshness.keyOf(storeId, variables),
     [storeId]
@@ -454,10 +287,21 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     { fetchPolicy: 'cache-first' }
   )
 
-  const { data: totalsData, refetch: refetchTotals } = useQuery<{ getTotalProductsInStock?: number | null, getTotalProductsSold?: number | null }>(
+  const { data: totalsData, loading: totalsLoading, refetch: refetchTotals } = useQuery<{ getTotalProductsSold?: number | null }>(
     INVENTORY_TOTALS,
     { fetchPolicy: 'cache-and-network', errorPolicy: 'all', skip: isDisabledView }
   )
+  // Consulta propia: una métrica lenta no bloquea el listado. Revalida al montar; después, cada
+  // combinación de filtros se sirve de la caché hasta que una escritura la descarta (evictSummary).
+  const { data: summaryData, previousData: previousSummary, loading: summaryLoading } = useQuery<{ productInventorySummary?: InventorySummary | null }>(
+    INVENTORY_SUMMARY,
+    { variables: summaryVariables, fetchPolicy: 'cache-and-network', nextFetchPolicy: 'cache-first', errorPolicy: 'all', skip: isDisabledView }
+  )
+  /** Descarta los indicadores en caché (todas las combinaciones de filtros); la vista activa se vuelve a pedir. */
+  const evictSummary = useCallback(() => {
+    apolloClient.cache.evict({ id: 'ROOT_QUERY', fieldName: 'productInventorySummary' })
+    apolloClient.cache.gc()
+  }, [apolloClient])
 
   // Sales, refunds and cancellations change "Vendidas", stock and the totals: reload them once the
   // backend confirms the commit (RxJS bus -> cashManagementChanged, topic SALES).
@@ -465,8 +309,9 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
   const refetch = useCallback(() => {
     productPagesFreshness.invalidateAll()
     productPagesFreshness.markFresh(pageKeyOf(inventoryVariables))
+    evictSummary()
     return refetchPage()
-  }, [pageKeyOf, inventoryVariables, refetchPage])
+  }, [pageKeyOf, inventoryVariables, refetchPage, evictSummary])
 
   // Si la petición falla, la página no queda marcada como fresca (se reintenta al volver).
   useEffect(() => {
@@ -504,37 +349,28 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
   const loadFailed = Boolean(error) && !source?.productFoodsAll
   const refreshing = loading && Boolean(source)
 
+  const categoryOptions = useMemo(
+    () => (categoriesData?.catProductsAll ?? []).map(item => ({ id: item.carProId, label: item.pName })),
+    [categoriesData]
+  )
+  const changeStatus = useCallback((next: StockFilter) => { setStatus(next); setPage(1) }, [])
+
   const categoryNames = useMemo(
     () => new Map((categoriesData?.catProductsAll ?? []).map(item => [item.carProId, item.pName])),
     [categoriesData]
   )
 
-  // El control/estado de stock no es un filtro del backend: se aplica sobre la página cargada.
-  const visibleProducts = useMemo(() => {
-    if (!status) {return products}
-    if (status === 'MANAGED') {return products.filter(product => product.manageStock !== false)}
-    return products.filter(product => statusOf(product, lowStockThreshold) === status)
-  }, [products, status, lowStockThreshold])
+  // El filtro de estado lo aplica el servidor (misma regla vendible que statusOf): la página ya llega filtrada.
+  const visibleProducts = products
   const productsById = useMemo(() => new Map(products.map(product => [product.pId, product])), [products])
 
-  const summary = useMemo(() => {
-    const counts = { LOW_STOCK: 0, OUT_OF_STOCK: 0, value: 0, managed: 0, unmanaged: 0 }
-    for (const product of products) {
-      const current = statusOf(product, lowStockThreshold)
-      if (current === 'LOW_STOCK' || current === 'OUT_OF_STOCK') {counts[current] += 1}
-      if (product.manageStock === false) {
-        counts.unmanaged += 1
-      } else {
-        counts.managed += 1
-        counts.value += stockValue(product)
-      }
-    }
-    return counts
-  }, [products, lowStockThreshold])
+  // Mientras llegan los de otros filtros se conservan los anteriores (sin parpadeo); null = aún sin datos.
+  const summary = (summaryData ?? previousSummary)?.productInventorySummary ?? null
+  const summaryPending = summaryLoading && !summaryData?.productInventorySummary
 
   const hasFilters = search !== '' || category !== '' || status !== '' || taxUnclassified
   const typing = searchDraft.trim() !== search
-  const scrollRef = useRef<HTMLElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   const changePage = (next: number) => {
     setPage(next)
@@ -572,20 +408,9 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     setSalesOpen?.(true)
   }
 
-  const confirmRestock = async (units: number) => {
-    if (!restockTarget) {return}
-    const current = Number(restockTarget.stock ?? 0) || 0
-    setRestocking(true)
-    try {
-      const response = await restockProduct({ pId: restockTarget.pId, stock: current + units })
-      notify(Boolean(response?.success), response?.message ?? (response?.success ? 'Entrada registrada.' : 'No se pudo reabastecer.'))
-      if (response?.success) {
-        setRestockTarget(null)
-        await refetch()
-      }
-    } finally {
-      setRestocking(false)
-    }
+  const onRestocked = () => {
+    setRestockTarget(null)
+    void refetch()
   }
 
   const toggleManageStock = async (product: InventoryProduct) => {
@@ -601,15 +426,16 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     setDeleteTarget(null)
     if (target && detailId === target.pId) {setDetailId(null)}
     // La lista se refresca con la invalidación de caché de useDisableProduct (queries activas);
-    // las demás páginas en caché quedan obsoletas.
+    // las demás páginas en caché y los indicadores quedan obsoletos.
     productPagesFreshness.invalidateAll()
+    evictSummary()
     notify(true, result.message)
   }
 
   const restoreProduct = async (product: InventoryProduct) => {
     setRestoringId(product.pId)
     try {
-      const response = await updateStatusProduct({ pId: product.pId, pState: ProductStatus.ACTIVE })
+      const response = await updateStatusProduct({ pId: product.pId, pState: ProductStatus.ACTIVE, expectedState: product.pState })
       const ok = Boolean(response?.success)
       notify(ok, response?.message || (ok ? `${product.pName} restaurado.` : 'No se pudo restaurar el producto.'))
       if (ok) {
@@ -667,7 +493,10 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
       label: product.manageStock === false ? 'Activar control de stock' : 'Desactivar control de stock',
       icon: 'IconChart',
       hidden: !canManageStock,
-      onSelect: () => { void toggleManageStock(product) }
+      onSelect: () => {
+        if (product.manageStock !== false && Number(product.stock) > 0) {setStopCountingTarget(product)}
+        else {void toggleManageStock(product)}
+      }
     },
     {
       id: 'copy',
@@ -682,236 +511,62 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
   const detailProduct = detailId ? productsById.get(detailId) ?? null : null
   const closeDetail = useCallback(() => setDetailId(null), [])
 
-  const renderCell = (columnKey: string, product: InventoryProduct) => {
-    switch (columnKey) {
-      case 'product':
-        return (
-          <div className={styles.product}>
-            <Image
-              alt=''
-              className={styles.thumb}
-              height={44}
-              src={resolveImage(product.ProImage)}
-              unoptimized={resolveImage(product.ProImage) !== FALLBACK_IMAGE}
-              width={44}
-              onError={event => {
-                if (!event.currentTarget.src.endsWith(FALLBACK_IMAGE)) {event.currentTarget.src = FALLBACK_IMAGE}
-              }}
-            />
-            <span className={styles.product_text}>
-              <span className={styles.name_row}>
-                <Text customSize='0.875rem' title={product.pName} truncate weight={600}>{product.pName}</Text>
-                {Number(product.ProOutstanding) > 0 && <span className={styles.badge_star} title='Producto destacado'>★ Destacado</span>}
-                {product.getOneTags?.nameTag && <span className={styles.badge}>{product.getOneTags.nameTag}</span>}
-              </span>
-              {product.ProDescription
-                ? <Text color='gray-dark' customSize='0.75rem' title={product.ProDescription} truncate>{product.ProDescription}</Text>
-                : <Text color='gray-dark' customSize='0.75rem'>Sin descripción</Text>}
-            </span>
-          </div>
-        )
-      case 'code':
-        return (
-          <ProductCode
-            barcode={product.ProBarCode}
-            name={product.pName}
-            sku={product.pCode}
-            onExpand={origin => setZoom({ product, origin })}
-          />
-        )
-      case 'category': {
-        const name = product.carProId ? categoryNames.get(product.carProId) : undefined
-        return name ? <span className={styles.pill}>{name}</span> : <span className={styles.muted}>Sin categoría</span>
-      }
-      case 'price': {
-        const price = toNumber(product.ProPrice)
-        // ProDescuento es el precio anterior (tachado), no un porcentaje.
-        const discount = discountPercent(product.ProPrice, product.ProDescuento)
-        const vat = toNumber(product.vat)
-        // La categoría efectiva reemplaza el "IVA x%" legacy cuando existe.
-        const taxLabel = product.taxPreview?.label ?? (vat ? `IVA ${formatPercent(vat)}` : null)
-        return (
-          <span className={`${styles.stack} ${styles.align_end}`}>
-            <strong className={styles.price}>{formatMoney(price)}</strong>
-            <span className={styles.muted}>
-              {[discount !== null ? `-${formatPercent(discount)} (antes ${formatMoney(product.ProDescuento)})` : null, taxLabel]
-                .filter(Boolean)
-                .join(' · ') || ' '}
-            </span>
-          </span>
-        )
-      }
-      case 'sold':
-        return (
-          <span className={`${styles.stack} ${styles.align_end}`}>
-            <strong className={styles.price}>{formatSold(product.totalSold) ?? '—'}</strong>
-            {formatSold(product.totalSold) !== null && <span className={styles.muted}>unidades</span>}
-          </span>
-        )
-      case 'info': {
-        const extrasCount = Number(product.extrasCount ?? 0)
-        const availability = product.getAllAvailableProduct ?? []
-        const schedule = availability
-          .map(day => `${DAY_NAMES[Number(day.dayAvailable)] ?? 'Día'}${day.startDate && day.endDate ? ` ${day.startDate}–${day.endDate}` : ''}`)
-          .join(' · ')
-        const chips = [
-          Number(product.ProDelivery) === 1
-            ? { key: 'delivery', label: toNumber(product.ValueDelivery) ? `Envío ${formatMoney(product.ValueDelivery)}` : 'Con envío' }
-            : null,
-          extrasCount > 0 ? { key: 'extras', label: `${formatCount(extrasCount)} ${extrasCount === 1 ? 'adicional' : 'adicionales'}` } : null,
-          availability.length > 0
-            ? { key: 'schedule', label: `${formatCount(availability.length)} ${availability.length === 1 ? 'día' : 'días'} con horario`, title: schedule }
-            : { key: 'schedule', label: 'Todos los días' },
-          Number(product.ProOutstanding) === 1 ? { key: 'featured', label: 'Destacado' } : null
-        ].filter((chip): chip is { key: string, label: string, title?: string } => chip !== null)
-        return (
-          <span className={styles.chips}>
-            {chips.map(chip => <span className={styles.chip} key={chip.key} title={chip.title}>{chip.label}</span>)}
-          </span>
-        )
-      }
-      case 'value':
-        return product.manageStock === false
-          ? <span className={styles.muted}>—</span>
-          : <span className={styles.price}>{formatMoney(stockValue(product))}</span>
-      case 'stock': {
-        if (product.manageStock === false) {
-          return <span className={styles.badge}>Sin control de stock</span>
-        }
-        // La barra mide lo vendible (físico − comprometido en mesas), en tiempo real.
-        const stock = toNumber(product.stock) ?? 0
-        const sellable = sellableOf(product)
-        const reserved = reservedOf(product)
-        const shortage = shortageOf(product)
-        // Mínimo efectivo: el del producto o el umbral de stock bajo de la tienda.
-        const min = effectiveMin(product, lowStockThreshold)
-        const max = toNumber(product.maxStock)
-        // Sin máximo configurado: escala de referencia (el doble del mínimo o el stock físico).
-        const hasMax = max !== null && max > 0
-        const scale = hasMax ? max : Math.max(stock, min * 2, 1)
-        return (
-          <div className={styles.stock_level}>
-            <StockLevel maxStock={scale} minStock={min} showStatus={false} stock={sellable} />
-            {reserved > 0 && (
-              <span className={styles.muted} title={`${formatCount(stock)} físicas · ${formatCount(reserved)} comprometidas en mesas y pendientes`}>
-                <CommitmentsLocatorButton count={reserved} label={`${formatCount(reserved)} en pedidos`} name={product.pName} unitId={product.pId} />
-                {' · '}{formatCount(stock)} físicas
-              </span>
-            )}
-            {shortage > 0 && (
-              <span className={styles.stock_shortage} role='status'>
-                Faltan {formatCount(shortage)} para cubrir mesas
-              </span>
-            )}
-            {!hasMax && reserved === 0 && <span className={styles.muted}>Sin máximo configurado</span>}
-          </div>
-        )
-      }
-      case 'status': {
-        const info = STATUS_INFO[statusOf(product, lowStockThreshold)]
-        return <StatusTag label={info.label} size='sm' tone={info.tone} />
-      }
-      case 'updated':
-        return (
-          <span className={styles.muted} title={product.updatedAt ? formatDateTime(product.updatedAt) : undefined}>
-            {relativeTime(product.updatedAt ?? product.createdAt)}
-          </span>
-        )
-      case 'actions':
-        return (
-          <div className={styles.row_actions}>
-            {!isDisabledView && canEditProduct && (
-              <button
-                aria-label={`Editar ${product.pName}`}
-                className={styles.icon_action}
-                title='Editar'
-                type='button'
-                onClick={() => handleEdit(product.pId)}
-              >
-                <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconEdit' size={18} />
-              </button>
-            )}
-            {!isDisabledView && storeUrlOf(product.pId) !== null && (
-              <Link
-                aria-label={`Ver ${product.pName} en la tienda`}
-                className={styles.icon_action}
-                href={storeUrlOf(product.pId) ?? ''}
-                title='Ver en la tienda'
-              >
-                <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconStore' size={18} />
-              </Link>
-            )}
+  // Celdas compartidas con Existencias; Acciones es propia de este listado (permisos y vista).
+  const cells = {
+    ...inventoryCells<InventoryProduct>({
+      categoryNames,
+      lowStockThreshold,
+      formatDateTime,
+      onExpandBarcode: (product, origin) => setZoom({ product, origin })
+    }),
+    actions: (product: InventoryProduct) => (
+        <div className={tableStyles.row_actions}>
+          {!isDisabledView && canEditProduct && (
             <button
-              aria-label={`Ver detalle de ${product.pName}`}
-              className={styles.icon_action}
-              title='Ver detalle'
+              aria-label={`Editar ${product.pName}`}
+              className={tableStyles.icon_action}
+              title='Editar'
               type='button'
-              onClick={() => setDetailId(product.pId)}
+              onClick={() => handleEdit(product.pId)}
             >
-              <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconArrowRight' size={18} />
+              <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconEdit' size={18} />
             </button>
-            {isDisabledView
-              ? canRestore && (
-                <button
-                  aria-label={`Restaurar ${product.pName}`}
-                  className={styles.icon_action}
-                  disabled={restoringId !== null}
-                  title={restoringId === product.pId ? 'Restaurando…' : 'Restaurar'}
-                  type='button'
-                  onClick={() => { void restoreProduct(product) }}
-                >
-                  <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconReload' size={18} />
-                </button>
-                )
-              : <RowActionsMenu actions={actionsFor(product, false)} label={product.pName} />}
-          </div>
-        )
-      default:
-        return null
-    }
-  }
-
-  const renderBody = (rows: unknown[], tableTitles: unknown[]) => {
-    const columns = tableTitles as InventoryColumn[]
-    return (rows as Array<InventoryProduct & { __skeleton?: boolean }>).map(row => {
-      if (row.__skeleton) {
-        return (
-          <Section aria-hidden='true' columnWidth={columns} key={row.pId} odd>
-            {columns.map(column => (
-              <div className={styles.cell} key={column.id} style={{ justifyContent: column.justify ?? 'flex-start' }}>
-                {column.key === 'product'
-                  ? (
-                    <div className={styles.product}>
-                      <span className={`${styles.skeleton} ${styles.skeleton_thumb}`} />
-                      <span className={styles.product_text}>
-                        <span className={styles.skeleton} style={{ width: '9rem' }} />
-                        <span className={styles.skeleton} style={{ width: '6rem' }} />
-                      </span>
-                    </div>
-                    )
-                  : column.key === 'actions' ? null : <span className={styles.skeleton} style={{ width: '70%' }} />}
-              </div>
-            ))}
-          </Section>
-        )
-      }
-      const product = productsById.get(row.pId) ?? row
-      return (
-        <Section columnWidth={columns} key={product.pId} odd>
-          {columns.map(column => (
-            <div
-              className={styles.cell}
-              data-column-id={column.id}
-              key={column.id}
-              role='gridcell'
-              style={{ justifyContent: column.justify ?? 'flex-start' }}
+          )}
+          {!isDisabledView && storeUrlOf(product.pId) !== null && (
+            <Link
+              aria-label={`Ver ${product.pName} en la tienda`}
+              className={tableStyles.icon_action}
+              href={storeUrlOf(product.pId) ?? ''}
+              title='Ver en la tienda'
             >
-              {renderCell(column.key, product)}
-            </div>
-          ))}
-        </Section>
-      )
-    })
+              <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconStore' size={18} />
+            </Link>
+          )}
+          <button
+            aria-label={`Ver detalle de ${product.pName}`}
+            className={tableStyles.icon_action}
+            title='Ver detalle'
+            type='button'
+            onClick={() => setDetailId(product.pId)}
+          >
+            <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconArrowRight' size={18} />
+          </button>
+          {isDisabledView
+            ? canRestore && (
+              <button
+                aria-label={`Restaurar ${product.pName}`}
+                className={tableStyles.icon_action}
+                disabled={restoringId !== null}
+                title={restoringId === product.pId ? 'Restaurando…' : 'Restaurar'}
+                type='button'
+                onClick={() => { void restoreProduct(product) }}
+              >
+                <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconReload' size={18} />
+              </button>
+              )
+            : <RowActionsMenu actions={actionsFor(product, false)} label={product.pName} />}
+        </div>
+    )
   }
 
   return (
@@ -930,104 +585,46 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
       )}
 
       {!isDisabledView && (
-      <section className={styles.kpis} aria-label='Resumen de productos'>
-        <div className={styles.kpi}>
-          <span className={styles.kpi_label}>Productos</span>
-          <strong className={styles.kpi_value}>{formatCount(totalRecords)}</strong>
-        </div>
-        <div className={styles.kpi}>
-          <span className={styles.kpi_label}>Con control de stock</span>
-          <strong className={styles.kpi_value}>{formatCount(summary.managed)}</strong>
-        </div>
-        <div className={styles.kpi}>
-          <span className={styles.kpi_label}>Sin control de stock</span>
-          <strong className={styles.kpi_value}>{formatCount(summary.unmanaged)}</strong>
-        </div>
-        <div className={styles.kpi}>
-          <span className={styles.kpi_label}>Unidades vendidas</span>
-          <strong className={styles.kpi_value}>{formatCount(totalsData?.getTotalProductsSold ?? null)}</strong>
-        </div>
-        <div className={styles.kpi}>
-          <span className={styles.kpi_label}>Valor en stock</span>
-          <strong className={styles.kpi_value} title={formatMoney(summary.value)}>{formatMoney(summary.value)}</strong>
-        </div>
-        <div className={styles.kpi}>
-          <span className={styles.kpi_label}>Stock bajo / agotados</span>
-          <strong className={`${styles.kpi_value} ${summary.OUT_OF_STOCK > 0 ? styles.kpi_danger : summary.LOW_STOCK > 0 ? styles.kpi_warning : ''}`}>
-            {formatCount(summary.LOW_STOCK)} / {formatCount(summary.OUT_OF_STOCK)}
-          </strong>
-        </div>
-      </section>
-      )}
-      {!isDisabledView && totalPages > 1 && (
-        <Text as='p' color='gray-dark' customSize='0.75rem'>
-          Control de stock, valor y alertas se calculan sobre la página actual.
-        </Text>
+        <ProductListKpis
+          loading={summaryPending}
+          status={status}
+          summary={summary}
+          unitsSold={totalsData?.getTotalProductsSold ?? null}
+          unitsSoldLoading={totalsLoading && totalsData?.getTotalProductsSold == null}
+          unprofitable={canReadFinance
+            ? {
+                total: unprofitableData?.total ?? null,
+                unknown: unprofitableData?.unknown ?? 0,
+                taxedPeriod: unprofitableData?.taxedPeriod ?? false,
+                loading: unprofitableLoading && !unprofitableData,
+                failed: Boolean(unprofitableError) && !unprofitableData,
+                onOpen: () => setShowUnprofitable(true)
+              }
+            : null}
+          onStatus={changeStatus}
+        />
       )}
 
-      <section className={styles.toolbar} aria-label='Filtros de productos' ref={scrollRef}>
-        <div className={styles.search}>
-          <SearchBar
-            ariaLabel='Buscar productos'
-            clearLabel='Limpiar búsqueda'
-            formAriaLabel='Buscar productos'
-            handleChange={value => setSearchDraft(value)}
-            loading={typing || refreshing}
-            onClear={() => setSearchDraft('')}
-            padding='0'
-            placeholder='Buscar por nombre o código…'
-            value={searchDraft}
-          />
-        </div>
-        <select
-          aria-label='Filtrar por categoría'
-          className={styles.select}
-          value={category}
-          onChange={event => { setCategory(event.target.value); setPage(1) }}
-        >
-          <option value=''>Todas las categorías</option>
-          {(categoriesData?.catProductsAll ?? []).map(item => (
-            <option key={item.carProId} value={item.carProId}>{item.pName}</option>
-          ))}
-        </select>
-        <select
-          aria-label='Filtrar por control y estado de stock'
-          className={styles.select}
-          value={status}
-          onChange={event => setStatus(event.target.value as StockFilter)}
-        >
-          {STATUS_FILTERS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-        <div className={`${styles.select} ${styles.filter_check}`} title='Productos que heredan la categoría de impuesto por defecto de la tienda'>
-          <CheckboxCubeToMemo
-            checked={taxUnclassified}
-            id='products-tax-unclassified'
-            label='Sin categoría fiscal'
-            size='sm'
-            onChange={event => { setTaxUnclassified(event.target.checked); setPage(1) }}
-          />
-        </div>
-        <div className={styles.layout_switch} role='group' aria-label='Vista del listado'>
-          <button
-            aria-pressed={layout === 'table'}
-            className={styles.layout_button}
-            title='Ver como tabla'
-            type='button'
-            onClick={() => changeLayout('table')}
-          >
-            <TableIcon /> Tabla
-          </button>
-          <button
-            aria-pressed={layout === 'cards'}
-            className={styles.layout_button}
-            title='Ver como tarjetas'
-            type='button'
-            onClick={() => changeLayout('cards')}
-          >
-            <GridIcon /> Tarjetas
-          </button>
-        </div>
-      </section>
+      <ProductListToolbar
+        ref={scrollRef}
+        categories={categoryOptions}
+        category={category}
+        layout={layout}
+        loading={refreshing}
+        searchDraft={searchDraft}
+        searching={typing || refreshing}
+        showStatus={!isDisabledView}
+        status={status}
+        summary={isDisabledView ? null : summary}
+        taxUnclassified={taxUnclassified}
+        total={source?.productFoodsAll?.pagination ? totalRecords : null}
+        onCategory={value => { setCategory(value); setPage(1) }}
+        onClear={clearFilters}
+        onLayout={changeLayout}
+        onSearch={setSearchDraft}
+        onStatus={changeStatus}
+        onTaxUnclassified={value => { setTaxUnclassified(value); setPage(1) }}
+      />
 
       {cart && cart.count > 0 && (
         <div className={styles.cart_bar} role='status'>
@@ -1044,9 +641,36 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         </Text>
       )}
 
-      <div className={styles.table_card} aria-busy={loading}>
-        {refreshing && <div className={styles.progress} role='progressbar' aria-label='Actualizando productos' />}
-        <div className={refreshing ? styles.refreshing : undefined}>
+      <InventoryTableCard
+        busy={loading}
+        progressLabel='Actualizando productos'
+        refreshing={refreshing}
+        footer={!loading && visibleProducts.length === 0 && (
+          <InventoryTableEmpty>
+            {loadFailed
+              ? (
+                <>
+                  <Text align='center' as='p' customSize='0.9375rem' weight={600}>No se pudieron cargar los productos</Text>
+                  <Text align='center' as='p' color='gray-dark' customSize='0.8125rem'>Revisa tu conexión e inténtalo de nuevo.</Text>
+                </>
+                )
+              : (
+                <EmptyData
+                  variant={hasFilters ? 'surprised' : 'empty'}
+                  height={260}
+                  width={260}
+                  title={hasFilters ? 'Sin resultados' : isDisabledView ? 'No hay productos eliminados' : 'Aún no tienes productos'}
+                  description={hasFilters
+                    ? 'Ningún producto coincide con los filtros.'
+                    : isDisabledView ? 'Los productos que elimines aparecerán aquí.' : 'Crea tu primer producto para verlo aquí.'}
+                  showAction={hasFilters}
+                  actionLabel='Limpiar filtros'
+                  onClick={clearFilters}
+                />
+                )}
+          </InventoryTableEmpty>
+        )}
+      >
           {layout === 'cards'
             ? (
               <div className={styles.cards_grid}>
@@ -1086,54 +710,20 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
               </div>
               )
             : (
-          <Table
-            autoDetectColumnTypes={false}
-            checkbox={false}
-            data={initialLoading ? SKELETON_ROWS : visibleProducts}
-            enableColumnDrag={false}
-            enableColumnFormatting={false}
-            enableColumnResize={false}
-            enableKeyboardNav
-            header
-            loading={false}
-            pointer={false}
-            renderBody={renderBody}
-            reorderBodyChildren={false}
-            titles={COLUMNS}
+          <InventoryTable
+            cells={cells}
+            columns={COLUMNS}
+            initialLoading={initialLoading}
+            rowKey={product => product.pId}
+            rows={visibleProducts}
           />
               )}
-        </div>
 
-        {!loading && visibleProducts.length === 0 && (
-          <div className={styles.empty} aria-live='polite'>
-            {loadFailed
-              ? (
-                <>
-                  <Text align='center' as='p' customSize='0.9375rem' weight={600}>No se pudieron cargar los productos</Text>
-                  <Text align='center' as='p' color='gray-dark' customSize='0.8125rem'>Revisa tu conexión e inténtalo de nuevo.</Text>
-                </>
-                )
-              : (
-                <EmptyData
-                  variant={hasFilters ? 'surprised' : 'empty'}
-                  height={260}
-                  width={260}
-                  title={hasFilters ? 'Sin resultados' : isDisabledView ? 'No hay productos eliminados' : 'Aún no tienes productos'}
-                  description={hasFilters
-                    ? 'Ningún producto coincide con los filtros.'
-                    : isDisabledView ? 'Los productos que elimines aparecerán aquí.' : 'Crea tu primer producto para verlo aquí.'}
-                  showAction={hasFilters}
-                  actionLabel='Limpiar filtros'
-                  onClick={clearFilters}
-                />
-                )}
-          </div>
-        )}
-      </div>
+      </InventoryTableCard>
 
       {totalPages > 1 && (
         <footer className={styles.footer}>
-          <span className={styles.muted}>
+          <span className={styles.footer_note}>
             {formatCount(totalRecords)} productos · página {formatCount(page)} de {formatCount(totalPages)}
           </span>
           <Pagination
@@ -1171,10 +761,20 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         onClose={() => setZoom(null)}
       />
       <RestockModal
-        loading={restocking}
         product={restockTarget}
+        onApplied={onRestocked}
         onClose={() => setRestockTarget(null)}
-        onConfirm={units => { void confirmRestock(units) }}
+      />
+      <StopCountingDialog
+        name={stopCountingTarget?.pName}
+        show={stopCountingTarget !== null}
+        stock={Number(stopCountingTarget?.stock) || 0}
+        onCancel={() => setStopCountingTarget(null)}
+        onConfirm={() => {
+          const target = stopCountingTarget
+          setStopCountingTarget(null)
+          if (target) {void toggleManageStock(target)}
+        }}
       />
       <DisableProductDialog
         canWriteOff={canWriteOff}
@@ -1183,6 +783,14 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         onClose={() => setDeleteTarget(null)}
         onDisabled={onProductDisabled}
       />
+      {canReadFinance && (
+        <UnprofitableProductsDialog
+          data={unprofitableData}
+          show={showUnprofitable}
+          onClose={() => setShowUnprofitable(false)}
+          onOpenProduct={pId => { setShowUnprofitable(false); handleEdit(pId) }}
+        />
+      )}
     </main>
   )
 }

@@ -3,10 +3,28 @@ import {
  fireEvent, render, screen 
 } from '@testing-library/react'
 
+import type { ReactNode } from 'react'
+
 import { EMPLOYEE_SALES_ANALYTICS, EmployeeSalesPanel } from './EmployeeSalesPanel'
 
 jest.mock('pkg-components', () => ({
   AlertInfo: ({ message }: { message: string }) => <p>{message}</p>,
+  Button: ({ children, onClick }: { children: ReactNode, onClick: () => void }) => <button type='button' onClick={onClick}>{children}</button>,
+  FinancialMetricCard: ({ label, value }: { label: string, value: string }) => <article aria-label={label}>{value}</article>,
+  SegmentedControl: ({ ariaLabel, options, value, onChange }: {
+    ariaLabel: string
+    options: Array<{ value: string, label: string }>
+    value: string
+    onChange: (value: string) => void
+  }) => (
+    <div aria-label={ariaLabel} role='radiogroup'>
+      {options.map(option => (
+        <button aria-checked={option.value === value} key={option.value} role='radio' type='button' onClick={() => { onChange(option.value) }}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  ),
   formatExactMoney: (minor: bigint) => minor.toString(),
   TREND_COLORS: { green: 'green', blue: 'blue', red: 'red' },
   RankingChart: ({ ariaLabel, items, showShare }: {
@@ -72,7 +90,7 @@ it('muestra ventas, productos y razones registradas, y vuelve a consultar al cam
   expect(screen.getByRole('figure', { name: 'Ventas por día' })).toHaveTextContent('|Ventas|count|2|Mercancía=3000000')
   expect(screen.getByRole('figure', { name: 'Ventas por hora' })).toHaveTextContent('14:00|Ventas|count|2|')
 
-  fireEvent.click(screen.getByRole('button', { name: '7 días' }))
+  fireEvent.click(screen.getByRole('radio', { name: '7 días' }))
   expect(await screen.findByText(/No hay ventas con cobro confirmado/)).toBeInTheDocument()
   expect(screen.queryByText('Arepa')).toBeNull()
 })

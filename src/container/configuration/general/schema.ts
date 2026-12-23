@@ -18,6 +18,7 @@ export const STORE_SETTINGS_DEFAULTS: SettingsValues = {
   deliveryTaxable: true,
   requireClientOnSale: false,
   whatsappSaleNotice: false,
+  checkoutVoice: true,
   // D-12: mismo default que el back (DEFAULT_MAX_DISCOUNT_PERCENT).
   maxDiscountPercent: 10,
   suggestedTipPercent: 0,
@@ -104,6 +105,12 @@ export const STORE_SETTINGS_SECTIONS: SettingsSectionSchema[] = [
         label: 'Avisar cada venta por WhatsApp',
         description: 'Envía el número y el total de cada venta al WhatsApp del comercio. Solo se envía si está vinculado y conectado.',
         descriptionLink: { href: '/whatsapp', label: 'Vincular WhatsApp' },
+        type: 'toggle'
+      },
+      {
+        key: 'checkoutVoice',
+        label: 'Anunciar cobros por voz',
+        description: 'La caja dice el total, el pago recibido, el cambio y si un pago quedó pendiente o fue rechazado. Cada persona puede silenciarlo en su perfil.',
         type: 'toggle'
       }
     ]

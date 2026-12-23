@@ -2,7 +2,6 @@
 
 import { useSalesByCategory } from 'npm-pkg-hook'
 import {
-  CounterAnimation,
   getGlobalStyle,
   getNumberCurrency,
   Icon,
@@ -15,8 +14,7 @@ import {
 import {
   DEFAULT_TIMEZONE,
   formatCurrency,
-  formatNumber,
-  getCurrencySymbol
+  formatNumber
 } from '../../utils/format'
 import { buildPeriodFilter, getTodayInTimezone } from '../../utils/period'
 import { WidgetError } from '../WidgetError'
@@ -48,43 +46,18 @@ interface ChartProps {
  * @type {string[]}
  */
 const PALETTE = [
-  // Menta — Brand palette
-  '#1EA664',
-  '#2ECC71',
-  '#3DD68C',
-  '#5FD39B',
-  '#17B890',
-  '#0E8A5F',
-  '#7BE0AE',
-  '#43C59E',
-  '#A8E6C5',
-
-  // Blue
-  '#0062FF',
-  '#006C85',
-
-  // Orange / Yellow
-  '#E07C00',
-  '#CC870F',
-
-  // Red / Pink
-  '#A21B11',
-  '#EE0000',
-  '#FFC2C2',
-
-  // Neutral
-  '#666666',
-  '#C4C4C4'
+  '#239864', '#4878C5', '#DC8A32', '#9364B9', '#238B99',
+  '#D55D75', '#7D953F', '#5260A4', '#B06B49', '#458FBE',
+  '#BC599B', '#938036', '#448269', '#97624D', '#798BD5',
+  '#B87551', '#655088', '#64748B'
 ]
 
 const CENTER = 100
 const RADIUS = 80
-const STROKE_WIDTH = 20
-const DEFAULT_SEGMENT_GAP = 3
+const STROKE_WIDTH = 22
+const DEFAULT_SEGMENT_GAP = 2.5
 const DEFAULT_MAX_VISIBLE_ITEMS = 4
 const DEFAULT_MAX_CHART_SEGMENTS = 10
-const CORNER_SLOTS = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight']
-
 /**
  * Converts an unknown value to a finite, non-negative number.
  * Invalid, negative and infinite values are normalized to zero.
@@ -282,13 +255,9 @@ const buildDonutArcs = (slices: CategorySlice[], total: number, { radius, gapSiz
   }
 
   const circumference = 2 * Math.PI * radius
-  const capAllowance = STROKE_WIDTH
   const requestedGap = Math.max(0, gapSize)
 
-  const safeGap = Math.min(
-    requestedGap + capAllowance,
-    circumference / (slices.length * 2)
-  )
+  const safeGap = Math.min(requestedGap, circumference / (slices.length * 2))
   const availableLength = circumference - (safeGap * slices.length)
 
   let cursor = safeGap / 2
@@ -321,7 +290,7 @@ const buildDonutArcs = (slices: CategorySlice[], total: number, { radius, gapSiz
 const formatShare = (revenue: number, total: number) => {
   const percentage = total > 0 ? (revenue / total) * 100 : 0
 
-  return `${formatNumber(percentage)}%`
+  return `${formatNumber(percentage)} %`
 }
 
 /**
@@ -414,17 +383,8 @@ export const SalesByCategoryChart = ({
     ? rankedSlices
     : rankedSlices.slice(0, visibleLimit)
 
-  const cornerLabels = useMemo(
-    () => chartSlices
-      .slice(0, 4)
-      .map((slice, index) => ({
-        ...slice,
-        slot: CORNER_SLOTS[index]
-      })),
-    [chartSlices]
-  )
-
-  const currencySymbol = getCurrencySymbol(currency)
+  const remainingCount = rankedSlices.length - visibleLimit
+  const formattedTotal = formatCurrency(total, { currency })
   const leadingSlice = rankedSlices.find((slice) => slice.revenue > 0)
   const isInitialLoading = loading && !data
   const hasCategories = slices.length > 0
@@ -453,7 +413,7 @@ export const SalesByCategoryChart = ({
           </Text>
           {hasCategories && (
             <Text as='span' className={styles.subtitle} size='sm'>
-              {slices?.length} categorías en el periodo
+              {slices.length} {slices.length === 1 ? 'categoría' : 'categorías'} en el período
             </Text>
           )}
         </div>
@@ -477,36 +437,15 @@ export const SalesByCategoryChart = ({
             Todavía no hay ventas
           </Text>
           <Text as='p' className={styles.emptyText} size='sm'>
-            No hay movimientos por categoría durante el periodo seleccionado.
+            No hay movimientos por categoría durante el período seleccionado.
           </Text>
         </div>
       ) : (
-        <>
+        <div className={styles.body}>
           <div className={styles.chartArea}>
-            {cornerLabels.map((slice) => (
-              <div
-                className={`${styles.cornerLabel} ${styles[slice.slot]} ${activeKey === slice.key ? styles.cornerActive : ''}`}
-                key={slice.key}
-                onMouseEnter={() => setActiveKey(slice.key)}
-                onMouseLeave={() => setActiveKey(null)}
-              >
-                <span className={styles.cornerName} title={slice.categoryName}>
-                  <span
-                    aria-hidden='true'
-                    className={styles.cornerDot}
-                    style={{ backgroundColor: slice.color }}
-                  />
-                  {slice.categoryName}
-                </span>
-                <span className={styles.cornerValue}>
-                  {slice.units} <small>uds.</small>
-                </span>
-              </div>
-            ))}
-
             <div className={styles.donutWrap}>
               <svg
-                aria-label={`Distribución de ingresos por categoría. Total ${formatCurrency(total, { currency })}.`}
+                aria-label={`Distribución de ingresos por categoría. Total ${formattedTotal}.`}
                 className={styles.donut}
                 role='img'
                 viewBox='0 0 200 200'
@@ -529,7 +468,6 @@ export const SalesByCategoryChart = ({
                     onMouseLeave: () => setActiveKey(null),
                     pathLength: 1,
                     stroke: arc.color,
-                    strokeLinecap: 'round' as const,
                     strokeWidth: activeKey === arc.key ? STROKE_WIDTH + 3 : STROKE_WIDTH,
                     style: { '--arc-delay': `${index * 85}ms` } as CSSProperties
                   }
@@ -549,25 +487,22 @@ export const SalesByCategoryChart = ({
               </svg>
 
               <div className={styles.center}>
-                <span className={styles.centerCaption}>VENTAS TOTALES</span>
-                <span aria-live='polite' className={styles.centerValue}>
-                  <Text as='span' className={styles.centerSymbol} size='md' weight={700}>
-                    {currencySymbol}
-                  </Text>
-                  <CounterAnimation
-                    number={total}
-                    numberformat
-                    size='1.25rem'
-                  />
+                <span className={styles.centerCaption}>Ventas totales</span>
+                <span
+                  aria-live='polite'
+                  className={styles.centerValue}
+                  style={{ '--characters': formattedTotal.length } as CSSProperties}
+                >
+                  {formattedTotal}
                 </span>
 
                 {leadingSlice && total > 0 ? (
-                  <span className={styles.centerBadge}>
-                    <Icon
-                      color={getGlobalStyle('--color-text-white')}
-                      icon='IconUpRightArrow'
-                      size={12}
-                    />
+                  <span
+                    className={styles.centerBadge}
+                    title={leadingSlice.categoryName}
+                  >
+                    <span aria-hidden='true' className={styles.dot} style={{ backgroundColor: leadingSlice.color }} />
+                    <span className={styles.leaderName}>{leadingSlice.categoryName}</span>
                     {formatShare(leadingSlice.revenue, total)}
                   </span>
                 ) : (
@@ -577,75 +512,79 @@ export const SalesByCategoryChart = ({
             </div>
           </div>
 
-          <div className={styles.legendHeader}>
-            <Text as='h3' className={styles.legendTitle} size='md' weight={700}>
-              Detalle por categoría
-            </Text>
-            <Text as='span' className={styles.legendCount} size='xs'>
-              {slices?.length} registros
-            </Text>
-          </div>
+          <div className={styles.detail}>
+            <div className={styles.legendHeader}>
+              <Text as='h3' className={styles.legendTitle} size='md' weight={700}>
+                Detalle por categoría
+              </Text>
+              <Text as='span' className={styles.legendCount} size='xs'>
+                {slices.length} {slices.length === 1 ? 'registro' : 'registros'}
+              </Text>
+            </div>
 
-          <ul className={styles.legend}>
-            {legendSlices.map((slice, index) => (
-              <li
-                className={`${styles.legendItem} ${activeKey === slice.key ? styles.legendActive : ''}`}
-                key={slice.key}
-                style={{ '--item-index': index } as CSSProperties}
-              >
-                <button
-                  aria-label={`Resaltar ${slice.categoryName}, ${formatShare(slice.revenue, total)} del total`}
-                  aria-pressed={activeKey === slice.key}
-                  className={styles.legendButton}
-                  onBlur={() => setActiveKey((current) => (
-                    current === slice.key ? null : current
-                  ))}
-                  onClick={() => setActiveKey(slice.key)}
-                  onFocus={() => setActiveKey(slice.key)}
-                  onMouseEnter={() => setActiveKey(slice.key)}
-                  onMouseLeave={() => setActiveKey((current) => (
-                    current === slice.key ? null : current
-                  ))}
-                  type='button'
+            <ul className={styles.legend}>
+              {legendSlices.map((slice, index) => (
+                <li
+                  className={styles.legendItem}
+                  key={slice.key}
+                  style={{ '--item-index': index, '--category': slice.color } as CSSProperties}
                 >
-                  <span
-                    aria-hidden='true'
-                    className={styles.dot}
-                    style={{ backgroundColor: slice.color }}
-                  />
-                  <span className={styles.legendName} title={slice.categoryName}>
-                    {slice.categoryName}
-                  </span>
-                  <span className={styles.legendMetrics}>
-                    <span className={styles.legendValue}>
-                      {formatCurrency(slice.revenue, { currency })}
+                  <button
+                    aria-label={`Resaltar ${slice.categoryName}, ${slice.units} uds., ${formatCurrency(slice.revenue, { currency })}, ${formatShare(slice.revenue, total)} del total`}
+                    aria-pressed={activeKey === slice.key}
+                    className={styles.legendButton}
+                    onBlur={() => setActiveKey((current) => (
+                      current === slice.key ? null : current
+                    ))}
+                    onClick={() => setActiveKey(slice.key)}
+                    onFocus={() => setActiveKey(slice.key)}
+                    onMouseEnter={() => setActiveKey(slice.key)}
+                    onMouseLeave={() => setActiveKey((current) => (
+                      current === slice.key ? null : current
+                    ))}
+                    type='button'
+                  >
+                    <span
+                      aria-hidden='true'
+                      className={styles.dot}
+                    />
+                    <span className={styles.category}>
+                      <span className={styles.legendName} title={slice.categoryName}>
+                        {slice.categoryName}
+                      </span>
+                      <span className={styles.units}>{slice.units} {slice.units === 1 ? 'ud.' : 'uds.'}</span>
                     </span>
-                    <span className={styles.legendPct}>
-                      {formatShare(slice.revenue, total)}
+                    <span className={styles.legendMetrics}>
+                      <span className={styles.legendValue}>
+                        {formatCurrency(slice.revenue, { currency })}
+                      </span>
+                      <span className={styles.legendPct}>
+                        {formatShare(slice.revenue, total)}
+                      </span>
                     </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                  </button>
+                </li>
+              ))}
+            </ul>
 
-          {rankedSlices.length > visibleLimit && (
-            <button
-              aria-expanded={showAllCategories}
-              className={styles.moreButton}
-              onClick={() => setShowAllCategories((current) => !current)}
-              type='button'
-            >
-              {showAllCategories
-                ? 'Mostrar menos'
-                : `Ver ${rankedSlices.length - visibleLimit} categorías más`}
-              <span
-                aria-hidden='true'
-                className={`${styles.moreChevron} ${showAllCategories ? styles.moreChevronOpen : ''}`}
-              />
-            </button>
-          )}
-        </>
+            {rankedSlices.length > visibleLimit && (
+              <button
+                aria-expanded={showAllCategories}
+                className={styles.moreButton}
+                onClick={() => setShowAllCategories((current) => !current)}
+                type='button'
+              >
+                {showAllCategories
+                  ? 'Mostrar menos'
+                  : `Ver ${remainingCount} ${remainingCount === 1 ? 'categoría' : 'categorías'} más`}
+                <span
+                  aria-hidden='true'
+                  className={`${styles.moreChevron} ${showAllCategories ? styles.moreChevronOpen : ''}`}
+                />
+              </button>
+            )}
+          </div>
+        </div>
       )}
     </section>
   )

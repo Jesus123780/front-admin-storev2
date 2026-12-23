@@ -181,6 +181,13 @@ jest.mock('pkg-components', () => {
     ),
     NumberFormat: ({ value }: { value: string | null }) => <span>{`$${value}`}</span>,
     StatusTag: ({ label }: { label: string }) => <span data-testid='status-tag'>{label}</span>,
+    ContextualEmptyState: ({ title, description, tone, actions = [] }: { title: string, description?: React.ReactNode, tone?: string, actions?: Array<{ id: string, label: string, onClick: () => void }> }) => (
+      <div role={tone === 'error' ? 'alert' : 'status'}>
+        <p>{title}</p>
+        {description && <p>{description}</p>}
+        {actions.map((action) => <button key={action.id} onClick={action.onClick} type='button'>{action.label}</button>)}
+      </div>
+    ),
     Table: ({ data, renderBody, titles }: { data: unknown[], renderBody: (data: unknown[], titles: unknown[], first: number) => React.ReactNode[], titles: unknown[] }) => <div role='table'>{renderBody(data, titles, 0)}</div>,
     TableCell: ({ children }: { children: React.ReactNode }) => <div role='cell'>{children}</div>,
     Section: ({ children }: { children: React.ReactNode }) => <div role='row'>{children}</div>,
@@ -218,6 +225,7 @@ const row = (patch: Partial<DashboardProfitability['rows'][number]>): DashboardP
   profitSharePct: 50,
   unknownCostUnits: 0,
   belowCost: false,
+  verdict: 'PROFITABLE',
   ...patch
 })
 
@@ -421,6 +429,22 @@ describe('sin catálogo', () => {
     expect(lastTrendOptions().metrics).toEqual([])
     expect(useDashboardProfitability).not.toHaveBeenCalled()
   })
+
+  it('sin rentabilidad del servidor conserva los indicadores locales de costo como no disponibles', () => {
+    catalog = []
+    renderChart()
+    expect(screen.getByTestId('value-cogs')).toHaveTextContent('No disponible')
+  })
+})
+
+describe('costo y utilidad con rentabilidad del servidor', () => {
+  it('no repite «Costo de mercancía / Utilidad bruta: No disponible» en la tarjeta de tendencia', () => {
+    renderChart()
+    const card = screen.getByRole('region', { name: 'Tendencia de ventas' })
+    expect(within(card).queryByTestId('value-cogs')).not.toBeInTheDocument()
+    expect(within(card).queryByTestId('value-grossProfit')).not.toBeInTheDocument()
+    expect(within(card).queryByText('No disponible')).not.toBeInTheDocument()
+  })
 })
 
 describe('rentabilidad por producto / categoría', () => {
@@ -433,8 +457,8 @@ describe('rentabilidad por producto / categoría', () => {
     profitability = {
       rows: [
         row({}),
-        row({ id: 'p2', name: 'Café', profit: -5, marginPct: -5, belowCost: true }),
-        row({ id: 'p3', name: 'Pan', cost: null, profit: null, marginPct: null, markupPct: null, unknownCostUnits: 3 })
+        row({ id: 'p2', name: 'Café', profit: -5, marginPct: -5, belowCost: true, verdict: 'LOSS' }),
+        row({ id: 'p3', name: 'Pan', cost: null, profit: null, marginPct: null, markupPct: null, unknownCostUnits: 3, verdict: 'UNKNOWN' })
       ],
       total: 3,
       coverage: { unitsPct: 70, amountPct: 80, soldUnits: 10, unknownCostUnits: 3 },
@@ -442,7 +466,7 @@ describe('rentabilidad por producto / categoría', () => {
     }
     renderChart()
     expect(lastProfitabilityOptions()).toMatchObject({ dimension: 'PRODUCT', order: 'PROFIT_DESC', limit: 10, offset: 0 })
-    expect(screen.getAllByTestId('status-tag').map((tag) => tag.textContent)).toEqual(['Bajo costo', 'Sin costo'])
+    expect(screen.getAllByTestId('status-tag').map((tag) => tag.textContent)).toEqual(['No rentable', 'Sin costo'])
     // Un costo desconocido es «—», no 0 ni «$0».
     const bread = screen.getByText('Pan').closest('[role="row"]') as HTMLElement
     // Costo, utilidad, margen y markup no calculables, con su motivo.

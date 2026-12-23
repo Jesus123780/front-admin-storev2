@@ -48,6 +48,12 @@ const Configuration = () => {
               icon: 'IconSales',
               href: '/configuration/legal',
               badge: 'Solo propietario'
+            }, {
+              title: 'Plan y pagos',
+              description: 'Tu prueba gratis, el plan activo y los precios.',
+              icon: 'IconSales',
+              href: '/planes',
+              badge: 'Solo propietario'
             }]
           : []),
         ...(can('settings', 'update')
@@ -72,6 +78,14 @@ const Configuration = () => {
               description: 'Impresoras de tickets de esta caja: estado, papel, prueba y asignación.',
               icon: 'IconPrint',
               href: '/configuration/printers'
+            }]
+          : []),
+        ...(can('settings')
+          ? [{
+              title: 'Dispositivos',
+              description: 'Vincula cajas, tablets y celulares de la red local, y decide si es obligatorio.',
+              icon: 'IconQrCode',
+              href: '/configuration/devices'
             }]
           : []),
         ...(can('settings')

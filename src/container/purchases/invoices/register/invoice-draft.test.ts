@@ -1,6 +1,6 @@
 import { moneyGroup } from '../invoice-format'
 import {
-  type DraftRow, emptyHeader, firstProblemField, headerErrors, lineBaseMinor, lineIssueMessage, rowErrors, stepStates, VAT_CHARGING_CODES, vatResponsibleAt
+  type DraftRow, emptyHeader, firstProblemField, headerErrors, lineBaseMinor, lineIssueMessage, missingTaxText, rowErrors, stepStates, VAT_CHARGING_CODES, vatResponsibleAt
 } from './invoice-draft'
 
 const row = (patch: Partial<DraftRow> = {}): DraftRow => ({
@@ -24,6 +24,17 @@ describe('borrador de factura', () => {
     })
     expect(lineBaseMinor(row({ qty: 3, unitPrice: '10.5' }))).toBe(BigInt(3150))
     expect(lineBaseMinor(row({ unitPrice: '' }))).toBeNull()
+  })
+
+  it('sin impuesto calculado dice qué falta; «Calculando…» solo mientras el servidor calcula', () => {
+    expect(missingTaxText(row({ qty: 0 }), 'LOADING')).toBe('Falta la cantidad')
+    expect(missingTaxText(row({ qty: 0, unitPrice: '' }), 'READY')).toBe('Falta la cantidad')
+    expect(missingTaxText(row({ unitPrice: '' }), 'LOADING')).toBe('Falta el costo')
+    expect(missingTaxText(row({ include: false, qty: 0 }), 'LOADING')).toBe('—')
+    expect(missingTaxText(row(), 'LOADING')).toBe('Calculando…')
+    expect(missingTaxText(row(), 'ERROR')).toBe('No se pudo calcular')
+    expect(missingTaxText(row(), 'UNAVAILABLE')).toBe('Al registrar')
+    expect(missingTaxText(row(), 'READY')).toBe('—')
   })
 
   it('cada paso explica qué falta; la revisión se bloquea con impuestos fuera de tolerancia', () => {

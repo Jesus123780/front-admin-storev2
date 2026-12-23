@@ -39,6 +39,8 @@ jest.mock('pkg-components', () => {
 
 const register = async () => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Registrar costos' })) })
+  // El aviso de que no se puede corregir aparece antes de confirmar.
+  expect(screen.getByText(/Es definitivo: después de registrarlo/)).toBeInTheDocument()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sí, registrar' })) })
 }
 
@@ -55,6 +57,16 @@ describe('Valoración del inventario: resultado incierto', () => {
     await register()
     expect(mockOpen.mock.calls[1][0]).toBe(mockOpen.mock.calls[0][0])
     expect(mockOpen.mock.calls[0][1]).toEqual([{ unitType: 'PRODUCT', unitId: 'p1', unitCost: '80' }])
+  })
+
+  it('si el servidor respondió con error muestra su mensaje y usa clave nueva', async () => {
+    mockOpen.mockRejectedValueOnce(Object.assign(new Error('Sin permiso'), { graphQLErrors: [{ message: 'Sin permiso' }], networkError: null })).mockResolvedValueOnce({ success: true, units: 4, code: null, message: null })
+    render(<InventoryValuationView />)
+    fireEvent.change(screen.getByLabelText('Costo unitario de Harina'), { target: { value: '80' } })
+    await register()
+    expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se pudieron registrar los costos', description: 'Sin permiso' }))
+    await register()
+    expect(mockOpen.mock.calls[1][0]).not.toBe(mockOpen.mock.calls[0][0])
   })
 
   it('un conflicto de idempotencia avisa, refresca y usa clave nueva en el siguiente intento', async () => {

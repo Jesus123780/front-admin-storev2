@@ -16,6 +16,7 @@ import { Context } from '../../../context/Context'
 import { money } from '../invoices/invoice-format'
 import { type UnvaluedProduct, ValuationRequiredNotice } from '../invoices/register/ValuationRequiredNotice'
 import { fromMinor } from '../payables/allocation'
+import { isServerAnswer } from '../server-answer'
 import styles from './receive.module.css'
 import {
   type ReceiveRow, rowsFromOrder, summarize, toReceiptLines
@@ -31,13 +32,6 @@ const BASE_COLUMNS: TableTitleColumn[] = [
 const UNCERTAIN_MESSAGE = 'No sabemos si la recepción quedó registrada. Los datos quedan bloqueados: reintenta (se envía la misma recepción y no se duplicará) o cierra y revisa Recepciones antes de registrar otra.'
 const PRIOR_UNCERTAIN_MESSAGE = 'El intento anterior pudo haberse registrado. Cierra y revisa Recepciones antes de volver a recibir esta orden.'
 const CONFLICT_MESSAGE = 'Esta recepción pudo quedar registrada con los datos anteriores. Cierra y revisa Recepciones antes de volver a recibir esta orden.'
-
-/** Error GraphQL con respuesta del servidor (sin fallo de red): el servidor contestó, así que el resultado es definitivo. */
-const isServerAnswer = (error: unknown): error is { message: string } => {
-  if (typeof error !== 'object' || error === null) {return false}
-  const { graphQLErrors, networkError } = error as { graphQLErrors?: unknown[], networkError?: unknown }
-  return Array.isArray(graphQLErrors) && graphQLErrors.length > 0 && !networkError
-}
 
 const LOT_COLUMNS: TableTitleColumn[] = [
   { id: 'lot', key: 'lotCode', name: 'Lote', width: '.9fr', minWidth: 110, sortable: false, draggable: false },
@@ -89,10 +83,14 @@ export const ReceiveDialog = ({ order, onClose, onUncertainOutcome }: { order: P
   const valuations = useInventoryValuations(valuationUnits, order === null || !canOperation('inventoryValuations', 'QUERY'))
   const valuationOf = useMemo(() => new Map(valuations.items.map(item => [`${item.unitType}:${item.unitId}`, item])), [valuations.items])
   // El servidor rechaza sumar a existencias sin costo (VALUATION_OPENING_REQUIRED): se avisa antes de enviar.
-  const unvalued: UnvaluedProduct[] = rows.flatMap((row, index) => {
-    const valuation = valuationOf.get(`${row.unitType}:${row.unitId}`)
-    return summary.checks[index].qty > 0 && valuation && !valuation.opened && valuation.qtyOnHand > 0 ? [{ key: row.lineId, label: row.name, units: valuation.qtyOnHand }] : []
-  })
+  // Una vez por unidad: el mismo producto puede ir en varias líneas de la orden.
+  const unvalued: UnvaluedProduct[] = [...new Map(rows.flatMap((row, index) => {
+    const key = `${row.unitType}:${row.unitId}`
+    const valuation = valuationOf.get(key)
+    return summary.checks[index].qty > 0 && valuation && !valuation.opened && valuation.qtyOnHand > 0
+      ? [[key, { unitType: row.unitType, unitId: row.unitId, label: row.name, units: valuation.qtyOnHand }] as const]
+      : []
+  })).values()]
   const ready = !saving && !priorUncertain && (uncertain || (summary.valid && unvalued.length === 0))
 
   // La clave no cambia al editar: el servidor solo la guarda si la recepción se registró, así que un error definitivo

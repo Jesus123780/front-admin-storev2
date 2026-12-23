@@ -3,11 +3,14 @@
 import {
   useImageStore,
   useSchedules,
-  useStatusOpenStore,
   useStore
 } from 'npm-pkg-hook'
-import type { IStoreInterface } from 'pkg-components'
-import { BannerStore } from 'pkg-components'
+import type { IStoreInterface, StoreSchedule } from 'pkg-components'
+import {
+  BannerStore,
+  useDateFormatter,
+  useStoreOpenStatus
+} from 'pkg-components'
 import React, {
   memo,
   useCallback,
@@ -144,8 +147,15 @@ export const Banner = ({
     schDay: 1
   })
 
-  const { open, openNow } = useStatusOpenStore({
-    dataSchedules
+  // Mismas reglas que /schedules: zona del comercio, días cerrados, segundos, 24:00, cruces de
+  // medianoche y «Abierto 24/7».
+  const { settings } = useDateFormatter()
+  const openAll = (store as { scheduleOpenAll?: boolean | null } | undefined)?.scheduleOpenAll === true
+  const status = useStoreOpenStatus({
+    locale: settings.locale,
+    openAll,
+    schedules: Array.isArray(dataSchedules) ? dataSchedules as StoreSchedule[] : [],
+    timeZone: settings.timezone
   })
 
   const isLoading = lsc
@@ -199,13 +209,9 @@ export const Banner = ({
     // El logo se mantiene completamente independiente.
     srcLogo,
 
-    open: store?.scheduleOpenAll
-      ? 'Abierto todos los días'
-      : open,
+    open: status.text,
 
-    openNow: store?.scheduleOpenAll
-      ? true
-      : openNow,
+    openNow: status.open,
 
     // No sobrescribimos Image con la imagen del banner.
     store

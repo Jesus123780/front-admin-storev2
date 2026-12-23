@@ -267,3 +267,17 @@
 @media (prefers-reduced-motion: reduce) {
   .row, .actionButton { transition: none; }
 }
+
+:where([data-dashboard-widget]) .panel { padding: 0; border: 0; box-shadow: none; }
+
+@container (width < 820px) {
+  :where([data-dashboard-widget]) .header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'title action' 'switch switch' 'meta meta'; }
+  :where([data-dashboard-widget]) .switch { width: 100%; }
+  :where([data-dashboard-widget]) .toolbarBar { grid-template-columns: minmax(0, 1fr) auto; }
+  :where([data-dashboard-widget]) .toolbarBar > .search, :where([data-dashboard-widget]) .toolbarBar > .period { grid-column: 1 / -1; }
+}
+
+@container (width < 420px) {
+  :where([data-dashboard-widget]) .header { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'title' 'action' 'switch' 'meta'; }
+  :where([data-dashboard-widget]) .primaryAction { justify-self: start; }
+}

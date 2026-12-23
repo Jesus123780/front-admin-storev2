@@ -5,7 +5,7 @@ import { Icon } from 'pkg-components'
 
 import { moneyGroup } from '../invoice-format'
 import {
- type DraftRow, lineBaseMinor, selectedRows 
+ type DraftRow, includedRows, lineBaseMinor, type TaxCalculation
 } from './invoice-draft'
 import styles from './wizard.module.css'
 
@@ -14,6 +14,7 @@ interface MerchandiseSummaryProps {
   /** Vista previa del servidor (misma que usa la revisión); null si no hay permiso o faltan datos. */
   preview: SupplierInvoiceTaxPreview | null
   loading: boolean
+  calculation: TaxCalculation
   /** Lo que falta para que el total sea definitivo, en lenguaje del comercio. */
   pendingReasons: readonly string[]
 }
@@ -27,8 +28,8 @@ const isZero = (value: string | null | undefined) => !value || Number(value) ===
  * @param props
  * @returns Resumen o null si no hay líneas incluidas.
  */
-export const MerchandiseSummary = ({ rows, preview, loading, pendingReasons }: MerchandiseSummaryProps) => {
-  const selected = selectedRows(rows)
+export const MerchandiseSummary = ({ rows, preview, loading, calculation, pendingReasons }: MerchandiseSummaryProps) => {
+  const selected = includedRows(rows)
   if (selected.length === 0) {return null}
   const units = selected.reduce((sum, row) => sum + row.qty, 0)
   const priced = selected.map(lineBaseMinor)
@@ -36,6 +37,9 @@ export const MerchandiseSummary = ({ rows, preview, loading, pendingReasons }: M
   // La vista previa puede ir un paso atrás mientras se escribe: el subtotal local manda para no mostrar cifras viejas.
   const subtotal = localSubtotal ?? (preview ? preview.subtotal : null)
   const money = moneyGroup([subtotal, preview?.tax, preview?.deductible, preview?.nonRecoverable, preview?.pendingTax, preview?.excludedTax, preview?.total])
+  const missingTax = localSubtotal === null
+    ? 'Al completar cantidades y costos'
+    : { LOADING: 'Calculando…', READY: '—', ERROR: 'No se pudo calcular', UNAVAILABLE: 'Al registrar la factura' }[calculation]
   const provisional = pendingReasons.length > 0 || Boolean(preview?.provisional)
   const ready = !provisional && Boolean(preview) && !loading
   const updating = loading ? styles.updating : ''
@@ -53,7 +57,7 @@ export const MerchandiseSummary = ({ rows, preview, loading, pendingReasons }: M
         </div>
         <div className={updating}>
           <dt>Impuestos</dt>
-          <dd>{preview ? money(preview.tax) : <span className={styles.muted}>Al completar los costos</span>}</dd>
+          <dd>{preview ? money(preview.tax) : <span className={styles.muted}>{missingTax}</span>}</dd>
         </div>
         {preview && !isZero(preview.deductible) && (
           <div className={`${styles.sub} ${updating}`}>

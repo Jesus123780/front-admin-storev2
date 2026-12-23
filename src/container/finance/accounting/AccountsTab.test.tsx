@@ -38,7 +38,7 @@ describe('MappingsTable (R7.10)', () => {
     expect(save).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Plan del contador' } })
     fireEvent.click(save)
-    expect(mockUpdate).toHaveBeenCalledWith({ variables: { input: { concept: 'SALES_REVENUE', accountId: 'a-4295', reason: 'Plan del contador' } } })
+    expect(mockUpdate).toHaveBeenCalledWith({ variables: { input: { concept: 'SALES_REVENUE', accountId: 'a-4295', reason: 'Plan del contador', expectedAccountId: 'a-4135' } } })
     expect(await screen.findByRole('status')).toHaveTextContent('Aplica a los asientos nuevos')
   })
 

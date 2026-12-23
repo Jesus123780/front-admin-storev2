@@ -21,8 +21,12 @@ export const fieldId = (formId: string, field: SupplierField): string => `${form
 interface Options {
   formId: string
   supplier: ThirdParty | null
+  /** Alta: nombre con el que abre el formulario. */
+  initialName?: string
   open: boolean
   latestValidFrom?: string
+  /** Inicio de la vigencia anterior a la última: el límite cuando se corrige la última. */
+  previousValidFrom?: string
   onSubmit: (values: SupplierFormValues) => Promise<SupplierSaveOutcome>
   onScheduleProfile: (values: SupplierFormValues, change: ProfileChange) => Promise<boolean>
   onSaved: (values: SupplierFormValues) => void
@@ -31,7 +35,7 @@ interface Options {
 }
 
 /** Un único borrador para todos los pasos, incluido el cambio de vigencia del RUT. */
-export const useSupplierForm = ({ formId, supplier, open, latestValidFrom, onSubmit, onScheduleProfile, onSaved, onInvalid }: Options) => {
+export const useSupplierForm = ({ formId, supplier, initialName = '', open, latestValidFrom, previousValidFrom, onSubmit, onScheduleProfile, onSaved, onInvalid }: Options) => {
   const [values, setValues] = useState<SupplierFormValues>(EMPTY_SUPPLIER)
   const [profileChange, setProfileChange] = useState<ProfileChange>(EMPTY_PROFILE_CHANGE)
   const [touched, setTouched] = useState<ReadonlySet<SupplierField>>(new Set())
@@ -45,7 +49,7 @@ export const useSupplierForm = ({ formId, supplier, open, latestValidFrom, onSub
 
   useEffect(() => {
     if (!open) {return}
-    setValues(supplier ? valuesFromSupplier(supplier) : EMPTY_SUPPLIER)
+    setValues(supplier ? valuesFromSupplier(supplier) : { ...EMPTY_SUPPLIER, name: initialName })
     setProfileChange(EMPTY_PROFILE_CHANGE)
     setTouched(new Set())
     setSubmitted(false)
@@ -55,14 +59,14 @@ export const useSupplierForm = ({ formId, supplier, open, latestValidFrom, onSub
     return () => {
       if (focusRequest.current !== null) {cancelAnimationFrame(focusRequest.current)}
     }
-  }, [open, supplier])
+  }, [initialName, open, supplier])
 
   const flagsChanged = supplier !== null && TAX_FLAG_LABELS.some(({ key }) => values[key] !== Boolean(supplier.currentProfile?.[key]))
   const profileForValidation = flagsChanged ? profileChange : null
   const checkFlags = !supplier || flagsChanged
   const localErrors = useMemo(
-    () => validateSupplier(values, profileForValidation, latestValidFrom, checkFlags),
-    [values, profileForValidation, latestValidFrom, checkFlags]
+    () => validateSupplier(values, profileForValidation, profileChange.correct ? previousValidFrom : latestValidFrom, checkFlags),
+    [values, profileForValidation, profileChange.correct, previousValidFrom, latestValidFrom, checkFlags]
   )
 
   const errors = useMemo<SupplierErrors>(() => {

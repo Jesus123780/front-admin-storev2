@@ -561,6 +561,7 @@ const ReturnLine = ({ line, returning, busy, onOpen, onCancel, onReturn }: Retur
           />
           <Button disabled={!validQty || !reason.trim() || busy} onClick={() => { void onReturn(parsed, reason.trim()) }}>Devolver</Button>
           <button className={styles.clearButton} onClick={onCancel} type='button'>Cancelar</button>
+          <p className={styles.notice} role='note'>Es definitivo: las unidades salen de tu inventario y la devolución no se puede deshacer. Si el proveedor las repone, registra una recepción nueva.</p>
         </div>
       )}
     </div>

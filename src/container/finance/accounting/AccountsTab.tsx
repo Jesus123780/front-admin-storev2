@@ -93,10 +93,10 @@ export function MappingsTable ({ accounts }: { accounts: AccountingAccount[] }) 
   const [message, setMessage] = useState('')
   const rows = accounts.flatMap(account => account.concepts.map(concept => ({ concept, account })))
     .sort((a, b) => a.concept.localeCompare(b.concept))
-  const save = async (concept: string) => {
+  const save = async (concept: string, expectedAccountId: string) => {
     setMessage('')
     try {
-      await update({ variables: { input: { concept, accountId: draft[concept], reason: reason.trim() } } })
+      await update({ variables: { input: { concept, accountId: draft[concept], reason: reason.trim(), expectedAccountId } } })
       setDraft(prev => { const next = { ...prev }; delete next[concept]; return next })
       setMessage('Mapeo actualizado. Aplica a los asientos nuevos.')
     } catch (error) {
@@ -140,7 +140,7 @@ export function MappingsTable ({ accounts }: { accounts: AccountingAccount[] }) 
                   <td>
                     {PROTECTED_CONCEPTS.has(concept)
                       ? <StatusTag label='Conciliado' size='sm' tone='expired' />
-                      : <Button disabled={loading || selected === account.id || !reason.trim()} onClick={() => { void save(concept) }} type='button'>Guardar</Button>}
+                      : <Button disabled={loading || selected === account.id || !reason.trim()} onClick={() => { void save(concept, account.id) }} type='button'>Guardar</Button>}
                   </td>
                 </tr>
               )

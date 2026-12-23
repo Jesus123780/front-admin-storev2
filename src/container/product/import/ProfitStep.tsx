@@ -126,10 +126,13 @@ export const ProfitStep = ({ jobId, summary, canEdit, onBack, onNext }: WizardSt
           <div className={styles.metric}><dt>Inversión en inventario</dt><dd><Money value={summary.investment} /></dd></div>
           <div className={styles.metric}><dt>Valor potencial de venta</dt><dd><Money value={summary.potentialSale} /></dd></div>
           <div className={styles.metric}><dt>Utilidad bruta potencial</dt><dd>{summary.potentialProfit === null ? NOT_COMPUTABLE : <Money value={summary.potentialProfit} />}</dd></div>
-          <div className={styles.metric}><dt>Margen bruto ponderado</dt><dd>{summary.weightedMarginPercent === null ? NOT_COMPUTABLE : percentText(summary.weightedMarginPercent)}</dd></div>
+          <div className={styles.metric}><dt>Ganancia promedio</dt><dd>{summary.weightedMarginPercent === null ? NOT_COMPUTABLE : percentText(summary.weightedMarginPercent)}</dd></div>
           <div className={styles.metric}><dt>Productos con pérdida</dt><dd>{formatNumber(summary.lossRows)}</dd></div>
           <div className={styles.metric}><dt>Sin información suficiente</dt><dd>{formatNumber(summary.unknownProfitRows)}</dd></div>
         </dl>
+      )}
+      {summary && summary.purchases > 0 && (
+        <Text color='gray-dark' size='sm'>En las compras, el costo es el que entra a tu inventario: incluye el IVA que no puedes descontar y deja por fuera el que sí.</Text>
       )}
 
       <div className={styles.sectionCard}>

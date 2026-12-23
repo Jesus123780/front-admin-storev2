@@ -46,6 +46,18 @@ describe('useScopedSettings', () => {
     expect(result.current.customizedKeys).toEqual(['taxRate'])
   })
 
+  it('reports stored keys even when the saved value equals the default (answered)', () => {
+    const previous = stored.configurations
+    stored.configurations = [{ key: 'taxRate', value: 5 }, { key: 'autoAccept', value: false }]
+    try {
+      const { result } = setup()
+      expect(result.current.storedKeys).toEqual(['taxRate', 'autoAccept'])
+      expect(result.current.customizedKeys).toEqual(['taxRate'])
+    } finally {
+      stored.configurations = previous
+    }
+  })
+
   it('serializes writes per key and sends only the latest queued value', async () => {
     const { result } = setup()
     act(() => {

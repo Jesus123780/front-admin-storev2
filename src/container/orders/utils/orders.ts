@@ -12,34 +12,22 @@ import type {
 /** Display-only fallback; server statusTypes wins whenever it is available. */
 export const FALLBACK_ORDER_STATUSES: OrderStatusType[] = [
   {
-      idStatus: '0', name: 'ESPERA', priority: 0, state: 0, color: '#282828', backgroundColor: '#E0E0E0', description: 'Pendiente de aceptación',
-      createdAt: '',
-      updatedAt: ''
+      idStatus: '0', name: 'ESPERA', priority: 0, state: 0, color: '#282828', backgroundColor: '#E0E0E0', description: 'Pendiente de aceptación'
   },
   {
-      idStatus: '1', name: 'ACEPTADA', priority: 1, state: 1, color: '#3F3F3F', backgroundColor: '#FFF4C2', description: 'Aceptada por el comercio',
-      createdAt: '',
-      updatedAt: ''
+      idStatus: '1', name: 'ACEPTADA', priority: 1, state: 1, color: '#3F3F3F', backgroundColor: '#FFF4C2', description: 'Aceptada por el comercio'
   },
   {
-      idStatus: '2', name: 'EN PROCESO', priority: 2, state: 2, color: '#FFFFFF', backgroundColor: '#F29E4C', description: 'En preparación',
-      createdAt: '',
-      updatedAt: ''
+      idStatus: '2', name: 'EN PROCESO', priority: 2, state: 2, color: '#FFFFFF', backgroundColor: '#F29E4C', description: 'En preparación'
   },
   {
-      idStatus: '3', name: 'LISTOS', priority: 3, state: 3, color: '#FFFFFF', backgroundColor: '#D8A635', description: 'Lista para entregar',
-      createdAt: '',
-      updatedAt: ''
+      idStatus: '3', name: 'LISTOS', priority: 3, state: 3, color: '#FFFFFF', backgroundColor: '#D8A635', description: 'Lista para entregar'
   },
   {
-      idStatus: '4', name: 'CONCLUIDA', priority: 4, state: 4, color: '#1F7A39', backgroundColor: '#CFF8DA', description: 'Venta concluida',
-      createdAt: '',
-      updatedAt: ''
+      idStatus: '4', name: 'CONCLUIDA', priority: 4, state: 4, color: '#1F7A39', backgroundColor: '#CFF8DA', description: 'Venta concluida'
   },
   {
-      idStatus: '5', name: 'RECHAZADA', priority: 5, state: 5, color: '#A43535', backgroundColor: '#F9D5D5', description: 'Orden rechazada',
-      createdAt: '',
-      updatedAt: ''
+      idStatus: '5', name: 'RECHAZADA', priority: 5, state: 5, color: '#A43535', backgroundColor: '#F9D5D5', description: 'Orden rechazada'
   }
 ]
 

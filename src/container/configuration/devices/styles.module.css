@@ -1,0 +1,260 @@
+/* Configuración › Dispositivos. Theme tokens only (light + dark); radios 12–16 px. */
+.page {
+  box-sizing: border-box;
+  color: var(--color-neutral-black);
+  display: flex;
+  flex-direction: column;
+  font-size: 0.875rem;
+  gap: 24px;
+  line-height: 1.5;
+  margin-inline: auto;
+  max-width: 1080px;
+  min-width: 0;
+  padding: clamp(16px, 3vw, 36px);
+  width: 100%;
+}
+
+.header {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.heroIcon {
+  align-items: center;
+  background: var(--color-neutral-white);
+  border: 1px solid var(--color-neutral-gray-silver);
+  border-radius: 14px;
+  color: var(--color-neutral-black);
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 48px;
+  justify-content: center;
+  width: 48px;
+}
+
+.headerText {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.headerText h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.headerText p,
+.muted {
+  color: var(--color-neutral-gray-dark);
+  margin: 0;
+}
+
+.header > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.banner {
+  align-items: center;
+  background: var(--color-neutral-white);
+  border: 1px solid var(--color-neutral-gray-silver);
+  border-left: 3px solid var(--color-feedback-warning-dark);
+  border-radius: 12px;
+  color: var(--color-neutral-black);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+
+.linkButton {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  width: auto;
+}
+
+.success {
+  background: var(--color-neutral-white);
+  border: 1px solid var(--color-neutral-gray-silver);
+  border-left: 3px solid var(--color-text-success);
+  border-radius: 12px;
+  color: var(--color-neutral-black);
+  margin: 0;
+  padding: 10px 14px;
+}
+
+/* Access + pairing side by side when both fit; stacked otherwise. */
+.columns {
+  align-items: stretch;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+}
+
+.card {
+  background: var(--color-neutral-white);
+  border: 1px solid var(--color-neutral-gray-silver);
+  border-radius: 16px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 20px;
+}
+
+.cardHead {
+  align-items: flex-start;
+  display: flex;
+  gap: 12px;
+}
+
+.cardIcon {
+  align-items: center;
+  background: var(--color-background-gray-light);
+  border-radius: 12px;
+  color: var(--color-neutral-black);
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+
+.cardTitle {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cardTitle h2,
+.sectionHead h2 {
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.state {
+  align-self: flex-start;
+  display: inline-flex;
+  width: auto;
+}
+
+.switch {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  margin-left: auto;
+  width: auto;
+}
+
+.switch > * {
+  width: auto;
+}
+
+.hint {
+  background: var(--color-background-gray-light);
+  border-radius: 10px;
+  color: var(--color-neutral-black);
+  font-size: 0.8125rem;
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.error {
+  color: var(--color-text-error);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sectionHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sectionHead[data-row] {
+  align-items: center;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+}
+
+.sectionHead [role='radiogroup'] {
+  width: min(100%, 300px);
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Explicit bullets: the global reset removes list markers. */
+.bullets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bullets li {
+  line-height: 1.5;
+  padding-left: 18px;
+  position: relative;
+}
+
+.bullets li::before {
+  background: var(--color-neutral-gray-dark);
+  border-radius: 50%;
+  content: '';
+  height: 6px;
+  left: 4px;
+  position: absolute;
+  top: 0.6em;
+  width: 6px;
+}
+
+.confirmActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.confirmActions button {
+  width: auto;
+}
+
+@media (max-width: 560px) {
+  .sectionHead [role='radiogroup'] {
+    width: 100%;
+  }
+}

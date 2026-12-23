@@ -23,6 +23,11 @@ export interface PosRuntimeConfig {
    */
   lanEnabled: boolean | null
   lanClient?: boolean
+  /**
+   * false when the same host is also served over plain http (development HTTPS gateway):
+   * session cookies must then stay writable from both schemes. See cookieSecurity.
+   */
+  cookieSecure?: boolean
 }
 
 const parseFlag = (raw: string | undefined): boolean | null =>

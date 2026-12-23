@@ -46,6 +46,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   invitations: 'Invitaciones pendientes',
   links: 'Cuentas vinculadas',
   setup: 'Configuración inicial',
+  planes: 'Planes',
   configuration: 'Tienda',
   profile: 'Mi perfil',
   general: 'General',
@@ -53,12 +54,14 @@ const SEGMENT_LABELS: Record<string, string> = {
   delivery: 'Métodos de entrega',
   notifications: 'Notificaciones',
   printers: 'Impresoras',
+  devices: 'Dispositivos',
   schedules: 'Horarios',
   whatsapp: 'WhatsApp',
   create: 'Crear',
   edit: 'Editar',
   view: 'Detalle',
   disabled: 'Eliminados',
+  units: 'Existencias',
   products: 'Productos',
   categories: 'Categorías',
   analytics: 'Reportes',
@@ -69,12 +72,36 @@ const SEGMENT_LABELS: Record<string, string> = {
   merchant: 'Comercio',
   tables: 'Salón',
   accounting: 'Contabilidad',
-  taxes: 'Impuestos'
+  taxes: 'Impuestos',
+  employees: 'Empleados',
+  // Módulos: se ven sin menú cuando el rol no los incluye (pantalla «sin acceso»).
+  finance: 'Caja y contabilidad',
+  cash: 'Caja',
+  refunds: 'Devoluciones',
+  cancellations: 'Cancelaciones',
+  purchases: 'Compras',
+  invoices: 'Facturas de compra',
+  receipts: 'Recepciones',
+  payables: 'Cuentas por pagar',
+  orders: 'Pedidos',
+  inventory: 'Inventario',
+  management: 'Usuarios y roles',
+  clients: 'Clientes',
+  suppliers: 'Proveedores',
+  rewards: 'Recompensas',
+  reconciliation: 'Conciliación',
+  expenses: 'Gastos',
+  valuation: 'Valoración del inventario',
+  recipes: 'Recetas'
 }
+
+/** Identificadores técnicos (UUID): no dicen nada al comerciante; la página muestra el nombre de la entidad. */
+const isIdentifier = (segment: string): boolean =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(decodeURIComponent(segment))
 
 /** Labels for the tail of known dynamic routes, by parent path. */
 const TAIL_LABELS: Record<string, Record<string, string>> = {
-  '/products': { create: 'Crear producto', edit: 'Editar producto', view: 'Ver productos', disabled: 'Productos eliminados' }
+  '/products': { create: 'Crear producto', edit: 'Editar producto', view: 'Ver productos', disabled: 'Productos eliminados', units: 'Existencias' }
 }
 
 const parse = (raw: string): ParsedPath => {
@@ -132,7 +159,7 @@ const tailCrumbs = (basePath: string, tail: string[]): Crumb[] => {
     return [{ label: 'Perfil de la tienda', href: null }]
   }
   const known = TAIL_LABELS[basePath] ?? {}
-  return tail.map(segment => ({ label: known[segment] ?? segmentLabel(segment), href: null }))
+  return tail.filter(segment => !isIdentifier(segment)).map(segment => ({ label: known[segment] ?? segmentLabel(segment), href: null }))
 }
 
 /**
@@ -170,7 +197,7 @@ export const buildBreadcrumbs = (
 
   if (best === null) {
     // Not in the menu: humanize the path segments.
-    const segments = current.path.split('/').filter(Boolean)
+    const segments = current.path.split('/').filter(segment => segment !== '' && !isIdentifier(segment))
     if (segments.length === 0) {return null}
     return {
       icon: null,

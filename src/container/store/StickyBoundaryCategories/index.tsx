@@ -116,7 +116,7 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
   const onProductDisabled = useCallback((result: { message: string }): void => {
     const food = pendingDelete
     setPendingDelete(null)
-    if (food) {handleRemoveProductToCookieCart(food)}
+    if (food?.pId) {handleRemoveProductToCookieCart(food as unknown as Parameters<typeof handleRemoveProductToCookieCart>[0])}
     sendNotification({ title: 'Producto eliminado', description: result.message, backgroundColor: 'success' })
   }, [handleRemoveProductToCookieCart, pendingDelete, sendNotification])
 

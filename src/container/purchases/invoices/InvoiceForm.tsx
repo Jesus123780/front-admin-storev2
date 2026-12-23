@@ -35,7 +35,11 @@ const LAST_STEP = STEP_TITLES.length - 1
 const DOCUMENT_CODES = new Set(['PURCHASE_INVOICE_DUPLICATE', 'PURCHASE_INVOICE_NUMBER_INVALID', 'PURCHASE_INVOICE_PREFIX_INVALID', 'PURCHASE_INVOICE_CUFE_INVALID', 'PURCHASE_INVOICE_DATE_INVALID', 'PURCHASE_INVOICE_DATE_FUTURE', 'PURCHASE_INVOICE_DUE_INVALID', 'PURCHASE_INVOICE_DOC_KIND_INVALID'])
 
 /** Registrar la factura del proveedor sobre lo recibido. El backend resuelve el IVA descontable y ajusta el costo. */
-export type InvoicePrefill = { thirdPartyId: string, unitIds: string[] } | { thirdPartyId: string, receiptId: string }
+export type InvoicePrefill =
+  | { thirdPartyId: string, unitIds: string[] }
+  | { thirdPartyId: string, receiptId: string }
+  /** Desde «subir existencias»: una unidad concreta; el proveedor se elige aquí. */
+  | { unit: { unitType: 'PRODUCT' | 'EXTRA', unitId: string, name: string } }
 
 const directRow = (unitType: 'PRODUCT' | 'EXTRA', unitId: string, label: string): DraftRow => ({
   key: `${unitType}:${unitId}`, unitType, unitId, receiptLineId: `${unitType}:${unitId}`, receiptNumber: null, label, reference: null, pending: null, receivedCost: null,
@@ -61,8 +65,8 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
   const stepHeading = useRef<HTMLHeadingElement>(null)
   const [step, setStep] = useState(0)
   const [attempted, setAttempted] = useState<boolean[]>([false, false, false, false])
-  const [thirdPartyId, setThirdPartyId] = useState(prefill?.thirdPartyId ?? '')
-  const [mode, setMode] = useState<PurchaseFlow>(prefill && 'unitIds' in prefill ? 'DIRECT' : 'RECEIVED')
+  const [thirdPartyId, setThirdPartyId] = useState(prefill && 'thirdPartyId' in prefill ? prefill.thirdPartyId : '')
+  const [mode, setMode] = useState<PurchaseFlow>(prefill && !('receiptId' in prefill) ? 'DIRECT' : 'RECEIVED')
   const [search, setSearch] = useState('')
   const [header, setHeader] = useState<DraftHeader>(emptyHeader)
   const [rows, setRows] = useState<DraftRow[]>([])
@@ -79,7 +83,8 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
   const { registerSupplierInvoice, registerDirectPurchase, saving } = useSupplierInvoiceMutations()
   const directPrefill = prefill && 'unitIds' in prefill ? prefill : null
   // El prefill se identifica por contenido: otro objeto con los mismos datos no reinicia lo escrito ni la clave de idempotencia.
-  const prefillKey = !prefill ? '' : 'unitIds' in prefill ? `DIRECT:${prefill.thirdPartyId}:${prefill.unitIds.join(',')}` : `RECEIPT:${prefill.thirdPartyId}:${prefill.receiptId}`
+  const prefillUnit = prefill && 'unit' in prefill ? prefill.unit : null
+  const prefillKey = !prefill ? '' : 'unit' in prefill ? `UNIT:${prefill.unit.unitType}:${prefill.unit.unitId}` : 'unitIds' in prefill ? `DIRECT:${prefill.thirdPartyId}:${prefill.unitIds.join(',')}` : `RECEIPT:${prefill.thirdPartyId}:${prefill.receiptId}`
   const prefillRef = useRef(prefill)
   prefillRef.current = prefill
   const prefillIds = [...new Set(directPrefill?.unitIds ?? [])].slice(0, MAX_PREFILL)
@@ -103,14 +108,15 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
     submitting.current = false
     setConflictLocked(false)
     const source = prefillRef.current
-    const direct = Boolean(source && 'unitIds' in source)
-    setPrefillPending(direct); setPrefillRemoved(0); setFormError(''); setServerFieldErrors({})
-    setMode(direct ? 'DIRECT' : 'RECEIVED'); setSearch(''); setThirdPartyId(source?.thirdPartyId ?? ''); setHeader(emptyHeader())
+    const catalogPrefill = Boolean(source && 'unitIds' in source)
+    const unit = source && 'unit' in source ? source.unit : null
+    setPrefillPending(catalogPrefill); setPrefillRemoved(0); setFormError(''); setServerFieldErrors({})
+    setMode(catalogPrefill || unit ? 'DIRECT' : 'RECEIVED'); setSearch(''); setThirdPartyId(source && 'thirdPartyId' in source ? source.thirdPartyId : ''); setHeader(emptyHeader())
     setAttempted([false, false, false, false])
     // Con proveedor y mercancía ya definidos (desde una recepción o el catálogo) se empieza por el documento.
-    setStep(source ? 1 : 0)
-    // Las líneas precargadas se agregan solo cuando el catálogo del proveedor las confirma.
-    setRows([])
+    setStep(source && !unit ? 1 : 0)
+    // Las líneas precargadas se agregan solo cuando el catálogo del proveedor las confirma; una unidad concreta ya viene elegida.
+    setRows(unit ? [directRow(unit.unitType, unit.unitId, unit.name)] : [])
   }, [prefillKey, show])
 
   useEffect(() => {
@@ -206,9 +212,10 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
   const valuations = useInventoryValuations(valuationUnits, !show || !canOperation('inventoryValuations', 'QUERY'))
   const unvalued = useMemo<UnvaluedProduct[]>(() => {
     const byUnit = new Map(valuations.items.map(item => [`${item.unitType}:${item.unitId}`, item]))
-    return selected.flatMap(row => {
-      const valuation = row.unitId ? byUnit.get(`${row.unitType ?? 'PRODUCT'}:${row.unitId}`) : undefined
-      return valuation && !valuation.opened && valuation.qtyOnHand > 0 ? [{ key: row.key, label: row.label, units: valuation.qtyOnHand }] : []
+    // Una vez por unidad: el mismo producto puede ir en varias líneas.
+    return [...new Map(selected.map(row => [`${row.unitType ?? 'PRODUCT'}:${row.unitId}`, row])).entries()].flatMap(([key, row]) => {
+      const valuation = row.unitId ? byUnit.get(key) : undefined
+      return valuation && !valuation.opened && valuation.qtyOnHand > 0 ? [{ unitType: valuation.unitType, unitId: valuation.unitId, label: row.label, units: valuation.qtyOnHand }] : []
     })
   }, [selected, valuations.items])
   const refetchValuations = valuations.refetch
@@ -219,7 +226,7 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [refetchValuations, unvalued.length])
-  const valuationBlocker = unvalued.length ? 'Falta el costo de las unidades que ya tenías: regístralo en Valoración del inventario' : null
+  const valuationBlocker = unvalued.length ? 'Falta el costo de las unidades que ya tenías' : null
 
   const states = stepStates({ flow: mode, thirdPartyId, supplierConfirmed, supplierChecking, header, rows, today, prefillPending, taxIssues, taxIssueCodes })
   const firstIncomplete = states.slice(0, LAST_STEP).findIndex(state => !state.complete)
@@ -252,11 +259,13 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
 
   const changeMode = (next: PurchaseFlow) => {
     if (next === mode) {return}
-    setMode(next); setRows([]); requestKey.current = newPurchaseRequestKey()
+    // La unidad con la que se abrió la compra no se pierde al ir y volver entre modalidades.
+    setMode(next); setRows(next === 'DIRECT' && prefillUnit ? [directRow(prefillUnit.unitType, prefillUnit.unitId, prefillUnit.name)] : []); requestKey.current = newPurchaseRequestKey()
   }
 
   const changeSupplier = (id: string | null) => {
-    setThirdPartyId(id ?? ''); setRows([]); requestKey.current = newPurchaseRequestKey()
+    // Las líneas dependen del proveedor, salvo la unidad con la que se abrió la compra.
+    setThirdPartyId(id ?? ''); setRows(current => (mode === 'DIRECT' && prefillUnit ? current.filter(row => row.key === `${prefillUnit.unitType}:${prefillUnit.unitId}`) : [])); requestKey.current = newPurchaseRequestKey()
   }
 
   const setRow = useCallback((key: string, patch: Partial<DraftRow>) => setRows(current => current.map(row => (row.key === key ? { ...row, ...patch } : row))), [])
@@ -432,7 +441,9 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
               supplierHref={supplierHref}
               focusSignal={linesFocusSignal}
               preview={canPreview ? taxPreview.preview : null}
+              onRetryTax={() => { void Promise.resolve(refetchPreview?.()).catch(() => undefined) }}
               previewLoading={canPreview && (taxPreview.loading || !previewCurrent)}
+              taxCalculation={!canPreview ? 'UNAVAILABLE' : taxPreview.loading || !previewCurrent ? 'LOADING' : taxPreview.errorMessage ? 'ERROR' : 'READY'}
               tolerance={taxPreview.preview?.tolerance ?? null}
             />
           )}

@@ -3,49 +3,45 @@
   padding: var(--spacing-lg);
   border: var(--border-width-xs) solid var(--color-neutral-gray);
   border-radius: var(--border-radius-md);
-  background: var(--color-base-white);
+  background: var(--color-background-white);
 }
 
 .sales h2,
-.chart h3,
+.chart h3 {
+  margin: 0 0 var(--spacing-xs);
+}
+
+.sales h2 {
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-md);
+}
+
 .caption {
-  margin: 0 0 var(--spacing-md);
+  margin: 0;
 }
 
 .caption,
-.metrics dt,
 .chartData {
   color: var(--color-text-gray-dark);
   font-size: var(--font-size-xs);
 }
 
 .periods {
+  max-width: 18rem;
+  margin-block: var(--spacing-md) var(--spacing-sm);
+}
+
+.error {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--spacing-sm);
-  margin-block: var(--spacing-md);
 }
 
-.periods button,
-.retry {
-  padding: var(--spacing-sm) var(--spacing-md);
-  min-height: 44px;
-  background: var(--color-base-white);
-  color: inherit;
-  font: inherit;
-  border: var(--border-width-xs) solid var(--color-neutral-gray);
-  border-radius: var(--border-radius-full);
-  cursor: pointer;
+.error > button {
+  width: auto;
 }
 
-.periods button[aria-pressed='true'] {
-  background: var(--color-background-primary-light);
-  border-color: var(--color-text-primary);
-  color: var(--color-text-primary);
-}
-
-.periods button:focus-visible,
-.retry:focus-visible,
 .chart summary:focus-visible {
   outline: 2px solid var(--color-text-primary);
   outline-offset: 2px;
@@ -62,19 +58,15 @@
   margin: var(--spacing-md) 0;
 }
 
-.metrics > div,
+.metrics > * {
+  min-width: 0;
+}
+
 .chart {
   padding: var(--spacing-md);
   border: var(--border-width-xs) solid var(--color-neutral-gray);
   border-radius: var(--border-radius-md);
   min-width: 0;
-}
-
-.metrics dd {
-  margin: var(--spacing-xs) 0 0;
-  font-size: var(--font-size-lg);
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
 .charts {

@@ -16,7 +16,7 @@ export const EmailVerifyCode = ({ code }: EmailVerifyCodeProps) => {
   const [step, setStep] = useState(0)
   const tokenState = getTokenState(code)
   const decode = decodeToken(code)
-  const str = decode?.code.toString()
+  const str = String(decode?.code ?? '')
   const arr = Object.assign([], str)
   const array = arr
   if (tokenState?.needRefresh === true) {
@@ -31,7 +31,7 @@ export const EmailVerifyCode = ({ code }: EmailVerifyCodeProps) => {
       <div>
       </div>
       <form>
-        <Text size='md'>Hola {decode?.uEmail}</Text>
+        <Text size='md'>Hola {String(decode?.uEmail ?? '')}</Text>
         <InputOTPHook
           arrayCode={array}
           autoFocus

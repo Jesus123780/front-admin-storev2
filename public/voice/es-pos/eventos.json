@@ -1,0 +1,42 @@
+{
+ "total": {
+  "clip": "el-total-a-pagar-es-de",
+  "monto": true,
+  "guion": "El total a pagar es de {COP}."
+ },
+ "pago": {
+  "clip": "pago-recibido-por",
+  "monto": true,
+  "guion": "Pago recibido por {COP}."
+ },
+ "confirmado": {
+  "clip": "pago-recibido",
+  "monto": false,
+  "guion": "Pago recibido."
+ },
+ "gracias": {
+  "clip": "gracias-por-tu-compra",
+  "monto": false,
+  "guion": "¡Gracias por tu compra!"
+ },
+ "cambio": {
+  "clip": "tu-cambio-es-de",
+  "monto": true,
+  "guion": "Tu cambio es de {COP}."
+ },
+ "pendiente": {
+  "clip": "el-pago-esta-pendiente-de-confirmacion",
+  "monto": false,
+  "guion": "El pago está pendiente de confirmación."
+ },
+ "rechazo": {
+  "clip": "el-pago-fue-rechazado",
+  "monto": false,
+  "guion": "El pago fue rechazado."
+ },
+ "alternativa": {
+  "clip": "puedes-intentar-con-otro-medio-de-pago",
+  "monto": false,
+  "guion": "Puedes intentar con otro medio de pago."
+ }
+}

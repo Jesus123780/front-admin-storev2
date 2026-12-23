@@ -25,7 +25,7 @@ const preview = (patch: Partial<SupplierInvoiceTaxPreview>): SupplierInvoiceTaxP
 
 describe('Resumen de la mercancía', () => {
   it('un impuesto inválido no se suma ni aparece como descontable, y el total queda provisional con lo que falta', () => {
-    render(<MerchandiseSummary loading={false} pendingReasons={['Quita el IVA de 1 producto: el proveedor no lo puede cobrar']} preview={preview({ excludedTax: '2250.25', provisional: true, supplierVatResponsible: false })} rows={[row()]} />)
+    render(<MerchandiseSummary calculation='READY' loading={false} pendingReasons={['Quita el IVA de 1 producto: el proveedor no lo puede cobrar']} preview={preview({ excludedTax: '2250.25', provisional: true, supplierVatResponsible: false })} rows={[row()]} />)
     expect(screen.queryByText(/descuentas/)).toBeNull()
     expect(screen.getByText(/Impuestos que no corresponden/)).toBeInTheDocument()
     expect(screen.getByText('$ 2250.25')).toBeInTheDocument()
@@ -37,7 +37,7 @@ describe('Resumen de la mercancía', () => {
   })
 
   it('sin destino el IVA queda por definir: ni descontable ni costo', () => {
-    render(<MerchandiseSummary loading={false} pendingReasons={['Indica cómo vendes 1 producto']} preview={preview({ tax: '2250.25', pendingTax: '2250.25', total: '47255.25', provisional: true })} rows={[row()]} />)
+    render(<MerchandiseSummary calculation='READY' loading={false} pendingReasons={['Indica cómo vendes 1 producto']} preview={preview({ tax: '2250.25', pendingTax: '2250.25', total: '47255.25', provisional: true })} rows={[row()]} />)
     expect(screen.getByText('Por definir: falta indicar cómo lo vendes')).toBeInTheDocument()
     expect(screen.queryByText(/descuentas/)).toBeNull()
     expect(screen.queryByText(/se suma al costo/)).toBeNull()
@@ -45,7 +45,7 @@ describe('Resumen de la mercancía', () => {
   })
 
   it('con todo completo distingue IVA descontable e impuesto al costo y confirma que está listo', () => {
-    render(<MerchandiseSummary loading={false} pendingReasons={[]} preview={preview({ tax: '2250.25', deductible: '2000.00', nonRecoverable: '250.25', total: '47255.25' })} rows={[row({ destination: 'TAXED' })]} />)
+    render(<MerchandiseSummary calculation='READY' loading={false} pendingReasons={[]} preview={preview({ tax: '2250.25', deductible: '2000.00', nonRecoverable: '250.25', total: '47255.25' })} rows={[row({ destination: 'TAXED' })]} />)
     expect(screen.getByText('IVA que descuentas en tu declaración')).toBeInTheDocument()
     expect(screen.getByText('Impuesto que se suma al costo')).toBeInTheDocument()
     expect(screen.queryByText('Provisional')).toBeNull()
@@ -53,8 +53,19 @@ describe('Resumen de la mercancía', () => {
   })
 
   it('el subtotal se calcula al instante aunque la vista previa vaya atrasada', () => {
-    render(<MerchandiseSummary loading pendingReasons={[]} preview={preview({ subtotal: '100.00' })} rows={[row({ qty: 3, unitPrice: '0.33' })]} />)
+    render(<MerchandiseSummary calculation='READY' loading pendingReasons={[]} preview={preview({ subtotal: '100.00' })} rows={[row({ qty: 3, unitPrice: '0.33' })]} />)
     expect(screen.getByText('$ 0.99')).toBeInTheDocument()
     expect(screen.queryByText(/Todo listo/)).toBeNull()
+  })
+
+  it.each([
+    ['sin cantidad', row({ qty: 0 }), 'LOADING', 'Al completar cantidades y costos'],
+    ['sin costo', row({ unitPrice: '' }), 'LOADING', 'Al completar cantidades y costos'],
+    ['calculando', row(), 'LOADING', 'Calculando…'],
+    ['con error', row(), 'ERROR', 'No se pudo calcular'],
+    ['sin permiso', row(), 'UNAVAILABLE', 'Al registrar la factura']
+  ] as const)('impuestos %s: dice el motivo real', (_name, line, calculation, text) => {
+    render(<MerchandiseSummary calculation={calculation} loading={false} pendingReasons={[]} preview={null} rows={[line]} />)
+    expect(screen.getByText(text)).toBeInTheDocument()
   })
 })

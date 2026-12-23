@@ -46,7 +46,7 @@ export const StockFilters = ({
           aria-label='Buscar producto por nombre, código o referencia'
           dataForm={{ search: query }}
           handleChange={event => onQuery(event.target.value)}
-          placeholder='Buscar producto, código o referencia'
+          placeholder='Nombre, código o referencia'
         />
       </div>
       {suppliers.length > 0 && (

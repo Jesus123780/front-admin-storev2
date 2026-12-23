@@ -30,6 +30,7 @@ let deniedOperations: string[] = []
 let previewIssue: string | null = null
 /** Unidades (unitId → existencias) sin costo registrado. */
 let unvaluedStock: Record<string, number> = {}
+const openValuation = jest.fn()
 const refetchValuations = jest.fn(() => Promise.resolve())
 const PREFILL_KEY = 'supplier-catalog-purchase-prefill:store-1:user-1'
 
@@ -81,6 +82,7 @@ jest.mock('npm-pkg-hook', () => ({
     loading: false,
     refetch: refetchValuations
   }),
+  useGoodsReceiptMutations: () => ({ openInventoryValuation: openValuation, saving: false }),
   useThirdParty: (id?: string | null) => ({ thirdParty: id ? suppliers[id] ?? null : null, profiles: [], loading: false, refetch: jest.fn() }),
   useProductsFood: () => [[], { loading: false }],
   useSupplierProducts: (filter: { unitIds?: string[] }, skip?: boolean) => {
@@ -180,6 +182,32 @@ describe('Asistente de registro: compra directa iniciada desde el catálogo', ()
   beforeEach(() => { jest.useFakeTimers() })
   afterEach(() => { jest.useRealTimers() })
 
+  it('con cantidad 0 pide la cantidad en lugar de quedarse calculando, y se recupera al corregirla', async () => {
+    render(<InvoiceForm onClose={jest.fn()} prefill={{ thirdPartyId: 'supplier-1', unitIds: ['product-1'] }} show />)
+    fillDocument(); next(); fillLine()
+    fireEvent.change(screen.getByLabelText('Impuesto de Arroz'), { target: { value: 'IVA_19' } })
+    await flushPreview()
+    const tax = () => screen.getByLabelText('Impuesto calculado de Arroz')
+    expect(tax()).toHaveTextContent('0')
+    fireEvent.change(screen.getByLabelText('Cantidad de Arroz'), { target: { value: '0' } })
+    // Al instante y también cuando la vista previa ya se vació.
+    expect(tax()).toHaveTextContent('Falta la cantidad')
+    await flushPreview()
+    expect(tax()).toHaveTextContent('Falta la cantidad')
+    expect(screen.queryByText('Calculando…')).toBeNull()
+    expect(screen.getByText('Escribe al menos 1')).toBeInTheDocument()
+    expect(screen.getByText('Corrige la cantidad de 1 producto')).toBeInTheDocument()
+    next()
+    expect(currentStep()).toBe('Mercancía')
+    expect(screen.queryByText('Agrega al menos un producto')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Escribir el impuesto de la factura para Arroz' })).toBeNull()
+    fireEvent.change(screen.getByLabelText('Cantidad de Arroz'), { target: { value: '2' } })
+    expect(tax()).toHaveTextContent('Calculando…')
+    await flushPreview()
+    expect(tax()).not.toHaveTextContent(/Calculando|Falta/)
+    expect(screen.getByRole('button', { name: 'Escribir el impuesto de la factura para Arroz' })).toBeInTheDocument()
+  })
+
   it('con proveedor y productos precargados empieza en el documento y exige precio y destinación sin inferirlos', () => {
     render(<InvoiceForm onClose={jest.fn()} prefill={{ thirdPartyId: 'supplier-1', unitIds: ['product-1'] }} show />)
     expect(currentStep()).toBe('Documento')
@@ -203,19 +231,45 @@ describe('Asistente de registro: compra directa iniciada desde el catálogo', ()
     expect(currentStep()).toBe('Revisión')
   })
 
+  it('desde «subir existencias» empieza en el proveedor y conserva el producto al elegirlo y al cambiar de modalidad', () => {
+    render(<InvoiceForm onClose={jest.fn()} prefill={{ unit: { unitType: 'PRODUCT', unitId: 'product-9', name: 'Pepsi' } }} show />)
+    expect(currentStep()).toBe('Proveedor')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Proveedor' }), { target: { value: 'supplier-1' } })
+    next()
+    fillDocument(); next()
+    expect(currentStep()).toBe('Mercancía')
+    expect(screen.getByLabelText('Cantidad de Pepsi')).toHaveValue('1')
+    fillLine('Pepsi'); next()
+    expect(currentStep()).toBe('Revisión')
+  })
+
   it('explica que faltan los costos de las existencias previas y bloquea el registro hasta valorarlas', async () => {
     unvaluedStock = { 'product-1': 5 }
     render(<InvoiceForm onClose={jest.fn()} prefill={{ thirdPartyId: 'supplier-1', unitIds: ['product-1'] }} show />)
     fillDocument(); next()
     expect(screen.getByText('Falta el costo de las unidades que ya tenías')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Compras › Valoración del inventario' })).toHaveAttribute('href', '/purchases/valuation?search=Arroz')
+    expect(screen.queryByRole('link', { name: 'Compras › Valoración del inventario' })).toBeNull()
     fillLine(); next(); await flushPreview()
     expect(currentStep()).toBe('Revisión')
-    expect(screen.getByText('Falta el costo de las unidades que ya tenías: regístralo en Valoración del inventario')).toBeInTheDocument()
+    expect(screen.getAllByText('Falta el costo de las unidades que ya tenías').length).toBeGreaterThan(1)
     expect(screen.getByRole('button', { name: 'Registrar factura' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Ya lo registré, comprobar de nuevo' }))
+    openValuation.mockResolvedValue({ success: true })
+    fireEvent.change(screen.getByRole('textbox', { name: '¿Cuánto te costó cada unidad? Arroz' }), { target: { value: '1500.50' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Guardar costo' })) })
+    expect(openValuation).toHaveBeenCalledWith(expect.any(String), [{ unitType: 'PRODUCT', unitId: 'product-1', unitCost: '1500.50' }])
     expect(refetchValuations).toHaveBeenCalled()
     expect(registerDirect).not.toHaveBeenCalled()
+  })
+
+  it('sin permiso para registrar costos dice a quién pedirlo', () => {
+    unvaluedStock = { 'product-1': 5 }
+    deniedOperations = ['openInventoryValuation']
+    render(<InvoiceForm onClose={jest.fn()} prefill={{ thirdPartyId: 'supplier-1', unitIds: ['product-1'] }} show />)
+    fillDocument(); next()
+    expect(screen.queryByRole('button', { name: 'Guardar costo' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Compras › Valoración del inventario' })).toHaveAttribute('href', '/purchases/valuation?search=Arroz')
+    fireEvent.click(screen.getByRole('button', { name: 'Ya se registró, comprobar de nuevo' }))
+    expect(refetchValuations).toHaveBeenCalled()
   })
 
   it('confirma por identificador un proveedor activo y bloquea el archivado aunque el resto esté completo', async () => {
@@ -510,6 +564,13 @@ describe('Facturas: llegada desde el catálogo del proveedor', () => {
     expect(screen.getByLabelText('Número')).toHaveValue('F-9')
     expect(read.mock.calls.filter(([key]) => key === PREFILL_KEY)).toHaveLength(1)
     read.mockRestore()
+  })
+
+  it('abre el asistente con una unidad concreta y sin proveedor', () => {
+    query = 'catalog=1'
+    sessionStorage.setItem(PREFILL_KEY, JSON.stringify({ flow: 'DIRECT', unit: { unitType: 'PRODUCT', unitId: 'product-9', name: 'Pepsi' } }))
+    render(<SupplierInvoicesView />)
+    expect(currentStep()).toBe('Proveedor')
   })
 
   it('sin permiso de compra directa no abre el asistente y limpia la selección y la dirección', () => {

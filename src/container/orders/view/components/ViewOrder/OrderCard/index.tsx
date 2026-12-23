@@ -41,6 +41,13 @@ interface Props {
   confirmedSeq?: number | null
   /** Clock used for "hace N min" (injectable for deterministic tests). */
   now?: Date
+  /**
+   * `board` (default): inside a column, which already names the stage. `list`: on its own, so the
+   * card names the stage itself (next to the financial pill) and has no drag-handle gutter.
+   */
+  layout?: 'board' | 'list'
+  /** Operational stage shown in the `list` layout (same title and color as its board column). */
+  stage?: { title: string, color: string | null } | null
 }
 
 /** "hace 5 min" within the last hour, otherwise the local time of the order. */
@@ -60,7 +67,7 @@ export function elapsedLabel (createdAt: string | null | undefined, now: Date): 
  * The operational status is NOT repeated here: the column already says it.
  */
 export function OrderCard ({
-  order, dragHandle, onOpen, onHistory, onCopy, onPrint, onPdf, busyPdf = false, moveTargets = [], paymentName, onMoveTo, pending = false, selected = false, confirmedSeq = null, now = new Date()
+  order, dragHandle, onOpen, onHistory, onCopy, onPrint, onPdf, busyPdf = false, moveTargets = [], paymentName, onMoveTo, pending = false, selected = false, confirmedSeq = null, now = new Date(), layout = 'board', stage = null
 }: Props) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -120,10 +127,17 @@ export function OrderCard ({
     sparkleIntensity: 'subtle'
   })
 
+  const moneyPill = money && (
+    <span className={styles.money} data-tone={money.tone} title="Situación financiera de la venta">
+      <span className={styles.srOnly}>Situación financiera: </span>{money.label}
+    </span>
+  )
+
   return (
     <article
       {...glow.props}
       className={`${styles.card} ${glow.props.className}`}
+      data-layout={layout}
       data-pending={pending}
       aria-busy={pending}
     >
@@ -158,12 +172,20 @@ export function OrderCard ({
           {formatCOP(finance.amount)}
           {finance.state === 'FULLY_REFUNDED' && <span className={styles.amountNote}> neto</span>}
         </p>
-        {money && (
-          <span className={styles.money} data-tone={money.tone} title="Situación financiera de la venta">
-            <span className={styles.srOnly}>Situación financiera: </span>{money.label}
-          </span>
-        )}
+        {layout === 'board' && moneyPill}
       </div>
+      {/* Two dimensions side by side, never merged: where the order is, and what happened with its money. */}
+      {layout === 'list' && (stage || moneyPill) && (
+        <div className={styles.badges}>
+          {stage && (
+            <span className={styles.stage} title="Seguimiento del pedido">
+              <i aria-hidden="true" style={{ background: stage.color ?? 'var(--color-neutral-gray-silver)' }} />
+              <span className={styles.srOnly}>Seguimiento: </span>{stage.title}
+            </span>
+          )}
+          {moneyPill}
+        </div>
+      )}
 
       {context && <p className={styles.context}>{context}</p>}
       {details.length > 0 && (

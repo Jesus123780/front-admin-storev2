@@ -14,6 +14,8 @@ import {
  useCallback, useMemo, useRef, useState 
 } from 'react'
 
+import { newIdempotencyKey } from '@/utils/session/idempotencyKey'
+
 import type { ClientNotify } from './types'
 import type { ClientFormValues } from './validation'
 import { normalizeClientText } from './validation'
@@ -65,6 +67,8 @@ export const useClientActions = (sendNotification: ClientNotify) => {
   const [createMutation, { loading: createLoading }] = useCreateClient({})
   const [pendingId, setPendingId] = useState<string | null>(null)
   const inFlight = useRef(new Set<string>())
+  // Clave del alta en curso: si se perdió la respuesta, reintentar no registra al cliente dos veces.
+  const createKey = useRef<string | null>(null)
 
   const notify = useCallback((outcome: ClientActionOutcome) => {
     sendNotification({
@@ -117,6 +121,7 @@ export const useClientActions = (sendNotification: ClientNotify) => {
   /** Alta de cliente. Solo confirma éxito cuando el backend responde success. */
   const create = useCallback((values: ClientFormValues) => {
     return runOnce(CREATE_KEY, async () => {
+      createKey.current ??= newIdempotencyKey()
       const response = await createMutation({
         variables: {
           input: {
@@ -125,11 +130,14 @@ export const useClientActions = (sendNotification: ClientNotify) => {
             ClientAddress: normalizeClientText(values.ClientAddress) || null,
             clientNumber: normalizeClientText(values.clientNumber) || null,
             ccClient: normalizeClientText(values.ccClient) || null,
-            gender: Number(values.gender)
+            gender: Number(values.gender),
+            createKey: createKey.current
           }
         }
       })
       const result = response.data?.createClients
+      // Hubo respuesta (registrado o rechazado): la próxima alta es otra. Sin respuesta se conserva la clave.
+      if (result) {createKey.current = null}
       if (!result?.success) {
         return { ok: false, message: result?.message || result?.errors?.[0]?.message || 'No fue posible registrar el cliente.' }
       }

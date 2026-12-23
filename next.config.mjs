@@ -143,11 +143,12 @@ const nextConfig = {
     pagesBufferLength: 10,
   },
 
+  // Todo lo que va aquí queda serializado en .next/standalone/server.js y required-server-files.json, es decir,
+  // dentro del instalador: solo valores públicos. NEXTAUTH_SECRET es un secreto (con la compilación de release, el
+  // del .env versionado viajaba en el paquete). NEXTAUTH_URL y URL_ADMIN_SERVER (que pkg-hook lee) se dejan sin
+  // definir a propósito: el cliente usa /api/auth relativo al origen y NEXT_PUBLIC_URL_BACK_SERVER.
   env: {
-    NEXTAUTH_URL: process.env.NEXTAUTH_URL,
-    NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET,
     NEXT_PUBLIC_BUSINESS_TITLE: process.env.NEXT_PUBLIC_BUSINESS_TITLE,
-    URL_ADMIN_SERVER: process.env.URL_ADMIN_SERVER,
     NEXT_PUBLIC_URL_BASE: process.env.NEXT_PUBLIC_URL_BASE,
     NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET: process.env.NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET,
     NEXT_LOCAL_SALES_STORE: process.env.NEXT_LOCAL_SALES_STORE,

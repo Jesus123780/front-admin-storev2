@@ -70,6 +70,14 @@ describe('decideSetupRedirect', () => {
     expect(decideSetupRedirect({ ...base, pathname: '/orders', alreadyEvaluated: true })).toBe('done')
   })
 
+  it('sends an owner without a license to the plans, even with the setup complete', () => {
+    expect(decideSetupRedirect({ ...base, planChoice: 'yes' })).toBe('plans')
+    expect(decideSetupRedirect({ ...base, planChoice: 'yes', status: status({ requiredComplete: true }) })).toBe('plans')
+    expect(decideSetupRedirect({ ...base, planChoice: 'yes', pathname: '/planes' })).toBe('done')
+    expect(decideSetupRedirect({ ...base, planChoice: 'yes', alreadyEvaluated: true })).toBe('done')
+    expect(decideSetupRedirect({ ...base, planChoice: 'unknown' })).toBe('wait')
+  })
+
   it('clears every store flag on logout and keeps other keys', () => {
     window.sessionStorage.setItem(setupRedirectFlag('store-a'), '1')
     window.sessionStorage.setItem(setupRedirectFlag('store-b'), '1')

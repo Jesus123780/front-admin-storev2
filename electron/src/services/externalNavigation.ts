@@ -1,13 +1,16 @@
 /**
  * Policy for `window.open` / `target=_blank` coming from any renderer.
- * - Same origin as the app (internal routes): allowed, as before, in an app window.
+ * The desktop app is a single window: nothing here ever creates a second (small) window.
+ * - Same origin as the app (internal routes): the window that asked navigates to it.
+ * - Same origin, raw files (`/api/…`: images, downloads): system viewer, so the app window is not left on a
+ *   page without navigation.
  * - Other http(s) pages: never inside the app (a child window inherits the preload bridge and hides
  *   the address bar); they go to the system browser, which has no access to the bridge.
  * - Any other scheme (javascript:, file:, data:, about:, custom protocols) or URLs with credentials:
  *   denied without opening anything.
  */
 export type WindowOpenDecision =
-  | { action: 'allow' }
+  | { action: 'navigate', url: string }
   | { action: 'external', url: string }
   | { action: 'deny' }
 
@@ -34,6 +37,6 @@ export const windowOpenDecision = (rawUrl: string, origins: ReadonlySet<string>)
   }
   if (target.protocol !== 'https:' && target.protocol !== 'http:') {return { action: 'deny' }}
   if (target.username || target.password) {return { action: 'deny' }}
-  if (origins.has(target.origin)) {return { action: 'allow' }}
+  if (origins.has(target.origin) && !target.pathname.startsWith('/api/')) {return { action: 'navigate', url: target.toString() }}
   return { action: 'external', url: target.toString() }
 }

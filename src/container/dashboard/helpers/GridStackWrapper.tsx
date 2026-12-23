@@ -1,7 +1,7 @@
 'use client';
 
 import {
- useCreateDashboardComponent, useDeleteDashboardComponent, useUpdateDashboardComponent
+ useUpdateDashboardComponent
 } from 'npm-pkg-hook';
 import {
     Button,
@@ -37,6 +37,8 @@ import {
     arrangeLayout, DASHBOARD_COLS, DEFAULT_METRICS, findPlacement, type GridMetrics, type LayoutNode, layoutStats, sizeModel
 } from './dashboardLayout';
 import { measureWidgets, WIDGET_MARKER_ATTR } from './dashboardMeasure';
+import styles from './styles.module.css';
+import { useDashboardWidgetActions } from './useDashboardWidgetActions';
 import { COMPONENT_MAP } from './widgetCatalog';
 
 interface GridStackLayoutItem {
@@ -62,6 +64,7 @@ type GridCoordinates = UpdatePayloadItem['coordinates'];
 // Vertical gap leaves room for the widget titles shown above each card.
 const GRID_MARGIN: [number, number] = [10, 28];
 const GRID_PADDING: [number, number] = [0, 28];
+const WIDGET_RADIUS = 12;
 const GRID_ROW_HEIGHT = 40;
 
 /** Geometry the planner uses to convert measured px into grid cells. */
@@ -178,18 +181,6 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
 }) => {
     const [skipUpdate, setSkipUpdate] = useState(false);
     const { updateComponent } = useUpdateDashboardComponent();
-    const [deleteDashboardComponent] = useDeleteDashboardComponent() as [
-        (id: string) => Promise<{ success?: boolean; message?: string; id?: string } | undefined>,
-        { loading?: boolean; error?: unknown }
-    ];
-    const [createDashboardComponent] = useCreateDashboardComponent() as [
-        (input: {
-            idStore?: string;
-            title?: string;
-            coordinates: Record<string, unknown>;
-        }) => Promise<{ success?: boolean; message?: string; data?: unknown } | undefined>,
-        { loading?: boolean; error?: unknown }
-    ];
     const { sendNotification } = useContext(Context);
     const [editMode, setEditMode] = useState(false);
     // RBAC: layout changes are persisted with dashboard:update.
@@ -349,135 +340,19 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
         setTimeout(() => setSkipUpdate(false), 0);
     };
 
-    const handleRegisterComponent = (
-        key: string,
-        component: React.ComponentType<Record<string, unknown>>
-    ) => {
-        const alreadyRegistered = !!componentMap[key];
-
-        const result = alreadyRegistered
-            ? handleAddComponent(key, { title: key })
-            : registerComponent(key, component);
-
-        if (!result.success) {
-            sendNotification({
-                title: 'No se pudo agregar',
-                description: result.reason || 'Ocurrió un error al agregar el componente',
-                backgroundColor: 'error',
-            });
-            return null;
-        }
-
-        // The undo snapshot does not include the new widget.
-        setPreviousLayout(null);
-        sendNotification({
-            title: 'Componente agregado',
-            description: `"${widgetInfo(key).title}" se ubicó en el mejor espacio libre del dashboard`,
-            backgroundColor: 'success',
-        });
-        return result.added as Partial<GridCoordinates> | undefined ?? null;
-    };
-
-    const handleAddFromCatalog = async (key: string) => {
-        const component = componentMap[key] ?? COMPONENT_MAP[key];
-        if (!component) {
-            sendNotification({
-                title: 'Componente no disponible',
-                description: `No se encontró el componente "${key}"`,
-                backgroundColor: 'error',
-            });
-            return;
-        }
-
-        // Optimistic UI: add to the local grid first. The planner picks its size and the best free spot.
-        const placed = handleRegisterComponent(key, component);
-        if (!placed) { return; }
-
-        // Persist in the database so it survives a reload / refetch.
-        // `coordinates.name` carries the component key, which is how the mapper
-        // and the update/delete operations identify the component.
-        try {
-            const result = await createDashboardComponent({
-                title: key,
-                coordinates: {
-                    // Persist the computed placement: a refetch must not move the widget to (0,0).
-                    x: placed.x ?? 0,
-                    y: placed.y ?? 0,
-                    w: placed.w ?? 3,
-                    h: placed.h ?? 4,
-                    name: key,
-                    id: key,
-                    title: key,
-                    moved: false,
-                    static: false,
-                },
-            });
-            if (result && result.success === false) {
-                sendNotification({
-                    title: 'No se pudo guardar',
-                    description: result.message || 'El componente no se guardó en la base de datos',
-                    backgroundColor: 'error',
-                });
-                return;
-            }
-            // The spec size is an estimate: once rendered, fit it to its real content.
-            fitRenderedWidget(key);
-        } catch (error) {
-            sendNotification({
-                title: 'Error al guardar',
-                description: error instanceof Error ? error.message : 'Ocurrió un error al guardar el componente',
-                backgroundColor: 'error',
-            });
-        }
-    };
-
-    const removeComponent = async (key: string) => {
-        const target = [...items].reverse().find(
-            (comp) => comp.id === key || comp.key === key || comp.componentKey === key
-        );
-
-        if (!target) {
-            sendNotification({
-                title: 'Component not found',
-                description: `No component instance found for "${key}"`,
-                backgroundColor: 'error',
-            });
-            return;
-        }
-
-        // Optimistic UI: quitar del estado local primero. El snapshot de deshacer ya no aplica.
-        setPreviousLayout(null);
-        setComponents((prev) => prev.filter((comp) => comp.id !== target.id));
-        removeComponentInstance(target.id);
-
-        if (!COMPONENT_MAP[key]) {
-            unregisterComponent(key);
-        }
-
-        // Persistir el borrado en la base de datos.
-        try {
-            const result = await deleteDashboardComponent(target.id);
-            if (result && result.success === false) {
-                sendNotification({
-                    title: 'No se pudo eliminar',
-                    description: result.message || 'El componente no se eliminó de la base de datos',
-                    backgroundColor: 'error',
-                });
-                return;
-            }
-            sendNotification({
-                title: 'Componente eliminado',
-                description: `"${target.componentKey ?? target.key ?? key}" se eliminó del dashboard`,
-                backgroundColor: 'success',
-            });
-        } catch (error) {
-            sendNotification({
-                title: 'Error al eliminar',
-                description: error instanceof Error ? error.message : 'Ocurrió un error al eliminar el componente',
-                backgroundColor: 'error',
-            });
-        }
-    };
+    const { addFromCatalog: handleAddFromCatalog, removeWidget: removeComponent } = useDashboardWidgetActions({
+        items,
+        componentMap,
+        setComponents,
+        registerComponent,
+        unregisterComponent,
+        removeComponentInstance,
+        handleAddComponent,
+        // The undo snapshot does not include added or removed widgets.
+        onWidgetsChanged: () => setPreviousLayout(null),
+        // The spec size is an estimate: once rendered, fit it to its real content.
+        onWidgetPersisted: (key) => fitRenderedWidget(key),
+    });
 
     const layoutSnapshot = useMemo<LayoutNode[]>(
         () => items.map((item) => ({
@@ -678,11 +553,16 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
 
             <Divider marginTop={getGlobalStyle('--spacing-2xl')} />
 
-            <div ref={gridRef}>
+            <div
+                ref={gridRef}
+                className={styles.dashboard}
+                style={{ '--widget-radius': `${WIDGET_RADIUS}px` } as React.CSSProperties}
+            >
+
             <GridStack
                 items={gridItems as GridItem[]}
                 cols={DASHBOARD_COLS}
-                radio={8}
+                radio={WIDGET_RADIUS}
                 rowHeight={GRID_ROW_HEIGHT}
                 margin={GRID_MARGIN}
                 containerPadding={GRID_PADDING}

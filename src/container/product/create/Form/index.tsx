@@ -20,7 +20,7 @@ import styles from './styles.module.css'
 type ChangeHandler = (event: any) => void
 
 interface FormProductProps {
-  check?: { desc?: boolean }
+  check?: { desc?: boolean, [key: string]: unknown }
   dataCategoriesProducts?: any[]
   /** Errores visibles (ya filtrados por el contenedor). */
   fieldErrors?: Partial<Record<DetailsField, string>>

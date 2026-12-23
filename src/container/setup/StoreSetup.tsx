@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from '@apollo/client'
 import { useRouter } from 'next/navigation'
-import { useStore } from 'npm-pkg-hook'
+import { ConfigurationScope, useStore } from 'npm-pkg-hook'
 import {
   Button, getGlobalStyle, Icon, Text
 } from 'pkg-components'
@@ -13,10 +13,15 @@ import {
 import { useAccess } from '../../context/AccessContext'
 import { Context } from '../../context/Context'
 import { MENU_OPTIONS } from '../../context/helpers'
+import { useUserPreferences } from '../../hooks/useAppSettings'
+import { playVoiceSample } from '../../hooks/useCheckoutVoice'
+import { STORE_SETTINGS_COMPONENT, STORE_SETTINGS_DEFAULTS } from '../configuration/general/schema'
+import { useScopedSettings } from '../configuration/hooks/useScopedSettings'
 import { NextStep } from './components/NextStep'
 import { RECIPES_PREFERENCE_ID, RecipesPreference } from './components/RecipesPreference'
 import { SetupProgress } from './components/SetupProgress'
 import { SetupTask } from './components/SetupTask'
+import { VoicePreference } from './components/VoicePreference'
 import {
   DISMISS_STORE_SETUP, SET_STORE_USES_RECIPES, SETUP_PRINTER_STATUS, STORE_SETUP_STATUS
 } from './queries'
@@ -89,6 +94,23 @@ export const StoreSetup = () => {
       description: response?.success ? (value ? 'Las recetas quedan activas.' : 'Compras → Recetas indicará que no usas recetas.') : (response?.message ?? 'Inténtalo de nuevo.'),
       backgroundColor: response?.success ? 'success' : 'error'
     })
+  }
+
+  // Avisos por voz de la caja: interruptor del comercio (StoreSettings.checkoutVoice, solo propietario).
+  const voiceSettings = useScopedSettings({
+    scope: ConfigurationScope.STORE,
+    componentName: STORE_SETTINGS_COMPONENT,
+    defaults: STORE_SETTINGS_DEFAULTS,
+    skip: !isOwner
+  })
+  const { settings: userPreferences } = useUserPreferences()
+  const [voiceAnswered, setVoiceAnswered] = useState(false)
+  const voiceValue = voiceAnswered || voiceSettings.storedKeys.includes('checkoutVoice')
+    ? Boolean(voiceSettings.values.checkoutVoice)
+    : null
+  const answerVoice = (value: boolean) => {
+    setVoiceAnswered(true)
+    voiceSettings.onChange('checkoutVoice', value)
   }
 
   // /setup#recetas (from /purchases/recipes): scroll to the question and flash it.
@@ -208,6 +230,15 @@ export const StoreSetup = () => {
           highlight={highlightRecipes}
           value={status.usesRecipes ?? null}
           onChange={value => { void answerRecipes(value) }}
+        />
+      )}
+
+      {status && isOwner && (
+        <VoicePreference
+          disabled={voiceSettings.loading || voiceSettings.status.checkoutVoice === 'saving'}
+          value={voiceValue}
+          onChange={answerVoice}
+          onListen={() => { playVoiceSample(userPreferences.soundVolume) }}
         />
       )}
 

@@ -154,8 +154,13 @@ export const StockStep = ({ jobId, job, summary, canEdit, blockedRows, decisionR
             <Text size='sm' weight='bold'>{selected > 0 ? scopeLabel : `Filtro: ${productsText(list.total)}`}</Text>
             {selected >= MAX_SELECTION && <Text className={stock.blockHint} size='sm'>Máximo {MAX_SELECTION} a la vez.</Text>}
             {selected > 0 && <button className={stock.linkButton} type='button' onClick={state.clearSelection}>Quitar selección</button>}
+            <Text className={stock.bulkIntro} color='gray-dark' size='sm'>Cambia varios productos a la vez: elige un valor y pulsa «Aplicar». Lo que no toques queda igual.</Text>
             {canTax && (
               <span className={stock.taxBulk}>
+                <span className={stock.bulkLabel}>
+                  <strong>Impuesto de venta</strong>
+                  <span className={stock.blockHint}>El que cobras al cliente cuando vendes el producto.</span>
+                </span>
                 <span className={stock.filterSelect}>
                   <CompactSelect disabled={disabled} label={`Impuesto para ${scopeLabel}`} options={taxOptions} placeholder='Cambiar impuesto…' value={bulkTax} onChange={setBulkTax} />
                 </span>
@@ -176,11 +181,15 @@ export const StockStep = ({ jobId, job, summary, canEdit, blockedRows, decisionR
               </span>
             )}
             <span className={stock.taxBulk}>
+              <span className={stock.bulkLabel}>
+                <strong>Impuesto de compra</strong>
+                <span className={stock.blockHint}>El que te factura el proveedor. Solo afecta productos que entran como «Compra a proveedor».</span>
+              </span>
               <span className={stock.filterSelect}>
                 <CompactSelect disabled={disabled} label={`IVA de compra para ${scopeLabel}`} options={taxOptions} placeholder='IVA de compra…' value={bulkPurchaseTax} onChange={setBulkPurchaseTax} />
               </span>
               <span className={stock.filterSelect}>
-                <CompactSelect disabled={disabled} label={`Destinación para ${scopeLabel}`} options={BULK_DESTINATIONS} placeholder='Destinación…' value={bulkDestination} onChange={setBulkDestination} />
+                <CompactSelect disabled={disabled} label={`¿Los vendes con IVA?, para ${scopeLabel}`} options={BULK_DESTINATIONS} placeholder='¿Los vendes con IVA?' value={bulkDestination} onChange={setBulkDestination} />
               </span>
               <Button
                 border='gray'
@@ -190,7 +199,7 @@ export const StockStep = ({ jobId, job, summary, canEdit, blockedRows, decisionR
                 type='button'
                 onClick={() => state.ask(
                   'IVA de compra',
-                  'Define el impuesto que factura el proveedor y la destinación de las líneas que entran como compra. No cambia el impuesto de venta.',
+                  'Define el impuesto que factura el proveedor y si vendes con IVA los productos que entran como compra. No cambia el impuesto de venta.',
                   {
                     ...(bulkPurchaseTax ? { purchaseTaxCode: bulkPurchaseTax } : {}),
                     ...(bulkDestination === 'TAXED' || bulkDestination === 'EXEMPT' || bulkDestination === 'EXCLUDED' ? { purchaseDestination: bulkDestination } : {})

@@ -19,6 +19,7 @@ const DEFAULT_TIMEZONE = 'America/Bogota'
  */
 const SERIES_DEFS = [
   { key: 'TotalIn', label: 'Entradas', token: '--color-feedback-success-dark', dash: 'solid' },
+  { key: 'TotalRefund', label: 'Devoluciones', token: '--color-secondary-blue', dash: 'dashed' },
   { key: 'TotalOut', label: 'Salidas', token: '--color-campaigns-orange', dash: 'dashed' },
   { key: 'TotalAdjustment', label: 'Ajustes', token: '--color-icons-secondary', dash: 'dotted' }
 ]
@@ -47,7 +48,7 @@ const toCount = (value) => {
  * in the business timezone.
  *
  * @param {object} props - Component props.
- * @param {Array<{ date: string, TotalIn: number, TotalOut: number, TotalAdjustment: number }>} props.chartData
+ * @param {Array<{ date: string, TotalIn: number, TotalOut: number, TotalAdjustment: number, TotalRefund?: number }>} props.chartData
  *   - Stock movements per day from `useStockMovements` (already date-filled).
  * @param {string} [props.title] - Panel heading.
  * @param {string} [props.timezone] - IANA timezone for date labels.
@@ -113,7 +114,7 @@ export const StockMovementsChart = ({
             {title}
           </Text>
           <Text as='p' className={styles.subtitle} size='sm'>
-            Entradas, salidas y ajustes de stock por día
+            Entradas, devoluciones, salidas y ajustes de stock por día
           </Text>
         </div>
 
@@ -147,7 +148,7 @@ export const StockMovementsChart = ({
       </header>
 
       <TrendChart
-        ariaLabel='Gráfico de entradas, salidas y ajustes de inventario'
+        ariaLabel='Gráfico de entradas, devoluciones, salidas y ajustes de inventario'
         emptyDescription='No hay movimientos de inventario para el periodo seleccionado.'
         emptyTitle='Sin movimientos de inventario'
         hiddenSeriesIds={hidden}

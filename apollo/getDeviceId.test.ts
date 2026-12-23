@@ -1,125 +1,181 @@
-import { createHash } from 'node:crypto'
+import { createHash, getRandomValues } from 'node:crypto'
 
-import { getDeviceId } from './getDeviceId'
+import {
+ DEVICE_ID_COOKIE, DEVICE_ID_STORAGE_KEY, getDeviceId 
+} from './getDeviceId'
 
-/**
- * Mock clientjs so we can control getFingerprint output.
- */
+/** Mock clientjs so we can control getFingerprint output. */
 const mockGetFingerprint = jest.fn()
 
-jest.mock('clientjs', () => {
-  return {
-    ClientJS: jest.fn().mockImplementation(() => ({
-      getFingerprint: mockGetFingerprint,
-    })),
-  }
-})
+jest.mock('clientjs', () => ({
+  ClientJS: jest.fn().mockImplementation(() => ({ getFingerprint: mockGetFingerprint }))
+}))
 
-/**
- * Install a mock Web Crypto API that computes SHA-256 using Node's crypto.
- */
-const originalCrypto = globalThis.crypto as unknown
+const HEX_64 = /^[0-9a-f]{64}$/
+const sha256Hex = (input: string): string => createHash('sha256').update(input, 'utf8').digest('hex')
 
-function bufferFrom(data: ArrayBuffer | ArrayBufferView): Buffer {
-  if (data instanceof ArrayBuffer) {
-    return Buffer.from(new Uint8Array(data))
-  }
-  const view = data
-  return Buffer.from(new Uint8Array(view.buffer, view.byteOffset, view.byteLength))
+const bufferFrom = (data: ArrayBuffer | ArrayBufferView): Buffer =>
+  data instanceof ArrayBuffer
+    ? Buffer.from(new Uint8Array(data))
+    : Buffer.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength))
+
+const subtle = {
+  digest: jest.fn(async (_algorithm: AlgorithmIdentifier, data: ArrayBuffer | ArrayBufferView) => {
+    const out = createHash('sha256').update(bufferFrom(data)).digest()
+    return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength)
+  })
 }
 
-beforeAll(() => {
-  const subtle = {
-    digest: jest.fn(async (_algorithm: AlgorithmIdentifier, data: ArrayBuffer | ArrayBufferView) => {
-      const buf = bufferFrom(data)
-      const nodeBuf = createHash('sha256').update(buf).digest()
-      return nodeBuf.buffer.slice(nodeBuf.byteOffset, nodeBuf.byteOffset + nodeBuf.byteLength)
-    }),
-  }
-
-  Object.defineProperty(globalThis, 'crypto', {
-    configurable: true,
-    value: { subtle },
-  })
-})
+const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
+const setCrypto = (value: object): void => {
+  Object.defineProperty(globalThis, 'crypto', { configurable: true, value })
+}
 
 afterAll(() => {
-  Object.defineProperty(globalThis, 'crypto', {
-    configurable: true,
-    value: originalCrypto,
-  })
+  if (originalCrypto) {Object.defineProperty(globalThis, 'crypto', originalCrypto)}
 })
 
-function sha256Hex(input: string): string {
-  return createHash('sha256').update(input, 'utf8').digest('hex')
-}
+const clearCookie = (): void => { document.cookie = `${DEVICE_ID_COOKIE}=; Max-Age=0; Path=/` }
+const cookieId = (): string | undefined => document.cookie.split('; ').find(part => part.startsWith(`${DEVICE_ID_COOKIE}=`))?.split('=')[1]
 
-describe('getDeviceId', () => {
-  beforeEach(() => {
-    jest.clearAllMocks()
+beforeEach(() => {
+  jest.clearAllMocks()
+  mockGetFingerprint.mockReset()
+  localStorage.clear()
+  clearCookie()
+  setCrypto({ subtle, getRandomValues: <T extends ArrayBufferView>(array: T) => getRandomValues(array) })
+})
+
+describe('getDeviceId (browser)', () => {
+  it('generates a random id once and keeps it', async () => {
+    const first = await getDeviceId()
+    const second = await getDeviceId()
+
+    expect(first).toMatch(HEX_64)
+    expect(second).toBe(first)
+    expect(localStorage.getItem(DEVICE_ID_STORAGE_KEY)).toBe(first)
+    // The unstable fingerprint is never consulted while storage works.
+    expect(mockGetFingerprint).not.toHaveBeenCalled()
   })
 
-  it('hashes the client fingerprint and returns a lowercase hex string', async () => {
-    const fingerprint = 'abc123'
-    const expected = sha256Hex(fingerprint)
-    mockGetFingerprint.mockReturnValue(fingerprint)
-
-    const result = await getDeviceId()
-
-    expect(mockGetFingerprint).toHaveBeenCalled()
-    expect(result).toBe(expected)
-    expect(result).toMatch(/^[0-9a-f]{64}$/)
-  })
-
-  it('treats numeric fingerprint as string before hashing', async () => {
-    const numericFingerprint = 456
-    const expected = sha256Hex(String(numericFingerprint))
-    mockGetFingerprint.mockReturnValue(numericFingerprint)
-
-    const result = await getDeviceId()
-
-    expect(result).toBe(expected)
-  })
-
-  it('returns the same hash for repeated calls with the same fingerprint', async () => {
-    const fingerprint = 'stable_fingerprint'
-    const expected = sha256Hex(fingerprint)
-    mockGetFingerprint.mockReturnValue(fingerprint)
-
+  it('gives twin terminals (same fingerprint) different ids', async () => {
+    mockGetFingerprint.mockReturnValue('same-hardware')
     const a = await getDeviceId()
+    // Another terminal: neither the storage nor the cookie of the first one.
+    localStorage.clear()
+    clearCookie()
     const b = await getDeviceId()
-
-    expect(a).toBe(expected)
-    expect(b).toBe(expected)
+    expect(a).not.toBe(b)
   })
 
-  it('produces different hashes for different fingerprints', async () => {
-    const f1 = 'first'
-    const f2 = 'second'
-    const expected1 = sha256Hex(f1)
-    const expected2 = sha256Hex(f2)
+  it('keeps an id registered before the change', async () => {
+    const legacy = sha256Hex('legacy-fingerprint')
+    localStorage.setItem(DEVICE_ID_STORAGE_KEY, legacy)
+    expect(await getDeviceId()).toBe(legacy)
+  })
 
-    mockGetFingerprint.mockReset()
-    mockGetFingerprint.mockReturnValueOnce(f1).mockReturnValueOnce(f2)
+  it('replaces a tampered stored value', async () => {
+    localStorage.setItem(DEVICE_ID_STORAGE_KEY, 'not-an-id')
+    const id = await getDeviceId()
+    expect(id).toMatch(HEX_64)
+    expect(localStorage.getItem(DEVICE_ID_STORAGE_KEY)).toBe(id)
+  })
 
-    const r1 = await getDeviceId()
-    const r2 = await getDeviceId()
+  it('falls back to the fingerprint hash when storage and cookies are blocked', async () => {
+    const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    // Cookies blocked: writes are ignored and nothing reads back.
+    const cookie = jest.spyOn(Document.prototype, 'cookie', 'set').mockImplementation(() => undefined)
+    try {
+      mockGetFingerprint.mockReturnValue(456)
+      expect(await getDeviceId()).toBe(sha256Hex('456'))
+    } finally {
+      setItem.mockRestore()
+      cookie.mockRestore()
+    }
+  })
 
-    expect(r1).toBe(expected1)
-    expect(r2).toBe(expected2)
-    expect(r1).not.toBe(r2)
+  it('keeps a random id in the cookie when only localStorage is blocked', async () => {
+    const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    try {
+      const first = await getDeviceId()
+      expect(first).toMatch(HEX_64)
+      expect(await getDeviceId()).toBe(first)
+      expect(mockGetFingerprint).not.toHaveBeenCalled()
+    } finally {
+      setItem.mockRestore()
+    }
+  })
+
+  it('hashes the fingerprint with the JS SHA-256 when Web Crypto is missing', async () => {
+    setCrypto({})
+    mockGetFingerprint.mockReturnValue(123456789)
+    expect(await getDeviceId()).toBe(sha256Hex('123456789'))
   })
 })
-describe('getDeviceId without Web Crypto (plain HTTP on a LAN IP)', () => {
-  it('returns the same SHA-256 id using the JS fallback', async () => {
-    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
-    Object.defineProperty(globalThis, 'crypto', { configurable: true, value: {} })
-    try {
-      mockGetFingerprint.mockReturnValue(123456789)
-      const id = await getDeviceId()
-      expect(id).toBe(createHash('sha256').update('123456789').digest('hex'))
-    } finally {
-      if (descriptor) { Object.defineProperty(globalThis, 'crypto', descriptor) }
-    }
+
+describe('getDeviceId (desktop, window.posDevice)', () => {
+  afterEach(() => { delete window.posDevice })
+
+  it('uses the id kept by the main process', async () => {
+    const saved = 'c'.repeat(64)
+    window.posDevice = { getId: jest.fn().mockResolvedValue(saved), adoptId: jest.fn() }
+    expect(await getDeviceId()).toBe(saved)
+    expect(window.posDevice.adoptId).not.toHaveBeenCalled()
+  })
+
+  it('proposes a random id the first time and returns the adopted one', async () => {
+    const adoptId = jest.fn(async (candidate: string) => candidate)
+    window.posDevice = { getId: jest.fn().mockResolvedValue(null), adoptId }
+    const id = await getDeviceId()
+    expect(id).toMatch(HEX_64)
+    expect(adoptId).toHaveBeenCalledWith(id)
+  })
+
+  it('migrates the id this origin already had', async () => {
+    const legacy = 'd'.repeat(64)
+    localStorage.setItem(DEVICE_ID_STORAGE_KEY, legacy)
+    const adoptId = jest.fn(async (candidate: string) => candidate)
+    window.posDevice = { getId: jest.fn().mockResolvedValue(null), adoptId }
+    expect(await getDeviceId()).toBe(legacy)
+    expect(adoptId).toHaveBeenCalledWith(legacy)
+  })
+
+  it('uses the browser path when the handlers are missing (older build)', async () => {
+    window.posDevice = { getId: jest.fn().mockRejectedValue(new Error('No handler')), adoptId: jest.fn() }
+    const id = await getDeviceId()
+    expect(id).toMatch(HEX_64)
+    expect(localStorage.getItem(DEVICE_ID_STORAGE_KEY)).toBe(id)
+  })
+})
+
+describe('getDeviceId (mismo navegador, varios orígenes del mismo equipo)', () => {
+  it('guarda el id también en una cookie del host', async () => {
+    const id = await getDeviceId()
+    expect(cookieId()).toBe(id)
+  })
+
+  it('otro puerto o esquema del mismo host (localStorage vacío) reutiliza el id de la cookie', async () => {
+    const first = await getDeviceId()
+    localStorage.clear()
+    expect(await getDeviceId()).toBe(first)
+    expect(localStorage.getItem(DEVICE_ID_STORAGE_KEY)).toBe(first)
+  })
+
+  it('un origen que ya tenía su propio id adopta el de la cookie: quedan como un solo dispositivo', async () => {
+    const shared = await getDeviceId()
+    localStorage.setItem(DEVICE_ID_STORAGE_KEY, 'b'.repeat(64))
+    expect(await getDeviceId()).toBe(shared)
+    expect(localStorage.getItem(DEVICE_ID_STORAGE_KEY)).toBe(shared)
+  })
+
+  it('sin cookie (borrada) conserva el id de localStorage y la repone', async () => {
+    const first = await getDeviceId()
+    clearCookie()
+    expect(await getDeviceId()).toBe(first)
+    expect(cookieId()).toBe(first)
   })
 })

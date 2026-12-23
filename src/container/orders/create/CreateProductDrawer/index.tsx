@@ -1,9 +1,11 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { AwesomeModal, getGlobalStyle } from 'pkg-components'
+import { AwesomeModal } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import React from 'react'
+
+import { useModalLayer } from '../modalLayers'
 
 const Product = dynamic(() => import('../../../product').then(module => module.Product))
 
@@ -36,6 +38,8 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
   onClose,
   onProductCreated
 }) => {
+  // Sobre la ventana de venta: con una capa fija quedaba detrás.
+  const zIndex = useModalLayer(show)
   return (
     <AwesomeModal
       customHeight="90vh"
@@ -48,11 +52,13 @@ export const CreateProductDrawer: React.FC<CreateProductDrawerProps> = ({
       show={show}
       size={MODAL_SIZES.large}
       title="Crear producto escaneado"
-      zIndex={getGlobalStyle('--z-index-99999')}
+      zIndex={zIndex}
     >
       {show && (
         <Product
           barcode={barcode}
+          // Un código de barras escaneado es de un producto que ya viene hecho; se puede cambiar.
+          defaultSupplyType='PURCHASED'
           onProductCreated={onProductCreated}
         />
       )}

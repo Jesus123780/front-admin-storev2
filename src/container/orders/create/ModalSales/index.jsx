@@ -14,6 +14,7 @@ import { Prints } from '../Printsale'
 import { buildPreviewReceipt } from '../receipt/financial-receipt'
 import styles from './styles.module.css'
 
+/** @type {(...args: never[]) => void} */
 const noAction = () => { }
 
 export const ModalSales = ({
@@ -61,6 +62,8 @@ export const ModalSales = ({
   }, [previewInput, print])
   const total = cashCheckout?.total ?? totalProductPrice
   const totalValid = cashCheckout?.amountsValid === true && typeof total === 'number' && Number.isFinite(total) && total >= 0
+  // Redondeo de efectivo aceptado: se cobra `payable`; la venta queda registrada por el total.
+  const roundedCash = totalValid && resolvedKind === 'cash' && (cashCheckout?.rounding ?? 0) < 0 && typeof cashCheckout?.payable === 'number'
   const canSubmit = Boolean(print && !busy && !pendingRecovery && cashCheckout?.canSubmit && preview.ready && typeof handleSubmit === 'function')
   const blocker = pendingRecovery ? 'Verifica el cobro anterior antes de continuar.' : preview.issue || requiredAction?.message || cashCheckout?.message || 'Revisa los datos del cobro antes de confirmar.'
   const close = () => { if (!running.current && !closeLocked) { setPrint(false) } }
@@ -76,7 +79,7 @@ export const ModalSales = ({
   const actionTarget = pendingRecovery ? 'recovery' : requiredAction?.target ?? (
     cashCheckout?.kind === 'cash' && (cashCheckout.received == null || cashCheckout.missing > 0) ? 'cash-received' : undefined
   )
-  const actionLabel = pendingRecovery ? 'Revisar cobro pendiente' : requiredAction?.label || (actionTarget === 'cash-received' ? 'Revisar efectivo recibido' : '')
+  const actionLabel = pendingRecovery ? 'Revisar cobro pendiente' : requiredAction?.label || (actionTarget === 'cash-received' ? 'Revisa el efectivo recibido' : '')
   const focusPending = () => {
     if (actionTarget === 'payment' || actionTarget === 'cash-session') { close(); return }
     const target = { recovery: recoveryRef, delivery: deliveryRef, 'cash-received': cashRef, confirmation: confirmationRef }[actionTarget]?.current
@@ -148,7 +151,10 @@ export const ModalSales = ({
           </aside>
         </div>
         <footer className={styles.footer}>
-          <div className={styles.footerAmount}><span>Total a cobrar en POS</span><strong>{totalValid ? numberFormat(total) : '—'}</strong></div>
+          <div className={styles.footerAmount}>
+            <span>{roundedCash ? 'A cobrar en efectivo' : 'Total a cobrar en POS'}{roundedCash && <small className={styles.footerNote}>Venta registrada por {numberFormat(total)}</small>}</span>
+            <strong>{totalValid ? numberFormat(roundedCash ? cashCheckout.payable : total) : '—'}</strong>
+          </div>
           <div className={styles.footerControls}>
             {paymentConfirmationSection && <div className={styles.confirmation} ref={confirmationRef} tabIndex={-1}>{paymentConfirmationSection}</div>}
             {roundingSection && !busy && <div className={styles.rounding}>{roundingSection}</div>}

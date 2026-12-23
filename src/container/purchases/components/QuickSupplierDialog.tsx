@@ -1,14 +1,14 @@
 'use client'
 
 import { type ThirdParty, useThirdPartyMutations } from 'npm-pkg-hook'
-import { useContext } from 'react'
+import { useContext, useRef } from 'react'
 
 import { Context } from '../../../context/Context'
 import {
  type SupplierFormValues,toFlags, toInput 
 } from '../../suppliers/form'
 import { SupplierDialog, type SupplierSaveOutcome } from '../../suppliers/SupplierDialog'
-import { fieldOfServerError } from '../../suppliers/validation'
+import { fieldOfServerError, latestVersion } from '../../suppliers/validation'
 
 interface QuickSupplierDialogProps {
   open: boolean
@@ -35,9 +35,12 @@ export const QuickSupplierDialog = ({ open, onClose, onCreated, supplier = null,
   const mutations = useThirdPartyMutations()
   const { sendNotification } = useContext(Context)
 
+  /** Última versión guardada desde aquí: reintentar el cambio tributario no debe chocar con el propio guardado. */
+  const ownVersion = useRef(new Map<string, string>())
   const update = async (values: SupplierFormValues, current: ThirdParty): Promise<SupplierSaveOutcome> => {
     try {
-      const result = await mutations.updateThirdParty(current.id, toInput(values))
+      const result = await mutations.updateThirdParty(current.id, toInput(values), latestVersion(current.updatedAt, ownVersion.current.get(current.id)))
+      if (result?.success && result.thirdParty) {ownVersion.current.set(current.id, result.thirdParty.updatedAt)}
       if (result?.success) {onUpdated?.()}
       return result ?? { success: false, message: 'No se pudo confirmar el guardado del proveedor.' }
     } catch {
@@ -45,9 +48,9 @@ export const QuickSupplierDialog = ({ open, onClose, onCreated, supplier = null,
     }
   }
 
-  const scheduleProfile = async (current: ThirdParty, values: SupplierFormValues, validFrom: string, reason: string) => {
+  const scheduleProfile = async (current: ThirdParty, values: SupplierFormValues, validFrom: string, reason: string, correctsVersionId?: string | null) => {
     try {
-      const result = await mutations.scheduleTaxProfile(current.id, { ...toFlags(values), validFrom, reason })
+      const result = await mutations.scheduleTaxProfile(current.id, { ...toFlags(values), validFrom, reason }, correctsVersionId)
       if (!result?.success && result?.message) {sendNotification({ title: 'No se pudo programar el cambio', description: result.message, backgroundColor: 'error' })}
       if (result?.success) {onUpdated?.()}
       return Boolean(result?.success)

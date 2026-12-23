@@ -5,8 +5,10 @@ import {
   useInventoryValuations, useProductRecipe, useProductRecipeMutations, useProductsFood
 } from 'npm-pkg-hook'
 import {
+  AwesomeModal,
   Button,
   EmptyData,
+  getGlobalStyle,
   InputHooks,
   NewSelect,
   NumberFormat,
@@ -57,6 +59,7 @@ const fromMinor = (minor: bigint): string => `${minor / BigInt(100)}.${String(mi
 const RecipesWorkspace = () => {
   const { sendNotification } = useContext(Context)
   const { canOperation } = useAccess()
+  const [removing, setRemoving] = useState(false)
   const canEdit = canOperation('saveProductRecipe')
   const [plateSearch, setPlateSearch] = useState('')
   const [ingredientSearch, setIngredientSearch] = useState('')
@@ -112,7 +115,7 @@ const RecipesWorkspace = () => {
 
   const save = async () => {
     if (!plateId || !canSave) {return}
-    notify(await saveProductRecipe(plateId, draft.map(line => ({ ingredientId: line.ingredientId, qty: Number(line.qty) }))).catch(() => NETWORK_FAILURE), 'Receta guardada')
+    notify(await saveProductRecipe(plateId, draft.map(line => ({ ingredientId: line.ingredientId, qty: Number(line.qty) })), recipe?.version ?? 0).catch(() => NETWORK_FAILURE), 'Receta guardada')
   }
   const updateLine = (index: number, patch: Partial<Draft>) => setDraft(current => current.map((item, i) => (i === index ? { ...item, ...patch } : item)))
 
@@ -251,7 +254,7 @@ const RecipesWorkspace = () => {
             {saveBlocker && plate && !stockControlled && <Text color='gray-dark' role='status' size='sm'>{saveBlocker}</Text>}
             {canEdit && plate && (
               <div className={styles.actions}>
-                {recipe && <Button disabled={saving} onClick={() => { void removeProductRecipe(plate.pId).catch(() => NETWORK_FAILURE).then(result => notify(result, 'Receta quitada')) }} type='button'>Quitar receta</Button>}
+                {recipe && <Button disabled={saving} onClick={() => { setRemoving(true) }} type='button'>Quitar receta</Button>}
                 <Button disabled={saving || !canSave} onClick={() => { void save() }} primary type='button'>{saving ? 'Guardando…' : recipe ? 'Guardar nueva versión' : 'Guardar receta'}</Button>
               </div>
             )}
@@ -259,6 +262,30 @@ const RecipesWorkspace = () => {
           </div>
         </li>
       </ol>
+      <AwesomeModal
+        btnConfirm
+        cancel='Conservar la receta'
+        confirm='Quitar receta'
+        customHeight='auto'
+        footer
+        header={false}
+        onCancel={() => { setRemoving(false) }}
+        onConfirm={() => {
+          setRemoving(false)
+          if (plate) {void removeProductRecipe(plate.pId, recipe?.version ?? 0).catch(() => NETWORK_FAILURE).then(result => notify(result, 'Receta quitada'))}
+        }}
+        onHide={() => { setRemoving(false) }}
+        padding='24px'
+        question={false}
+        show={removing}
+        size='small'
+        zIndex={getGlobalStyle('--z-index-high')}
+      >
+        <div aria-labelledby='remove-recipe-title' role='alertdialog'>
+          <Text as='h2' id='remove-recipe-title' size='xl' weight='bold'>{`¿Quitar la receta de ${plate?.pName ?? 'este plato'}?`}</Text>
+          <Text as='p' color='gray-dark' size='sm'>El plato se seguirá vendiendo, pero ya no descontará sus insumos ni tendrá costo. Las ventas anteriores conservan el suyo.</Text>
+        </div>
+      </AwesomeModal>
       {plateState.error && <p className={styles.error} role='alert'>{plateState.error.message}</p>}
     </section>
   )

@@ -241,3 +241,20 @@
 .linkButton:focus-visible,
 .secondaryButton:focus-visible,
 .primaryButton:focus-visible { outline: 2px solid var(--color-primary-red, #e01e37); outline-offset: 2px; }
+
+:where([data-dashboard-widget]) .header { padding: 0; border: 0; background: transparent; }
+
+:where([data-dashboard-widget]) .editor { position: static; max-height: none; }
+
+@container (width < 960px) {
+  :where([data-dashboard-widget]) .header, :where([data-dashboard-widget]) .layoutWithEditor { grid-template-columns: minmax(0, 1fr); }
+  :where([data-dashboard-widget]) .headerActions { justify-content: flex-start; }
+  :where([data-dashboard-widget]) .stats { grid-template-columns: repeat(3, 1fr); padding: 0; border: 0; }
+  :where([data-dashboard-widget]) .editor { order: -1; }
+  :where([data-dashboard-widget]) .grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+}
+
+@container (width < 480px) {
+  :where([data-dashboard-widget]) .stats dt { white-space: normal; text-align: center; }
+  :where([data-dashboard-widget]) .empty { padding: 16px 8px; }
+}

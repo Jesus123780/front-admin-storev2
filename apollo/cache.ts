@@ -6,7 +6,12 @@ import { concatPagination } from '@apollo/client/utilities'
 import { isLoggedVar } from './helpers/is-logged-var'
 
 
-const mergeArraysWithDuplicates = (existing = [], incoming = [], max = Infinity, uniqueKey = null) => {
+type CacheRow = Record<string, unknown>
+
+/** Límite pedido por la consulta; sin argumento, sin límite. */
+const maxOf = (args: Record<string, unknown> | null): number => typeof args?.max === 'number' ? args.max : Infinity
+
+const mergeArraysWithDuplicates = (existing: readonly CacheRow[] = [], incoming: readonly CacheRow[] = [], max = Infinity, uniqueKey: string | null = null): CacheRow[] => {
   const merged = Array.isArray(existing) ? existing?.slice(0) : []
   if (Array.isArray(incoming)) {
     for (let i = 0; i < incoming?.length && merged.length < max; ++i) {
@@ -63,6 +68,13 @@ export const cache = new InMemoryCache({
         return typeof exPid === 'string' && exPid !== '' ? `ExtProductFood:${exPid}` : false
       }
     },
+    /** Inventory units (Existencias): a product and an extra may share an id, so the kind is part of the key. */
+    ManagedUnit: {
+      keyFields: unit => {
+        const { kind, id } = unit as { kind?: unknown; id?: unknown }
+        return typeof kind === 'string' && typeof id === 'string' && id !== '' ? `ManagedUnit:${kind}:${id}` : false
+      }
+    },
     /** Table floor: one entry per table; its status/session are replaced by each fresh read. */
     FloorTable: {
       keyFields: ['tableId'],
@@ -99,14 +111,14 @@ export const cache = new InMemoryCache({
         allPosts: concatPagination(),
         getStoreOrdersFinal: {
           keyArgs: ['idStore', 'search', 'statusOrder'],
-          merge(existing, incoming, { args: { max = Infinity } }) {
+          merge(existing, incoming, { args }) {
             try {
               // Verificar que el objeto exista y tenga la propiedad getStoreOrders
               const existingResults = existing?.getStoreOrders ?? []
               const incomingResults = incoming?.getStoreOrders ?? []
               // Concatenamos los resultados entrantes con los existentes
               const merged = [...existingResults]
-              for (let i = 0; i < incomingResults.length && merged.length < max; ++i) {
+              for (let i = 0; i < incomingResults.length && merged.length < maxOf(args); ++i) {
                 const incomingResult = incomingResults[i]
                 // Verificar que el objeto exista y tenga la propiedad pCodeRef
                 if (incomingResult?.pCodeRef && !merged.some(existingResult => {return existingResult.pCodeRef === incomingResult.pCodeRef})) {
@@ -129,7 +141,7 @@ export const cache = new InMemoryCache({
         },
         // getAllSalesStore: {
         //   keyArgs: ['idStore', 'search', 'max', 'fromDate', 'toDate'],
-        //   merge(existing, incoming, { args: { max = Infinity } }) {
+        //   merge(existing, incoming, { args }) {
         //     try {
         //       // Verificar que el objeto exista y tenga la propiedad getAllSalesStore
         //       const existingResults = existing?.getAllSalesStore ?? []
@@ -154,7 +166,7 @@ export const cache = new InMemoryCache({
         // },
         // productFoodsAll: {
         //   keyArgs: ['categories', 'desc', 'fromDate', 'gender', 'pState', 'search', 'toDate'],
-        //   merge(existing, incoming, { args: { max = Infinity } }) {
+        //   merge(existing, incoming, { args }) {
         //     const merged = Array.isArray(existing) ? existing?.slice(0) : []
         //     for (let i = 0; i < incoming?.length && merged.length < max; ++i) {
         //       const item = incoming[i]
@@ -169,14 +181,14 @@ export const cache = new InMemoryCache({
         //   }
         // },
         getCatProductsWithProduct: {
-          keyArgs: ['search', 'min', 'max', 'gender', 'desc', 'categories'],
-          merge(existing, incoming, { args: { max = Infinity } }) {
+          keyArgs: ['search', 'productName', 'min', 'max', 'gender', 'desc', 'categories'],
+          merge(existing, incoming, { args }) {
             const merged = {
               ...incoming,
               catProductsWithProduct: mergeArraysWithDuplicates(
                 existing?.catProductsWithProduct,
                 incoming?.catProductsWithProduct,
-                max,
+                maxOf(args),
                 'carProId'
               )
             }
@@ -185,34 +197,22 @@ export const cache = new InMemoryCache({
         },
         getAllContacts: {
           keyArgs: ['search', 'min', 'max', 'idStore', 'pState'],
-          merge(existing, incoming, { args: { max = Infinity } }) {
+          merge(existing, incoming, { args }) {
             const merged = {
               ...incoming,
               getAllContacts: mergeArraysWithDuplicates(
                 existing?.getAllContacts,
                 incoming?.getAllContacts,
-                max,
+                maxOf(args),
                 'contactId'
               )
             }
             return merged
           }
         },
-        getAllClients: {
-          keyArgs: ['search', 'min', 'max', 'idStore'],
-          merge(existing, incoming, { args: { max = Infinity } }) {
-            const merged = {
-              ...incoming,
-              getAllContacts: mergeArraysWithDuplicates(
-                existing?.getAllClients,
-                incoming?.getAllClients,
-                max,
-                'cliId'
-              )
-            }
-            return merged
-          }
-        }
+        // `getAllClients` pagina por reemplazo: Apollo lo indexa por todos sus argumentos (estado, orden,
+        // fechas y página). Una clave parcial mezclaba clientes activos e inactivos.
+        getAllClients: { merge: false }
       }
     }
   }

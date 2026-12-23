@@ -137,6 +137,7 @@ export const ReviewStep = ({ flow, supplier, header, rows, preview, previewLoadi
             Nace una cuenta por pagar con {supplier?.name ?? 'el proveedor'}{preview ? <> por <strong>{money(preview.total)}</strong></> : ''}{due ? <>, que vence el <strong>{mediumDate(due)}</strong></> : ''}. La verás en Cuentas por pagar.
           </li>
           <li>Si te equivocas, puedes anularla desde su detalle mientras no tenga pagos, notas crédito ni movimientos posteriores de esos productos; si ya los tiene, se corrige con una nota crédito.</li>
+          <li>Anular la factura quita la deuda, pero <strong>no saca las unidades de tu inventario</strong>. Si la mercancía no se queda contigo, regístrala con «Devolver al proveedor» en Recepciones.</li>
         </ul>
       </section>
 

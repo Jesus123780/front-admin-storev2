@@ -1,0 +1,327 @@
+{
+ "el-pago-esta-pendiente-de-confirmacion": {
+  "texto": "El pago está pendiente de confirmación.",
+  "archivo": "avisos/el-pago-esta-pendiente-de-confirmacion.flac",
+  "ms": 2123
+ },
+ "el-pago-fue-rechazado": {
+  "texto": "El pago fue rechazado.",
+  "archivo": "avisos/el-pago-fue-rechazado.flac",
+  "ms": 1403
+ },
+ "pago-recibido": {
+  "texto": "Pago recibido.",
+  "archivo": "avisos/pago-recibido.flac",
+  "ms": 1011
+ },
+ "gracias-por-tu-compra": {
+  "texto": "¡Gracias por tu compra!",
+  "archivo": "avisos/gracias-por-tu-compra.flac",
+  "ms": 1263
+ },
+ "el-total-a-pagar-es-de": {
+  "texto": "El total a pagar es de",
+  "archivo": "avisos/el-total-a-pagar-es-de.flac",
+  "ms": 1479
+ },
+ "pago-recibido-por": {
+  "texto": "Pago recibido por",
+  "archivo": "avisos/pago-recibido-por.flac",
+  "ms": 1197
+ },
+ "tu-cambio-es-de": {
+  "texto": "Tu cambio es de",
+  "archivo": "avisos/tu-cambio-es-de.flac",
+  "ms": 1113
+ },
+ "cero": {
+  "texto": "cero",
+  "archivo": "numeros/cero.flac",
+  "ms": 553
+ },
+ "uno": {
+  "texto": "uno",
+  "archivo": "numeros/uno.flac",
+  "ms": 462
+ },
+ "dos": {
+  "texto": "dos",
+  "archivo": "numeros/dos.flac",
+  "ms": 413
+ },
+ "tres": {
+  "texto": "tres",
+  "archivo": "numeros/tres.flac",
+  "ms": 473
+ },
+ "cuatro": {
+  "texto": "cuatro",
+  "archivo": "numeros/cuatro.flac",
+  "ms": 525
+ },
+ "cinco": {
+  "texto": "cinco",
+  "archivo": "numeros/cinco.flac",
+  "ms": 644
+ },
+ "seis": {
+  "texto": "seis",
+  "archivo": "numeros/seis.flac",
+  "ms": 599
+ },
+ "siete": {
+  "texto": "siete",
+  "archivo": "numeros/siete.flac",
+  "ms": 629
+ },
+ "ocho": {
+  "texto": "ocho",
+  "archivo": "numeros/ocho.flac",
+  "ms": 526
+ },
+ "nueve": {
+  "texto": "nueve",
+  "archivo": "numeros/nueve.flac",
+  "ms": 596
+ },
+ "diez": {
+  "texto": "diez",
+  "archivo": "numeros/diez.flac",
+  "ms": 451
+ },
+ "once": {
+  "texto": "once",
+  "archivo": "numeros/once.flac",
+  "ms": 534
+ },
+ "doce": {
+  "texto": "doce",
+  "archivo": "numeros/doce.flac",
+  "ms": 609
+ },
+ "trece": {
+  "texto": "trece",
+  "archivo": "numeros/trece.flac",
+  "ms": 573
+ },
+ "catorce": {
+  "texto": "catorce",
+  "archivo": "numeros/catorce.flac",
+  "ms": 693
+ },
+ "quince": {
+  "texto": "quince",
+  "archivo": "numeros/quince.flac",
+  "ms": 647
+ },
+ "dieciseis": {
+  "texto": "dieciséis",
+  "archivo": "numeros/dieciseis.flac",
+  "ms": 798
+ },
+ "diecisiete": {
+  "texto": "diecisiete",
+  "archivo": "numeros/diecisiete.flac",
+  "ms": 802
+ },
+ "dieciocho": {
+  "texto": "dieciocho",
+  "archivo": "numeros/dieciocho.flac",
+  "ms": 758
+ },
+ "diecinueve": {
+  "texto": "diecinueve",
+  "archivo": "numeros/diecinueve.flac",
+  "ms": 852
+ },
+ "veinte": {
+  "texto": "veinte",
+  "archivo": "numeros/veinte.flac",
+  "ms": 623
+ },
+ "veintiuno": {
+  "texto": "veintiuno",
+  "archivo": "numeros/veintiuno.flac",
+  "ms": 681
+ },
+ "veintidos": {
+  "texto": "veintidós",
+  "archivo": "numeros/veintidos.flac",
+  "ms": 737
+ },
+ "veintitres": {
+  "texto": "veintitrés",
+  "archivo": "numeros/veintitres.flac",
+  "ms": 780
+ },
+ "veinticuatro": {
+  "texto": "veinticuatro",
+  "archivo": "numeros/veinticuatro.flac",
+  "ms": 728
+ },
+ "veinticinco": {
+  "texto": "veinticinco",
+  "archivo": "numeros/veinticinco.flac",
+  "ms": 893
+ },
+ "veintiseis": {
+  "texto": "veintiséis",
+  "archivo": "numeros/veintiseis.flac",
+  "ms": 866
+ },
+ "veintisiete": {
+  "texto": "veintisiete",
+  "archivo": "numeros/veintisiete.flac",
+  "ms": 883
+ },
+ "veintiocho": {
+  "texto": "veintiocho",
+  "archivo": "numeros/veintiocho.flac",
+  "ms": 768
+ },
+ "veintinueve": {
+  "texto": "veintinueve",
+  "archivo": "numeros/veintinueve.flac",
+  "ms": 884
+ },
+ "treinta": {
+  "texto": "treinta",
+  "archivo": "numeros/treinta.flac",
+  "ms": 596
+ },
+ "cuarenta": {
+  "texto": "cuarenta",
+  "archivo": "numeros/cuarenta.flac",
+  "ms": 620
+ },
+ "cincuenta": {
+  "texto": "cincuenta",
+  "archivo": "numeros/cincuenta.flac",
+  "ms": 808
+ },
+ "sesenta": {
+  "texto": "sesenta",
+  "archivo": "numeros/sesenta.flac",
+  "ms": 738
+ },
+ "setenta": {
+  "texto": "setenta",
+  "archivo": "numeros/setenta.flac",
+  "ms": 695
+ },
+ "ochenta": {
+  "texto": "ochenta",
+  "archivo": "numeros/ochenta.flac",
+  "ms": 665
+ },
+ "noventa": {
+  "texto": "noventa",
+  "archivo": "numeros/noventa.flac",
+  "ms": 642
+ },
+ "cien": {
+  "texto": "cien",
+  "archivo": "numeros/cien.flac",
+  "ms": 499
+ },
+ "ciento": {
+  "texto": "ciento",
+  "archivo": "numeros/ciento.flac",
+  "ms": 613
+ },
+ "doscientos": {
+  "texto": "doscientos",
+  "archivo": "numeros/doscientos.flac",
+  "ms": 734
+ },
+ "trescientos": {
+  "texto": "trescientos",
+  "archivo": "numeros/trescientos.flac",
+  "ms": 756
+ },
+ "cuatrocientos": {
+  "texto": "cuatrocientos",
+  "archivo": "numeros/cuatrocientos.flac",
+  "ms": 851
+ },
+ "quinientos": {
+  "texto": "quinientos",
+  "archivo": "numeros/quinientos.flac",
+  "ms": 719
+ },
+ "seiscientos": {
+  "texto": "seiscientos",
+  "archivo": "numeros/seiscientos.flac",
+  "ms": 833
+ },
+ "setecientos": {
+  "texto": "setecientos",
+  "archivo": "numeros/setecientos.flac",
+  "ms": 884
+ },
+ "ochocientos": {
+  "texto": "ochocientos",
+  "archivo": "numeros/ochocientos.flac",
+  "ms": 875
+ },
+ "novecientos": {
+  "texto": "novecientos",
+  "archivo": "numeros/novecientos.flac",
+  "ms": 898
+ },
+ "mil": {
+  "texto": "mil",
+  "archivo": "numeros/mil.flac",
+  "ms": 527
+ },
+ "millon": {
+  "texto": "millón",
+  "archivo": "numeros/millon.flac",
+  "ms": 561
+ },
+ "millones": {
+  "texto": "millones",
+  "archivo": "numeros/millones.flac",
+  "ms": 687
+ },
+ "un": {
+  "texto": "un",
+  "archivo": "numeros/un.flac",
+  "ms": 390
+ },
+ "veintiun": {
+  "texto": "veintiún",
+  "archivo": "numeros/veintiun.flac",
+  "ms": 638
+ },
+ "y": {
+  "texto": "y",
+  "archivo": "numeros/y.flac",
+  "ms": 220
+ },
+ "dos-mil": {
+  "texto": "dos mil",
+  "archivo": "numeros/dos-mil.flac",
+  "ms": 743
+ },
+ "peso": {
+  "texto": "peso",
+  "archivo": "moneda/peso.flac",
+  "ms": 585
+ },
+ "pesos": {
+  "texto": "pesos",
+  "archivo": "moneda/pesos.flac",
+  "ms": 579
+ },
+ "de": {
+  "texto": "de",
+  "archivo": "moneda/de.flac",
+  "ms": 377
+ },
+ "puedes-intentar-con-otro-medio-de-pago": {
+  "texto": "Puedes intentar con otro medio de pago.",
+  "archivo": "avisos/puedes-intentar-con-otro-medio-de-pago.flac",
+  "ms": 2151
+ }
+}

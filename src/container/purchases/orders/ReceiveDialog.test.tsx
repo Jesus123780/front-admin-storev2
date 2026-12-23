@@ -8,16 +8,17 @@ import { ReceiveDialog } from './ReceiveDialog'
 
 const mockReceive = jest.fn()
 let mockKeys = 0
+let mockValuations: unknown[] = []
 
 jest.mock('npm-pkg-hook', () => ({
   newPurchaseRequestKey: () => `key-${++mockKeys}`,
   useGoodsReceiptMutations: () => ({ receiveGoods: mockReceive, saving: false }),
-  useInventoryValuations: () => ({ items: [], loading: false, refetch: jest.fn() })
+  useInventoryValuations: () => ({ items: mockValuations, loading: false, refetch: jest.fn() })
 }))
 jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href }: { children: React.ReactNode, href: string }) => <a href={href}>{children}</a> }))
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: () => true }) }))
 jest.mock('../../../context/Context', () => ({ Context: jest.requireActual('react').createContext({ sendNotification: () => undefined }) }))
-jest.mock('../invoices/register/ValuationRequiredNotice', () => ({ ValuationRequiredNotice: () => null }))
+jest.mock('../invoices/register/ValuationRequiredNotice', () => ({ ValuationRequiredNotice: ({ products }: { products: unknown[] }) => <output data-testid='unvalued'>{products.length}</output> }))
 jest.mock('pkg-components', () => {
   const h = jest.requireActual('react').createElement
   return {
@@ -43,7 +44,7 @@ const expectedInput = {
   lines: [{ purchaseOrderLineId: 'l1', unitType: 'PRODUCT', unitId: 'p1', qty: 5, unitCost: '4000.00', lotCode: null, expiresAt: null }]
 }
 
-beforeEach(() => { mockReceive.mockReset(); mockKeys = 0 })
+beforeEach(() => { mockReceive.mockReset(); mockKeys = 0; mockValuations = [] })
 
 describe('ReceiveDialog: idempotencia de la recepción', () => {
   it('sin respuesta del servidor congela la recepción y reintenta con la misma clave y los mismos datos', async () => {
@@ -138,5 +139,11 @@ describe('ReceiveDialog: idempotencia de la recepción', () => {
     render(<ReceiveDialog onClose={jest.fn()} order={order} />)
     expect(screen.getByLabelText('Unidades de Gaseosa que llegan hoy')).toHaveAttribute('id', 'receive-qty-l1')
     expect(screen.getByLabelText('Costo por unidad de Gaseosa, sin impuestos')).toHaveAttribute('id', 'receive-cost-l1')
+  })
+
+  it('un producto en dos líneas pide su costo una sola vez', () => {
+    mockValuations = [{ unitType: 'PRODUCT', unitId: 'p1', qtyOnHand: 4, value: null, opened: false }]
+    render(<ReceiveDialog onClose={jest.fn()} order={{ ...order, lines: [order.lines[0], { ...order.lines[0], id: 'l2' }] } as PurchaseOrder} />)
+    expect(screen.getByTestId('unvalued')).toHaveTextContent('1')
   })
 })

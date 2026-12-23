@@ -45,6 +45,7 @@ details:not([open]) > summary.sectionHeading { margin-bottom:0; }
 .footer { display:grid; grid-template-columns:minmax(0,.85fr) minmax(0,1fr); gap:1.25rem; align-items:end; padding:0.875rem clamp(1rem,3vw,2rem) max(0.875rem,env(safe-area-inset-bottom)); border-top:1px solid var(--border); background:var(--surface); box-shadow:0 -5px 24px #17212e08; }
 .footerAmount { display:grid; gap:0.25rem; min-width:0; }
 .footerAmount span { color:var(--muted); font-size:0.8125rem; }
+.footerNote { display:block; margin-top:0.125rem; font-size:0.75rem; }
 .footerAmount strong { font-size:clamp(1.5rem,3vw,2.125rem); font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:-.035em; overflow-wrap:anywhere; }
 .footerControls { display:grid; gap:0.5rem; min-width:0; }
 .confirmation { border:1px solid var(--border); padding:0.625rem 0.75rem; border-radius:10px; min-width:0; }

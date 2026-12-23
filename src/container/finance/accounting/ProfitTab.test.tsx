@@ -16,7 +16,7 @@ jest.mock('@apollo/client', () => ({
 
 const sale = {
   from: '2026-11-01', to: '2026-11-30', operatingRevenue: '832.41', salesReturns: '0.00', netRevenue: '832.41',
-  costOfSales: '0.00', costRecorded: false, grossProfit: '832.41', expenses: '0.00', operatingProfit: '832.41',
+  costOfSales: '0.00', costRecorded: false, grossProfit: '832.41', expenses: '0.00', recordedExpenses: '0.00', productionTransfer: '0.00', operatingProfit: '832.41',
   otherIncome: '0.00', netProfit: '832.41', grossMargin: null, incomplete: true, incompleteReasons: ['sin costo de ventas']
 }
 /** Fila del estado de resultados (FinancialLedger real): el monto es el <dd> de la fila. */
@@ -41,6 +41,7 @@ describe('ProfitTab (R3.04)', () => {
     // Deducciones en cero: sin signo de resta, nunca "−$0".
     expect(amountOf('Devoluciones en ventas')).not.toHaveTextContent('−')
     expect(amountOf('Costo de ventas (6)')).not.toHaveTextContent('−')
+    expect(screen.queryByText('Costo trasladado a productos preparados')).toBeNull()
   })
   it('la devolución se muestra restando y el margen aparece cuando hay costo', () => {
     mockQuery.data = { profitAndLoss: { ...sale, salesReturns: '832.41', netRevenue: '0.00', costRecorded: true, grossMargin: '51.95', netProfit: '0.00', incomplete: false, incompleteReasons: [] } }
@@ -50,6 +51,13 @@ describe('ProfitTab (R3.04)', () => {
     expect(screen.getByRole('group', { name: 'Margen bruto' })).toHaveTextContent('51.95 %')
     expect(amountOf('Utilidad del periodo')).not.toHaveTextContent('−')
     expect(screen.queryByText(/^Resultado incompleto \(/)).toBeNull()
+  })
+  it('separa el costo trasladado a productos preparados y avisa que puede inflar el resultado', () => {
+    mockQuery.data = { profitAndLoss: { ...sale, expenses: '-6444.00', recordedExpenses: '0.00', productionTransfer: '6444.00', netProfit: '7276.41' } }
+    render(<ProfitTab range={{ from: '2026-11-01', to: '2026-11-30' }} />)
+    expect(amountOf('Gastos (5)')).toHaveTextContent(money('0.00'))
+    expect(amountOf('Costo trasladado a productos preparados')).toHaveTextContent(/6.?444/)
+    expect(screen.getByText(/más alto de lo real/)).toBeInTheDocument()
   })
   it('periodo sin ventas: resultado completo, sin etiqueta de costo y margen explicado', () => {
     mockQuery.data = { profitAndLoss: { ...sale, operatingRevenue: '0.00', netRevenue: '0.00', grossProfit: '0.00', operatingProfit: '0.00', netProfit: '0.00', incomplete: false, incompleteReasons: [] } }

@@ -40,7 +40,7 @@ describe('src/app/api/auth/_log/route POST', () => {
 
   it('returns 500 and logs an error when req.json throws', async () => {
     const error = new Error('boom')
-    const req = { json: jest.fn().mockRejectedValue(error) }
+    const req = { json: jest.fn().mockRejectedValue(error) } as unknown as Request
     const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
 
     const res = await POST(req)

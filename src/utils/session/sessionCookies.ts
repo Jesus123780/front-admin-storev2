@@ -67,6 +67,35 @@ export const clearStoreCookies = (): void => {
   }
 }
 
+/**
+ * Clears every JS-readable session cookie (store, user, session name) across the host-only and domain
+ * variants. Used when a session ends without the server sign-out (expired or revoked): a surviving
+ * `merchant` made the next sign-in (another user, or the same one after a database restore) query a
+ * store it does not belong to and render an empty admin («No perteneces a este comercio»).
+ */
+export const clearSessionCookies = (): void => {
+  const host = window.location.hostname
+  for (const name of SLIDING_SESSION_COOKIES()) {
+    for (const domain of ['', `; domain=${host}`, `; domain=.${host}`]) {
+      document.cookie = `${name}=; Max-Age=0; path=/${domain}`
+    }
+  }
+}
+
+/**
+ * Rewrites the session cookies that an earlier visit left marked `secure` on a host that is
+ * also served over http. Only a secure page can replace them, so it runs once when the app
+ * loads over https with `cookieSecure: false`; elsewhere it does nothing.
+ */
+export const releaseSecureSessionCookies = (): void => {
+  if (typeof window === 'undefined' || window.location.protocol !== 'https:') {return}
+  if (cookieSecurity().secure) {return}
+  for (const name of SLIDING_SESSION_COOKIES()) {
+    const value = Cookies.get(name)
+    if (value) {writeSessionCookie(name, value)}
+  }
+}
+
 /** Extends the lifetime of the session cookies that exist (sliding session). */
 export const extendSessionCookies = (maxAgeSeconds?: number): void => {
   for (const name of SLIDING_SESSION_COOKIES()) {

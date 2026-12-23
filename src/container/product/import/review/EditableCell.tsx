@@ -1,7 +1,7 @@
 'use client'
 
 import type { ProductImportRow, ProductImportRowPatch } from 'npm-pkg-hook'
-import { formatNumber, NumberFormat } from 'pkg-components'
+import { formatExactMoney, formatNumber, NumberFormat } from 'pkg-components'
 import {
   type KeyboardEvent, useEffect, useState
 } from 'react'
@@ -78,9 +78,11 @@ export const EditableCell = ({
   const describedBy = error ? `${id}-error` : undefined
 
   if (!editing && !error) {
+    // El nombre accesible incluye el valor visible: si no, el lector anuncia el campo sin decir cuánto vale.
+    const shown = saved === '' ? placeholder ?? 'sin valor' : kind === 'money' ? formatExactMoney(saved, { hideZeroCents: true }) : formatNumber(Number(saved))
     return (
       <button
-        aria-label={`${accessibleLabel}${invalid && hint ? `. ${hint}` : ''}`}
+        aria-label={`${accessibleLabel}: ${shown}${invalid && hint ? `. ${hint}` : ''}`}
         className={[styles.cellDisplay, numeric ? styles.numeric : '', invalid ? styles.cellInvalid : ''].filter(Boolean).join(' ')}
         disabled={disabled}
         id={id}

@@ -20,7 +20,7 @@ it('selects the quantity when the card is clicked and keeps its remove action in
   const remove = jest.fn()
   render(
     <Items
-      dataExtra={[{ exPid: 'mini', extraName: 'Hamburguesa mini', quantity: 12 }]}
+      dataExtra={[{ exPid: 'mini', extraName: 'Hamburguesa mini', quantity: 12, manageStock: false }]}
       editing={false}
       handleRemoveExtra={remove}
       handleSetExtraQuantity={setQuantity}
@@ -59,4 +59,17 @@ it('applies the typed quantity while typing, capped by the available stock', () 
   fireEvent.change(input, { target: { value: '30' } })
   expect(setQuantity).toHaveBeenLastCalledWith('mini', 4)
   expect(input).toHaveValue('4')
+})
+
+it('sin el dato de control de inventario respeta el límite, como el servidor', () => {
+  const setQuantity = jest.fn()
+  render(
+    <Items
+      dataExtra={[{ exPid: 'mini', extraName: 'Hamburguesa mini', quantity: 1, manageStock: null, availableStock: 4, stock: 4 }]}
+      editing={false}
+      handleSetExtraQuantity={setQuantity}
+    />
+  )
+  fireEvent.change(screen.getByRole('textbox', { name: 'Cantidad de Hamburguesa mini' }), { target: { value: '30' } })
+  expect(setQuantity).toHaveBeenLastCalledWith('mini', 4)
 })

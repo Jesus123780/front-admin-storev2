@@ -20,8 +20,21 @@ export const fromMinor = (value: bigint): string => {
   return `${negative ? '-' : ''}${(abs / HUNDRED).toString()}.${(abs % HUNDRED).toString().padStart(2, '0')}`
 }
 
-/** Normaliza lo que escribe el usuario (coma decimal, espacios) sin adivinar separadores de miles. */
-export const normalizeAmount = (value: string): string => value.replace(/\s/g, '').replace(',', '.')
+/** Normaliza lo que escribe el usuario (coma decimal, espacios, separador decimal aún sin cifras) sin adivinar separadores de miles. */
+export const normalizeAmount = (value: string): string => value.replace(/\s/g, '').replace(',', '.').replace(/\.$/, '')
+
+/**
+ * Valor que entrega un campo de dinero (punto decimal, sin separadores) → texto decimal con dos cifras.
+ * Trabaja sobre el texto: no pasa por `Number`, así no pierde centavos en importes grandes. Vacío si no es un importe.
+ * Un `number` con más de dos decimales es residuo de punto flotante (2,01m → 2009999.9999999998): se redondea al centavo, mitad hacia arriba.
+ */
+export const decimalText = (value: string | number | null | undefined): string => {
+  const residue = typeof value === 'number' ? /^(\d+)\.(\d{2})(\d)\d*$/.exec(String(value)) : null
+  if (residue) {return fromMinor(BigInt(residue[1] + residue[2]) + BigInt(residue[3] >= '5' ? 1 : 0))}
+  const match = /^(\d*)(?:\.(\d{0,2}))?$/.exec(`${value ?? ''}`.trim())
+  if (!match || (match[1] === '' && !match[2])) {return ''}
+  return `${match[1].replace(/^0+(?=\d)/, '') || '0'}.${(match[2] ?? '').padEnd(2, '0')}`
+}
 
 /** Porcentaje (0–100, dos decimales) de `part` sobre `total` sin punto flotante en el cálculo base. */
 export const shareOf = (part: bigint, total: bigint): number => (total > ZERO ? Number((part * BigInt(10000)) / total) / 100 : 0)
@@ -84,6 +97,15 @@ export const distributeByDueDate = (amountMinor: bigint, invoices: readonly Allo
     if (take > ZERO) { result[invoice.id] = fromMinor(take); remaining -= take }
   }
   return result
+}
+
+/** Reparte `amountMinor` primero a la factura elegida y, si sobra, a las demás por vencimiento. */
+export const distributeFirst = (amountMinor: bigint, invoiceId: string, invoices: readonly AllocatableInvoice[]): Allocation => {
+  const first = invoices.find(invoice => invoice.id === invoiceId)
+  if (!first) {return distributeByDueDate(amountMinor, invoices)}
+  const own = distributeByDueDate(amountMinor, [first])
+  const used = parseMoney(own[invoiceId] ?? '0') ?? ZERO
+  return { ...own, ...distributeByDueDate(amountMinor - used, invoices.filter(invoice => invoice.id !== invoiceId)) }
 }
 
 /** Saldo completo de todas las facturas: abono = saldo en cada una. */

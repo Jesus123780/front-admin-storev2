@@ -11,9 +11,12 @@ import {
 } from 'pkg-components'
 import React, {
  useCallback, 
+ useEffect, 
  useMemo, 
  useState
 } from 'react'
+
+import { canGoBackInApp } from '@/utils/routes/canGoBackInApp'
 
 interface NotFoundProps {
   /** Ruta interna opcional a la que se debe navegar al salir del 404. */
@@ -61,9 +64,12 @@ const NotFound: React.FC<NotFoundProps> = ({ redirectTo }) => {
     currentPath === normalizePath(ROUTES.index) ||
     currentPath === normalizePath(ROUTES.login)
 
-  const canGoBack = !isRootOrLogin &&
-    typeof window !== 'undefined' &&
-    window.history.length > 1
+  // Tras montar (el servidor no conoce el historial) y solo si la entrada previa
+  // es de esta misma app: llegar desde el correo o una ventana nueva de Electron
+  // y pulsar "volver" sacaría al usuario de la aplicación o no haría nada.
+  const [hasInAppHistory, setHasInAppHistory] = useState(false)
+  useEffect(() => { setHasInAppHistory(canGoBackInApp()) }, [])
+  const canGoBack = !isRootOrLogin && hasInAppHistory
 
   const buttonLabel = safeRedirectTo
     ? 'Continuar'
@@ -83,19 +89,15 @@ const NotFound: React.FC<NotFoundProps> = ({ redirectTo }) => {
 
     // Si estamos ante una ruta interna desconocida, vuelve a la página
     // anterior en vez de enviar automáticamente al usuario a "/".
-    if (
-      currentPath !== normalizePath(ROUTES.index) &&
-      currentPath !== normalizePath(ROUTES.login) &&
-      typeof window !== 'undefined' &&
-      window.history.length > 1
-    ) {
+    if (canGoBack) {
       router.back()
       return
     }
 
     // Fallback consistente cuando no hay una página previa útil.
-    router.replace(ROUTES.home || ROUTES.index)
-  }, [currentPath, isNavigating, router, safeRedirectTo])
+    // /home no existe en esta app: el inicio real es el dashboard (sin sesión, el middleware lleva a /login).
+    router.replace(ROUTES.dashboard)
+  }, [canGoBack, isNavigating, router, safeRedirectTo])
 
   return (
     <Portal>
@@ -126,8 +128,8 @@ const NotFound: React.FC<NotFoundProps> = ({ redirectTo }) => {
         />
 
         <Text
-          color='primary'
-          size='xl'
+          color='gray'
+          size='sm'
           styles={{
             marginTop: getGlobalStyle('--spacing-md'),
             overflowWrap: 'anywhere'

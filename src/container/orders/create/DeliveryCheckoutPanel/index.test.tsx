@@ -49,6 +49,15 @@ describe('DeliveryCheckoutPanel', () => {
     expect(c.edit).toHaveBeenCalledWith('customerFee', '7000')
   })
 
+  it('con redondeo de efectivo: total de la venta, ajuste y lo que se cobra, sin «A cobrar en POS»', () => {
+    render(<DeliveryCheckoutPanel checkout={checkout()} cashRounding={{ rounding: -50, payable: 24950 }} />)
+    expect(screen.queryByText('A cobrar en POS')).toBeNull()
+    expect(screen.getByText('Total de la venta')).toBeTruthy()
+    expect(screen.getByText('Redondeo de efectivo')).toBeTruthy()
+    expect(screen.getByText('A cobrar en efectivo')).toBeTruthy()
+    expect(screen.getByText(/el redondeo solo ajusta el efectivo/)).toBeTruthy()
+  })
+
   it('sin modalidades disponibles: aviso y reintento', () => {
     const c = checkout({ ready: false, blockingMessage: 'No hay modalidades', totals: null, method: null } as unknown as Partial<DeliveryCheckout>)
     render(<DeliveryCheckoutPanel checkout={c} />)

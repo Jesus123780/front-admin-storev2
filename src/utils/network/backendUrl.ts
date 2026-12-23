@@ -29,6 +29,19 @@ export const isDesktopBackendUnavailable = (): boolean => {
   return desktop && !runtime?.backendUrl
 }
 
+/**
+ * Base of the backend WebSocket (cash streams, subscriptions). On the desktop app, or a LAN
+ * client of it, the backend is the one the runtime publishes: a build-time
+ * NEXT_PUBLIC_CASH_WS_URL would point at a fixed port that may belong to another program
+ * (same rule as backendBaseUrl). Web/dev deployments may still point it elsewhere.
+ */
+export const cashSocketBaseUrl = (): string => {
+  const runtime = typeof window === 'undefined' ? undefined : window.__POS_RUNTIME__
+  const desktop = runtime?.lanEnabled !== undefined && runtime?.lanEnabled !== null
+  if (runtime?.lanClient || desktop) {return backendBaseUrl()}
+  return process.env.NEXT_PUBLIC_CASH_WS_URL || backendBaseUrl()
+}
+
 export const backendBaseUrl = (): string => {
   const runtime =
     typeof window === 'undefined'

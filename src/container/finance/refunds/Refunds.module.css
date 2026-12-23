@@ -715,7 +715,7 @@ textarea.input {
 @media (max-width: 639px) {
   .page {
     padding: var(--spacing-lg, 0.75rem);
-    padding-bottom: 9rem;
+    padding-bottom: 12rem;
   }
   .search {
     flex-basis: 100%;
@@ -724,14 +724,25 @@ textarea.input {
   .title {
     font-size: var(--font-size-2xl, 1.25rem);
   }
+  /* Fija a la pantalla: se apoya sobre la barra de navegación inferior; con bottom 0 quedaba detrás de
+     ella y el aviso «Falta: …» se cortaba. (En tablet es sticky dentro del área de contenido, que ya termina sobre esa barra.) */
   .aside > .actionBar {
     position: fixed;
     right: 0;
-    bottom: 0;
+    bottom: calc(var(--mobile-footer-height, 4.25rem) + env(safe-area-inset-bottom, 0px));
     left: 0;
-    padding: 0.75rem var(--spacing-lg, 0.75rem)
-      calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    max-height: 50vh;
+    max-height: 50dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.75rem max(var(--spacing-lg, 0.75rem), env(safe-area-inset-right, 0px)) 0.75rem
+      max(var(--spacing-lg, 0.75rem), env(safe-area-inset-left, 0px));
     box-shadow: 0 -4px 12px rgb(0 0 0 / 8%);
+  }
+  /* El botón flotante de escaneo (48 px, borde derecho) pasa sobre el final de la barra: el texto le deja su franja. */
+  .aside > .actionBar .missing,
+  .aside > .actionBar .barStatus {
+    padding-right: 3.25rem;
   }
   .barAmount {
     display: flex;

@@ -6,10 +6,12 @@ import React from 'react'
 const redeem = jest.fn()
 const startChallenge = jest.fn()
 const handleSession = jest.fn()
+const refetch = jest.fn(async () => undefined)
+const pairThisDevice = jest.fn()
 let preview: Record<string, unknown> | null = null
 
 jest.mock('npm-pkg-hook', () => ({
-  useEmployeeAccessPreview: () => ({ preview, loading: false }),
+  useEmployeeAccessPreview: () => ({ preview, loading: false, refetch }),
   useEmployeeAccessRedemption: () => ({ redeem, startChallenge, sendingCode: false, redeeming: false }),
   useSetSession: () => [handleSession],
   encryptSession: () => 'encrypted'
@@ -31,6 +33,10 @@ jest.mock('pkg-components', () => ({
 jest.mock('next/navigation', () => ({ usePathname: () => '/access/t', useRouter: () => ({ back: jest.fn(), push: jest.fn() }) }))
 jest.mock('../../utils/session/passwordReset', () => ({ resetPassword: jest.fn() }))
 jest.mock('../../utils/session/loginWithPassword', () => ({ loginWithPassword: jest.fn() }))
+jest.mock('../../utils/session/devicePairing', () => ({
+  ...jest.requireActual('../../utils/session/devicePairing'),
+  pairThisDevice: (...args: unknown[]) => pairThisDevice(...args)
+}))
 
 // eslint-disable-next-line import/first
 import { EmployeeAccess } from './index'
@@ -46,7 +52,8 @@ const basePreview = {
   methods: { session: false, password: true, emailCode: true, whatsappCode: false },
   maskedEmail: 'an***@test.co',
   maskedPhone: null,
-  claimed: false
+  claimed: false,
+  devicePairingRequired: false
 }
 
 describe('EmployeeAccess', () => {
@@ -96,5 +103,41 @@ describe('EmployeeAccess', () => {
 
     expect(await screen.findByText(/por WhatsApp/, { selector: 'p' })).toBeInTheDocument()
     expect(startChallenge).toHaveBeenCalledWith('t'.repeat(43), null, 'WHATSAPP')
+  })
+
+  describe('comercio que exige dispositivos vinculados', () => {
+    afterEach(() => { window.history.replaceState(null, '', '/') })
+
+    it('pide vincular antes de ofrecer los métodos de identidad', () => {
+      preview = { ...basePreview, devicePairingRequired: true }
+      render(<EmployeeAccess token={'t'.repeat(43)} />)
+      expect(screen.getByRole('note')).toHaveTextContent('solo admite dispositivos vinculados')
+      expect(screen.queryByText('Enviarme un código a an***@test.co')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Vincular y continuar' })).toBeDisabled()
+    })
+
+    it('toma el código del QR, lo quita de la URL, vincula y vuelve a consultar', async () => {
+      window.history.replaceState(null, '', '/access/tok#pair=s7cgysqy')
+      preview = { ...basePreview, devicePairingRequired: true }
+      pairThisDevice.mockResolvedValue({ id: 'd1', name: 'Chrome en Android', idStore: 's1' })
+      render(<EmployeeAccess token={'t'.repeat(43)} />)
+
+      await waitFor(() => { expect(screen.getByLabelText('Código de vinculación')).toHaveValue('S7CGYSQY') })
+      expect(window.location.hash).toBe('')
+      fireEvent.click(screen.getByRole('button', { name: 'Vincular y continuar' }))
+      await waitFor(() => { expect(refetch).toHaveBeenCalled() })
+      expect(pairThisDevice).toHaveBeenCalledWith({ code: 'S7CGYSQY', name: undefined })
+    })
+
+    it('muestra el error del canje sin continuar', async () => {
+      preview = { ...basePreview, devicePairingRequired: true }
+      const { DevicePairingFailure } = jest.requireActual('../../utils/session/devicePairing')
+      pairThisDevice.mockRejectedValue(new DevicePairingFailure('Código inválido o vencido.', 'INVALID_CODE'))
+      render(<EmployeeAccess token={'t'.repeat(43)} />)
+      fireEvent.change(screen.getByLabelText('Código de vinculación'), { target: { value: 'AAAA-BBBB' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Vincular y continuar' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Código inválido o vencido.')
+      expect(refetch).not.toHaveBeenCalled()
+    })
   })
 })

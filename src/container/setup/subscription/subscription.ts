@@ -171,3 +171,50 @@ export const pendingRenewalMessage = (outcome: AttemptOutcome | null): string =>
   const detail = outcome?.renewalError?.trim()
   return `Recibimos tu pago, pero el plan aún no se activa. No pagues de nuevo: reintenta la verificación.${detail ? ` Detalle: ${detail}` : ''}`
 }
+
+/** The store never activated its license: nothing chosen yet (first visit to /planes). */
+export const needsPlanChoice = (status: Pick<LicenseStatus, 'licensing' | 'enrolled' | 'state'> | null | undefined): boolean =>
+  status?.licensing === 'ENABLED' && (!status.enrolled || status.state === 'BLOCKED_NO_LICENSE')
+
+const DAYS_PER_MONTH = 365 / 12
+
+/** Round amount (pesos, hundreds) strictly above the average daily cost: «menos de $1.000 al día». Null when unknown. */
+export const dailyCostCeiling = (plan: Pick<LicensePlanPrice, 'amountCents' | 'intervalUnit' | 'intervalCount'>): number | null => {
+  if (plan.intervalUnit !== 'MONTH' || plan.intervalCount < 1 || plan.amountCents <= 0) {return null}
+  const daily = plan.amountCents / 100 / (plan.intervalCount * DAYS_PER_MONTH)
+  return (Math.floor(daily / 100) + 1) * 100
+}
+
+/** Price with the largest saving; it is the one highlighted. Null when no price saves anything. */
+export const featuredPlan = (plans: LicensePlanPrice[]): LicensePlanPrice | null =>
+  plans.reduce<LicensePlanPrice | null>((best, plan) =>
+    (plan.savingsCents ?? 0) > (best?.savingsCents ?? 0) ? plan : best, null)
+
+/** Checkout attempt kept across reloads and pages, so a charge in flight never offers a second payment. */
+export interface StoredAttempt {
+  id: string
+  startedAt: number
+  url: string | null
+}
+
+const ATTEMPT_MAX_AGE_MS = DAY_MS
+const attemptKey = (idStore: string): string => `pos:license-attempt:${idStore}`
+
+export const readStoredAttempt = (idStore: string, now: number = Date.now()): StoredAttempt | null => {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(attemptKey(idStore)) ?? 'null') as Partial<StoredAttempt> | null
+    if (!value || typeof value.id !== 'string' || typeof value.startedAt !== 'number') {return null}
+    if (now - value.startedAt > ATTEMPT_MAX_AGE_MS) {return null}
+    const url = typeof value.url === 'string' && /^https?:\/\//.test(value.url) ? value.url : null
+    return { id: value.id, startedAt: value.startedAt, url }
+  } catch {
+    return null
+  }
+}
+
+export const storeAttempt = (idStore: string, attempt: StoredAttempt | null): void => {
+  try {
+    if (attempt) {window.localStorage.setItem(attemptKey(idStore), JSON.stringify(attempt))}
+    else {window.localStorage.removeItem(attemptKey(idStore))}
+  } catch { /* storage unavailable: the attempt lives only in memory */ }
+}

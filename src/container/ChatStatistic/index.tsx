@@ -11,11 +11,17 @@ import styles from './styles.module.css'
  * rules as the dashboard: concluded sales, refunds by confirmation date and
  * the store timezone, aggregated by the backend.
  *
+ * @param props.variant - `mobile`: compact card for the mobile dashboard.
  * @returns The yearly sales report.
  */
-export const ChatStatisticMemo = () => (
+export const ChatStatisticMemo = ({ variant }: { variant?: 'mobile' }) => (
   <div className={styles.wrapper}>
-    <SalesTrendChart allowBars defaultPeriod='thisYear' title='Ventas del año' />
+    <SalesTrendChart
+      allowBars
+      defaultPeriod='thisYear'
+      density={variant === 'mobile' ? 'compact' : 'default'}
+      title='Ventas del año'
+    />
   </div>
 )
 

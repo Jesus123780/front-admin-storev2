@@ -149,3 +149,16 @@ test('sin sección de redondeo el bloqueo del total sigue visible', () => {
   })} />)
   expect(screen.getByText(message)).toBeInTheDocument()
 })
+
+test('redondeo de efectivo aceptado: el pie muestra lo que se cobra y la venta registrada', () => {
+  render(<Component {...fixture({ cashCheckout: { kind: 'cash', total: 100.5, payable: 100, rounding: -0.5, amountsValid: true, hasItems: true, canSubmit: true, received: 100, missing: 0 } })} />)
+  expect(screen.getByText('A cobrar en efectivo')).toBeInTheDocument()
+  expect(screen.getByText(/Venta registrada por .*100,50/)).toBeInTheDocument()
+  expect(screen.queryByText('Total a cobrar en POS')).toBeNull()
+})
+
+test('sin redondeo: el pie sigue mostrando el total a cobrar en POS', () => {
+  render(<Component {...fixture({ cashCheckout: { kind: 'cash', total: 100.5, payable: 100.5, rounding: 0, amountsValid: true, hasItems: true, canSubmit: true, received: 100.5, missing: 0 } })} />)
+  expect(screen.getByText('Total a cobrar en POS')).toBeInTheDocument()
+  expect(screen.queryByText(/Venta registrada por/)).toBeNull()
+})

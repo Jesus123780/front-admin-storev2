@@ -41,8 +41,8 @@ jest.mock('../../../context/Context', () => ({
 jest.mock('../tax/ProductTaxSection', () => ({ canManageProductTax: () => canTax }))
 jest.mock('../../suppliers/form', () => ({ toInput: (values: unknown) => values, toFlags: () => ({ vatResponsible: false }) }))
 jest.mock('../../suppliers/SupplierDialog', () => ({
-  SupplierDialog: ({ state, onSubmit }: { state: unknown, onSubmit: (values: unknown, supplier: null) => Promise<boolean> }) =>
-    state ? <button type='button' onClick={() => { void onSubmit({ name: 'Granos del Sur' }, null) }}>Guardar proveedor nuevo</button> : null
+  SupplierDialog: ({ state, onSubmit, zIndex }: { state: unknown, onSubmit: (values: unknown, supplier: null) => Promise<boolean>, zIndex?: string }) =>
+    state ? <button data-layer={zIndex} type='button' onClick={() => { void onSubmit({ name: 'Granos del Sur' }, null) }}>Guardar proveedor nuevo</button> : null
 }))
 jest.mock('npm-pkg-hook', () => ({
   // Formateador real de fechas (es-CO, DD/MM/YYYY, Bogotá) en lugar de un doble.
@@ -119,13 +119,13 @@ describe('Paso 3: categorías y proveedores', () => {
 
   it('usar una categoría existente o corregir el nombre aplica a todos los productos relacionados', async () => {
     render(<CatalogStep {...withPending(pending)} />)
-    fireEvent.click(card('Lácteos').getByLabelText('Usar una existente'))
+    fireEvent.click(card('Lácteos').getByRole('radio', { name: 'Usar una existente' }))
     expect(card('Lácteos').getByRole('button', { name: 'Aplicar a 12 productos' })).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Categoría existente para Lácteos'), { target: { value: 'cat-1' } })
     fireEvent.click(card('Lácteos').getByRole('button', { name: 'Aplicar a 12 productos' }))
     await waitFor(() => expect(bulkUpdate).toHaveBeenCalledWith('job-1', { filter: { category: 'Lácteos' }, categoryId: 'cat-1', createCategory: false }))
 
-    fireEvent.click(card('Lácteos').getByLabelText('Corregir el nombre'))
+    fireEvent.click(card('Lácteos').getByRole('radio', { name: 'Corregir el nombre' }))
     fireEvent.change(screen.getByLabelText('Nombre correcto de la categoría Lácteos'), { target: { value: ' Lácteos y quesos ' } })
     fireEvent.click(card('Lácteos').getByRole('button', { name: 'Aplicar a 12 productos' }))
     await waitFor(() => expect(patchByFilter).toHaveBeenCalledWith('job-1', { category: 'Lácteos' }, { category: 'Lácteos y quesos' }))
@@ -139,13 +139,15 @@ describe('Paso 3: categorías y proveedores', () => {
     await waitFor(() => expect(bulkUpdate).toHaveBeenLastCalledWith('job-1', { filter: { supplier: 'Sol SAS' }, supplierId: 'sup-1', linkSupplier: true }))
 
     fireEvent.click(card('Sol SAS').getByLabelText('Agregar estos productos al catálogo del proveedor'))
-    fireEvent.click(card('Sol SAS').getByLabelText('Crear proveedor'))
+    fireEvent.click(card('Sol SAS').getByRole('radio', { name: 'Crear proveedor' }))
     fireEvent.click(card('Sol SAS').getByRole('button', { name: 'Crear proveedor…' }))
+    // El asistente corre dentro de un modal de la tienda: el diálogo necesita su misma capa.
+    expect(screen.getByRole('button', { name: 'Guardar proveedor nuevo' })).toHaveAttribute('data-layer', 'var(--z-index-modal)')
     fireEvent.click(screen.getByRole('button', { name: 'Guardar proveedor nuevo' }))
     await waitFor(() => expect(bulkUpdate).toHaveBeenLastCalledWith('job-1', { filter: { supplier: 'Sol SAS' }, supplierId: 'sup-new', linkSupplier: false }))
     expect(createThirdParty).toHaveBeenCalledWith({ name: 'Granos del Sur' }, { vatResponsible: false })
 
-    fireEvent.click(card('Sol SAS').getByLabelText('No asociar proveedor'))
+    fireEvent.click(card('Sol SAS').getByRole('radio', { name: 'No asociar proveedor' }))
     fireEvent.click(card('Sol SAS').getByRole('button', { name: 'Aplicar a 3 productos' }))
     await waitFor(() => expect(patchByFilter).toHaveBeenCalledWith('job-1', { supplier: 'Sol SAS' }, { clearFields: ['supplier', 'supplierId'], linkSupplier: false }))
   })
@@ -400,6 +402,24 @@ describe('Paso 6: importar', () => {
     expect(onRestart).toHaveBeenCalled()
   })
 
+  it('sin conexión avisa que continuará al volver y retira el aviso solo', () => {
+    const running: Job = { ...baseJob, status: 'PROCESSING', totalRows: 2500 }
+    const progress = { jobId: 'job-1', status: 'PROCESSING', totalRows: 2500, processedRows: 0, failedRows: 0 }
+    progressState = { progress, job: running, finished: false, percent: 0, disconnected: true } as never
+    const view = render(<ProcessStep {...props({ job: running })} />)
+    expect(screen.getByText(/continuará al volver la conexión/)).toBeInTheDocument()
+    progressState = { progress, job: running, finished: false, percent: 0, disconnected: false } as never
+    view.rerender(<ProcessStep {...props({ job: running })} />)
+    expect(screen.queryByText(/continuará al volver la conexión/)).not.toBeInTheDocument()
+  })
+
+  it('al terminar ofrece ver los productos', () => {
+    const done: Job = { ...baseJob, status: 'COMPLETED', processedRows: 6, report: { ...report, failed: 0 } }
+    progressState = { progress: null, job: done, finished: true, percent: 100 }
+    render(<ProcessStep {...props({ job: done })} />)
+    expect(screen.getByRole('link', { name: 'Ver mis productos' })).toHaveAttribute('href', '/products/view?all=true')
+  })
+
   it('abrir un reporte ya terminado no notifica', () => {
     const done: Job = { ...baseJob, status: 'COMPLETED', processedRows: 6, report: { ...report, failed: 0 } }
     progressState = { progress: null, job: done, finished: true, percent: 100 }
@@ -422,7 +442,7 @@ describe('Paso 6: importar', () => {
     expect(screen.getAllByText('Ana')).toHaveLength(2)
     fireEvent.click(screen.getByTitle('Descargar el reporte de noviembre.xlsx'))
     expect(downloadReport).toHaveBeenCalledWith('job-7')
-    fireEvent.click(screen.getByTitle('Abrir la importación de diciembre.csv'))
+    fireEvent.click(screen.getByTitle(/^(Ver reporte|Abrir): diciembre\.csv$/))
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'job-8' }))
     expect(screen.getAllByTitle(/Descargar el reporte/)).toHaveLength(1)
   })

@@ -22,6 +22,20 @@ describe('rowStatus: validación progresiva del paso 2', () => {
     expect(status).toMatchObject({ validation: 'later', reason: 'Indicarás el IVA de compra de la factura en el paso de inventario' })
   })
 
+  it('un producto existente con existencias o precio sin decidir se resuelve aquí, aunque falte algo de otro paso', () => {
+    const status = rowStatus(row({ kind: 'EXISTING', state: 'NEEDS_DECISION', action: 'UPDATE', issues: [
+      { level: 'WARNING', code: 'SUPPLIER_UNRESOLVED', field: 'supplier', message: 'Proveedor.' }, { level: 'WARNING', code: 'EXISTING_STOCK_DECISION', field: null, message: 'Tienes 70.' }
+    ] }))
+    expect(status).toMatchObject({ validation: 'decide', reason: 'Tienes 70.' })
+  })
+
+  it('un nombre repetido se avisa aquí aunque falte resolver la categoría en otro paso', () => {
+    const status = rowStatus(row({ state: 'NEEDS_DECISION', issues: [
+      { level: 'WARNING', code: 'DUPLICATE_NAME_IN_FILE', field: 'name', message: '«Vela» también está en la fila 3.' }, { level: 'WARNING', code: 'CATEGORY_UNRESOLVED', field: 'category', message: 'Categoría.' }
+    ] }))
+    expect(status).toMatchObject({ validation: 'warning', label: 'Revisar', reason: 'Nombre repetido: «Vela» también está en la fila 3.' })
+  })
+
   it('un error de la fila se corrige aquí y señala su celda', () => {
     expect(rowStatus(row({ state: 'BLOCKED', issues: [{ level: 'ERROR', code: 'MONEY_INVALID', field: 'salePrice', message: 'Precio inválido.' }] })))
       .toMatchObject({ validation: 'fix', field: 'salePrice', reason: 'Precio inválido.' })

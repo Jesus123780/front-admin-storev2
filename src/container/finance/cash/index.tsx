@@ -23,8 +23,10 @@ import {
     assertCashMutationResult, type CashOperationName, describeCashError
 } from './cash-operation-result';
 import { registerAvailabilityLabel } from './cash-register-availability';
+import { canReverseMovement, documentPlaceOf } from './movement-document';
 import { CashOpeningWizard } from './CashOpeningWizard';
 import { CashPaymentSetup } from './CashPaymentSetup';
+import { ReverseMovementPanel } from './ReverseMovementPanel';
 const money = (minor: string | null | undefined) => {
     if (minor == null) {
         return '';
@@ -61,7 +63,7 @@ function CashManagementContent({ storeId }: {
     const ctx = useCashContext(), response = ctx.data?.cashManagementContext, access = response?.storeId === storeId ? response : undefined;
     const enabled = access?.enabled === true && access.canRead;
     const registers = useCashRegisters(enabled), history = useCashSessions(enabled && access?.canAudit === true), methods = useFinancialPaymentMethods(enabled, false);
-    const [tab, setTab] = useState<Tab>('operation'), [selectedPaymentIds, setSelectedPaymentIds] = useState<string[]>([]), [registerId, setRegisterId] = useState(''), [historyId, setHistoryId] = useState(''), [after, setAfter] = useState(0);
+    const [tab, setTab] = useState<Tab>('operation'), [selectedPaymentIds, setSelectedPaymentIds] = useState<string[]>([]), [registerId, setRegisterId] = useState(''), [historyId, setHistoryId] = useState(''), [after, setAfter] = useState(0), [reversingId, setReversingId] = useState('');
     const selected = registers.data?.getCashRegisters.find(x => x.id === registerId);
     const [live, setLive] = useState(false);
     const sessionQuery = useCurrentCashSession(registerId, enabled), s = sessionQuery.data?.getCurrentCashSession?.registerId === registerId ? sessionQuery.data.getCurrentCashSession : null;
@@ -256,6 +258,7 @@ function CashManagementContent({ storeId }: {
     );
     const accountable = tab === 'history' ? pending?.session : s;
     const movementRows = [...(moves.data?.getCashMovements ?? [])];
+    const reversing = movementRows.find(row => row.id === reversingId);
     const countForm = (phase: 'INTERMEDIATE' | 'CLOSING', session: CashSession, isRecount = false) => {
         const zero = String(countCashMinor(counts)) === '0';
         return <div className={styles.card}><h2>{isRecount ? 'Nuevo conteo de cierre' : phase === 'CLOSING' ? 'Arqueo de cierre' : 'Arqueo intermedio'}</h2><p>{isRecount ? 'El arqueo anterior se conserva. Cuenta físicamente de nuevo; no se ajustan ventas ni movimientos.' : session.blindCountRequired ? 'Conteo ciego: registra las cantidades físicas.' : 'Cuenta el dinero físicamente e indica cualquier novedad.'}</p><CashDenominationCounter value={counts} onChange={v => { setCounts(v); setZeroConfirmed(false); }} disabled={busy} />{zero && <div className={styles.check}><CheckboxCube id={'cash-zeroConfirmed'} size='sm' checked={zeroConfirmed} disabled={busy} onChange={e => setZeroConfirmed(e.target.checked)} label='Confirmo que conté la caja y no hay efectivo físico.' /></div>}<InputHooks title={isRecount ? 'Motivo del reconteo' : 'Observaciones*'} {...{ 'aria-label': isRecount ? 'Motivo del reconteo' : 'Observaciones*' }} name='notes' disabled={busy} value={notes} onChange={e => setNotes(e.target.value)} as='textarea' type='textarea' /><Tooltip portal position='top' text={(zero && !zeroConfirmed) ? 'Confirma que la caja está vacía para continuar.' : (isRecount && !notes.trim()) ? 'Escribe el motivo del reconteo para continuar.' : (isRecount ? 'Guarda el nuevo conteo de cierre.' : 'Guarda el conteo con las denominaciones ingresadas.')}><Button title={isRecount ? 'Confirmar reconteo' : 'Confirmar conteo'} primary type='button' className={styles.primary} disabled={busy || (zero && !zeroConfirmed) || (isRecount && !notes.trim())} onClick={() => {
@@ -293,18 +296,20 @@ function CashManagementContent({ storeId }: {
         <header className={styles.heading}>
             <div className={styles.headingCopy}>
                 <Text as='h1' font='bold' className={styles.title}>Gestión de cajas</Text>
-                <Text as='p' color='gray'>
+                <Text as='p' color='gray-dark'>
                     Control de efectivo, arqueos y turnos de operación.
                 </Text>
                 <small className={styles.connection} data-live={live} role='status'>{!live ? 'Sin conexión en tiempo real' : registers.error || sessionQuery.error ? 'Conexión activa · datos pendientes de actualizar' : 'Sincronización en tiempo real activa'}</small>
+            </div>
+            <div className={styles.headingActions}>
                 <Button title='Actualizar cajas' primary={false} type='button' className={styles.secondary} disabled={busy}
                     onClick={() => { void Promise.allSettled([registers.refetch(), methods.refetch(), ...(registerId ? [sessionQuery.refetch()] : []), ...(access.canAudit ? [history.refetch()] : []), ...(selected?.availability === 'AVAILABLE' && !s ? [previousFloat.refetch()] : [])]); }}>
                     Actualizar cajas
                 </Button>
+                <Link className={styles.reconciliationLink} href='/orders/reconciliation'>
+                    Conciliación de ventas <Icon icon='IconArrowUpRight' size={20} />
+                </Link>
             </div>
-            <Link className={styles.reconciliationLink} href='/orders/reconciliation'>
-                Conciliación de ventas <Icon icon='IconArrowUpRight' size={20} />
-            </Link>
         </header>
         <div className={styles.tabs}>
             <Stepper mode='line' active={Math.max(0, visibleTabs.findIndex(([key]) => key === tab))}
@@ -367,15 +372,11 @@ function CashManagementContent({ storeId }: {
                 enableColumnDrag={false} enableColumnResize={false} enableColumnFormatting={false}
                 autoDetectColumnTypes={false}
                 renderBody={(rows: typeof movementRows, titles) => rows.map((m, index) => (
-                    <Section key={m.id} columnWidth={titles} className={styles.movementRow} padding='12px 8px'><TableCell row={index} col={0}>{m.sequence}</TableCell><TableCell row={index} col={1}>{moveName[m.type] ?? m.type}{m.accountingConcept && <small>{supplierPaymentClass[m.accountingConcept] ?? m.accountingConcept}</small>}<small>{m.reason}</small></TableCell><TableCell row={index} col={2} className={styles.amountCell}>{m.direction === 'OUT' ? '− ' : ''}{formatCashMinor(m.amountMinor)}</TableCell><TableCell row={index} col={3}>{m.reference ?? '—'}</TableCell><TableCell row={index} col={4}>{tab === 'operation' && s?.status === 'OPEN' && actorOwn && access.canMove && ['MANUAL_IN', 'MANUAL_OUT', 'EXPENSE', 'SUPPLIER_PAYMENT', 'CASH_DROP'].includes(m.type) && <Button title='Revertir' primary={false} type='button' className={styles.secondary} disabled={busy} onClick={() => {
-            const reason = window.prompt('Motivo de corrección');
-            if (!reason) {
-                return;
-            }
-            const v = { sessionId: s.id, movementId: m.id, reason };
-            void run('reverse', v, id => reverse({ variables: { input: { ...v, idempotencyKey: id } } }));
-        }}>Revertir</Button>}</TableCell></Section>
+                    <Section key={m.id} columnWidth={titles} className={styles.movementRow} padding='12px 8px'><TableCell row={index} col={0}>{m.sequence}</TableCell><TableCell row={index} col={1}>{moveName[m.type] ?? m.type}{m.accountingConcept && <small>{supplierPaymentClass[m.accountingConcept] ?? m.accountingConcept}</small>}<small>{m.reason}</small></TableCell><TableCell row={index} col={2} className={styles.amountCell}>{m.direction === 'OUT' ? '− ' : ''}{formatCashMinor(m.amountMinor)}</TableCell><TableCell row={index} col={3}>{m.reference ?? '—'}</TableCell><TableCell row={index} col={4}>{canReverseMovement(m) && access.canMove && (tab === 'operation' ? s?.status === 'OPEN' && actorOwn : access.canManage) && <Button title='Revertir' primary={false} type='button' className={styles.secondary} disabled={busy} onClick={() => setReversingId(m.id)}>Revertir</Button>}{documentPlaceOf(m) && <small>{documentPlaceOf(m)}</small>}</TableCell></Section>
                 ))} />
+            {reversing && <ReverseMovementPanel key={reversing.id} movement={reversing} movementLabel={moveName[reversing.type] ?? reversing.type} busy={busy} onCancel={() => setReversingId('')} onConfirm={input => {
+                void run('reverse', input, id => reverse({ variables: { input: { ...input, idempotencyKey: id } } })).then(done => { if (done) { setReversingId(''); } });
+            }} />}
             {!moves.loading && !moves.error && movementRows.length === 0 && <p className={styles.empty}>No hay movimientos en esta página.</p>}
         </div><div className={styles.actions}><Button title='Primera página' primary={false} type='button' className={styles.secondary} onClick={() => setAfter(0)}>Primera página</Button><Button title='Siguiente' primary={false} type='button' className={styles.secondary} disabled={(moves.data?.getCashMovements.length ?? 0) < 100} onClick={() => setAfter(moves.data?.getCashMovements.slice(-1)[0]?.sequence ?? after)}>Siguiente</Button></div></section>}
     </main>;

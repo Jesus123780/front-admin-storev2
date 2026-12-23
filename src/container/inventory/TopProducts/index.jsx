@@ -3,16 +3,15 @@
 import Image from 'next/image'
 import { useTopProducts, useTopProductsMovements } from 'npm-pkg-hook'
 import {
-  Column,
   getGlobalStyle,
   Icon,
   numberFormat,
-  Row,
-  Section,
-  Table,
   Text
 } from 'pkg-components'
 import PropTypes from 'prop-types'
+import { useState } from 'react'
+
+import { storeImageUrl } from '@/utils/images/storeImageUrl'
 
 import { formatCurrency } from '../dashboard/utils/format'
 import styles from './styles.module.css'
@@ -29,26 +28,31 @@ const NUMBER_FORMAT_OPTIONS = {
   style: 'decimal'
 }
 
-const FALLBACK_IMAGE = '/images/DEFAULTBANNER.png'
+const ProductThumbnail = ({ image }) => {
+  const [failed, setFailed] = useState(false)
+  const source = typeof image === 'string' ? image.trim() : ''
+  const src = /^(?:https?:|data:|blob:|\/)/i.test(source) ? source : storeImageUrl(source)
 
-/**
- * Builds the table column definitions depending on whether revenue data is
- * available (sales mode) or only movement counts (inventory fallback).
- *
- * @param {boolean} salesMode - Whether sales (units + revenue) is shown.
- * @returns {Array<object>} Column descriptors for the Table component.
- */
-const getTitles = (salesMode) => (
-  salesMode
-    ? [
-        { name: 'Producto', key: 'productName', justify: 'flex-start', width: '60%' },
-        { name: 'Ingresos', key: 'revenue', justify: 'flex-end', width: '40%' }
-      ]
-    : [
-        { name: 'Producto', key: 'productName', justify: 'flex-start', width: '70%' },
-        { name: 'Ventas', key: 'totalMovements', justify: 'flex-end', width: '30%' }
-      ]
-)
+  return (
+    <span aria-hidden='true' className={styles.thumb}>
+      {src && !failed && src !== '/images/DEFAULTBANNER.png'
+        ? (
+          <Image
+            alt=''
+            className={styles.thumbImg}
+            height={48}
+            onError={() => setFailed(true)}
+            src={src}
+            unoptimized
+            width={48}
+          />
+          )
+        : <Icon color='currentColor' icon='IconBox' size={20} />}
+    </span>
+  )
+}
+
+ProductThumbnail.propTypes = { image: PropTypes.string }
 
 /**
  * Best-selling products widget.
@@ -63,7 +67,7 @@ const getTitles = (salesMode) => (
  * @param {object} [props.filter] - DashboardFilterInput. Enables sales mode.
  * @param {('units'|'revenue')} [props.sortBy] - Ranking criterion in sales mode.
  * @param {string} [props.currency] - ISO currency code for revenue display.
- * @returns {JSX.Element} The top products ranking.
+ * @returns The top products ranking.
  */
 export const TopProductsList = ({ className = '', filter = null, sortBy = 'units', currency }) => {
   const salesMode = Boolean(filter)
@@ -77,7 +81,6 @@ export const TopProductsList = ({ className = '', filter = null, sortBy = 'units
   const error = salesMode ? salesState.error : movementsState.error
   const rawProducts = salesMode ? salesData : movementsData
   const products = Array.isArray(rawProducts) ? rawProducts : []
-  const titles = getTitles(salesMode)
 
   const renderEmptyState = () => (
     <div className={styles.stateBox}>
@@ -97,79 +100,49 @@ export const TopProductsList = ({ className = '', filter = null, sortBy = 'units
     </div>
   )
 
-  /**
-   * Renders the product rows or an empty state.
-   *
-   * @param {Array<object>} data - Rows supplied by the Table component.
-   * @param {Array<object>} columnTitles - Column defs from the Table component.
-   * @returns {JSX.Element[]} Rendered rows.
-   */
-  const renderProducts = (data, columnTitles) => {
-    if (!Array.isArray(data) || data.length === 0) {
-      return [<div key='empty'>{renderEmptyState()}</div>]
-    }
+  const renderProduct = (product, index) => {
+    const {
+      idProduct,
+      productName,
+      totalMovements,
+      unitsSold,
+      revenue,
+      image
+    } = product || {}
 
-    return data.map((product, index) => {
-      const {
-        idProduct,
-        productName,
-        totalMovements,
-        unitsSold,
-        revenue,
-        image
-      } = product || {}
+    const rank = index + 1
+    const rankClass = RANK_CLASSES[index] ?? styles.rankDefault
 
-      const rank = index + 1
-      const rankClass = RANK_CLASSES[index] ?? styles.rankDefault
+    const units = Number(salesMode ? unitsSold : totalMovements)
+    const safeUnits = Number.isFinite(units) ? units : 0
+    const formattedUnits = numberFormat(safeUnits, NUMBER_FORMAT_OPTIONS)
+    const primaryValue = salesMode
+      ? formatCurrency(revenue ?? 0, { currency })
+      : formattedUnits
+    const name = productName || 'Producto sin nombre'
 
-      const units = Number(salesMode ? unitsSold : totalMovements)
-      const safeUnits = Number.isFinite(units) ? units : 0
-      const formattedUnits = numberFormat(safeUnits, NUMBER_FORMAT_OPTIONS)
-      const primaryValue = salesMode
-        ? formatCurrency(revenue ?? 0, { currency })
-        : formattedUnits
-      const imageSrc = typeof image === 'string' && image.trim() !== '' ? image : FALLBACK_IMAGE
-
-      return (
-        <Section
-          columnWidth={columnTitles}
-          key={idProduct ?? `product-${index}`}
-          odd={index % 2 === 1}
-          padding={getGlobalStyle('--spacing-md')}
-        >
-          <Row alignItems='center' className={styles.productCell} gap='md'>
-            <span aria-label={`Posición ${rank}`} className={`${styles.rankBadge} ${rankClass}`}>
-              {rank}
-            </span>
-
-            <span className={styles.thumb}>
-              <Image
-                alt={productName ? `Imagen de ${productName}` : 'Imagen del producto'}
-                className={styles.thumbImg}
-                height={44}
-                onError={(event) => { event.currentTarget.src = FALLBACK_IMAGE }}
-                src={imageSrc}
-                unoptimized={imageSrc !== FALLBACK_IMAGE}
-                width={44}
-              />
-            </span>
-
-            <Text as='span' className={styles.productName} lineClamp={2} size='md' weight={600}>
-              {productName || 'Producto sin nombre'}
-            </Text>
-          </Row>
-
-          <Column alignItems='flex-end' className={styles.salesCell} gap='xs'>
-            <Text as='span' className={styles.salesValue} size='lg' weight={700}>
-              {primaryValue}
-            </Text>
+    return (
+      <li className={styles.product} key={idProduct ?? `product-${index}`}>
+        <span aria-label={`Posición ${rank}`} className={`${styles.rankBadge} ${rankClass}`}>
+          {rank}
+        </span>
+        <ProductThumbnail image={image} key={image} />
+        <div className={styles.details}>
+          <Text as='span' className={styles.productName} lineClamp={2} size='md' title={name} weight={600}>
+            {name}
+          </Text>
+          {salesMode && (
             <Text as='span' className={styles.salesLabel} size='sm'>
-              {salesMode ? `${formattedUnits} uds vendidas` : 'unidades'}
+              {formattedUnits} uds vendidas
             </Text>
-          </Column>
-        </Section>
-      )
-    })
+          )}
+        </div>
+        <Text as='span' className={styles.salesValue} size='lg' weight={600}>
+          {primaryValue}
+          {!salesMode && <span className={styles.unitLabel}> unidades</span>}
+        </Text>
+      </li>
+    )
   }
 
   return (
@@ -178,30 +151,24 @@ export const TopProductsList = ({ className = '', filter = null, sortBy = 'units
       aria-label='Productos más vendidos'
       className={`${styles.wrapper} ${className}`.trim()}
     >
-      <Column className={styles.header} gap='xs'>
-        <Text as='h2' className={styles.title} size='xl' weight={700}>
+      <header className={styles.header}>
+        <Text as='h2' className={styles.title} size='lg' weight={600}>
           Productos destacados
         </Text>
-        <Text as='p' className={styles.subtitle} size='md'>
+        <Text as='p' className={styles.subtitle} size='sm'>
           {salesMode
-            ? (sortBy === 'revenue' ? 'Ranking por ingresos generados' : 'Ranking por unidades vendidas')
+            ? (sortBy === 'revenue' ? 'Productos con mayores ingresos' : 'Ranking por unidades vendidas')
             : 'Ranking por unidades despachadas (salidas de inventario)'}
         </Text>
-      </Column>
+      </header>
 
-      {error
-        ? renderErrorState()
-        : (
-          <div className={styles.tableContainer}>
-            <Table
-              data={products}
-              header={false}
-              loading={loading}
-              renderBody={renderProducts}
-              titles={titles}
-            />
-          </div>
-          )}
+      {error && renderErrorState()}
+      {!error && products.length === 0 && renderEmptyState()}
+      {!error && products.length > 0 && (
+        <ol className={styles.ranking}>
+          {products.map(renderProduct)}
+        </ol>
+      )}
     </section>
   )
 }

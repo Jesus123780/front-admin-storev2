@@ -2,13 +2,19 @@
    Categories — Design System
    ============================================ */
 
-.categories {
+.categories,
+.dialogs {
   --category-control-height: 42px;
   --category-avatar-size: 40px;
   --category-action-size: 34px;
   --category-row-height: 72px;
   --category-transition: 160ms ease;
 
+  color: var(--color-text-black);
+  font-family: var(--font-family-regular), sans-serif;
+}
+
+.categories {
   display: flex;
   flex-direction: column;
 
@@ -907,83 +913,51 @@
 }
 
 /* ============================================
-   Form fields
+   Create / edit dialog
+   El cuerpo se desplaza y el pie con las acciones queda fijo.
    ============================================ */
 
-.formField {
+[role='dialog'].categoryDialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 48px);
+}
+
+.categoryDialogForm {
   display: flex;
   flex-direction: column;
 
-  min-width: 0;
-
-  gap: var(--spacing-md);
-}
-
-.fieldHeading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-
-  gap: var(--spacing-md);
-}
-
-.fieldCounter {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.required {
-  color: var(--color-text-error);
-}
-
-.formInput,
-.textarea {
-  display: block;
-
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: 0;
+  max-height: calc(100dvh - 48px - 56px);
+}
 
-  padding: var(--spacing-lg);
+.categoryDialogBody {
+  position: relative;
+
+  flex: 1 1 auto;
+  min-height: 0;
+
+  padding: var(--spacing-2xl);
+
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.categoryDialogFooter {
+  flex: none;
+  flex-wrap: nowrap;
+
+  padding: var(--spacing-lg) var(--spacing-2xl);
 
   background-color: var(--color-background-white);
-  color: var(--color-text-black);
-
-  border: var(--border-width-xs) solid var(--color-neutral-gray-silver);
-
-  border-radius: var(--border-radius-sm);
-
-  font-family: var(--font-family-regular), sans-serif;
-  font-size: var(--font-size-md);
-  line-height: 1.5;
-
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease;
 }
 
-.formInput::placeholder,
-.textarea::placeholder {
-  color: var(--color-text-gray-light);
-}
-
-.formInput:focus,
-.textarea:focus {
-  border-color: var(--color-secondary-blue);
-}
-
-.textarea {
-  min-height: 110px;
-  max-height: 320px;
-
-  resize: vertical;
-}
-
-.formInput:disabled,
-.textarea:disabled {
-  background-color: var(--color-background-gray-light);
-  opacity: var(--opacity-75);
-  cursor: not-allowed;
+/* El reset global pone width:100% a los div: en la fila de acciones cada control ocupa solo su contenido. */
+.categoryDialogFooter > .secondaryButton,
+.categoryDialogFooter > .submitAction {
+  flex: none;
+  width: auto;
 }
 
 .formError {
@@ -1131,9 +1105,7 @@
 .dangerButton:focus-visible,
 .iconButton:focus-visible,
 .clearSearch:focus-visible,
-.pageSizeSelect:focus-visible,
-.formInput:focus-visible,
-.textarea:focus-visible {
+.pageSizeSelect:focus-visible {
   outline: var(--border-width-md) solid var(--color-secondary-blue);
 
   outline-offset: var(--spacing-xs);
@@ -1306,13 +1278,14 @@
   .modalActions > .secondaryButton,
   .modalActions > .dangerButton,
   .submitAction,
-  .submitAction > button {
+  .submitAction > button,
+  .categoryDialogFooter > .secondaryButton,
+  .categoryDialogFooter > .submitAction {
     width: 100%;
   }
 
-  .formInput,
-  .textarea {
-    font-size: var(--font-size-base);
+  .categoryDialogBody {
+    padding: var(--spacing-xl);
   }
 }
 
@@ -1346,9 +1319,7 @@
   .iconButton,
   .searchField,
   .categoryAvatar,
-  .tableRow,
-  .formInput,
-  .textarea {
+  .tableRow {
     transition: none;
   }
 
@@ -1373,4 +1344,35 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+:where([data-dashboard-widget]) .categories { height: auto; overflow: visible; }
+:where([data-dashboard-widget]) .categories .pageHeader { padding: 0 0 var(--widget-padding); }
+:where([data-dashboard-widget]) .categories .content { padding: 0; }
+:where([data-dashboard-widget]) .catalogPanel { border: 0; border-radius: var(--widget-inset-radius); box-shadow: none; overflow: visible; }
+:where([data-dashboard-widget]) .tableContainer { flex: auto; }
+
+@container categories (width < 360px) {
+  :where([data-dashboard-widget]) .feedbackState {
+    padding-inline: 0;
+    overflow-wrap: anywhere;
+  }
+
+  :where([data-dashboard-widget]) .feedbackState > * {
+    max-width: 100%;
+  }
+
+  :where([data-dashboard-widget]) .catalogPanel > [role='tablist'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  :where([data-dashboard-widget]) .catalogPanel [role='tab'][aria-selected='true'] {
+    box-shadow: inset 0 -2px var(--color-primary-red);
+  }
+
+  :where([data-dashboard-widget]) .catalogPanel [role='tablist'] > span {
+    display: none;
+  }
 }

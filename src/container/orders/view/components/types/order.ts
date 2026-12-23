@@ -1,6 +1,47 @@
-import { PaymentMethod } from '../ViewOrder/order-payments'
 
 // types/order.ts
+type Amount = number | string | null
+
+export interface PaymentMethod {
+  name?: string | null
+  icon?: string | null
+  [key: string]: unknown
+}
+
+export type SummaryEffect = 'ADD' | 'SUBTRACT' | 'TOTAL' | 'INFO'
+export type TotalUnit = 'MONEY' | 'PERCENT'
+
+/** Fila del resumen (SaleSummaryRow) o de los totales antiguos de la venta. */
+export interface OrderTotalRow {
+  key?: string
+  name: string
+  value?: Amount
+  numericValue?: Amount
+  exactValue?: string | null
+  unit?: TotalUnit | null
+}
+
+export interface SaleCalculatedExtra { id: string, [key: string]: unknown }
+export interface SaleCalculatedLine { id: string, extras?: Array<SaleCalculatedExtra | null> | null, [key: string]: unknown }
+
+/** Lo que usa el detalle de la venta de `SaleFinancials` (status_order.gql). */
+export interface SaleFinancials {
+  source: string
+  valid: boolean
+  breakdownVerified: boolean
+  issues: string[]
+  currency?: string
+  netTotal?: Amount
+  payableTotal?: Amount
+  change?: Amount
+  tip?: Amount
+  delivery?: Amount
+  exact?: { netTotal?: string | null, payableTotal?: string | null, change?: string | null, tip?: string | null, delivery?: string | null } | null
+  persisted?: { netTotal?: Amount, change?: Amount, tip?: Amount, delivery?: Amount } | null
+  summary?: Array<(OrderTotalRow & { key: string, effect: SummaryEffect }) | null> | null
+  calculated?: { netTotal?: Amount, exact?: { netTotal?: string | null } | null, lines?: Array<SaleCalculatedLine | null> | null, warnings?: string[] | null } | null
+}
+
 export type Product = {
   pId: string
   pName: string
@@ -54,10 +95,11 @@ export type Order = {
   store: Store
   client: Client
   shoppingCarts: ShoppingCart[]
-  totals?: { name: string; value: number }[]
+  totals?: OrderTotalRow[]
   discount?: number
   __typename?: string
   statusOrder: { name: string, backgroundColor: string, color: string }
+  financials?: SaleFinancials | null
   settlement?: import('npm-pkg-hook').SaleSettlement | null
   paymentMethod: PaymentMethod
 }

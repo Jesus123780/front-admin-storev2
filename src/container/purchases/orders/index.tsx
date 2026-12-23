@@ -11,6 +11,7 @@ import {
 import {
   type JSX, useContext, useEffect, useRef, useState
 } from 'react'
+import { createPortal } from 'react-dom'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
@@ -164,7 +165,8 @@ export const PurchaseOrdersView = (): JSX.Element => {
     const result = order
       ? await mutations.updatePurchaseOrder(
           order.id,
-          input
+          input,
+          order.updatedAt
         )
       : await mutations.createPurchaseOrder(
           key,
@@ -198,7 +200,7 @@ export const PurchaseOrdersView = (): JSX.Element => {
     let result: { success: boolean, message: string | null } | undefined
     try {
       result = action === 'approve'
-        ? await mutations.approvePurchaseOrder(order.id)
+        ? await mutations.approvePurchaseOrder(order.id, order.updatedAt)
         : action === 'cancel'
           ? await mutations.cancelPurchaseOrder(
               order.id,
@@ -206,7 +208,8 @@ export const PurchaseOrdersView = (): JSX.Element => {
             )
           : await mutations.closePurchaseOrder(
               order.id,
-              reason.trim()
+              reason.trim(),
+              order.updatedAt
             )
     } catch {
       result = { success: false, message: 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.' }
@@ -288,274 +291,280 @@ export const PurchaseOrdersView = (): JSX.Element => {
           : <OrderListState model={model} onCreate={permissions.create && !mutations.saving ? create : undefined} />}
       </div>
 
-      {/* Creación y edición */}
+      {/* En <body>: el `container` de la página atrapa el `position: fixed` y el fondo no cubre la pantalla. */}
+      {typeof document !== 'undefined' && createPortal(
+        <div className={ui.dialogs}>
+          {/* Creación y edición */}
 
-      {editing && <PurchaseOrderForm
-        onClose={() => {
-          setEditing(null)
-          if (editing.prefill) {
-            if (catalogPrefillKey) {sessionStorage.removeItem(catalogPrefillKey)}
-            router.replace('/purchases/orders')
-          }
-        }}
-        onSubmit={save}
-        order={editing.order}
-        prefill={editing.prefill}
-        show
-        submitting={mutations.saving}
-      />}
+          {editing && <PurchaseOrderForm
+            onClose={() => {
+              setEditing(null)
+              if (editing.prefill) {
+                if (catalogPrefillKey) {sessionStorage.removeItem(catalogPrefillKey)}
+                router.replace('/purchases/orders')
+              }
+            }}
+            onSubmit={save}
+            order={editing.order}
+            prefill={editing.prefill}
+            show
+            submitting={mutations.saving}
+          />}
 
-      {/* Recepción de mercancía */}
+          {/* Recepción de mercancía */}
 
-      <ReceiveDialog
-        onClose={() => setReceiving(null)}
-        onUncertainOutcome={() => {
-          setVerifyingReceipt(true)
-          void Promise.allSettled([list.refetch(), model.counts.refetch()]).finally(() => setVerifyingReceipt(false))
-        }}
-        order={receiving}
-      />
+          <ReceiveDialog
+            onClose={() => setReceiving(null)}
+            onUncertainOutcome={() => {
+              setVerifyingReceipt(true)
+              void Promise.allSettled([list.refetch(), model.counts.refetch()]).finally(() => setVerifyingReceipt(false))
+            }}
+            order={receiving}
+          />
 
-      {/* Detalle de la orden */}
+          {/* Detalle de la orden */}
 
-      <AwesomeModal
-        btnCancel
-        btnConfirm={false}
-        cancel='Volver'
-        customHeight='auto'
-        header
-        onHide={closeDetail}
-        preventClose={mutations.saving}
-        padding={0}
-        show={detail !== null}
-        size={styles.dialog}
-        title={detail ? `Orden #${detail.number}` : ''}
-      >
-        {detail && (
-          <div className={`${styles.dialogBody} ${ui.detail}`}>
+          <AwesomeModal
+            btnCancel
+            btnConfirm={false}
+            cancel='Volver'
+            customHeight='auto'
+            header
+            onHide={closeDetail}
+            preventClose={mutations.saving}
+            padding={0}
+            show={detail !== null}
+            size={styles.dialog}
+            title={detail ? `Orden #${detail.number}` : ''}
+          >
+            {detail && (
+              <div className={`${styles.dialogBody} ${ui.detail}`}>
 
-            {/* Encabezado del detalle */}
+                {/* Encabezado del detalle */}
 
-            <div className={styles.detailHeader}>
-              <div className={`${styles.detailHeading} ${ui.heading}`}>
-                <Text
-                  size='xl'
-                  weight='bold'
-                >
-                  {detail.supplierName}
-                </Text>
+                <div className={styles.detailHeader}>
+                  <div className={`${styles.detailHeading} ${ui.heading}`}>
+                    <Text
+                      size='xl'
+                      weight='bold'
+                    >
+                      {detail.supplierName}
+                    </Text>
 
-                <Text color='gray-dark' size='sm'>
-                  Emitida el {mediumDate(detail.issueDate)}
-                </Text>
+                    <Text color='gray-dark' size='sm'>
+                      Emitida el {mediumDate(detail.issueDate)}
+                    </Text>
 
-                {detail.expectedDate && (
-                  <Text color='gray-dark' size='sm'>
-                    Entrega prevista el {mediumDate(detail.expectedDate)}
-                  </Text>
-                )}
-              </div>
+                    {detail.expectedDate && (
+                      <Text color='gray-dark' size='sm'>
+                        Entrega prevista el {mediumDate(detail.expectedDate)}
+                      </Text>
+                    )}
+                  </div>
 
-              <OrderTag full status={detail.status} />
-            </div>
-
-            <p className={styles.statusHelp}>
-              {ORDER_STATUS[detail.status].help}
-              {awaitingGoods(detail.status) && units && (
-                <strong> Recibido {formatNumber(units.received)} de {formatNumber(units.ordered)} {units.ordered === 1 ? 'unidad' : 'unidades'}. {units.remaining === 1 ? 'Falta' : 'Faltan'} {formatNumber(units.remaining)}.</strong>
-              )}
-            </p>
-            {detail.notes && <p className={ui.notes}>{detail.notes}</p>}
-            <div className={ui.related}>
-              <button
-                aria-expanded={view.history}
-                onClick={() => showDetail(detail.id, !view.history)}
-                type='button'
-              >
-                <Icon color='currentColor' icon='IconHistory' size={17} />
-                {view.history ? 'Ocultar historial' : 'Ver historial'}
-              </button>
-              {links.length > 0 && (
-                <details className={ui.documents}>
-                  <summary>
-                    <Icon color='currentColor' icon='IconBoxes' size={17} />
-                    Proveedor y documentos
-                    <Icon color='currentColor' icon='IconChevronDown' size={16} />
-                  </summary>
-                  <nav aria-label='Enlaces de la orden'>
-                    {links.map(link => (
-                      <Link href={link.href} key={link.key} prefetch={false}>
-                        <Icon color='currentColor' icon={link.icon} size={17} />
-                        {link.label}
-                      </Link>
-                    ))}
-                  </nav>
-                </details>
-              )}
-            </div>
-            {view.history && <OrderHistory canRead={permissions.receipts} order={detail} />}
-            <OrderLines order={detail} saving={mutations.saving} />
-
-            {/* Resumen financiero */}
-
-            <div className={styles.financialSummary}>
-              <div className={styles.summaryRow}>
-                <Text color='gray-dark'>
-                  Subtotal
-                </Text>
-
-                <span className={styles.numericValue}>
-                  {money(detail.subtotal)}
-                </span>
-              </div>
-
-              <div className={styles.summaryRow}>
-                <Text color='gray-dark'>
-                  Impuestos
-                </Text>
-
-                <span className={styles.numericValue}>
-                  {money(detail.tax)}
-                </span>
-              </div>
-
-              <div className={styles.summaryTotal}>
-                <Text weight='bold'>
-                  Total estimado
-                </Text>
-
-                <span className={styles.numericValue}>
-                  <Text size='xl' weight='bold'>
-                    {money(detail.total)}
-                  </Text>
-                </span>
-              </div>
-
-              <Text color='gray-dark' size='sm'>
-                Con los costos de la orden. El valor final lo define la factura del proveedor.
-              </Text>
-            </div>
-
-            {/* Motivo registrado */}
-
-            {detail.closeReason && (!view.history || !detail.closedAt) && (
-              <div className={styles.reasonContainer}>
-                <Text size='sm' weight='bold'>
-                  Motivo registrado
-                </Text>
-
-                <Text color='gray-dark'>
-                  {detail.closeReason}
-                </Text>
-              </div>
-            )}
-
-            {/* Confirmación de cancelar o cerrar: motivo obligatorio y consecuencia explícita */}
-
-            {ending && (
-              <div className={styles.endPanel} role='group' aria-label={END_ACTION_COPY[ending].title}>
-                <Text weight='bold'>{END_ACTION_COPY[ending].title}</Text>
-                <Text color='gray-dark' size='sm'>{END_ACTION_COPY[ending].consequence}</Text>
-                <label className={styles.field} htmlFor='purchase-order-reason'>
-                  <span>Motivo (obligatorio)</span>
-                  <input
-                    autoFocus
-                    className={styles.reason}
-                    disabled={mutations.saving}
-                    id='purchase-order-reason'
-                    maxLength={300}
-                    onChange={event => {
-                      setReason(event.target.value)
-                    }}
-                    placeholder={ending === 'cancel' ? 'Ej. El proveedor no tiene el producto' : 'Ej. El proveedor no enviará lo que falta'}
-                    value={reason}
-                  />
-                </label>
-                <div className={`${styles.actionsRow} ${styles.detailActions}`}>
-                  <Button
-                    disabled={mutations.saving}
-                    onClick={() => {
-                      restoreEndFocus.current = true
-                      setEnding(null)
-                      setReason('')
-                    }}
-                  >
-                    No, mantenerla
-                  </Button>
-                  <Button
-                    disabled={!reason.trim() || mutations.saving}
-                    onClick={() => {
-                      void act(ending, detail)
-                    }}
-                    primary
-                  >
-                    {mutations.saving ? 'Guardando…' : END_ACTION_COPY[ending].confirm}
-                  </Button>
+                  <OrderTag full status={detail.status} />
                 </div>
-              </div>
-            )}
 
-            {/* Acciones: una principal según el estado */}
-
-            {!ending && (
-              <div className={`${styles.actionsRow} ${styles.detailActions}`}>
-                {(canCancel || canClose) && (
+                <p className={styles.statusHelp}>
+                  {ORDER_STATUS[detail.status].help}
+                  {awaitingGoods(detail.status) && units && (
+                    <strong> Recibido {formatNumber(units.received)} de {formatNumber(units.ordered)} {units.ordered === 1 ? 'unidad' : 'unidades'}. {units.remaining === 1 ? 'Falta' : 'Faltan'} {formatNumber(units.remaining)}.</strong>
+                  )}
+                </p>
+                {detail.notes && <p className={ui.notes}>{detail.notes}</p>}
+                <div className={ui.related}>
                   <button
-                    className={styles.dangerLink}
-                    disabled={mutations.saving}
-                    ref={endTrigger}
-                    onClick={() => {
-                      setEnding(canCancel ? 'cancel' : 'close')
-                    }}
+                    aria-expanded={view.history}
+                    onClick={() => showDetail(detail.id, !view.history)}
                     type='button'
                   >
-                    {canCancel ? 'Cancelar orden' : 'Cerrar orden'}
+                    <Icon color='currentColor' icon='IconHistory' size={17} />
+                    {view.history ? 'Ocultar historial' : 'Ver historial'}
                   </button>
+                  {links.length > 0 && (
+                    <details className={ui.documents}>
+                      <summary>
+                        <Icon color='currentColor' icon='IconBoxes' size={17} />
+                        Proveedor y documentos
+                        <Icon color='currentColor' icon='IconChevronDown' size={16} />
+                      </summary>
+                      <nav aria-label='Enlaces de la orden'>
+                        {links.map(link => (
+                          <Link href={link.href} key={link.key} prefetch={false}>
+                            <Icon color='currentColor' icon={link.icon} size={17} />
+                            {link.label}
+                          </Link>
+                        ))}
+                      </nav>
+                    </details>
+                  )}
+                </div>
+                {view.history && <OrderHistory canRead={permissions.receipts} order={detail} />}
+                <OrderLines order={detail} saving={mutations.saving} />
+
+                {/* Resumen financiero */}
+
+                <div className={styles.financialSummary}>
+                  <div className={styles.summaryRow}>
+                    <Text color='gray-dark'>
+                      Subtotal
+                    </Text>
+
+                    <span className={styles.numericValue}>
+                      {money(detail.subtotal)}
+                    </span>
+                  </div>
+
+                  <div className={styles.summaryRow}>
+                    <Text color='gray-dark'>
+                      Impuestos
+                    </Text>
+
+                    <span className={styles.numericValue}>
+                      {money(detail.tax)}
+                    </span>
+                  </div>
+
+                  <div className={styles.summaryTotal}>
+                    <Text weight='bold'>
+                      Total estimado
+                    </Text>
+
+                    <span className={styles.numericValue}>
+                      <Text size='xl' weight='bold'>
+                        {money(detail.total)}
+                      </Text>
+                    </span>
+                  </div>
+
+                  <Text color='gray-dark' size='sm'>
+                    Con los costos de la orden. El valor final lo define la factura del proveedor.
+                  </Text>
+                </div>
+
+                {/* Motivo registrado */}
+
+                {detail.closeReason && (!view.history || !detail.closedAt) && (
+                  <div className={styles.reasonContainer}>
+                    <Text size='sm' weight='bold'>
+                      Motivo registrado
+                    </Text>
+
+                    <Text color='gray-dark'>
+                      {detail.closeReason}
+                    </Text>
+                  </div>
                 )}
 
-                {detail.status === 'DRAFT' &&
-                  permissions.edit && (
-                    <Button
-                      disabled={mutations.saving}
-                      onClick={() => {
-                        setEditing({ order: detail })
-                        closeDetail()
-                      }}
-                    >
-                      Editar
-                    </Button>
-                  )}
+                {/* Confirmación de cancelar o cerrar: motivo obligatorio y consecuencia explícita */}
 
-                {awaitingGoods(detail.status) && !!units?.remaining && permissions.receive && (
-                    <Button
-                      primary
-                      disabled={mutations.saving || verifyingReceipt}
-                      onClick={() => {
-                        setReceiving(detail)
-                        closeDetail()
-                      }}
-                    >
-                      {detail.status === 'PARTIALLY_RECEIVED' ? 'Completar recepción' : 'Recibir mercancía'}
-                    </Button>
-                  )}
+                {ending && (
+                  <div className={styles.endPanel} role='group' aria-label={END_ACTION_COPY[ending].title}>
+                    <Text weight='bold'>{END_ACTION_COPY[ending].title}</Text>
+                    <Text color='gray-dark' size='sm'>{END_ACTION_COPY[ending].consequence}</Text>
+                    <label className={styles.field} htmlFor='purchase-order-reason'>
+                      <span>Motivo (obligatorio)</span>
+                      <input
+                        autoFocus
+                        className={styles.reason}
+                        disabled={mutations.saving}
+                        id='purchase-order-reason'
+                        maxLength={300}
+                        onChange={event => {
+                          setReason(event.target.value)
+                        }}
+                        placeholder={ending === 'cancel' ? 'Ej. El proveedor no tiene el producto' : 'Ej. El proveedor no enviará lo que falta'}
+                        value={reason}
+                      />
+                    </label>
+                    <div className={`${styles.actionsRow} ${styles.detailActions}`}>
+                      <Button
+                        disabled={mutations.saving}
+                        onClick={() => {
+                          restoreEndFocus.current = true
+                          setEnding(null)
+                          setReason('')
+                        }}
+                      >
+                        No, mantenerla
+                      </Button>
+                      <Button
+                        disabled={!reason.trim() || mutations.saving}
+                        onClick={() => {
+                          void act(ending, detail)
+                        }}
+                        primary
+                      >
+                        {mutations.saving ? 'Guardando…' : END_ACTION_COPY[ending].confirm}
+                      </Button>
+                    </div>
+                  </div>
+                )}
 
-                {detail.status === 'DRAFT' &&
-                  permissions.approve && (
-                    <Button
-                      primary
-                      disabled={mutations.saving}
-                      onClick={() => {
-                        void act('approve', detail)
-                      }}
-                    >
-                      {mutations.saving ? 'Aprobando…' : 'Aprobar orden'}
-                    </Button>
-                  )}
+                {/* Acciones: una principal según el estado */}
+
+                {!ending && (
+                  <div className={`${styles.actionsRow} ${styles.detailActions}`}>
+                    {(canCancel || canClose) && (
+                      <button
+                        className={styles.dangerLink}
+                        disabled={mutations.saving}
+                        ref={endTrigger}
+                        onClick={() => {
+                          setEnding(canCancel ? 'cancel' : 'close')
+                        }}
+                        type='button'
+                      >
+                        {canCancel ? 'Cancelar orden' : 'Cerrar orden'}
+                      </button>
+                    )}
+
+                    {detail.status === 'DRAFT' &&
+                      permissions.edit && (
+                        <Button
+                          disabled={mutations.saving}
+                          onClick={() => {
+                            setEditing({ order: detail })
+                            closeDetail()
+                          }}
+                        >
+                          Editar
+                        </Button>
+                      )}
+
+                    {awaitingGoods(detail.status) && !!units?.remaining && permissions.receive && (
+                        <Button
+                          primary
+                          disabled={mutations.saving || verifyingReceipt}
+                          onClick={() => {
+                            setReceiving(detail)
+                            closeDetail()
+                          }}
+                        >
+                          {detail.status === 'PARTIALLY_RECEIVED' ? 'Completar recepción' : 'Recibir mercancía'}
+                        </Button>
+                      )}
+
+                    {detail.status === 'DRAFT' &&
+                      permissions.approve && (
+                        <Button
+                          primary
+                          disabled={mutations.saving}
+                          onClick={() => {
+                            void act('approve', detail)
+                          }}
+                        >
+                          {mutations.saving ? 'Aprobando…' : 'Aprobar orden'}
+                        </Button>
+                      )}
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        )}
-      </AwesomeModal>
+          </AwesomeModal>
+        </div>,
+        document.body
+      )}
     </section>
   )
 }

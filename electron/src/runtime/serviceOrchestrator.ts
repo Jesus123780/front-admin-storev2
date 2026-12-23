@@ -40,7 +40,7 @@ export interface OrchestratorDeps {
   startLan?: typeof startLanGateway
   whatsapp?: {
     handleRequest: StartNextOptions['handleLocalRequest']
-    backendEnv: (frontendPort: number) => NodeJS.ProcessEnv
+    backendEnv: (frontendPort: number) => Record<string, string>
   }
   startNext?: (options: StartNextOptions) => Promise<NextServerHandle>
   startBackend?: (options: StartBackendOptions) => Promise<BackendHandle>

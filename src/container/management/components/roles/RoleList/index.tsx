@@ -410,6 +410,7 @@ export const ListRoles = ({
               selectableIds.length === 0
             }
             id={`${checkboxId}-all`}
+            indeterminate={partiallySelected}
             name={`${checkboxId}-all`}
             onChange={handleSelectAll}
           />
@@ -960,7 +961,11 @@ export const ListRoles = ({
                     ? 'rol seleccionado'
                     : 'roles seleccionados'
                 }`
-              : `${roles.length} registros en esta página`}
+              : `${roles.length} ${
+                  roles.length === 1
+                    ? 'registro'
+                    : 'registros'
+                } en esta página`}
           </p>
         </div>
 

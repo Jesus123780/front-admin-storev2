@@ -1,7 +1,7 @@
-import { getDateFormatter } from 'npm-pkg-hook'
+import { getDateFormatter, toDate } from 'npm-pkg-hook'
 import type { StatusTone } from 'pkg-components'
 
-import type { ReportJobStatus } from './reports.types'
+import type { ReportJob, ReportJobStatus } from './reports.types'
 
 /** Label and tone of a report job status, rendered with the shared `StatusTag`. */
 export interface StatusVisual {
@@ -22,7 +22,7 @@ export const statusVisual = (status: ReportJobStatus): StatusVisual => {
     case 'PROCESSING':
       return { name: 'Procesando', tone: 'progress' }
     case 'COMPLETED':
-      return { name: 'Completado', tone: 'success' }
+      return { name: 'Generado', tone: 'success' }
     case 'FAILED':
       return { name: 'Fallido', tone: 'failed' }
     case 'CANCELLED':
@@ -55,7 +55,11 @@ export const toYMD = (date: Date): string => {
  * @returns A short, human-readable date-time, or an em dash when missing.
  */
 export const formatDateTime = (iso?: string | null): string =>
-  getDateFormatter().formatDateTime(iso, { fallback: '—' })
+  getDateFormatter().formatDateIntl(iso, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }, { fallback: '—' })
+
+/** Day, short month and time, for secondary hints inside narrow table cells. */
+export const formatShortDateTime = (iso?: string | null): string =>
+  getDateFormatter().formatDateIntl(iso, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }, { fallback: '—' })
 
 /**
  * Formats a duration in milliseconds into a compact human string.
@@ -64,10 +68,44 @@ export const formatDateTime = (iso?: string | null): string =>
  * @returns A compact duration (e.g. `3s`, `1m 20s`), or an em dash.
  */
 export const formatDuration = (ms?: number | null): string => {
-  if (!ms || ms <= 0) {return '—'}
+  if (ms == null || !Number.isFinite(ms) || ms < 0) {return '—'}
   const totalSeconds = Math.round(ms / 1000)
-  if (totalSeconds < 60) {return `${totalSeconds}s`}
+  if (totalSeconds < 60) {return `${totalSeconds} s`}
   const minutes = Math.floor(totalSeconds / 60)
   const seconds = totalSeconds % 60
-  return `${minutes}m ${seconds}s`
+  return `${minutes} min ${seconds} s`
+}
+
+/** Civil dates in the report payload must not shift through the browser timezone. */
+export const formatReportPeriod = (start: string, end: string): string => {
+  const formatter = new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  const from = new Date(`${start}T00:00:00Z`)
+  const to = new Date(`${end}T00:00:00Z`)
+  return Number.isFinite(from.getTime()) && Number.isFinite(to.getTime()) && from <= to
+    ? formatter.formatRange(from, to)
+    : `${start} – ${end}`
+}
+
+export const reportStatus = (job: ReportJob, now: number): ReportJobStatus => {
+  const expiry = toDate(job.expiresAt)
+  return job.status === 'COMPLETED' && expiry && expiry.getTime() <= now ? 'EXPIRED' : job.status
+}
+
+export const isDownloadable = (job: ReportJob, now: number): boolean => reportStatus(job, now) === 'COMPLETED' && Boolean(job.fileName)
+
+/**
+ * Earliest future expiry among downloadable jobs.
+ *
+ * @param jobs - Recent jobs.
+ * @param now - Current epoch milliseconds.
+ * @returns Epoch milliseconds of the next expiry, or null when none is pending.
+ */
+export const nextExpiry = (jobs: ReportJob[], now: number): number | null => {
+  let next: number | null = null
+  for (const job of jobs) {
+    if (!isDownloadable(job, now)) continue
+    const time = toDate(job.expiresAt)?.getTime()
+    if (time !== undefined && Number.isFinite(time) && (next === null || time < next)) next = time
+  }
+  return next
 }

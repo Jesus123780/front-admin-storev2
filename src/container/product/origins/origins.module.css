@@ -1,0 +1,167 @@
+.root {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+}
+
+.header,
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.bar span {
+  flex-basis: 0;
+  min-width: 4px;
+}
+
+.bar span,
+.dot {
+  background: var(--trend-slate, #4a5568);
+}
+
+.bar span[data-group='own'],
+.dot[data-group='own'] {
+  background: var(--trend-green, #3d9a66);
+}
+
+.bar span[data-group='supplier'],
+.dot[data-group='supplier'] {
+  background: var(--trend-blue, #2f6fde);
+}
+
+.groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  color: var(--color-text-gray-dark);
+  font-size: var(--font-size-sm);
+  list-style: none;
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.lots {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-neutral-gray);
+}
+
+.lot[data-empty='true'] {
+  opacity: 0.65;
+}
+
+.lotInfo {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lotUnits {
+  display: grid;
+  justify-items: end;
+  align-content: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.tags,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.actions {
+  grid-column: 1 / -1;
+}
+
+.link {
+  justify-self: start;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link:focus-visible {
+  outline: 2px solid currentcolor;
+  outline-offset: 2px;
+}
+
+.dialog {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.report {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 16px 24px;
+}
+
+.period {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sale {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--color-neutral-gray);
+  border-radius: 12px;
+}
+
+.number {
+  display: block;
+  width: 100%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* El reset global da ancho completo a los hijos: aquí van en la misma línea. */
+.header > *,
+.groups li,
+.actions > *,
+.tags > *,
+.period > * {
+  width: auto;
+}

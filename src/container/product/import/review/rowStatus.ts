@@ -45,6 +45,8 @@ const ISSUE_STEP: Readonly<Record<string, number>> = {
   // D-01: impuesto de la línea de compra (espejo de DEFERRED_ISSUES del backend).
   PURCHASE_TAX_REQUIRED: STOCK_STEP,
   PURCHASE_TAX_UNKNOWN: STOCK_STEP,
+  PURCHASE_TAX_INVALID: STOCK_STEP,
+  PURCHASE_DESTINATION_REQUIRED: STOCK_STEP,
   COST_INCLUDES_TAX_INVALID: STOCK_STEP
 }
 
@@ -65,6 +67,8 @@ const LATER_TEXT: Readonly<Record<string, string>> = {
   TAX_UNKNOWN: 'Elegirás el impuesto en el paso de inventario',
   PURCHASE_TAX_REQUIRED: 'Indicarás el IVA de compra de la factura en el paso de inventario',
   PURCHASE_TAX_UNKNOWN: 'Elegirás el IVA de compra en el paso de inventario',
+  PURCHASE_TAX_INVALID: 'Corregirás el IVA de compra en el paso de inventario',
+  PURCHASE_DESTINATION_REQUIRED: 'Indicarás si lo vendes con IVA en el paso de inventario',
   COST_INCLUDES_TAX_INVALID: 'Indicarás si el costo incluye IVA en el paso de inventario'
 }
 
@@ -74,8 +78,12 @@ export const laterStepOf = (issue: ProductImportIssue): number | null =>
 
 export const laterText = (issue: ProductImportIssue): string => LATER_TEXT[issue.code] ?? issue.message
 
-/** Una coincidencia dudosa se decide en este paso: es lo único «por decidir» que impide continuar. */
-export const needsMatch = (row: ProductImportRow): boolean => row.kind === 'AMBIGUOUS' || row.matches.length > 1
+/** Preguntas del servidor sobre un producto que ya existe (evaluate-row.ts): se responden en este paso. */
+export const EXISTING_STOCK = 'EXISTING_STOCK_DECISION'
+export const EXISTING_PRICE = 'EXISTING_PRICE_DECISION'
+
+/** La fila ofrece elegir a qué producto corresponde; en las ya marcadas como nuevas, para poder rectificar. */
+export const needsMatch = (row: ProductImportRow): boolean => row.kind === 'AMBIGUOUS' || (row.kind === 'NEW' && row.matches.length > 0)
 export const isExistingRow = (row: ProductImportRow): boolean => row.kind === 'EXISTING' || (row.action === 'UPDATE' && Boolean(row.matchProductId))
 
 export interface RowStatus {
@@ -88,6 +96,8 @@ export interface RowStatus {
   field: EditableField | null
 }
 
+const DUPLICATE_NAME = 'DUPLICATE_NAME_IN_FILE'
+
 /** Clasifica una fila para la revisión sin repetir la lógica del servidor: se apoya en su estado y en el nivel de cada incidencia. */
 export const rowStatus = (row: ProductImportRow): RowStatus => {
   if (row.state === 'SKIPPED') {return { validation: 'skipped', label: 'Omitido', tone: 'expired', reason: 'No se importará', field: null }}
@@ -98,8 +108,12 @@ export const rowStatus = (row: ProductImportRow): RowStatus => {
   }
   if (row.state === 'NEEDS_DECISION') {
     if (row.kind === 'AMBIGUOUS') {return { validation: 'decide', label: 'Por decidir', tone: 'pending', reason: 'Elige si es un producto de tu catálogo o uno nuevo', field: null }}
+    const existing = row.issues.find(issue => issue.code === EXISTING_STOCK) ?? row.issues.find(issue => issue.code === EXISTING_PRICE)
+    if (existing) {return { validation: 'decide', label: 'Por decidir', tone: 'pending', reason: existing.message, field: null }}
     const here = row.issues.find(issue => issue.level === 'WARNING' && laterStepOf(issue) === null && issue.code !== 'COST_ABOVE_PRICE' && issue.code !== 'COST_ZERO')
     const later = row.issues.find(issue => laterStepOf(issue) !== null)
+    // No bloquea, pero solo se puede resolver aquí: que no lo tape lo que se completa en otro paso.
+    if (later && here?.code === DUPLICATE_NAME) {return { validation: 'warning', label: 'Revisar', tone: 'review', reason: `Nombre repetido: ${here.message}`, field: null }}
     if (here && !later) {return { validation: 'decide', label: 'Por decidir', tone: 'pending', reason: here.message, field: null }}
     return { validation: 'later', label: 'Pendiente', tone: 'submitted', reason: later ? laterText(later) : 'Se completa en un paso posterior', field: null }
   }
@@ -112,5 +126,5 @@ export const KIND_LABEL: Readonly<Record<ProductImportRowKind, string>> = {
   NEW: 'Nuevo',
   EXISTING: 'Existente',
   DUPLICATE_IN_FILE: 'Duplicado',
-  AMBIGUOUS: 'Coincidencia dudosa'
+  AMBIGUOUS: '¿Ya tienes este producto?'
 }

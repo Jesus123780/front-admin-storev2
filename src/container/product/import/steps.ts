@@ -17,11 +17,11 @@ export interface WizardStep {
 /** Orden y textos del asistente. */
 export const WIZARD_STEPS: readonly WizardStep[] = [
   { id: 'file', number: '01', icon: 'IconExcel', title: 'Importar archivo', description: 'Descargar plantilla, cargar Excel o CSV y asociar columnas' },
-  { id: 'review', number: '02', icon: 'IconSearch', title: 'Revisar productos', description: 'Detectar coincidencias, duplicados y errores' },
-  { id: 'catalog', number: '03', icon: 'IconLink', title: 'Categorías y proveedores', description: 'Resolver relaciones y crear registros faltantes' },
+  { id: 'review', number: '02', icon: 'IconSearch', title: 'Revisar productos', description: 'Revisa y corrige tu lista' },
+  { id: 'catalog', number: '03', icon: 'IconLink', title: 'Categorías y proveedores', description: 'Crea las categorías y proveedores que faltan' },
   { id: 'stock', number: '04', icon: 'IconInventory', title: 'Inventario e impuestos', description: 'Cómo entra la mercancía, facturas de compra e impuestos de cada producto' },
-  { id: 'profit', number: '05', icon: 'IconSales', title: 'Análisis financiero', description: 'Revisar inversión, utilidad potencial y rentabilidad antes de confirmar' },
-  { id: 'process', number: '06', icon: 'IconSuccess', title: 'Importar productos', description: 'Procesamiento, seguimiento, notificaciones y reporte final' }
+  { id: 'profit', number: '05', icon: 'IconSales', title: 'Análisis financiero', description: 'Mira cuánto inviertes y cuánto puedes ganar antes de confirmar' },
+  { id: 'process', number: '06', icon: 'IconSuccess', title: 'Importar productos', description: 'Confirma y guarda los productos' }
 ]
 
 export const REVIEW_STEP = 1
@@ -45,6 +45,8 @@ export interface WizardStepProps {
   blockedRows: number | null
   /** Filas que esperan una decisión que se toma en ese paso; null mientras se consulta. */
   decisionRows: number | null
+  /** Paso 2: productos del catálogo con preguntas sin responder (cantidad o precio). */
+  existingRows?: number | null
   onBack: () => void
   onNext: () => void
   /** Deja el asistente listo para otro archivo sin tocar el trabajo actual. */
@@ -69,7 +71,7 @@ export const EMPTY_SNAPSHOT: WizardSnapshot = {
   jobId: null, idempotencyKey: null, step: 0, fileName: null, rowCount: 0, headers: [], preview: [], mapping: []
 }
 
-const FIELD_KEYS: readonly ProductImportFieldKey[] = ['name', 'barcode', 'sku', 'category', 'salePrice', 'unitCost', 'quantity', 'supplier', 'supplierSku', 'taxCode']
+const FIELD_KEYS: readonly ProductImportFieldKey[] = ['name', 'barcode', 'sku', 'category', 'salePrice', 'unitCost', 'quantity', 'supplier', 'supplierSku', 'taxCode', 'purchaseTaxCode', 'costIncludesTax', 'supplyType']
 const MAX_COLUMNS = 100
 const MAX_CELL = 80
 const storageKey = (scope: string) => `product-import-wizard:${scope}`

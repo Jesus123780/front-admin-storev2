@@ -4,7 +4,7 @@ import { gql, useQuery } from '@apollo/client'
 import Link from 'next/link'
 import { getDateFormatter } from 'npm-pkg-hook'
 import {
- AlertInfo, Button, Icon, Skeleton, Tag, Text
+ ActivityTimeline, type ActivityTimelineItem, AlertInfo, Button, Icon, Skeleton, Text
 } from 'pkg-components'
 import React, {
  useMemo, useRef, useState 
@@ -56,28 +56,16 @@ interface Variables {
 }
 
 const PAGE_SIZE = 20
-const TAGS = {
-  EMPLOYEE_INVITED: ['Invitación creada', 'primary'],
-  EMPLOYEE_INVITATION_RESENT: ['Invitación reenviada', 'primary'],
-  EMPLOYEE_INVITATION_REVOKED: ['Invitación cancelada', 'error'],
-  EMPLOYEE_INVITATION_ACCEPTED: ['Invitación aceptada', 'success'],
-  EMPLOYEE_ROLE_CHANGED: ['Cambio de rol', 'primary'],
-  EMPLOYEE_SUSPENDED: ['Acceso suspendido', 'warning'],
-  EMPLOYEE_REACTIVATED: ['Acceso reactivado', 'success'],
-  EMPLOYEE_REMOVED: ['Empleado eliminado', 'error'],
-  STORE_OWNERSHIP_TRANSFERRED: ['Transferencia de propiedad', 'primary']
-} as const
-
 type Part = string | { text: string }
 const emphasis = (text: string): Part => ({ text })
 const value = (input: unknown): string => typeof input === 'string' ? input.trim() : ''
 
-function description(item: ActivityItem): Part[] {
+function description(item: ActivityItem, includeFailure = true): Part[] {
   const actor = emphasis(value(item.actorName) || value(item.actorEmail) || 'Alguien')
   const employee = emphasis(value(item.employeeName) || value(item.employeeEmail) || 'un empleado')
   const d = item.details ?? {}
   const via = d.channel === 'WHATSAPP' ? ' por WhatsApp' : d.channel === 'EMAIL' ? ' por correo' : ''
-  const delivery = d.delivery === 'FAILED' ? ' (el envío falló)' : ''
+  const delivery = includeFailure && d.delivery === 'FAILED' ? ' (el envío falló)' : ''
 
   switch (item.type) {
     case 'EMPLOYEE_INVITED': {
@@ -126,16 +114,18 @@ export const describeActivity = (item: ActivityItem): string =>
 
 type Category = 'invitations' | 'access' | 'roles' | 'other'
 
-const EVENT_META: Record<string, { icon: string, category: Category }> = {
-  EMPLOYEE_INVITED: { icon: 'IconPlusUser', category: 'invitations' },
-  EMPLOYEE_INVITATION_RESENT: { icon: 'IconSendMessage', category: 'invitations' },
-  EMPLOYEE_INVITATION_REVOKED: { icon: 'IconCancel', category: 'invitations' },
-  EMPLOYEE_INVITATION_ACCEPTED: { icon: 'IconSuccess', category: 'invitations' },
-  EMPLOYEE_ROLE_CHANGED: { icon: 'IconShield', category: 'roles' },
-  EMPLOYEE_SUSPENDED: { icon: 'IconLock', category: 'access' },
-  EMPLOYEE_REACTIVATED: { icon: 'IconReload', category: 'access' },
-  EMPLOYEE_REMOVED: { icon: 'IconDelete', category: 'access' },
-  STORE_OWNERSHIP_TRANSFERRED: { icon: 'IconStore', category: 'roles' }
+type EventMeta = Pick<ActivityTimelineItem, 'icon' | 'tone'> & { category: Category, label: string }
+
+const EVENT_META: Record<string, EventMeta> = {
+  EMPLOYEE_INVITED: { label: 'Invitación creada', icon: 'IconPlusUser', tone: 'progress', category: 'invitations' },
+  EMPLOYEE_INVITATION_RESENT: { label: 'Invitación reenviada', icon: 'IconSendMessage', tone: 'submitted', category: 'invitations' },
+  EMPLOYEE_INVITATION_REVOKED: { label: 'Invitación cancelada', icon: 'IconCancel', tone: 'expired', category: 'invitations' },
+  EMPLOYEE_INVITATION_ACCEPTED: { label: 'Invitación aceptada', icon: 'IconSuccess', tone: 'success', category: 'invitations' },
+  EMPLOYEE_ROLE_CHANGED: { label: 'Cambio de rol', icon: 'IconShield', tone: 'progress', category: 'roles' },
+  EMPLOYEE_SUSPENDED: { label: 'Acceso suspendido', icon: 'IconLock', tone: 'review', category: 'access' },
+  EMPLOYEE_REACTIVATED: { label: 'Acceso reactivado', icon: 'IconReload', tone: 'success', category: 'access' },
+  EMPLOYEE_REMOVED: { label: 'Empleado eliminado', icon: 'IconDelete', tone: 'failed', category: 'access' },
+  STORE_OWNERSHIP_TRANSFERRED: { label: 'Transferencia de propiedad', icon: 'IconStore', tone: 'submitted', category: 'roles' }
 }
 
 const CATEGORIES: ReadonlyArray<{ id: Category | 'all', label: string, icon: string }> = [
@@ -145,7 +135,7 @@ const CATEGORIES: ReadonlyArray<{ id: Category | 'all', label: string, icon: str
   { id: 'roles', label: 'Roles', icon: 'IconShield' }
 ]
 
-const metaOf = (type: string) => EVENT_META[type] ?? { icon: 'IconActivity', category: 'other' as const }
+const metaOf = (type: string): EventMeta => EVENT_META[type] ?? { label: 'Actividad registrada', icon: 'IconActivity', tone: 'expired', category: 'other' }
 
 /* Dates follow the store settings (Configuración → formato de fechas): locale and timezone. */
 
@@ -185,17 +175,12 @@ function dayLabel(iso: string, now = Date.now()): string {
   return label.charAt(0).toLocaleUpperCase() + label.slice(1)
 }
 
-/** Extra facts that the sentence only hints at, as tags. */
-function detailTags(item: ActivityItem): Array<{ label: string, tone: 'primary' | 'success' | 'error' | 'warning' | 'gray', icon: string }> {
-  const d = item.details ?? {}
-  const tags: Array<{ label: string, tone: 'primary' | 'success' | 'error' | 'warning' | 'gray', icon: string }> = []
-  if (d.channel === 'WHATSAPP') {tags.push({ label: 'WhatsApp', tone: 'success', icon: 'IconWhatsApp' })}
-  if (d.channel === 'EMAIL') {tags.push({ label: 'Correo', tone: 'gray', icon: 'IconEmail' })}
-  if (d.delivery === 'FAILED') {tags.push({ label: 'Envío fallido', tone: 'error', icon: 'IconError' })}
-  if (d.delivery === 'SENT') {tags.push({ label: 'Entregado', tone: 'success', icon: 'IconMiniCheck' })}
-  if (d.method === 'link') {tags.push({ label: 'Con enlace', tone: 'gray', icon: 'IconLink' })}
-  if (d.method === 'session') {tags.push({ label: 'Desde su cuenta', tone: 'gray', icon: 'IconUser' })}
-  return tags
+export function HistoryTime({ at }: { at?: string | null }) {
+  if (!at || !Number.isFinite(Date.parse(at))) {return <span>Fecha no disponible</span>}
+  return <span className={styles.date}>
+    <span>{relativeTime(at)}</span>
+    <time dateTime={at}>{formatDateTime(at)}</time>
+  </span>
 }
 
 interface PersonLinkProps {
@@ -222,7 +207,7 @@ function DescriptionLine({ item }: { item: ActivityItem }) {
   let employeeUsed = false
   return (
     <>
-      {description(item).map((part, index) => {
+      {description(item, false).map((part, index) => {
         if (typeof part === 'string') {return part}
         if (!actorUsed && part.text === actorText && item.type !== 'EMPLOYEE_INVITATION_ACCEPTED') {
           actorUsed = true
@@ -243,52 +228,34 @@ function DescriptionLine({ item }: { item: ActivityItem }) {
   )
 }
 
-function ActivityRow({ item, onFocusEmployee }: { item: ActivityItem, onFocusEmployee?: (eId: string, name: string) => void }) {
-  const [label, tone] = Object.prototype.hasOwnProperty.call(TAGS, item.type)
-    ? TAGS[item.type as keyof typeof TAGS]
-    : ['Actividad registrada', 'gray'] as const
-  const validDate = Number.isFinite(Date.parse(item.at))
-  const meta = metaOf(item.type)
-  const tags = detailTags(item)
+function timelineItem(item: ActivityItem, onFocusEmployee?: HistoryProps['onFocusEmployee']): ActivityTimelineItem {
+  const { label, icon, tone } = metaOf(item.type)
   const employeeName = value(item.employeeName) || value(item.employeeEmail)
-
-  return (
-    <li className={styles.item} data-tone={tone}>
-      <span aria-hidden='true' className={styles.event_icon}>
-        <Icon color='currentColor' icon={meta.icon} size={16} />
-      </span>
-      <div className={styles.event_body}>
-        <div className={styles.meta}>
-          <Tag backgroundColor={tone} className={styles.tag} color={tone} label={label}
-            rounded='full' size='xs' textTransform='none' variant='soft' />
-          <Text as='span' className={styles.date} color='gray-dark' size='xs'>
-            {validDate
-              ? <><span className={styles.relative}>{relativeTime(item.at)}</span>
-                <time dateTime={item.at}>{formatDateTime(item.at)}</time></>
-              : 'Fecha no disponible'}
-          </Text>
-        </div>
-        <Text as='p' breakWord className={styles.description} lineHeight='normal' size='sm'>
-          <DescriptionLine item={item} />
-        </Text>
-        {(tags.length > 0 || (onFocusEmployee && item.eId && employeeName)) && (
-          <div className={styles.details}>
-            {tags.map(tag => (
-              <span className={styles.detail_tag} data-tone={tag.tone} key={tag.label}>
-                <Icon color='currentColor' icon={tag.icon} size={12} />{tag.label}
-              </span>
-            ))}
-            {onFocusEmployee && item.eId && employeeName && (
-              <button className={`${styles.inline_link} ${styles.row_action}`} type='button'
-                onClick={() => onFocusEmployee(item.eId as string, employeeName)}>
-                <Icon color='currentColor' icon='IconHistory' size={12} />Ver historial de {employeeName}
-              </button>
-            )}
-          </div>
+  const id = item.eId
+  const delivery = item.details?.delivery
+  return {
+    id: item.id,
+    icon,
+    tone,
+    title: label,
+    meta: <span className={styles.event_body}>
+      <span className={styles.description}><DescriptionLine item={item} /></span>
+      <span className={styles.event_meta}>
+        <HistoryTime at={item.at} />
+        {(delivery === 'SENT' || delivery === 'FAILED') && (
+          <span className={styles.delivery} data-failed={delivery === 'FAILED'}>
+            <Icon color='currentColor' icon={delivery === 'FAILED' ? 'IconError' : 'IconMiniCheck'} size={14} />
+            {delivery === 'FAILED' ? 'Envío fallido' : 'Mensaje enviado'}
+          </span>
         )}
-      </div>
-    </li>
-  )
+      </span>
+    </span>,
+    action: onFocusEmployee && id && employeeName ? (
+      <button className={styles.inline_link} type='button' onClick={() => onFocusEmployee(id, employeeName)}>
+        <Icon color='currentColor' icon='IconHistory' size={14} />Ver historial de {employeeName}
+      </button>
+    ) : undefined
+  }
 }
 
 function mergePage(previous: ActivityResult, incoming: ActivityResult): ActivityResult {
@@ -405,12 +372,12 @@ function EmployeeActivityHistory({ eId, performedBy, onFocusEmployee }: HistoryP
       <div className={styles.summary}>
         <div className={styles.stat}>
           <Icon color='currentColor' icon='IconActivity' size={16} />
-          <span><strong>{result?.total ?? items.length}</strong> cambios</span>
+          <span><strong>{result?.total ?? items.length}</strong> {result?.total === 1 ? 'cambio' : 'cambios'}</span>
         </div>
-        <div className={styles.stat}>
+        {(!eId || performedBy || people > 1) && <div className={styles.stat}>
           <Icon color='currentColor' icon='IconUser' size={16} />
           <span><strong>{people}</strong> {people === 1 ? 'empleado' : 'empleados'}</span>
-        </div>
+        </div>}
         {latest && (
           <div className={styles.stat}>
             <Icon color='currentColor' icon='time' size={16} />
@@ -438,9 +405,7 @@ function EmployeeActivityHistory({ eId, performedBy, onFocusEmployee }: HistoryP
               {dayLabel(group[0].at)}
               <span className={styles.day_count}>{group.length}</span>
             </h4>
-            <ol aria-label='Historial de cambios' className={styles.list} role='list'>
-              {group.map(entry => <ActivityRow item={entry} key={entry.id} onFocusEmployee={onFocusEmployee} />)}
-            </ol>
+            <ActivityTimeline items={group.map(entry => timelineItem(entry, onFocusEmployee))} label='Historial de cambios' />
           </section>
         ))}
         {!groups.length && <p className={styles.empty_filter}>No hay cambios de este tipo en los registros cargados.</p>}

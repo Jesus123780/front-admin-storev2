@@ -163,6 +163,7 @@ export const CreditNoteForm = ({ invoice, today, onCancel, onDone, onSaving }: C
         )}
       </div>
       <footer className={`${layout.footer} ${styles.actions}`}>
+        {!settled && <p role='note'>Una nota crédito no se puede editar ni anular después de registrarla, y la factura tampoco se podrá anular. Revisa el número, los productos y el total.</p>}
         {exceeds ? (
           <p className={layout.error} role='alert'>
             La nota supera el saldo de <NumberFormat value={invoice.balance} />. Revisa las cantidades y los valores.

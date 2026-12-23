@@ -1,6 +1,8 @@
 'use client'
 import { mapProductLines } from 'npm-pkg-hook'
-import { getNumberCurrency, OrderProductList } from 'pkg-components'
+import {
+ getNumberCurrency, type OrderProductLine, OrderProductList 
+} from 'pkg-components'
 import {
  memo, useCallback, useMemo 
 } from 'react'
@@ -23,7 +25,7 @@ const OrderItems = memo(function OrderItems ({ items, financials }: { items?: (O
   const products = useMemo(() => mapProductLines(rows as Parameters<typeof mapProductLines>[0], {
     verifiedLines: Array.from(getVerifiedLines(financials).values()) as unknown as NonNullable<Parameters<typeof mapProductLines>[1]>['verifiedLines']
   }), [rows, financials])
-  const openProduct = useCallback((productId: string, line: (typeof products)[number]) => {
+  const openProduct = useCallback((productId: string, line: OrderProductLine) => {
     void catalog.openProduct(productId, {
       name: line.name, reference: line.reference, image: line.image, unitPrice: line.unitPrice, originalUnitPrice: line.originalUnitPrice, catalogState: line.catalogState, description: line.description, barcode: line.barcode, quantity: line.quantity
     })

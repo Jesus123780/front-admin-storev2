@@ -5,11 +5,13 @@ import {
   AmountInput,
   Button,
   formatExactMoney,
+  Icon,
   InputHooks,
   NewSelect,
-  Text
+  Text,
+  Tooltip
 } from 'pkg-components'
-import { useId } from 'react'
+import { type ReactNode, useId } from 'react'
 
 import styles from './styles.module.css'
 
@@ -26,6 +28,11 @@ const costModes = new Set(['MERCHANT', 'MERCHANT_EXTERNAL', 'MERCHANT_SUBSIDIZED
 
 /** Texto exacto del backend con el formato numérico y la moneda de la tienda. */
 const money = (value: string) => formatExactMoney(value)
+/** Importe numérico del cobro en efectivo con el mismo formato exacto. */
+const cash = (value: number) => formatExactMoney(Math.abs(value).toFixed(2))
+
+/** Redondeo de efectivo aceptado: solo cambia lo que se recibe, no el valor de la venta. */
+export interface DeliveryCashRounding { rounding: number; payable: number }
 
 /**
  * AmountInput entrega un número; el borrador del hook guarda el texto decimal
@@ -37,15 +44,43 @@ export const amountText = (value: string | number | undefined): string =>
   value === undefined || value === '' ? '' : String(value)
 
 /**
+ * Fila del resumen: ícono, concepto, ayuda contextual (Tooltip en portal: el modal recorta su contenido) e importe.
+ * @param root0 - Props.
+ * @param root0.icon - Clave de Icon de pkg-components.
+ * @param root0.label - Concepto.
+ * @param root0.help - Explicación para el comercio.
+ * @param root0.value - Importe ya formateado.
+ * @param root0.total - Fila destacada.
+ * @returns Fila de la lista de definición.
+ */
+function SummaryRow({ icon, label, help, value, total = false }: { icon: string; label: string; help: string; value: ReactNode; total?: boolean }) {
+  return (
+    <div className={total ? styles.total : styles.line}>
+      <dt className={styles.term}>
+        <span className={styles.termIcon} aria-hidden='true'><Icon icon={icon} size={total ? 18 : 16} style={{ cursor: 'inherit' }} /></span>
+        <span>{label}</span>
+        <Tooltip portal position='top' text={help}>
+          <span className={styles.help} tabIndex={0} role='img' aria-label={`Qué es ${label}`}>
+            <Icon icon='IconInfo' size={13} style={{ cursor: 'help' }} />
+          </span>
+        </Tooltip>
+      </dt>
+      <dd>{value}</dd>
+    </div>
+  )
+}
+
+/**
  * Modalidad de domicilio del POS con los controles de pkg-components
  * (NewSelect, AmountInput, InputHooks, AlertInfo, Button, Text).
  * @param root0 - Props.
  * @param root0.checkout - Estado del hook useDeliveryCheckout.
  * @param root0.disabled - Bloquea la edición (cobro en curso).
  * @param root0.compact - Sin encabezado ni totales de mercancía.
+ * @param root0.cashRounding - Redondeo de efectivo aceptado; muestra total de la venta, ajuste y lo que se cobra.
  * @returns Panel de entrega.
  */
-export function DeliveryCheckoutPanel({ checkout: c, disabled = false, compact = false }: { checkout: DeliveryCheckout; disabled?: boolean; compact?: boolean }) {
+export function DeliveryCheckoutPanel({ checkout: c, disabled = false, compact = false, cashRounding = null }: { checkout: DeliveryCheckout; disabled?: boolean; compact?: boolean; cashRounding?: DeliveryCashRounding | null }) {
   const uid = useId()
   const m = c.method
   const t = c.totals
@@ -151,16 +186,24 @@ export function DeliveryCheckoutPanel({ checkout: c, disabled = false, compact =
 
       {c.ready && t && (
         <dl className={styles.summary}>
-          {!compact && <div className={styles.line}><dt>Neto de mercancía</dt><dd>{money(t.merchandiseNet)}</dd></div>}
-          <div className={styles.line}><dt>Domicilio cobrado en POS</dt><dd>{money(t.posCharge)}</dd></div>
-          {t.externalCharge !== '0.00' && <div className={styles.line}><dt>Pago directo al proveedor</dt><dd>{money(t.externalCharge)}</dd></div>}
-          {t.thirdPartyPayable !== '0.00' && <div className={styles.line}><dt>Por entregar a terceros</dt><dd>{money(t.thirdPartyPayable)}</dd></div>}
-          {t.merchantCost !== null && t.merchantCost !== '0.00' && <div className={styles.line}><dt>Costo de domicilio</dt><dd>{money(t.merchantCost)}</dd></div>}
+          {!compact && <SummaryRow icon='IconBoxes' label='Neto de mercancía' help='Valor de los productos después de descuentos, sin domicilio.' value={money(t.merchandiseNet)} />}
+          <SummaryRow icon='IconDelivery' label='Domicilio cobrado en POS' help='Tarifa de envío que el cliente paga en esta caja junto con la venta.' value={money(t.posCharge)} />
+          {t.externalCharge !== '0.00' && <SummaryRow icon='IconDelivery' label='Pago directo al proveedor' help='El cliente le paga este valor directamente al domiciliario. No entra en tu caja.' value={money(t.externalCharge)} />}
+          {t.thirdPartyPayable !== '0.00' && <SummaryRow icon='IconWallet' label='Por entregar a terceros' help='Lo recibes en caja, pero debes entregarlo al proveedor del domicilio. No es ingreso tuyo.' value={money(t.thirdPartyPayable)} />}
+          {t.merchantCost !== null && t.merchantCost !== '0.00' && <SummaryRow icon='IconTag' label='Costo de domicilio' help='Lo que te cuesta el envío. Es un gasto del comercio; no reduce lo que paga el cliente.' value={money(t.merchantCost)} />}
           {t.merchantCost === null && <Text as='p' size='xs' className={styles.muted}>Costo del servicio aún no determinado.</Text>}
-          {!compact && <div className={styles.total}><dt>A cobrar en POS</dt><dd>{money(t.checkoutTotal)}</dd></div>}
-          <div className={styles.line}><dt>Ingresos propios estimados*</dt><dd>{money(t.merchantRevenue)}</dd></div>
-          {t.externalCharge !== '0.00' && <div className={styles.line}><dt>Total que paga el cliente</dt><dd>{money(t.customerTotal)}</dd></div>}
+          {!compact && cashRounding === null && <SummaryRow total icon='IconCashRegister' label='A cobrar en POS' help='Lo que el cliente paga ahora en esta caja: mercancía más domicilio cobrado en POS.' value={money(t.checkoutTotal)} />}
+          {!compact && cashRounding !== null && (
+            <>
+              <SummaryRow icon='IconInvoice' label='Total de la venta' help='Valor con el que queda registrada la venta, antes del redondeo de efectivo.' value={money(t.checkoutTotal)} />
+              <SummaryRow icon='IconRounding' label='Redondeo de efectivo' help='Ajuste porque no hay moneda para cobrar el valor exacto. Solo cambia el efectivo que recibes, no el valor de la venta.' value={`− ${cash(cashRounding.rounding)}`} />
+              <SummaryRow total icon='IconCashRegister' label='A cobrar en efectivo' help='Lo que el cliente te entrega en efectivo después del redondeo.' value={cash(cashRounding.payable)} />
+            </>
+          )}
+          <SummaryRow icon='IconChart' label='Ingresos propios estimados*' help='Lo que corresponde al comercio: mercancía más domicilio propio, sin lo que se entrega a terceros. Antes de costos e impuestos; no es utilidad.' value={money(t.merchantRevenue)} />
+          {t.externalCharge !== '0.00' && <SummaryRow icon='IconWallet' label='Total que paga el cliente' help='Suma de lo que paga en caja y lo que paga directo al proveedor del domicilio.' value={money(t.customerTotal)} />}
           <Text as='p' size='xs' className={styles.muted}>*Antes de costos e impuestos; no es utilidad.</Text>
+          {cashRounding !== null && <Text as='p' size='xs' className={styles.muted}>La venta se registra por {money(t.checkoutTotal)}; el redondeo solo ajusta el efectivo que recibes.</Text>}
         </dl>
       )}
     </section>

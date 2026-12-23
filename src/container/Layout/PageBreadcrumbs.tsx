@@ -8,6 +8,7 @@ import { useAccess } from '../../context/AccessContext'
 import { useBreadcrumbContext } from '../../context/BreadcrumbContext'
 import { ruleForPath } from '../../utils/access/routePermissions'
 import { buildBreadcrumbs, type MenuModule } from '../../utils/breadcrumbs/buildBreadcrumbs'
+import styles from './PageBreadcrumbs.module.css'
 
 /**
  * Page header (icon + title + breadcrumbs) built from the store menu.
@@ -38,5 +39,7 @@ export const PageBreadcrumbs = ({ modules }: { modules: unknown[] }) => {
   // The page registered the entity it shows (e.g. product name): it becomes the last level.
   if (label !== null) {items.push({ label, href: null })}
 
-  return <Breadcrumbs {...header} items={items} icon={trail.icon} />
+  const className = [styles.header, header?.className].filter(Boolean).join(' ')
+
+  return <Breadcrumbs {...header} className={className} items={items} icon={trail.icon} />
 }

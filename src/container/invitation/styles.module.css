@@ -110,6 +110,15 @@
   margin: var(--spacing-none);
 }
 
+.next {
+  border-left: 3px solid var(--color-primary-red);
+  color: var(--color-text-black);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-md);
+  margin: var(--spacing-none);
+  padding-left: var(--spacing-md);
+}
+
 .summary {
   background-color: var(--color-background-gray-light);
   border-radius: var(--border-radius-xs);
@@ -160,11 +169,15 @@
 .primary_link {
   background-color: var(--color-primary-red);
   border-radius: var(--border-radius-full);
+  align-items: center;
   color: var(--color-text-white);
-  display: block;
+  display: flex;
   font-family: var(--font-family-medium);
   font-size: var(--font-size-md);
-  padding: var(--spacing-md) var(--spacing-lg);
+  justify-content: center;
+  /* Misma altura que Button: enlace y botón principal no deben verse distintos. */
+  min-height: 44px;
+  padding: var(--spacing-sm) var(--spacing-lg);
   text-align: center;
   text-decoration: none;
   transition: background-color 160ms ease;

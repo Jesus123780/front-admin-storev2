@@ -11,6 +11,7 @@ import {
   getGlobalStyle,
   InputHooks,
   NewSelect,
+  OptionCards,
   RippleButton,
   Text
 } from 'pkg-components'
@@ -25,6 +26,9 @@ import {
   MONEY_MAX_LENGTH,
   NAME_MAX_LENGTH
 } from '../create/validation'
+import {
+ SUPPLY_TYPE_LABEL, SUPPLY_TYPE_OPTIONS, toSupplyType 
+} from '../supply-type/supplyType'
 import { ProductTaxSection } from '../tax/ProductTaxSection'
 import { useProductPricing } from '../tax/useProductPricing'
 
@@ -35,6 +39,7 @@ type SendNotificationFn = (params: {
 }) => void
 
 interface ProductCategoryOption {
+  [key: string]: unknown
   carProId?: string | number
   pName?: string
 }
@@ -83,6 +88,7 @@ interface FormProps {
     /** '' / null = hereda de la tienda. */
     taxCode?: string | null
     priceIncludesTax?: boolean | string | null
+    supplyType?: string | null
   }
 
   /** Error de la categoría de impuesto. */
@@ -154,10 +160,10 @@ export const FormMemo: React.FC<FormProps> = ({
   } = getStore
 
   const urlStore = generateStoreURL({
-    city,
-    department,
-    storeName,
-    idStore
+    city: { cName: city?.cName ?? '' },
+    department: { dName: department?.dName ?? '' },
+    storeName: storeName ?? '',
+    idStore: idStore ?? ''
   })
 
   return (
@@ -182,6 +188,15 @@ export const FormMemo: React.FC<FormProps> = ({
         value={dataForm?.pName ?? ''}
       />
       <FieldError message={fieldErrors.names} />
+
+      <OptionCards
+        disabled={loading}
+        hint='Ordena las opciones al subir existencias. Cambiarlo no toca movimientos ni costos anteriores.'
+        label={SUPPLY_TYPE_LABEL}
+        onChange={value => { handleChange({ target: { name: 'supplyType', value } } as React.ChangeEvent<HTMLInputElement>) }}
+        options={SUPPLY_TYPE_OPTIONS}
+        value={toSupplyType(dataForm?.supplyType)}
+      />
 
       <Divider marginTop={getGlobalStyle('--spacing-3xl')} />
 

@@ -24,3 +24,17 @@ describe('OrderCard · guardando un movimiento', () => {
     expect(container.querySelector('article')).toHaveAttribute('data-rainbow', 'process')
   })
 })
+
+describe('OrderCard · layout de lista', () => {
+  it('nombra la etapa junto a la situación financiera; en el tablero la columna ya la dice', () => {
+    const props = { order, onOpen: jest.fn(), onCopy: jest.fn(), onPrint: jest.fn(), onPdf: jest.fn(), stage: { title: 'En cocina', color: '#f90' } }
+    const { container, rerender } = render(<OrderCard {...props} />)
+    expect(screen.queryByText('En cocina')).toBeNull()
+
+    rerender(<OrderCard {...props} layout="list" />)
+    expect(container.querySelector('article')).toHaveAttribute('data-layout', 'list')
+    expect(screen.getByText('En cocina')).toBeTruthy()
+    expect(screen.getByText('Seguimiento:')).toBeTruthy()
+    expect(screen.getByRole('button', { name: `Acciones de la orden ${order.pCodeRef}` })).toBeTruthy()
+  })
+})

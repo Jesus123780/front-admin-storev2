@@ -22,6 +22,7 @@ export const USER_PREFERENCES_DEFAULTS: SettingsValues = {
   keyboardShortcuts: true,
   soundEnabled: true,
   soundVolume: 70,
+  voiceAnnouncements: true,
   toastPosition: 'top-right',
   showOrderToasts: true,
   quietHoursEnabled: false,
@@ -113,6 +114,12 @@ export const USER_PREFERENCES_SECTIONS: SettingsSectionSchema[] = [
         max: 100,
         step: 10,
         suffix: '%',
+        disabledWhen: (values) => !values.soundEnabled
+      },
+      {
+        key: 'voiceAnnouncements',
+        label: 'Anunciar cobros por voz',
+        type: 'toggle',
         disabledWhen: (values) => !values.soundEnabled
       },
       { key: 'showOrderToasts', label: 'Mostrar avisos de pedidos en pantalla', type: 'toggle' },

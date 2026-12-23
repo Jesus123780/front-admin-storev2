@@ -1,13 +1,14 @@
 .content {
     max-width: var(--width-max-desktop);
     margin: auto;
-
+    box-sizing: border-box;
+    padding: var(--spacing-lg, 1rem);
 }
 .container {
     background-color: var(--color-base-white);
     display: grid;
     grid-gap: 19px 12px;
-    grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
     height: 100%;
 }
 
@@ -86,4 +87,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.stock_mode {
+  display: grid;
+  gap: var(--spacing-md, 0.75rem);
+  margin-bottom: var(--spacing-2xl, 1.5rem);
+}
+
+.stock_limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--spacing-md, 0.75rem);
 }

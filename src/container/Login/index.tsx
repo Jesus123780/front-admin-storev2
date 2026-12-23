@@ -27,7 +27,8 @@ import pkg from '../../../package.json'
 import { Context } from '../../context/Context'
 import { backendBaseUrl, isDesktopBackendUnavailable } from '../../utils/network/backendUrl'
 import { buildSessionCookies, type SessionResponseData } from '../../utils/session/buildSessionCookies'
-import { safeNextPath, withNext } from '../../utils/session/nextPath'
+import { DEVICE_NOT_PAIRED, pairHref } from '../../utils/session/devicePairing'
+import { clearNextPath, DEAD_INVITATION_MESSAGE, isDeadInvitationCode, safeNextPath, withNext } from '../../utils/session/nextPath'
 import { queueSessionNotice } from '../../utils/session/sessionNotice'
 import { useSetSession } from '../../utils/session/useSetSession'
 import { waitForBroker } from './brokerPopup'
@@ -271,7 +272,16 @@ export const Login: React.FC<LoginProps> = () => {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(body), credentials: 'include', cache: 'no-store'
             })
-            const result = await response.json().catch(() => ({})) as LoginApiResponse
+            const result = await response.json().catch(() => ({})) as LoginApiResponse & { code?: string }
+            if (result.code === DEVICE_NOT_PAIRED) {
+              // The store requires paired devices: pair this one, then sign in again.
+              window.location.assign(pairHref(safeNextPath() ?? '/login'))
+              return null
+            }
+            if (isDeadInvitationCode(result.code)) {
+              clearNextPath()
+              throw new Error(DEAD_INVITATION_MESSAGE)
+            }
             if (!response.ok) {throw new Error(result.error || 'No fue posible completar la autenticación.')}
             return result
           })()
@@ -284,6 +294,9 @@ export const Login: React.FC<LoginProps> = () => {
             credentials: 'include'
           }
         ) as LoginApiResponse
+
+      // Redirecting to device pairing: neither a session nor an error to report.
+      if (requestLogin === null) {return}
 
       const successfulResponse =
         requestLogin?.success === true ||
@@ -432,7 +445,7 @@ export const Login: React.FC<LoginProps> = () => {
         credentials: 'include', cache: 'no-store'
       })
       const start = await startResponse.json().catch(() => ({})) as {
-        success?: boolean, error?: string, retryAfterSeconds?: number,
+        success?: boolean, error?: string, code?: string, retryAfterSeconds?: number,
         data?: { transactionId?: string, authorizationUrl?: string }
       }
       if (startResponse.status === 429) {
@@ -446,6 +459,11 @@ export const Login: React.FC<LoginProps> = () => {
       }
       const transactionId = start.data?.transactionId
       const authorizationUrl = start.data?.authorizationUrl
+      if (invitationToken && isDeadInvitationCode(start.code)) {
+        // Without this the login keeps resending the dead token on every attempt.
+        clearNextPath()
+        throw new Error(DEAD_INVITATION_MESSAGE)
+      }
       if (!startResponse.ok || !transactionId || !authorizationUrl) {
         throw new Error(start.error || 'No fue posible iniciar la autenticación segura.')
       }
@@ -667,6 +685,11 @@ return (
           {/* Temporary employee access (camera or direct link) */}
           <Link className={styles.password_link} href='/login/qr'>
             Ingresar con código QR
+          </Link>
+
+          {/* Stores that require paired devices: the administrator gives a pairing code */}
+          <Link className={styles.password_link} href={pairHref(safeNextPath() ?? '/login')}>
+            Vincular este dispositivo
           </Link>
 
           {/* Configuration error */}

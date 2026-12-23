@@ -17,6 +17,13 @@ describe('cookieSecurity (POS por http)', () => {
     expect(cookieSecurity('FALSE', 'https:')).toEqual({ secure: false, sameSite: 'lax' })
   })
 
+  it('un host servido también por http (cookieSecure: false) no marca solo-HTTPS aunque la página sea https', () => {
+    expect(cookieSecurity('auto', 'https:', false)).toEqual({ secure: false, sameSite: 'lax' })
+    expect(cookieSecurity(undefined, 'https:', undefined)).toEqual({ secure: true, sameSite: 'none' })
+    // Forzarlo por entorno sigue mandando.
+    expect(cookieSecurity('true', 'https:', false)).toEqual({ secure: true, sameSite: 'none' })
+  })
+
   it('useSetSession guarda cookies NO solo-HTTPS al abrir el sistema por http (jsdom: http://localhost)', async () => {
     const [handleSession] = useSetSession()
     await handleSession({ cookies: [{ name: 'session', value: 'jwt' }, { name: 'vacia', value: '' }] })

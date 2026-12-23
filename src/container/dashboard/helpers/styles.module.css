@@ -1,9 +1,93 @@
-.grid-stack {
-  background: var(--color-neutral-gray-white);
+.dashboard {
+  --widget-border: var(--border-width-xs, 1px);
+  --widget-line: color-mix(in srgb, var(--color-text-black) 10%, transparent);
+  --widget-surface: var(--color-background-white);
+  min-width: 0;
 }
 
-.grid-stack-item-content {
-  background-color: white;
-  border-radius: 8px;
-  height: 100%;
+/* gridstackcore supplies the same inline radius on the cell and its inner
+   frame. Put the border on the frame so their outer edges coincide. */
+.dashboard [data-grid-id] {
+  background: transparent;
+  border: 0;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 6%);
+}
+
+.dashboard [data-grid-id]:focus-within {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-secondary-blue, #0062ff) 25%, transparent);
+}
+
+.dashboard [data-grid-id] > span {
+  line-height: 20px;
+  padding: 0 4px 4px;
+}
+
+.dashboard [data-grid-id] > div {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  background: var(--widget-surface);
+  border: var(--widget-border) solid var(--widget-line);
+  container: dashboard-widget / size;
+}
+
+/* Only the content viewport scrolls. The title and handles are siblings. */
+.dashboard div:has(> [data-dashboard-widget]) {
+  --widget-padding: var(--spacing-xl, 16px);
+  --widget-inner-radius: max(0px, var(--widget-radius) - var(--widget-border));
+  --widget-inset-radius: max(0px, var(--widget-inner-radius) - var(--widget-padding));
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  border-radius: var(--widget-inner-radius);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-neutral-gray-silver) transparent;
+  scroll-padding: var(--widget-padding);
+}
+
+.dashboard [data-dashboard-widget] > * {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--widget-padding);
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  box-shadow: none;
+  margin-block: 0;
+}
+
+@container dashboard-widget (width < 320px) or (height < 160px) {
+  .dashboard div:has(> [data-dashboard-widget]) {
+    --widget-padding: var(--spacing-lg, 12px);
+  }
+}
+
+@container dashboard-widget (width < 220px) or (height < 100px) {
+  .dashboard div:has(> [data-dashboard-widget]) {
+    --widget-padding: var(--spacing-md, 8px);
+  }
+}
+
+.dashboard [data-dashboard-widget] {
+  border-radius: inherit;
+}
+
+/* The core's transparent SVG hit area extends 34px into the cell.
+   Keep it in the corner, clear of the toolbar and its focus ring. */
+.dashboard [data-resize-handle] {
+  transform: translate(var(--handle-x), var(--handle-y)) scale(0.75);
+  --handle-x: 10px;
+  --handle-y: 10px;
+}
+
+.dashboard [aria-label='resize-nw'],
+.dashboard [aria-label='resize-sw'] {
+  --handle-x: -10px;
+}
+
+.dashboard [aria-label='resize-nw'],
+.dashboard [aria-label='resize-ne'] {
+  --handle-y: -10px;
 }

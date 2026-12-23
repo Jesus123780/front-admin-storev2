@@ -16,9 +16,8 @@ import {
  * timezone) and derives everything else (the GraphQL filter object, period
  * label, active-filter chips) during render — never duplicated in extra state.
  *
- * @param {object} [options] - Initial configuration.
- * @param {string} [options.timezone] - Business IANA timezone.
- * @returns {object} Filter state and actions for the dashboard widgets.
+ * @param {{ timezone?: string }} [options] - Initial configuration (business IANA timezone).
+ * @returns Filter state and actions for the dashboard widgets.
  */
 export const useDashboardFilters = ({ timezone = DEFAULT_TIMEZONE } = {}) => {
   const today = useMemo(() => getTodayInTimezone(timezone), [timezone])

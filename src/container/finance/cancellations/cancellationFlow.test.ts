@@ -24,7 +24,7 @@ describe('followUpStep', () => {
     ['PROVIDER_VERIFIED', 'CREDIT_NOTE_PENDING', 'ISSUE_CREDIT_NOTE'],
     ['PROVIDER_VERIFIED', 'CREDIT_NOTE_ISSUED', 'CLOSED'],
     ['WITHDRAWN', 'NOT_REQUIRED', null],
-    ['NEEDS_REVIEW', 'NOT_EVALUATED', null]
+    ['NEEDS_REVIEW', 'NOT_EVALUATED', 'CLOSE_REVIEW']
   ])('%s / %s → %s', (phase, fiscal, expected) => {
     expect(followUpStep(view({ operationPhase: phase as never, fiscalStatus: fiscal as never }))).toBe(expected)
   })
@@ -98,7 +98,7 @@ describe('cancelación: estados, observaciones y seguimiento', () => {
     ['RECORDED_CASH', 'CREDIT_NOTE_ISSUED', 'CLOSED'],
     ['PROVIDER_VERIFIED', 'CREDIT_NOTE_PENDING', 'ISSUE_CREDIT_NOTE'],
     ['PROVIDER_VERIFIED', 'NOT_REQUIRED', 'CLOSED'],
-    ['NEEDS_REVIEW', null, null],
+    ['NEEDS_REVIEW', null, 'CLOSE_REVIEW'],
     ['WITHDRAWN', null, null]
   ] as const)('fase %s / fiscal %s → siguiente paso %s', (operationPhase, fiscalStatus, step) => {
     expect(followUpStep(view({ operationPhase, fiscalStatus } as Partial<SaleCancellationView>))).toBe(step)

@@ -21,6 +21,7 @@ import {
 import {
   type FormEvent, type KeyboardEvent, useContext, useId, useMemo, useRef, useState
 } from 'react'
+import { createPortal } from 'react-dom'
 
 import { Context } from '../../context/Context'
 import { MunicipalityField } from './components/MunicipalityField'
@@ -43,7 +44,7 @@ import {
   SECTION_OF_FIELD, type SupplierField, type SupplierSection
 } from './validation'
 
-export type SupplierDialogState = { mode: 'create' } | { mode: 'edit', supplier: ThirdParty }
+export type SupplierDialogState = { mode: 'create', /** Nombre ya conocido (p. ej. el que traía el archivo importado). */ name?: string } | { mode: 'edit', supplier: ThirdParty }
 export type { SupplierSaveOutcome } from './useSupplierForm'
 
 interface SupplierDialogProps {
@@ -53,9 +54,11 @@ interface SupplierDialogProps {
   canReadProfiles?: boolean
   onClose: () => void
   onSubmit: (values: SupplierFormValues, supplier: ThirdParty | null) => Promise<SupplierSaveOutcome>
-  onScheduleProfile: (supplier: ThirdParty, values: SupplierFormValues, validFrom: string, reason: string) => Promise<boolean>
+  onScheduleProfile: (supplier: ThirdParty, values: SupplierFormValues, validFrom: string, reason: string, correctsVersionId?: string | null) => Promise<boolean>
   /** Guardado confirmado por el backend (alta o edición), después de cerrar. */
   onSaved?: (values: SupplierFormValues, mode: SupplierDialogState['mode']) => void
+  /** Capa del diálogo; necesaria cuando se abre desde otro modal, porque se monta en <body>. */
+  zIndex?: string | number
 }
 
 const KIND_OPTIONS: ReadonlyArray<{ value: ThirdPartyKind, label: string, icon: string, hint: string }> = [
@@ -82,12 +85,14 @@ const ENTER_TARGETS = 'input:not([type=checkbox]):not([type=radio]):not([readonl
  * El guardado rápido conserva el alta desde compras e importación con solo la identificación.
  */
 export const SupplierDialog = ({
-  state, submitting, onClose, onSubmit, onScheduleProfile, onSaved, canReadProfiles = true, canScheduleProfile = true
+  state, submitting, onClose, onSubmit, onScheduleProfile, onSaved, canReadProfiles = true, canScheduleProfile = true, zIndex
 }: SupplierDialogProps) => {
   const formId = useId().replace(/:/g, '')
   const supplier = state?.mode === 'edit' ? state.supplier : null
   const history = useThirdPartyTaxProfiles(canReadProfiles ? supplier?.id : null)
   const latestValidFrom = history.profiles.reduce((last, profile) => profile.validFrom > last ? profile.validFrom : last, supplier?.currentProfile?.validFrom ?? '')
+  const versions = [...history.profiles].sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+  const lastVersion = versions[versions.length - 1] ?? null
   const [municipalityName, setMunicipalityName] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
   const { sendNotification } = useContext(Context)
@@ -103,11 +108,13 @@ export const SupplierDialog = ({
     formId,
     onInvalid: notifyInvalid,
     supplier,
+    initialName: state?.mode === 'create' ? state.name : undefined,
     latestValidFrom,
+    previousValidFrom: versions[versions.length - 2]?.validFrom,
     open: state !== null,
     onSubmit: values => onSubmit(values, supplier),
     onScheduleProfile: async (values, change) => supplier !== null && canScheduleProfile &&
-      onScheduleProfile(supplier, values, change.validFrom, change.reason),
+      onScheduleProfile(supplier, values, change.validFrom, change.reason, change.correct ? lastVersion?.id ?? null : null),
     onSaved: values => {
       onClose()
       onSaved?.(values, state?.mode ?? 'create')
@@ -330,6 +337,19 @@ export const SupplierDialog = ({
                   title='Cambio tributario'
                   type='warning'
                 />
+                {lastVersion && (
+                  <Checkbox
+                    checked={form.profileChange.correct === true}
+                    disabled={busy}
+                    id={`${formId}-correct-profile`}
+                    label={`Corregir la vigencia del ${lastVersion.validFrom} porque quedó mal registrada (solo si no tiene facturas)`}
+                    name='correct-profile'
+                    onChange={() => {
+                      const correct = form.profileChange.correct !== true
+                      form.setProfileChange({ correct, validFrom: correct ? lastVersion.validFrom : '' })
+                    }}
+                  />
+                )}
                 <div className={styles.row}>
                   <div className={styles.dateField} id={id('validFrom')}>
                     <InputDate
@@ -376,7 +396,8 @@ export const SupplierDialog = ({
     }
   }
 
-  return (
+  // Portal a <body>: una página con `container` (proveedores, órdenes, importación) atrapa el `position: fixed` del modal.
+  return typeof document === 'undefined' ? null : createPortal(
     <AwesomeModal
       borderRadius='16px'
       customHeight='auto'
@@ -389,6 +410,7 @@ export const SupplierDialog = ({
       size={styles.modal}
       timeOut={200}
       title={supplier ? 'Editar proveedor' : 'Nuevo proveedor'}
+      zIndex={zIndex}
     >
       <form aria-busy={busy} className={styles.form} id={formId} noValidate onKeyDown={onKeyDown} onSubmit={submit}>
         <div className={styles.navigation}>
@@ -466,6 +488,7 @@ export const SupplierDialog = ({
           )}
         </footer>
       </form>
-    </AwesomeModal>
+    </AwesomeModal>,
+    document.body
   )
 }

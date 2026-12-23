@@ -17,6 +17,25 @@ import { ExtrasProductsItems } from '@/container/product/extras/ExtrasProductsIt
 import { useModalLayer } from '../modalLayers'
 import styles from './style.module.css'
 
+/**
+ * Complementos de una línea del carrito.
+ * @param {Object} props - Props.
+ * @param {Array<Object>} [props.dataExtra]
+ * @param {Array<Object>} [props.dataOptional]
+ * @param {boolean} [props.disabled]
+ * @param {boolean} props.modalItem
+ * @param {boolean} [props.loading]
+ * @param {{ pId?: string | null, pName?: string, ProPrice?: string | number, ProQuantity?: number }} [props.product]
+ * @param {() => void} [props.handleDecrement]
+ * @param {() => void} [props.handleIncrement]
+ * @param {(open: boolean) => void} [props.setModalItem]
+ * @param {Function} [props.handleAddOptional]
+ * @param {Function} [props.handleDecrementExtra]
+ * @param {Function} [props.handleIncrementExtra]
+ * @param {Function} [props.handleSetExtraQuantity]
+ * @param {Function} [props.handleRemoveExtra]
+ * @param {Function} [props.handleUpdateAllExtra]
+ */
 export const SubItems = ({
   dataExtra = [],
   dataOptional = [],

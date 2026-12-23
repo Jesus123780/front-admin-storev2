@@ -7,6 +7,8 @@ import {
   BarcodeZoomModal, DeleteProductModal, formatSold, ProductDetailDrawer, RestockModal
 } from './ProductActions'
 
+jest.mock('../stock-entry/StockEntry', () => ({ StockEntry: () => null }))
+
 const mockUseQuery = jest.fn((): { data: unknown, loading: boolean } => ({ data: undefined, loading: false }))
 jest.mock('@apollo/client', () => ({
   gql: () => ({}),
@@ -75,8 +77,8 @@ describe('modales de acción', () => {
   })
 
   it('RestockModal conserva el nombre durante el cierre', () => {
-    const { rerender } = render(<RestockModal loading={false} product={{ ...A, stock: 4 }} onClose={jest.fn()} onConfirm={jest.fn()} />)
-    rerender(<RestockModal loading={false} product={null} onClose={jest.fn()} onConfirm={jest.fn()} />)
+    const { rerender } = render(<RestockModal product={{ ...A, stock: 4 }} onApplied={jest.fn()} onClose={jest.fn()} />)
+    rerender(<RestockModal product={null} onApplied={jest.fn()} onClose={jest.fn()} />)
     expect(screen.getByTestId('modal')).toHaveAttribute('data-show', 'false')
     expect(screen.getByText(/Arroz/)).toBeInTheDocument()
   })

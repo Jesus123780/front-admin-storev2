@@ -5,9 +5,10 @@ import { useRouter } from 'next/navigation'
 import {
   cartToTableItems,
   ConfigurationScope,
-  useAmountInput,
+  SalesActionTypes,
   useFilterConfigs,
   useGetClients,
+  useGetOneProductsFood,
   useGetResolvedConfiguration,
   useInventoryCommitmentLocator,
   usePrintSaleTicket,
@@ -36,7 +37,6 @@ import {
   Row
 } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
-import PropTypes from 'prop-types'
 import React, {
   useCallback,
   useContext,
@@ -54,9 +54,12 @@ import { Context } from '../../../context/Context'
 import { usePosEmbed } from '../../../context/PosEmbedContext'
 import { useTableCharge } from '../../../context/TableChargeContext'
 import { useStoreSettings } from '../../../hooks/useAppSettings'
+import { TOTAL_VOICE_SETTLE_MS, useCheckoutVoice } from '../../../hooks/useCheckoutVoice'
 import { SALE_PRINTER_DESTINATION } from '../../configuration/printers/queries'
 import { ModalScanner } from '../../ModalScanner'
+import { looksLikeUrl, parseProductLink, type ProductLink } from './productLink'
 import { useExtraImageMap, withExtraImages } from '../../product/extras/useExtraImageMap'
+import { type SaleOriginLine, SaleOriginPicker } from '../../product/origins/SaleOriginPicker'
 import { checkoutFiscalNotes, checkoutTaxLine } from '../tax/taxDisplay'
 import { CashPOSPanel } from './CashPOSPanel'
 import { CashRealtimeStatus } from './CashRealtimeStatus'
@@ -79,6 +82,7 @@ import {
  type ReceiptPrintPlan, receiptPrintPlan, type ReceiptPrintStatus 
 } from './receipt/print-plan'
 import { GET_CONFIRMED_RECEIPT } from './receipt/queries'
+import { PendingOrderPanel } from './PendingOrderPanel'
 import { RecoveryPanel } from './RecoveryPanel'
 import { createInvoiceSnapshot } from './sale-invoice-snapshot'
 import { buildSaleOverview } from './saleOverview'
@@ -86,6 +90,7 @@ import { canApproveDiscount, validateSaleRules } from './saleRules'
 import { SubItems } from './SubItems'
 import { SuccessSaleModal } from './Success'
 import { isTableBusy } from './tableBusy'
+import { tableRequestGate } from './tableRequest'
 import { TablePicker } from './TablePicker'
 import {
   afterTableSend, canOfferSendToTable, cartAfterSend, createAttemptKeys, createSingleFlight, saleSubmitBlocker, sendOrderToTable, shouldRememberOpened,
@@ -183,12 +188,26 @@ const normalizeSalesDividerPositions = (
   return result
 }
 
+type SaleLine = Parameters<ReturnType<typeof useSales>['handleProduct']>[0]
+interface CartLineRef { pId: string }
+/** Producto recién creado desde el lector: los campos que la venta necesita. */
+type CreatedProduct = Partial<SaleLine> & { manageStock?: boolean | null }
+
+/**
+ * El catálogo (pkg-components) y la venta (pkg-hook) describen con tipos distintos la misma línea de
+ * GraphQL. Este es el único punto donde se pasa de uno al otro.
+ */
+const asSaleLine = (line: object) => line as SaleLine
+
+interface CreateSalesProps {
+  show?: boolean
+  setShow?: (show: boolean) => void
+}
+
 export const CreateSales = ({
   show: modalShow = false,
-  setShow = (bool) => {
-    return bool
-  }
-}) => {
+  setShow = () => {}
+}: CreateSalesProps) => {
   // Punto de venta embebido (catálogo de productos): usa este mismo useSales.
   const { slot: embedSlot, setCart: setPosCart, quietScan } = usePosEmbed()
   // A table tab sent from the floor: loaded once the POS is visible (see effect below).
@@ -214,10 +233,10 @@ export const CreateSales = ({
   const [openAside, setOpenAside] = useState(false)
   const [confirmedCode, setConfirmedCode] = useState<string | null>(null)
   // Resumen para la pantalla de venta registrada (el carrito se limpia después).
-  const [successInfo, setSuccessInfo] = useState<{ total: number | null, clientName: string | null, clientPhone: string | null }>({
+  const [successInfo, setSuccessInfo] = useState<{ total: number | null, collected?: number | null, clientName: string | null, clientPhone: string | null }>({
     total: null, clientName: null, clientPhone: null
   })
-  const saleSnapshotRef = useRef<{ total: number | null, clientName: string | null, clientPhone: string | null }>({
+  const saleSnapshotRef = useRef<{ total: number | null, collected?: number | null, clientName: string | null, clientPhone: string | null }>({
     total: null, clientName: null, clientPhone: null
   })
   const [previewDate, setPreviewDate] = useState<number | null>(null)
@@ -238,6 +257,8 @@ export const CreateSales = ({
   const router = useRouter()
   const apollo = useApolloClient()
   const [dataStore] = useStore()
+  // Solo el producto (sin recargar sus complementos): lo usa el QR de producto.
+  const [fetchProductById] = useGetOneProductsFood({ fetchOnlyProduct: true })
   // useStoreTables returns the query data ({ storeTables: [...] }), not the list.
   const [storeTablesData] = useStoreTables() as [{ storeTables?: Array<{ tableId: string, tableName: string, tableState?: number } | null> | null } | undefined]
   // Tables with an open tab are charged from their tab, never with a direct sale.
@@ -245,18 +266,23 @@ export const CreateSales = ({
 
   // Barcode scanning: camera modal visibility + mode ('barcode' | 'qr').
   const [showScanner, setShowScanner] = useState(false)
-  const [scannerMode, setScannerMode] = useState('barcode')
+  const [scannerMode, setScannerMode] = useState<'barcode' | 'qr'>('barcode')
+  // Composición del POS (teléfonos = 'compact'): allí el escáner se abre desde su barra y su menú.
+  const [posComposition, setPosComposition] = useState<'split' | 'compact'>('split')
+  const openBarcodeScanner = useCallback(() => { setScannerMode('barcode'); setShowScanner(true) }, [])
+  const openQrScanner = useCallback(() => { setScannerMode('qr'); setShowScanner(true) }, [])
+  const posScanner = useMemo(() => ({ onBarcode: openBarcodeScanner, onQr: openQrScanner }), [openBarcodeScanner, openQrScanner])
   // Código detectado por el escáner que NO existe como producto: dispara el
   // diálogo de creación. null = diálogo cerrado.
-  const [notFoundBarcode, setNotFoundBarcode] = useState(null)
+  const [notFoundBarcode, setNotFoundBarcode] = useState<string | null>(null)
   // Código para el drawer de creación embebido (AC-10). null = drawer cerrado.
-  const [createDrawerBarcode, setCreateDrawerBarcode] = useState(null)
+  const [createDrawerBarcode, setCreateDrawerBarcode] = useState<string | null>(null)
   // Guard anti-doble: pId ya agregados al carrito desde la creación.
   const createdAddedRef = useRef(new Set())
   // pId del producto recién escaneado/encontrado para resaltarlo en el carrito
   // con la animación "pop". null = sin resaltado. Se limpia tras ~1.2s para
   // permitir re-disparar la animación al escanear el mismo producto de nuevo.
-  const [highlightedPid, setHighlightedPid] = useState(null)
+  const [highlightedPid, setHighlightedPid] = useState<string | null>(null)
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const highlightFrameRef = useRef<number | null>(null)
   // Retroalimentación sonora/vibración del escaneo (Web Audio API).
@@ -267,6 +293,12 @@ export const CreateSales = ({
     playError,
     vibrate
   } = useScanFeedback()
+  // Anuncios por voz del cobro (clips locales). Importes tomados del intento enviado, no del carrito
+  // que useSales limpia antes de confirmar.
+  const checkoutVoice = useCheckoutVoice()
+  const submittedVoiceRef = useRef<{ paid: number | null, change: number | null } | null>(null)
+  // Medios de pago habilitados en la caja: solo con más de uno se sugiere intentar con otro tras un rechazo.
+  const paymentAlternativesRef = useRef(false)
 
   // Keep one local notification per confirmed sale. Remote push is a separate
   // integration; sending both here could duplicate the notification.
@@ -334,7 +366,6 @@ export const CreateSales = ({
     loadingProduct,
     modalItem,
     oneProductToComment,
-    handleAddAllProductsToCart,
     openCommentModal,
     handleRemoveValue,
     print,
@@ -344,7 +375,6 @@ export const CreateSales = ({
     setProduct,
     productsFood,
     pagination,
-    currentPage,
     handlePageChange,
     setDelivery,
     setModalItem,
@@ -403,6 +433,10 @@ export const CreateSales = ({
     handleResumePendingOrder,
     handleLoadTableSession,
     activePendingOrderId,
+    pendingOrderIssue,
+    handleDiscardChargedCart,
+    handleConvertToNewSale,
+    handleReloadPendingOrder,
     removePendingOrder,
     updatePendingOrder,
     updatePendingStatus,
@@ -439,7 +473,11 @@ export const CreateSales = ({
     router,
     sendNotification,
     setAlertBox,
-    setSalesOpen: onCloseModalSale,
+    // Rechazo definitivo del cobro controlado: nada se cobró con esa referencia.
+    onSaleRejected: ({ reference }) => {
+      submittedVoiceRef.current = null
+      checkoutVoice.announceRejection(reference, paymentAlternativesRef.current)
+    },
     onSaleSuccess: (payload) => {
       const saleCode = typeof payload?.code === 'string' ? payload.code.trim() : ''
       if (!saleCode || completedCheckoutRef.current) { return }
@@ -458,6 +496,10 @@ export const CreateSales = ({
       setSuccessInfo({ ...saleSnapshotRef.current })
       setSaleSuccess(true)
       notifyNewSaleRef.current(saleCode)
+      // Una venta recuperada sin envío local no conoce sus importes: se confirma sin monto.
+      const voiceAmounts = submittedVoiceRef.current
+      submittedVoiceRef.current = null
+      checkoutVoice.announcePayment({ id: saleCode, paid: voiceAmounts?.paid ?? null, change: voiceAmounts?.change ?? null })
       if (plan.automatic) { void printConfirmedSale(saleCode) }
     }
   })
@@ -492,8 +534,11 @@ export const CreateSales = ({
   }, [dataClientes, values?.cliId])
 
   // Lo último conocido de la venta en curso (total y cliente) para la pantalla de éxito.
+  // Total registrado (con domicilio, propina y centavos) y, con redondeo de efectivo, lo cobrado.
+  const checkoutAmounts = cashCheckout?.amountsValid && cashCheckout.hasItems ? cashCheckout : null
   saleSnapshotRef.current = {
-    total: Number(totalProductPrice) || null,
+    total: checkoutAmounts ? checkoutAmounts.total : Number(totalProductPrice) || null,
+    collected: checkoutAmounts && checkoutAmounts.kind === 'cash' && (checkoutAmounts.rounding ?? 0) < 0 ? checkoutAmounts.payable : null,
     clientName: [client?.clientName, client?.clientLastName].filter(Boolean).join(' ').trim() || null,
     clientPhone: client?.clientNumber ? String(client.clientNumber) : null
   }
@@ -514,7 +559,7 @@ export const CreateSales = ({
    *
    * @param {string} pId - Identificador del producto a resaltar.
    */
-  const triggerHighlight = (pId) => {
+  const triggerHighlight = (pId: string | number | null | undefined) => {
     if (!pId) { return }
     if (highlightTimerRef.current) {
       clearTimeout(highlightTimerRef.current)
@@ -542,30 +587,85 @@ export const CreateSales = ({
    *  - INVALID/ERROR → sonido de error (el hook ya notifica el detalle).
    *  - DUPLICATE_EVENT → se ignora (rebote de la misma lectura).
    */
-  const handleScannedCode = async (rawCode) => {
+  /** Sonido, vibración, apertura del carrito y resaltado tras agregar un producto escaneado. */
+  const announceScannedProduct = (product: { pId?: string | number | null, pName?: string | null } | null | undefined) => {
+    playSuccess()
+    vibrate(40)
+    // Abre el modal de ventas (sincroniza ?saleOpen=true en la URL) y resalta
+    // el producto recién agregado al carrito. Embebido ya está visible y en el
+    // catálogo de productos (quietScan) solo se avisa: no abre el modal.
+    const scannedPid = product?.pId ?? null
+    setLastScannedPid(scannedPid ? String(scannedPid) : null)
+    if (quietScan && !embedded) {
+      sendNotification({
+        title: 'Carrito',
+        description: `${product?.pName ?? 'Producto'} agregado al carrito.`,
+        backgroundColor: 'success'
+      })
+    } else if (!embedded) {
+      setSalesOpen(true)
+    }
+    triggerHighlight(product?.pId)
+  }
+
+  /**
+   * QR de producto de la tienda (/dashboard/{tienda}/{idStore}?food={pId}): resuelve el
+   * producto por su id dentro del comercio activo y lo agrega por el mismo camino que un
+   * clic en el catálogo. Un QR de otro comercio nunca se agrega.
+   */
+  const handleScannedProductLink = async (link: ProductLink) => {
+    if (!dataStore?.idStore || link.storeId !== String(dataStore.idStore)) {
+      playError()
+      sendNotification({
+        title: 'QR de otro comercio',
+        description: 'Este código pertenece a otro comercio y no se puede agregar aquí.',
+        backgroundColor: 'warning'
+      })
+      return
+    }
+    type LinkedProduct = SaleLine & { pId?: string | null, pName?: string | null, pState?: number | string | null }
+    let product: LinkedProduct | null
+    try {
+      const result = await fetchProductById({ variables: { pId: link.productId } })
+      product = (result?.data?.productFoodsOne ?? null) as LinkedProduct | null
+    } catch {
+      playError()
+      sendNotification({ title: 'Error', description: 'No pudimos consultar el producto. Inténtalo de nuevo.', backgroundColor: 'error' })
+      return
+    }
+    if (!product || (product.pState !== undefined && product.pState !== null && Number(product.pState) !== 1)) {
+      playError()
+      sendNotification({
+        title: 'Producto no disponible',
+        description: 'El producto de este QR no existe o está inactivo.',
+        backgroundColor: 'warning'
+      })
+      return
+    }
+    if (typeof handleAddProduct === 'function') { handleAddProduct(asSaleLine(product)) }
+    announceScannedProduct(product)
+  }
+
+  const handleScannedCode = async (rawCode: string) => {
     if (submitLockRef.current || cashOperationLocked || isOpeningCash || saleSuccess || print) { return }
+    const link = parseProductLink(String(rawCode))
+    if (link) { await handleScannedProductLink(link); return }
+    if (looksLikeUrl(String(rawCode))) {
+      // Una dirección web no es un código de producto: no se consulta ni se abre.
+      playError()
+      sendNotification({
+        title: 'QR no reconocido',
+        description: 'Este QR no corresponde a un producto del comercio.',
+        backgroundColor: 'warning'
+      })
+      return
+    }
     if (typeof handleAddProductByBarcode !== 'function') { return }
     const outcome = await handleAddProductByBarcode(rawCode)
     if (!outcome || typeof outcome !== 'object') { return }
 
     if (outcome.status === 'FOUND') {
-      playSuccess()
-      vibrate(40)
-      // Abre el modal de ventas (sincroniza ?saleOpen=true en la URL) y resalta
-      // el producto recién agregado al carrito. Embebido ya está visible y en el
-      // catálogo de productos (quietScan) solo se avisa: no abre el modal.
-      const scannedPid = outcome.product?.pId ?? outcome.product?.id ?? null
-      setLastScannedPid(scannedPid ? String(scannedPid) : null)
-      if (quietScan && !embedded) {
-        sendNotification({
-          title: 'Carrito',
-          description: `${outcome.product?.pName ?? 'Producto'} agregado al carrito.`,
-          backgroundColor: 'success'
-        })
-      } else if (!embedded) {
-        setSalesOpen(true)
-      }
-      triggerHighlight(outcome.product?.pId ?? outcome.product?.id)
+      announceScannedProduct(outcome.product)
     } else if (outcome.status === 'NOT_FOUND') {
       playError()
       setNotFoundBarcode(outcome.barcode || String(rawCode))
@@ -580,7 +680,7 @@ export const CreateSales = ({
    * DRAWER de creación embebido (sin salir de ventas), con el código
    * precargado. Al guardar, `handleProductCreatedFromScan` lo agrega al carrito.
    */
-  const handleCreateProductFromBarcode = (barcode) => {
+  const handleCreateProductFromBarcode = (barcode: string) => {
     setNotFoundBarcode(null)
     setShowScanner(false)
     setCreateDrawerBarcode(barcode)
@@ -592,18 +692,31 @@ export const CreateSales = ({
    * carrito reutilizando `handleAddProduct` de useSales (AC-10), cierra el
    * drawer, reproduce el sonido de éxito y notifica. Guard anti-doble por pId.
    */
-  const handleProductCreatedFromScan = (createdProduct) => {
+  const handleProductCreatedFromScan = (createdProduct: CreatedProduct | null | undefined) => {
     const pId = createdProduct?.pId
     if (!pId) { return }
     if (createdAddedRef.current.has(String(pId))) { return }
     createdAddedRef.current.add(String(pId))
 
+    setCreateDrawerBarcode(null)
+    // Con inventario y 0 unidades no se puede vender: se dice qué falta en vez de anunciar que entró al carrito.
+    if (createdProduct?.manageStock !== false && !(Number(createdProduct?.stock) > 0)) {
+      // Después del «creado correctamente» del formulario, para que este aviso quede encima.
+      setTimeout(() => {
+        sendNotification({
+          title: 'Producto creado sin unidades',
+          backgroundColor: 'warning',
+          description: `${createdProduct?.pName ?? 'El producto'} quedó en 0 y no se agregó al carrito. Registra su compra o sus existencias para venderlo.`
+        })
+      }, 0)
+      return
+    }
+
     if (typeof handleAddProduct === 'function') {
-      handleAddProduct(createdProduct)
+      handleAddProduct(asSaleLine(createdProduct))
     }
     playSuccess()
     vibrate(40)
-    setCreateDrawerBarcode(null)
     // Abre el modal de ventas y resalta el producto recién creado en el carrito.
     setSalesOpen(true)
     triggerHighlight(pId)
@@ -773,13 +886,13 @@ export const CreateSales = ({
     if (!item) { return }
     // The reducer is the source of truth for stock, totals and courtesy flags.
     if (quantityChange < 0) {
-      dispatch({ type: 'REMOVE_PRODUCT', payload: item })
+      dispatch({ type: SalesActionTypes.REMOVE_PRODUCT, payload: item })
       if (Number(item.ProQuantity) === 1) {
         setModalItem(false)
         setProduct({ PRODUCT: { pId: null } })
       }
     } else if (quantityChange > 0 && product?.PRODUCT) {
-      dispatch({ type: 'ADD_TO_CART', payload: product.PRODUCT })
+      dispatch({ type: SalesActionTypes.ADD_TO_CART, payload: asSaleLine(product.PRODUCT) })
     }
   }
 
@@ -827,6 +940,11 @@ export const CreateSales = ({
       const preview = buildPreviewReceipt(previewInput)
       if (!preview.canConfirm) { throw new Error('La cotización o el checkout no está listo') }
       submittedPrintPlan.current = printPlan
+      // payable = lo cobrado (total salvo redondeo de efectivo aceptado); cambio solo en efectivo.
+      submittedVoiceRef.current = {
+        paid: typeof cashCheckout?.payable === 'number' ? cashCheckout.payable : null,
+        change: paymentKind === 'cash' && typeof cashCheckout?.change === 'number' ? cashCheckout.change : null
+      }
       await submitSale()
     } catch (error) {
       sendNotification({ title: 'Verifica el cobro', description: error instanceof Error ? error.message : 'No fue posible completar la venta.', backgroundColor: 'warning' })
@@ -859,40 +977,37 @@ export const CreateSales = ({
       sendNotification({ title: 'Operación pendiente', backgroundColor: 'warning', description: 'Termina la apertura o verifica el cobro antes de cerrar la venta.' })
       return false
     }
-    dispatch({ type: 'REMOVE_ALL_PRODUCTS' })
-    setValues({})
+    dispatch({ type: SalesActionTypes.REMOVE_ALL_PRODUCTS })
+    setValues({ change: '', cliId: '', comment: '', tableId: '', valueDelivery: '' })
     setPreviewDate(null)
     setPrintOverride(null)
     submittedPrintPlan.current = null
+    submittedVoiceRef.current = null
     onCloseModalSale()
     return true
   }
 
   const isLoading = loadingRegisterSale || loading || isSubmitting || isPrinting
 
-  const handleDecrementClick = (producto) => {
-    dispatch({ type: 'REMOVE_PRODUCT', payload: producto })
+  const handleDecrementClick = (producto: CartLineRef) => {
+    dispatch({ type: SalesActionTypes.REMOVE_PRODUCT, payload: producto })
   }
 
-  const handleIncrementClick = (producto) => {
-    dispatch({ id: producto.pId, type: 'INCREMENT' })
-  }
-
-  const selectProduct = (product) => {
+  const selectProduct = (product: SaleLine | null | undefined) => {
     if (!product) { return }
     handleProduct(product)
     setModalItem(true)
   }
 
-  const handleToggleFree = (producto) => {
+  const handleToggleFree = (producto?: CartLineRef | null) => {
     if (!producto) {
       return sendNotification({
-        message: 'No se ha seleccionado un producto',
+        description: 'No se ha seleccionado un producto',
         title: 'Error',
         backgroundColor: 'error'
       })
     }
-    return dispatch({ type: 'TOGGLE_FREE_PRODUCT', payload: producto })
+    return dispatch({ type: SalesActionTypes.TOGGLE_FREE_PRODUCT, payload: producto })
   }
   // Existing buttons call without a boolean (or pass a click event).
   // AsideSales explicitly requests false; a repeated close cannot reopen it.
@@ -931,6 +1046,7 @@ export const CreateSales = ({
     if (confirmedCode) { await printConfirmedSale(confirmedCode) }
   }
   const paymentMethods = checkoutPaymentMethods
+  paymentAlternativesRef.current = Array.isArray(paymentMethods) && paymentMethods.length > 1
 
   // Selecciona "Efectivo" por defecto en cuanto cargan los métodos de pago y
   // aún no hay ninguno elegido. Esto resalta la tarjeta y, sobre todo, deja
@@ -946,7 +1062,7 @@ export const CreateSales = ({
         return cashControl.enabled ? cashControl.methods.some(m => m.payId === method.id && m.financialKind === 'CASH') : method.name?.toLowerCase().trim() === 'efectivo'
       }) ?? available[0]
     if (defaultMethod?.id) {
-      dispatch({ type: 'PAYMENT_METHOD', payload: defaultMethod.id })
+      dispatch({ type: SalesActionTypes.PAYMENT_METHOD, payload: defaultMethod.id })
     }
   }, [paymentMethods, data?.payId, dispatch, cashControl.enabled, cashControl.known, cashControl.methods])
 
@@ -996,6 +1112,12 @@ export const CreateSales = ({
     pendingReference: pendingCashReference, storageIssue: cashStorageIssue,
     canRetry: canRetryPendingCashSale, canDiscard: canDiscardPendingCash, cartAvailable: hasCartItems
   })
+  // Solo el cobro con resultado desconocido es "pendiente de confirmación"; al resolverse se descarta el aviso.
+  const pendingVoiceReference = recoveryPhase.kind === 'unknown' ? recoveryPhase.reference : null
+  useEffect(() => {
+    if (pendingVoiceReference) { checkoutVoice.announcePending(pendingVoiceReference) }
+    else { checkoutVoice.clearPending() }
+  }, [pendingVoiceReference, checkoutVoice])
   // Recover inside the existing checkout; the panel must not be rendered in the printable receipt.
   // F-09: consequences are confirmed inline in the panel (no window.confirm).
   const recoverySection = pendingRecovery ? (
@@ -1010,13 +1132,21 @@ export const CreateSales = ({
         })
       }}
     />
+  ) : pendingOrderIssue ? (
+    <PendingOrderPanel
+      issue={pendingOrderIssue}
+      busy={paymentBusy}
+      onDiscard={handleDiscardChargedCart}
+      onConvert={handleConvertToNewSale}
+      onReload={() => { void handleReloadPendingOrder() }}
+    />
   ) : null
   const paymentConfirmation = cashControl.enabled && cashCheckout?.hasItems ? (
     <Checkbox
       checked={paymentConfirmed}
       disabled={!paymentConfirmationReady || paymentBusy || isOpeningCash || pendingRecovery}
       id='_verify_payment'
-      label={cashCheckout.amountsValid && cashCheckout.total === 0 ? 'Confirmo la venta sin cobro.' : 'Confirmo que recibí el pago.'}
+      label={cashCheckout?.amountsValid && cashCheckout.total === 0 ? 'Confirmo la venta sin cobro.' : 'Confirmo que recibí el pago.'}
       name='_verify_payment'
       onChange={e => confirmCurrentPayment(e.target.checked)}
     />
@@ -1040,7 +1170,11 @@ export const CreateSales = ({
     cashControl.session.openedBy === cashControl.access?.actorId
   const cashSectionSummary = !cashControl.known ? 'Consultando…'
     : ownCashSessionOpen ? 'Tu caja está abierta' : 'Requiere revisión'
-  const deliverySection = <DeliveryCheckoutPanel checkout={deliveryCheckout} disabled={paymentBusy || pendingRecovery || isOpeningCash} />
+  // Redondeo de efectivo aceptado: el modal de entrega muestra el mismo "a cobrar" que el panel.
+  const deliveryCashRounding = checkoutAmounts && checkoutAmounts.kind === 'cash' && (checkoutAmounts.rounding ?? 0) < 0 && typeof checkoutAmounts.payable === 'number'
+    ? { rounding: checkoutAmounts.rounding as number, payable: checkoutAmounts.payable }
+    : null
+  const deliverySection = <DeliveryCheckoutPanel checkout={deliveryCheckout} disabled={paymentBusy || pendingRecovery || isOpeningCash} cashRounding={deliveryCashRounding} />
   // Estado fiscal de la tienda (useSales): solo para notas informativas del resumen del cobro.
   const fiscalStatus = (salesExtras as { taxStatus?: { taxEnabled?: boolean, vatResponsible?: boolean, exemptProducer?: boolean | null } | null }).taxStatus ?? null
   const accountingSummary = cashCheckout?.amountsValid && cashCheckout.hasItems && cartIntegrity?.valid
@@ -1058,7 +1192,8 @@ export const CreateSales = ({
     amountsValid: Boolean(cashCheckout?.amountsValid), total: cashCheckout?.total ?? 0,
     received: cashCheckout?.received ?? null, missing: cashCheckout?.missing ?? 0,
     confirmationReady: paymentConfirmationReady, confirmed: paymentConfirmed,
-    message: paymentConfirmationBlocker || cashCheckout?.message || ''
+    message: paymentConfirmationBlocker || cashCheckout?.message || '',
+    formatMoney: value => String(numberFormat(value, { style: 'currency', minimumFractionDigits: 2, maximumFractionDigits: 2 }))
   })
   // The marker is written BEFORE the mutation; it is not by itself evidence
   // of an uncertain payment. Only offer recovery once the attempt has ended.
@@ -1067,15 +1202,23 @@ export const CreateSales = ({
   const tableMode = tableCharge.active
   const clearCart = useCallback(() => {
     // Same action the POS already uses to empty the cart (handled by the reducer, missing in its type).
-    dispatch({ type: 'REMOVE_ALL_PRODUCTS' } as never)
+    dispatch({ type: SalesActionTypes.REMOVE_ALL_PRODUCTS } as never)
     setPrintOverride(null)
     submittedPrintPlan.current = null
+    submittedVoiceRef.current = null
     setValues({ change: '', cliId: '', comment: '', tableId: '', valueDelivery: '', tableSessionId: null, expectedTableSessionVersion: null })
   }, [dispatch, setValues])
 
   useEffect(() => {
     const request = tableCharge.pending
     if (!show || request === null) {return}
+    const gate = tableRequestGate({ locked: cashOperationLocked, storageIssue: cashStorageIssue, pendingReference: pendingCashReference })
+    if (gate.status === 'wait') {return}
+    if (gate.status === 'blocked') {
+      tableCharge.dismissPending()
+      sendNotification({ title: request.tableName, description: gate.message, backgroundColor: 'warning' })
+      return
+    }
     const cartHasProducts = (data?.PRODUCT?.length ?? 0) > 0
     // Never drop the current cart silently.
     const replace = !cartHasProducts || window.confirm(`El carrito tiene productos. ¿Reemplazarlos para ${request.kind === 'order' ? 'el pedido de' : 'cobrar'} ${request.tableName}?`)
@@ -1094,7 +1237,7 @@ export const CreateSales = ({
       sessionId: request.sessionId, tableId: request.tableId, version: request.version, clientId: request.clientId ?? null, items: request.items
     }, true)
     if (loaded) {tableCharge.activate(request)} else {tableCharge.exit()}
-  }, [show, tableCharge, handleLoadTableSession, data?.PRODUCT?.length, sendNotification, clearCart])
+  }, [show, tableCharge, handleLoadTableSession, data?.PRODUCT?.length, sendNotification, clearCart, cashOperationLocked, cashStorageIssue, pendingCashReference])
 
   // A charged tab ends the table mode (the sale flow already reset the cart and values).
   useEffect(() => {
@@ -1217,6 +1360,19 @@ export const CreateSales = ({
   }, [tableMode, clearCart, tableCharge, tableSendKeys])
 
   const asideVisible = getAsideVisibility({ openAside, show, print, saleSuccess })
+  // Lo que realmente se cobra, con centavos: igual al total salvo redondeo de efectivo aceptado
+  // (entonces el efectivo redondeado, que es la cifra grande de la caja).
+  const voiceTotal = asideVisible && !saleSuccess && cashCheckout?.amountsValid && cashCheckout?.hasItems && typeof cashCheckout?.payable === 'number'
+    ? cashCheckout.payable
+    : null
+  useEffect(() => {
+    if (voiceTotal === null) {
+      checkoutVoice.resetTotal()
+      return
+    }
+    const timer = setTimeout(() => checkoutVoice.announceTotal(voiceTotal), TOTAL_VOICE_SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [voiceTotal, checkoutVoice])
   useEffect(() => {
     if (!show || saleSuccess) {
       setOpenAside(false)
@@ -1259,7 +1415,7 @@ export const CreateSales = ({
         disabled={!paymentConfirmationReady || paymentBusy || isOpeningCash || pendingRecovery}
         id='_verify_payment_preview'
         name='_verify_payment_preview'
-        label={cashCheckout.amountsValid && cashCheckout.total === 0 ? 'Confirmo la venta sin cobro.' : 'Confirmo que recibí el pago.'}
+        label={cashCheckout?.amountsValid && cashCheckout.total === 0 ? 'Confirmo la venta sin cobro.' : 'Confirmo que recibí el pago.'}
         onChange={e => confirmCurrentPayment(e.target.checked)}
       />
     ) : null,
@@ -1292,6 +1448,8 @@ export const CreateSales = ({
   const { data: dataFilter, buildVariables } = useFilterConfigs({ skip: !filtersRequested })
   const [activeFilter, setActiveFilter] = useState(0)
   const commentZIndex = useModalLayer(Boolean(openCommentModal))
+  const [originLine, setOriginLine] = useState<SaleOriginLine | null>(null)
+  const originZIndex = useModalLayer(originLine !== null)
 
   /**
    * Aplica los filtros seleccionados en el modal: traduce la selección
@@ -1302,7 +1460,7 @@ export const CreateSales = ({
    *
    * @param {Record<string, Set<string>>} selection - Selección cruda del viewer.
    */
-  const handleApplyFiltersFromModal = (selection) => {
+  const handleApplyFiltersFromModal = (selection: Parameters<typeof buildVariables>[0] | null | undefined) => {
     const variables = buildVariables(selection ?? {})
     handleApplyFilters(variables)
   }
@@ -1528,7 +1686,7 @@ export const CreateSales = ({
       count: cartCount,
       total: cartTotal,
       lastScannedPid,
-      addProduct: (product) => { addProductRef.current?.(product) }
+      addProduct: (product) => { addProductRef.current?.(asSaleLine(product)) }
     })
   }, [cartCount, cartTotal, lastScannedPid, setPosCart])
   useEffect(() => () => setPosCart(null), [setPosCart])
@@ -1572,21 +1730,20 @@ export const CreateSales = ({
         handlePersistPendingOrder={persistPendingOrder}
         searchPendingOrders={searchPendingOrders}
         client={client}
-        currentPage={currentPage}
-        data={data}
+        data={data as unknown as React.ComponentProps<typeof GenerateSalesPkg>['data']}
         dataClientes={dataClientes}
         dispatch={dispatch}
         handleChange={handleChange}
-        handleComment={handleComment}
+        handleComment={(line: object) => { handleComment(asSaleLine(line)) }}
         handleChangeFilter={handleChangeFilter}
-        handleAddProduct={handleAddProduct}
-        handleDecrement={handleDecrementClick}
+        handleAddProduct={(line: object) => { handleAddProduct(asSaleLine(line)) }}
+        handleDecrement={line => { handleDecrementClick(asSaleLine(line)) }}
         handleFreeProducts={(producto) => {
-          return handleToggleFree(producto)
+          return handleToggleFree(asSaleLine(producto))
         }}
-        handleIncrement={handleIncrementClick}
+        handleOrigin={access.canOperation('inventoryLots', 'QUERY') ? setOriginLine : undefined}
         handleOpenAside={handleOpenAside}
-        handlePageChange={handlePageChange}
+        handlePageChange={page => { handlePageChange(Number(page)) }}
         handleSave={handleOpenSalePreview}
         isLoading={isLoading}
         isSubmittingSale={paymentBusy || pendingRecovery || isOpeningCash}
@@ -1597,9 +1754,9 @@ export const CreateSales = ({
         clientLoading={Boolean(values?.cliId) && loadingClients && !client?.clientName}
         paymentMethodsLoading={Boolean(dataStore?.idStore) && !cashControl.error && (!cashControl.known || cashSessionPaymentPolicy.loading) && paymentMethods.length === 0}
         loadingProduct={loadingProduct}
-        numberFormat={numberFormat}
+        numberFormat={value => numberFormat(value) ?? ''}
         onClick={(producto) => {
-          return selectProduct(producto)
+          return selectProduct(asSaleLine(producto))
         }}
         openAside={asideVisible}
         pagination={pagination}
@@ -1620,14 +1777,17 @@ export const CreateSales = ({
         }
         paymentKind={paymentKind}
         deliverySection={deliverySection}
-        deliverySectionSummary={deliveryCheckout.ready ? 'Configurada' : 'Configurar'}
+        deliverySectionSummary={deliveryCheckout.ready && deliveryCheckout.quote
+          ? [deliveryCheckout.quote.methodName, Number(deliveryCheckout.quote.customerFee) > 0 ? String(numberFormat(Number(deliveryCheckout.quote.customerFee), { style: 'currency', minimumFractionDigits: 0, maximumFractionDigits: 2 })) : null].filter(Boolean).join(' · ') || 'Configurada'
+          : deliveryCheckout.ready ? 'Configurada' : deliveryCheckout.blockingMessage || 'Configurar'}
         deliverySectionRequired={Boolean(data?.PRODUCT?.length) && !deliveryCheckout.ready}
         cashSection={cashSection}
         cashSectionSummary={cashSectionSummary}
         saleOverview={saleOverview}
         cashSectionRequired={!cashControl.known || Boolean(cashControl.blocking)}
         recoverySection={recoverySection}
-        paymentConfirmationSection={paymentConfirmation}
+        // Solo cuando se puede marcar (o ya está marcada): antes, la guía del pie dice qué falta.
+        paymentConfirmationSection={paymentConfirmationReady || paymentConfirmed ? paymentConfirmation : null}
         accountingSummary={accountingSummary}
         requiredAction={requiredAction}
         checkoutBlocker={requiredAction?.message || cashCheckout?.message}
@@ -1646,15 +1806,15 @@ export const CreateSales = ({
         storeTables={sellableTables}
         discountableSubtotal={discountableSubtotal}
         totalProductPrice={formatReceiptMoney(totalProductPrice)}
-        useAmountInput={useAmountInput}
         values={values}
-        handleAddAllProductsToCart={handleAddAllProductsToCart}
         sendNotification={sendNotification}
         highlightedPid={highlightedPid ?? ''}
         dividerPosition={salesDividerPosition}
         dividerPositionLoading={loadingSalesDividerPositions}
         onDividerPositionChange={handleSalesDividerPositionChange}
         handleRedirectCreateProduct={handleRedirectCreateProduct}
+        scanner={posScanner}
+        onCompositionChange={setPosComposition}
         canEditProduct={canEditProduct}
         onLocateCommitments={setLocatePid}
         commitmentsLocator={commitmentsLocator}
@@ -1689,22 +1849,20 @@ export const CreateSales = ({
         router={router}
         setOpenCurrentSale={setSaleSuccess}
         total={successInfo.total}
+        collected={successInfo.collected ?? null}
         clientName={successInfo.clientName}
         clientPhone={successInfo.clientPhone}
       />
 
       <ModalSales {...restPropsSalesModal} />
 
-      <FloatingScanButtons
-        onOpenBarcodeModal={() => {
-          setScannerMode('barcode')
-          setShowScanner(true)
-        }}
-        onOpenQRModal={() => {
-          setScannerMode('qr')
-          setShowScanner(true)
-        }}
-      />
+      {/* En teléfonos con el POS a la vista, el escáner vive en la barra del catálogo: el flotante taparía el pie. */}
+      {!(show && posComposition === 'compact') && (
+        <FloatingScanButtons
+          onOpenBarcodeModal={openBarcodeScanner}
+          onOpenQRModal={openQrScanner}
+        />
+      )}
 
       <ModalScanner
         show={showScanner}
@@ -1732,6 +1890,14 @@ export const CreateSales = ({
         ? createPortal(renderGenerateSales('embedded'), embedSlot)
         : renderGenerateSales('modal')}
       <SubItems {...modalItems} />
+      {originLine && (
+        <SaleOriginPicker
+          line={originLine}
+          onClose={() => { setOriginLine(null) }}
+          onSelect={payload => { dispatch({ type: SalesActionTypes.SET_STOCK_ORIGIN, payload }) }}
+          zIndex={originZIndex}
+        />
+      )}
       <TablePicker
         show={tablePickerOpen}
         selectedTableId={tableMode?.kind === 'order' ? tableMode.tableId : null}
@@ -1755,22 +1921,19 @@ export const CreateSales = ({
         customHeight='auto'
         padding={getGlobalStyle('--spacing-sm')}
         zIndex={commentZIndex}
-        sendNotification={sendNotification}
       >
         <Column alignItems='center' justifyContent='space-between'>
           <CardProductSimple
             {...oneProductToComment}
             ProDescription={oneProductToComment?.ProDescription}
-            ProDescuento={oneProductToComment?.ProDescuento}
-            ProImage={oneProductToComment?.ProImage}
+            ProDescuento={oneProductToComment?.ProDescuento ?? undefined}
+            ProImage={oneProductToComment?.ProImage ?? undefined}
             ProPrice={oneProductToComment?.ProPrice}
             ProQuantity={oneProductToComment?.ProQuantity}
-            ValueDelivery={oneProductToComment?.ValueDelivery}
-            comment={false}
+            ValueDelivery={Number((oneProductToComment as { ValueDelivery?: number | string | null }).ValueDelivery ?? 0)}
             edit={false}
             key={oneProductToComment?.pId}
             pName={oneProductToComment?.pName}
-            render={null}
           />
           <Divider marginTop={getGlobalStyle('--spacing-xl')} />
           <InputHooks
@@ -1793,7 +1956,7 @@ export const CreateSales = ({
                 onClick={() =>
                   handleRemoveValue({
                     name: 'comment',
-                    pId: oneProductToComment?.pId
+                    pId: oneProductToComment?.pId ?? ''
                   })
                 }
               >
@@ -1810,8 +1973,8 @@ export const CreateSales = ({
               }
               onClick={() =>
                 dispatch({
-                  type: 'PUT_COMMENT',
-                  payload: oneProductToComment?.pId
+                  type: SalesActionTypes.PUT_COMMENT,
+                  payload: oneProductToComment?.pId ?? ''
                 })
               }
               styles={{
@@ -1825,16 +1988,4 @@ export const CreateSales = ({
       </AwesomeModal>
     </>
   )
-}
-
-CreateSales.propTypes = {
-  setShow: PropTypes.func,
-  show: PropTypes.bool
-}
-
-CreateSales.defaultProps = {
-  setShow: () => {
-    return {}
-  },
-  show: false
 }

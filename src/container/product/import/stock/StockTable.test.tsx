@@ -42,10 +42,10 @@ describe('StockTable — impuesto de compra (D-01)', () => {
   it('base del costo y destinación se guardan con los valores del servidor', () => {
     const onSave = renderTable([row({ purchaseTaxCode: 'IVA_19', costIncludesTax: true, purchaseDestination: 'TAXED', issues: [], state: 'READY' })])
     expect((screen.getByLabelText('Base del costo, fila 2') as HTMLSelectElement).value).toBe('SI')
-    expect((screen.getByLabelText('Destinación de la compra, fila 2') as HTMLSelectElement).value).toBe('TAXED')
+    expect((screen.getByLabelText('¿Este producto lo vendes con IVA?, fila 2') as HTMLSelectElement).value).toBe('TAXED')
     fireEvent.change(screen.getByLabelText('Base del costo, fila 2'), { target: { value: 'NO' } })
     expect(onSave).toHaveBeenCalledWith({ id: 'r-1', costIncludesTax: 'No' })
-    fireEvent.change(screen.getByLabelText('Destinación de la compra, fila 2'), { target: { value: 'EXCLUDED' } })
+    fireEvent.change(screen.getByLabelText('¿Este producto lo vendes con IVA?, fila 2'), { target: { value: 'EXCLUDED' } })
     expect(onSave).toHaveBeenCalledWith({ id: 'r-1', purchaseDestination: 'EXCLUDED' })
   })
 

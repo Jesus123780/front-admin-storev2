@@ -1,9 +1,9 @@
 'use client'
 
 import {
-  buildImportRows, invalidQuantityRows, type ParsedProductImportFile, parseProductImportFile, PRODUCT_IMPORT_DRAFT_STATUSES, type ProductImportFieldKey,
+  buildImportRows, invalidQuantityRows, type ParsedProductImportFile, parseProductImportFile, PRODUCT_IMPORT_DRAFT_STATUSES, PRODUCT_IMPORT_FINAL_STATUSES, type ProductImportFieldKey,
   type ProductImportJob, productImportKey, type ProductImportRowFilter, suggestColumnMapping, useProductImport, useProductImportDraft,
-  useProductImportMutations, useProductImportRowCount, useUser
+  useProductImportMutations, useProductImportRowCount, useProductImports, useUser
 } from 'npm-pkg-hook'
 import {
  Button, formatNumber, Text
@@ -30,8 +30,9 @@ import { UploadStep } from './UploadStep'
 
 const BLOCKED_FILTER: ProductImportRowFilter = { state: 'BLOCKED' }
 const DECISION_FILTER: ProductImportRowFilter = { state: 'NEEDS_DECISION' }
-/** Lo único que se decide en el paso 2: a qué producto corresponde una coincidencia dudosa. */
+/** Lo que se decide en el paso 2: a qué producto corresponde una coincidencia dudosa y qué cambia en los que ya existen. */
 const MATCH_FILTER: ProductImportRowFilter = { kind: 'AMBIGUOUS', state: 'NEEDS_DECISION' }
+const EXISTING_FILTER: ProductImportRowFilter = { existingDecision: 'ANY' }
 
 /** Asistente de importación masiva. El borrador vive en el servidor; aquí solo se guarda cómo reanudarlo. */
 export const ProductImportWizard = ({ onClose }: { onClose?: () => void }) => {
@@ -59,11 +60,15 @@ export const ProductImportWizard = ({ onClose }: { onClose?: () => void }) => {
   const blocked = useProductImportRowCount(jobId, BLOCKED_FILTER)
   const decisions = useProductImportRowCount(jobId, DECISION_FILTER)
   const matches = useProductImportRowCount(jobId, MATCH_FILTER)
+  const existing = useProductImportRowCount(jobId, EXISTING_FILTER)
   const job = current.job ?? (draft.job?.id === jobId ? draft.job : null)
   const summary = job?.summary ?? null
+  // El servidor no compara contenidos entre importaciones: el nombre del archivo es el dato que hay.
+  const history = useProductImports({ limit: 20, offset: 0 })
+  const imported = parsed ? history.items.find(item => item.id !== jobId && item.fileName === parsed.fileName && item.processedRows > 0) ?? null : null
   const canUpload = canOperation('createProductImport', 'MUTATION')
   const canEdit = canOperation('updateProductImportRows', 'MUTATION')
-  const reviewReady = Boolean(jobId) && blocked.total === 0 && matches.total === 0
+  const reviewReady = Boolean(jobId) && blocked.total === 0 && matches.total === 0 && existing.total === 0
   const resolved = catalogReady(summary)
   const stockReady = blocked.total === 0 && decisions.total === 0
 
@@ -178,7 +183,7 @@ export const ProductImportWizard = ({ onClose }: { onClose?: () => void }) => {
     if (index === 0) {return ''}
     if (!jobId) {return 'Primero carga un archivo.'}
     // Solo lo que se resuelve en la revisión: errores y coincidencias dudosas. Lo de pasos posteriores no bloquea aquí.
-    if (index > REVIEW_STEP && !reviewReady) {return 'Antes de continuar corrige u omite los productos con errores y elige las coincidencias pendientes del paso 2.'}
+    if (index > REVIEW_STEP && !reviewReady) {return 'Antes de continuar corrige u omite los productos con errores y responde lo que falta decidir en el paso 2.'}
     if (index > CATALOG_STEP && !resolved) {return 'Antes de continuar resuelve las categorías y los proveedores pendientes.'}
     if (index > STOCK_STEP && !stockReady) {return 'Antes de continuar completa la información que falta en inventario e impuestos.'}
     return ''
@@ -203,7 +208,7 @@ export const ProductImportWizard = ({ onClose }: { onClose?: () => void }) => {
     reached(REVIEW_STEP) && summary ? `Nuevos ${formatNumber(summary.newRows)} · Existentes ${formatNumber(summary.existingRows)} · Con errores ${formatNumber(summary.errorRows)}` : null,
     reached(CATALOG_STEP) && summary ? pendingCatalog || 'Todo resuelto' : null,
     reached(STOCK_STEP) && summary ? `${formatNumber(summary.unitsIn)} unidades entran · ${formatNumber(summary.purchases)} ${summary.purchases === 1 ? 'compra' : 'compras'}` : null,
-    reached(PROFIT_STEP) && summary ? `Margen ponderado ${summary.weightedMarginPercent === null ? 'sin calcular' : percentText(summary.weightedMarginPercent)}` : null,
+    reached(PROFIT_STEP) && summary ? `Ganancia promedio ${summary.weightedMarginPercent === null ? 'sin calcular' : percentText(summary.weightedMarginPercent)}` : null,
     confirmed && job
       ? (
         <>
@@ -213,6 +218,21 @@ export const ProductImportWizard = ({ onClose }: { onClose?: () => void }) => {
       )
       : null
   ]
+
+  const savedNote = !confirmed
+    ? 'Nada se guarda en tu catálogo hasta que confirmes en el último paso.'
+    : job && PRODUCT_IMPORT_FINAL_STATUSES.includes(job.status)
+      ? 'Esta importación terminó. El reporte muestra lo que quedó guardado en tu catálogo.'
+      : 'Ya confirmaste: los productos se están guardando en tu catálogo.'
+
+  // Al cambiar de paso el botón que se pulsó desaparece: el foco pasa al título del paso nuevo.
+  const titleRef = useRef<HTMLElement>(null)
+  const shownStep = useRef(step)
+  useEffect(() => {
+    if (shownStep.current === step) {return}
+    shownStep.current = step
+    titleRef.current?.focus()
+  }, [step])
 
   const active = WIZARD_STEPS[step] ?? WIZARD_STEPS[0]
   const stepProps: WizardStepProps = {
@@ -224,6 +244,7 @@ export const ProductImportWizard = ({ onClose }: { onClose?: () => void }) => {
         alreadyUploaded={alreadyUploaded}
         canUpload={canUpload}
         fileError={fileError}
+        importedAt={imported?.finishedAt ?? imported?.createdAt ?? null}
         invalidQuantities={invalidQuantities}
         parsed={parsed}
         phase={draft.phase}
@@ -238,7 +259,7 @@ export const ProductImportWizard = ({ onClose }: { onClose?: () => void }) => {
         onSubmit={() => { void submitFile() }}
       />
     ),
-    review: <ReviewStep {...stepProps} decisionRows={matches.total} />,
+    review: <ReviewStep {...stepProps} decisionRows={matches.total} existingRows={existing.total} />,
     catalog: <CatalogStep {...stepProps} />,
     stock: <StockStep {...stepProps} />,
     profit: <ProfitStep {...stepProps} />,
@@ -248,7 +269,7 @@ export const ProductImportWizard = ({ onClose }: { onClose?: () => void }) => {
   return (
     <section aria-label='Importar productos' className={styles.wizard}>
       <div className={styles.header}>
-        <Text color='gray-dark' size='sm'>Nada se guarda en tu catálogo hasta que confirmes en el último paso.</Text>
+        <Text color='gray-dark' size='sm'>{savedNote}</Text>
         <div className={styles.inline}>
           {jobId && !confirmed && !confirmRestart && <Button disabled={draft.uploading} type='button' onClick={() => setConfirmRestart(true)}>Empezar de nuevo</Button>}
           {confirmRestart && <>
@@ -272,7 +293,7 @@ export const ProductImportWizard = ({ onClose }: { onClose?: () => void }) => {
               <div className={styles.panelHeading}>
                 <span aria-hidden='true' className={styles.panelNumber}>{active.number}</span>
                 <div className={styles.stack}>
-                  <Text as='h3' className={styles.panelTitle} weight='bold'><span className={styles.visuallyHidden}>Paso {step + 1} de {WIZARD_STEPS.length}: </span>{active.title}</Text>
+                  <Text as='h3' className={styles.panelTitle} ref={titleRef} tabIndex={-1} weight='bold'><span className={styles.visuallyHidden}>Paso {step + 1} de {WIZARD_STEPS.length}: </span>{active.title}</Text>
                   <Text color='gray-dark' size='sm'>{active.description}</Text>
                 </div>
               </div>

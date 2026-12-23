@@ -19,6 +19,8 @@ import Context from '@/context/Context'
 import { gtmBootScript, gtmContainerId } from '@/utils/analytics/gtm'
 import { VISUAL_PREFERENCES_BOOT_SCRIPT } from '@/utils/preferences/userPreferences'
 import { isWithoutLayout } from '@/utils/routes/layoutlessRoutes'
+import { recoverBlockedSessionCookies } from '@/utils/session/blockedCookies'
+import { releaseSecureSessionCookies } from '@/utils/session/sessionCookies'
 
 import Auth from '../../apollo/Auth'
 import ApolloClientProvider from './providers/ApolloProvider'
@@ -42,6 +44,16 @@ export default function RootLayout({
 
   const [isMounted, setIsMounted] = useState(false)
   const [bootFinished, setBootFinished] = useState(false)
+
+  // Host served over both http and https (development HTTPS gateway): cookies an earlier
+  // visit left `secure` are rewritten so the http links to this host can store a session.
+  useEffect(() => { releaseSecureSessionCookies() }, [])
+  // The reverse case, on http: cookies left `secure` by an https visit make the app bounce
+  // between /dashboard and /login. One trip through the https address releases them.
+  const [cookiesBlocked, setCookiesBlocked] = useState(false)
+  useEffect(() => {
+    void recoverBlockedSessionCookies().then((outcome) => { setCookiesBlocked(outcome === 'blocked') })
+  }, [])
 
   useEffect(() => {
     setIsMounted(true)
@@ -67,6 +79,8 @@ export default function RootLayout({
       )}
 
       <head>
+        {/* Installable as an app from Chrome (Android): see app/manifest.ts. */}
+        <link href='/manifest.webmanifest' rel='manifest' />
         {/* Runtime endpoints (OS-assigned ports) before any app code runs. */}
         {/* eslint-disable-next-line @next/next/no-sync-scripts */}
         <script id='pos-runtime-config' src='/api/runtime/config.js' />
@@ -74,6 +88,15 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: VISUAL_PREFERENCES_BOOT_SCRIPT }} id='visual-preferences-boot' />
       </head>
       <body>
+        {cookiesBlocked && (
+          <div
+            role='alert'
+            style={{ position: 'sticky', top: 0, zIndex: 100000, padding: '12px 16px', background: '#7a1d1d', color: '#fff', fontSize: 14, lineHeight: 1.4 }}
+          >
+            Este navegador guardó una sesión anterior por conexión segura y no deja iniciar sesión por esta dirección.
+            Borra los datos de este sitio en el navegador (o abre una vez la dirección https del sistema) y vuelve a intentarlo.
+          </div>
+        )}
         <LoadingProvider>
           <ElectronUpdateModal />
           <QueryProvider>

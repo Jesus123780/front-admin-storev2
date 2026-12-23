@@ -9,7 +9,7 @@ import {
   useDashboardProfitability
 } from 'npm-pkg-hook'
 import {
-  Button,
+  ContextualEmptyState,
   getGlobalStyle,
   Icon,
   NewSelect,
@@ -28,10 +28,13 @@ import {
   type ComponentProps, type ReactNode, useEffect, useId, useMemo, useState
 } from 'react'
 
+import { isUnprofitable, PROFIT_VERDICT } from '@/components/ProfitVerdict/verdict'
+
 import { buildPaginationItems } from '../../../../management/helpers'
 import { formatCount, formatNumber } from '../../utils/format'
 import { FINANCIAL_PAGE_SIZE } from './financialConfig'
 import styles from './profitability.module.css'
+import { ProfitabilityEmptyIllustration, ProfitabilityErrorIllustration } from './ProfitabilityIllustrations'
 import {
   PROFITABILITY_DIMENSIONS,
   PROFITABILITY_HINTS,
@@ -108,16 +111,29 @@ const percent = (value: number | null, missingReason: string, withBar: boolean) 
   )
 }
 
+/** Flecha decorativa del sentido de la utilidad (el signo y el color ya lo dicen). */
+const trendIcon = (value: number | null) => {
+  const tone = value === null ? null : profitTone(value)
+  if (tone !== 'gain' && tone !== 'loss') {return null}
+  return (
+    <span aria-hidden='true' className={styles.trend} data-tone={tone}>
+      <Icon color='currentColor' icon={tone === 'gain' ? 'IconArrowTop' : 'IconArrowBottom'} size={10} />
+    </span>
+  )
+}
+
 const unknownCostHint = (units: number) =>
   `${formatCount(units)} ${units === 1 ? 'unidad vendida' : 'unidades vendidas'} sin costo registrado: costo, utilidad, margen y markup no se calculan.`
 
 const statusTags = (item: DashboardProfitabilityRow): ReactNode => {
-  if (!item.belowCost && item.unknownCostUnits <= 0) {return null}
+  // Veredicto del motor único del servidor (el mismo del diagnóstico del producto).
+  const verdict = isUnprofitable(item.verdict) ? PROFIT_VERDICT[item.verdict] : null
+  if (!verdict && item.unknownCostUnits <= 0) {return null}
   return (
     <span className={styles.tags}>
-      {item.belowCost && (
-        <Tooltip portal position='top' text={PROFITABILITY_HINTS.belowCost}>
-          <span><StatusTag label='Bajo costo' size='sm' tone='failed' /></span>
+      {verdict && (
+        <Tooltip portal position='top' text={verdict.hint}>
+          <span><StatusTag label={verdict.label} size='sm' tone={verdict.tone} /></span>
         </Tooltip>
       )}
       {item.unknownCostUnits > 0 && (
@@ -163,7 +179,9 @@ export const ProfitabilityTable = ({ filter, currency }: ProfitabilityTableProps
   const currentPage = Math.min(page, totalPages - 1)
   const initialLoading = loading && !data
   const dimensionWord = dimension === 'PRODUCT' ? 'producto' : 'categoría'
-  const nameLabel = PROFITABILITY_DIMENSIONS.find((item) => item.value === dimension)?.column ?? 'Producto'
+  const dimensionMeta = PROFITABILITY_DIMENSIONS.find((item) => item.value === dimension) ?? PROFITABILITY_DIMENSIONS[0]
+  const nameLabel = dimensionMeta.column
+  const dimensionIcon = dimensionMeta.icon
 
   // La última fila de la última página puede desaparecer: vuelve a la última página existente.
   useEffect(() => {
@@ -196,14 +214,24 @@ export const ProfitabilityTable = ({ filter, currency }: ProfitabilityTableProps
       return (
         <Section className={styles.row} columnWidth={titles} key={`${item.id ?? name}-${row}`}>
           <TableCell className={styles.cellText} col={0} row={row}>
-            <span className={styles.name} title={name}>{name}</span>
-            {statusTags(item)}
+            <span className={styles.nameCell}>
+              <span aria-hidden='true' className={styles.avatar} data-tone={item.profit === null ? 'unknown' : profitTone(item.profit)}>
+                <Icon color='currentColor' icon={dimensionIcon} size={16} />
+              </span>
+              <span className={styles.nameBody}>
+                <span className={styles.name} title={name}>{name}</span>
+                {statusTags(item)}
+              </span>
+            </span>
           </TableCell>
           <TableCell className={styles.cellNumeric} col={1} row={row}>{formatCount(item.units)}</TableCell>
           <TableCell className={styles.cellNumeric} col={2} row={row}>{money(item.revenueExTax, currency, 'Sin datos')}</TableCell>
           <TableCell className={styles.cellNumeric} col={3} row={row}>{money(item.cost, currency, reason)}</TableCell>
           <TableCell className={`${styles.cellNumeric} ${styles.profit}`} col={4} row={row}>
-            <span className={styles.figure} data-tone={profitTone(item.profit)}>{money(item.profit, currency, reason)}</span>
+            <span className={styles.profitValue}>
+              {trendIcon(item.profit)}
+              <span className={styles.figure} data-tone={profitTone(item.profit)}>{money(item.profit, currency, reason)}</span>
+            </span>
           </TableCell>
           <TableCell className={styles.cellNumeric} col={5} row={row}>{percent(item.marginPct, reason, true)}</TableCell>
           <TableCell className={styles.cellNumeric} col={6} row={row}>{percent(item.markupPct, reason, false)}</TableCell>
@@ -218,18 +246,26 @@ export const ProfitabilityTable = ({ filter, currency }: ProfitabilityTableProps
   const body = (() => {
     if (error && !data) {
       return (
-        <div className={styles.error} role='alert'>
-          <p>No se pudo cargar la rentabilidad.</p>
-          <Button onClick={() => { void refetch() }} type='button'>Reintentar</Button>
-        </div>
+        <ContextualEmptyState
+          actions={[{ id: 'retry', label: 'Reintentar', icon: 'IconReload', onClick: () => { void refetch() } }]}
+          className={styles.state}
+          description='Revisa la conexión con el servidor e intenta de nuevo.'
+          icon={<ProfitabilityErrorIllustration />}
+          iconSize='illustration'
+          title='No se pudo cargar la rentabilidad.'
+          tone='error'
+        />
       )
     }
     if (!initialLoading && rows.length === 0) {
       return (
-        <div className={styles.empty} role='status'>
-          <p className={styles.emptyTitle}>No hay ventas con rentabilidad calculable en este periodo.</p>
-          <p className={styles.subtitle}>Cambia el periodo o registra ventas para ver la utilidad por {dimensionWord}.</p>
-        </div>
+        <ContextualEmptyState
+          className={styles.state}
+          description={`Cambia el periodo o registra ventas para ver la utilidad por ${dimensionWord}.`}
+          icon={<ProfitabilityEmptyIllustration />}
+          iconSize='illustration'
+          title='No hay ventas con rentabilidad calculable en este periodo.'
+        />
       )
     }
     return (
@@ -255,9 +291,14 @@ export const ProfitabilityTable = ({ filter, currency }: ProfitabilityTableProps
   return (
     <section aria-labelledby={titleId} className={styles.root}>
       <header className={styles.header}>
-        <div className={styles.heading}>
-          <h3 className={styles.title} id={titleId}>Rentabilidad por {dimensionWord}</h3>
-          <p className={styles.subtitle}>Utilidad bruta, margen y markup del periodo, sobre ingresos sin impuestos.</p>
+        <div className={styles.headingRow}>
+          <span aria-hidden='true' className={styles.badge}>
+            <Icon color='currentColor' icon='IconChart' size={20} />
+          </span>
+          <div className={styles.heading}>
+            <h3 className={styles.title} id={titleId}>Rentabilidad por {dimensionWord}</h3>
+            <p className={styles.subtitle}>Utilidad bruta, margen y markup del periodo, sobre ingresos sin impuestos.</p>
+          </div>
         </div>
         <div className={styles.controls}>
           <SegmentedControl
@@ -282,7 +323,9 @@ export const ProfitabilityTable = ({ filter, currency }: ProfitabilityTableProps
 
       {partial && (
         <p className={styles.notice} role='status'>
-          <Icon color={getGlobalStyle('--color-feedback-warning-dark')} icon='IconInfo' size={14} />
+          <span aria-hidden='true' className={styles.noticeIcon}>
+            <Icon color={getGlobalStyle('--color-feedback-warning-dark')} icon='IconChartAlert' size={16} />
+          </span>
           <span>
             Costo incompleto: {formatCount(data?.coverage?.unknownCostUnits ?? 0)} unidades vendidas sin costo registrado.
             En esas filas costo, utilidad, margen y markup aparecen como «—» (no se completan con ceros).
@@ -317,9 +360,24 @@ export const ProfitabilityTable = ({ filter, currency }: ProfitabilityTableProps
           )}
           {notes.length > 0 && (
             <details className={styles.method}>
-              <summary>Cómo se calcula</summary>
+              <summary>
+                <span aria-hidden='true' className={styles.methodIcon}>
+                  <Icon color='currentColor' icon='IconQuestion' size={14} />
+                </span>
+                <span>Cómo se calcula</span>
+                <span aria-hidden='true' className={styles.chevron}>
+                  <Icon color='currentColor' icon='IconArrowBottom' size={10} />
+                </span>
+              </summary>
               <ul>
-                {notes.map((note) => <li key={note}>{note}</li>)}
+                {notes.map((note) => (
+                  <li key={note}>
+                    <span aria-hidden='true' className={styles.noteIcon}>
+                      <Icon color='currentColor' icon='IconInfo' size={12} />
+                    </span>
+                    <span>{note}</span>
+                  </li>
+                ))}
               </ul>
             </details>
           )}

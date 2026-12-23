@@ -7,7 +7,7 @@ jest.mock('pkg-components', () => ({
   AwesomeModal: ({ show, children }: { show: boolean, children: React.ReactNode }) => (show ? <div>{children}</div> : null),
   getGlobalStyle: (token: string) => `var(${token})`,
   Icon: () => null,
-  numberFormat: (value: number) => `$ ${value.toLocaleString('es-CO')}`,
+  numberFormat: (value: number, options?: Intl.NumberFormatOptions) => `$ ${value.toLocaleString('es-CO', { minimumFractionDigits: options?.minimumFractionDigits, maximumFractionDigits: options?.maximumFractionDigits })}`,
   ROUTES: { orders: '/orders' },
   StatusTag: ({ label }: { label: string }) => <span>{label}</span>,
   Text: ({ children, id }: { children: React.ReactNode, id?: string }) => <span id={id}>{children}</span>
@@ -51,6 +51,24 @@ describe('SuccessSaleModal', () => {
     expect(screen.getByText('#T-62356837')).toBeInTheDocument()
     expect(screen.getByText(/14\.000/)).toBeInTheDocument()
     expect(screen.getByText('Ana Gómez')).toBeInTheDocument()
+  })
+
+  it('muestra los centavos del total en vez de redondearlo a pesos', () => {
+    render(<SuccessSaleModal {...baseProps} total={200.5} />)
+    expect(screen.getByText('Total')).toBeInTheDocument()
+    expect(screen.getByText('$ 200,50')).toBeInTheDocument()
+    expect(screen.queryByText(/201/)).toBeNull()
+  })
+
+  it('con redondeo de efectivo muestra la venta registrada y lo cobrado', () => {
+    render(<SuccessSaleModal {...baseProps} collected={200} total={200.5} />)
+    expect(screen.getByText('Total de la venta').nextSibling).toHaveTextContent('$ 200,50')
+    expect(screen.getByText('Cobrado en efectivo').nextSibling).toHaveTextContent('$ 200,00')
+  })
+
+  it('total sin centavos: mismo formato del cobro, con dos decimales', () => {
+    render(<SuccessSaleModal {...baseProps} total={600000} />)
+    expect(screen.getByText('Total').nextSibling).toHaveTextContent('$ 600.000,00')
   })
 
   it('"Enviar por WhatsApp" abre el envío con la venta y el teléfono del cliente', () => {

@@ -70,6 +70,11 @@ jest.mock('pkg-components', () => ({
   Stepper: jest.requireActual('pkg-components/stories/molecules/Stepper').Stepper,
   Checkbox: jest.requireActual('pkg-components/stories/atoms/Checkbox/Circular').Checkbox,
   CheckboxCube: jest.requireActual('pkg-components/stories/atoms/Checkbox').CheckboxCube,
+  CollapsibleSection: jest.requireActual('pkg-components/stories/molecules/CollapsibleSection').CollapsibleSection,
+  // El calendario real se prueba en pkg-components: aquí basta el contrato (etiqueta, fecha, onChange).
+  InputDate: ({ label, date, disabled, onChange }: { label: string, date: Date | null, disabled?: boolean, onChange: (date: Date) => void }) =>
+    <input aria-label={label} type='date' disabled={disabled} value={date?.toLocaleDateString('sv-SE') ?? ''}
+      onChange={event => { onChange(new Date(`${event.target.value}T00:00:00`)) }} />,
   StatusTag: ({ label }: { label: string }) => <span>{label}</span>,
   Icon: () => null,
   FinancialLedger: ({ rows }: { rows: Array<{ key: string, label: string, value: string | null }> }) =>
@@ -264,6 +269,30 @@ describe('CancellationsPage', () => {
     expect(registerCreditNote).toHaveBeenCalledWith(expect.objectContaining({ operationId: 'op-1', documentReference: 'NC-0007' }), 'T-1')
   })
 
+  it('nota crédito: explica qué es, dónde se emite, qué venta corrige y cuánto se devolvió', () => {
+    view = base({ canRequest: false, cancellationStatus: 'FINANCIALLY_CANCELLED', paymentKind: 'CASH', operationId: 'op-1',
+      operationPhase: 'RECORDED_CASH', fiscalStatus: 'CREDIT_NOTE_PENDING', latestCancellationRefund: refund({ status: 'CONFIRMED' }) })
+    renderPage(); search()
+    expect(screen.getByText(/no la emite ni la envía a la DIAN/)).toBeTruthy()
+    expect(screen.getByText('Venta que corrige').nextElementSibling?.textContent).toBe('T-1')
+    expect(screen.getByText('Valor devuelto al cliente').nextElementSibling?.textContent).toMatch(/30[.,]000/)
+    const guide = button(/Por qué la necesito/)
+    expect(guide.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(guide)
+    expect(guide.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText(/no inventes un número/)).toBeTruthy()
+  })
+
+  it('nota crédito sin permiso: se explica, pero no se puede registrar', () => {
+    denied = new Set(['confirmExternalSaleCancellation'])
+    view = base({ canRequest: false, paymentKind: 'CASH', operationId: 'op-1', operationPhase: 'RECORDED_CASH',
+      fiscalStatus: 'CREDIT_NOTE_PENDING', latestCancellationRefund: refund({ status: 'CONFIRMED' }) })
+    renderPage(); search()
+    expect(screen.getByText(/anula o corrige una factura/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Registrar nota crédito' })).toBeNull()
+    expect(screen.getByText(/Un supervisor con permiso de aprobación debe registrar/)).toBeTruthy()
+  })
+
   it('sin permiso de aprobación no ofrece acciones de seguimiento', () => {
     denied = new Set(['confirmExternalSaleCancellation'])
     view = base({ canRequest: false, operationId: 'op-1', operationPhase: 'OPERATOR_CONFIRMED', latestCancellationRefund: refund({ status: 'CONFIRMED', confirmedBy: 'x' }) })
@@ -323,6 +352,18 @@ describe('CancellationsPage', () => {
     expect(requestManualReview).toHaveBeenCalledTimes(1)
     expect(requestManualReview.mock.calls[0][0]).toMatchObject({ saleReference: 'T-1', reason: 'Pago mixto', details: 'Efectivo 20.000 y tarjeta 16.000' })
     expect(requestManualReview.mock.calls[0][0].idempotencyKey).toEqual(expect.any(String))
+    expect(requestFull).not.toHaveBeenCalled()
+  })
+
+  it('en revisión manual: un supervisor la cierra solo con motivo y no se devuelve dinero', async () => {
+    view = base({ cancellationStatus: 'RECONCILIATION_REQUIRED', canRequest: false, operationId: 'op-1', operationPhase: 'NEEDS_REVIEW' })
+    recoverStuck.mockResolvedValue(base({ operationId: 'op-1', operationPhase: 'WITHDRAWN' }))
+    renderPage(); search()
+    const close = screen.getByRole('button', { name: 'Cerrar la revisión sin cancelar la venta' }) as HTMLButtonElement
+    expect(close.disabled).toBe(true)
+    type('Resultado de la revisión', ' Un solo cobro ')
+    await act(async () => { fireEvent.click(close) })
+    expect(recoverStuck.mock.calls).toEqual([[{ operationId: 'op-1', reason: 'Un solo cobro' }, 'T-1']])
     expect(requestFull).not.toHaveBeenCalled()
   })
 

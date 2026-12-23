@@ -2,7 +2,7 @@
 import { gql, useQuery } from '@apollo/client'
 import { getDateFormatter } from 'npm-pkg-hook'
 import {
-  AlertInfo, formatExactMoney, RankingChart, TREND_COLORS, TrendChart
+  AlertInfo, Button, FinancialMetricCard, formatExactMoney, RankingChart, SegmentedControl, TREND_COLORS, TrendChart
 } from 'pkg-components'
 import { useState } from 'react'
 
@@ -46,7 +46,10 @@ interface ChartPoint {
   amount?: string
 }
 
-const periods = [7, 30, 90]
+const PERIODS = [7, 30, 90] as const
+type Period = typeof PERIODS[number]
+const PERIOD_OPTIONS = PERIODS.map(period => ({ value: String(period), label: `${period} días` }))
+const toPeriod = (value: string): Period => PERIODS.find(period => String(period) === value) ?? 30
 const money = (minor: string) => formatExactMoney(BigInt(minor), { currency: 'COP' })
 // Día civil AAAA-MM-DD en el idioma del comercio ("5 dic"); no se corre por la zona horaria.
 const dateLabel = (date: string) => getDateFormatter().formatDateIntl(date, { day: 'numeric', month: 'short' })
@@ -131,12 +134,12 @@ function SalesResults({ result }: { result: Analytics }) {
   return (
     <>
       <p className={styles.caption}>{dateLabel(result.from)} – {dateLabel(result.to)} · {result.timezone}</p>
-      <dl className={styles.metrics}>
-        <div><dt>Ventas atribuidas</dt><dd>{result.count}</dd></div>
-        <div><dt>Mercancía antes de devoluciones</dt><dd>{money(result.merchandiseMinor)}</dd></div>
-        <div><dt>Mercancía por venta</dt><dd>{money(result.averageMinor)}</dd></div>
-        {refunds && <div><dt>Ventas con devolución</dt><dd>{percent(refunds.sales, result.count)}</dd></div>}
-      </dl>
+      <div className={styles.metrics}>
+        <FinancialMetricCard label='Ventas atribuidas' value={String(result.count)} />
+        <FinancialMetricCard label='Mercancía antes de devoluciones' value={money(result.merchandiseMinor)} />
+        <FinancialMetricCard label='Mercancía por venta' value={money(result.averageMinor)} />
+        {refunds && <FinancialMetricCard label='Ventas con devolución' value={percent(refunds.sales, result.count)} />}
+      </div>
       <div className={styles.charts}>
         <TimeChart title='Ventas por día' points={result.byDay.map(day => ({
           label: dateLabel(day.date),
@@ -165,7 +168,7 @@ function SalesResults({ result }: { result: Analytics }) {
 }
 
 export function EmployeeSalesPanel({ eId }: { eId: string }) {
-  const [days, setDays] = useState(30)
+  const [days, setDays] = useState<Period>(30)
   const { data, loading, error, refetch } = useQuery<{ employeeSalesAnalytics: Analytics }>(EMPLOYEE_SALES_ANALYTICS, {
     variables: { eId, days },
     fetchPolicy: 'no-cache',
@@ -176,19 +179,21 @@ export function EmployeeSalesPanel({ eId }: { eId: string }) {
     <section className={styles.sales} aria-labelledby='employee-sales-title'>
       <h2 id='employee-sales-title'>Ventas y devoluciones</h2>
       <p className={styles.caption}>Las ventas se atribuyen a quien registró el primer cobro confirmado.</p>
-      <div className={styles.periods} role='group' aria-label='Período de ventas'>
-        {periods.map(period => (
-          <button key={period} type='button' aria-pressed={days === period} onClick={() => setDays(period)}>
-            {period} días
-          </button>
-        ))}
+      <div className={styles.periods}>
+        <SegmentedControl
+          ariaLabel='Período de ventas'
+          onChange={value => { setDays(toPeriod(value)) }}
+          options={PERIOD_OPTIONS}
+          size='sm'
+          value={String(days)}
+        />
       </div>
-      {loading && <p role='status'>Cargando estadísticas…</p>}
+      {loading && <p className={styles.caption} role='status'>Cargando estadísticas…</p>}
       {error && (
-        <>
+        <div className={styles.error}>
           <AlertInfo type='error' message='No se pudieron cargar las estadísticas.' />
-          <button type='button' className={styles.retry} onClick={() => { void refetch().catch(() => undefined) }}>Reintentar</button>
-        </>
+          <Button type='button' onClick={() => { void refetch().catch(() => undefined) }}>Reintentar</Button>
+        </div>
       )}
       {!loading && !error && data && <SalesResults result={data.employeeSalesAnalytics} />}
     </section>

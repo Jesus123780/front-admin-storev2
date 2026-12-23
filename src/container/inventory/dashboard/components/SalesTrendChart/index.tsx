@@ -18,6 +18,7 @@ import {
 } from 'npm-pkg-hook'
 import {
   BarChat,
+  CollapsibleSection,
   getNumberCurrency,
   MetricTrendCard,
   type MetricTrendCardBreakdownRow,
@@ -49,6 +50,9 @@ import {
 import { ProfitabilityTable } from './ProfitabilityTable'
 import { useFinancialSelection } from './useFinancialSelection'
 
+/** Indicadores locales sin fuente de costo: el servidor los reemplaza cuando expone rentabilidad. */
+const LEGACY_COST_METRICS: ReadonlySet<string> = new Set(['cogs', 'grossProfit'])
+
 /** The period is owned by the host screen (the dashboard's global filter). */
 const HOST_PERIOD = 'host'
 
@@ -67,9 +71,31 @@ interface SalesTrendChartProps {
   title?: string
   /** Offers a lines/bars switch. Bars show the leading indicator only. */
   allowBars?: boolean
+  /** `compact` (phones): chart right after the main figure, indicators and options folded. */
+  density?: 'default' | 'compact'
 }
 
 const DEFAULT_ACTIVE: readonly SalesMetricId[] = ['net']
+
+/**
+ * Phones: the per-product profitability table is wide and has its own query, so it is
+ * mounted (and fetched) only when opened, and kept afterwards.
+ */
+const CompactProfitability = ({ currency, filter }: { currency: string, filter: DashboardFilterInput | undefined }) => {
+  const [open, setOpen] = useState(false)
+  const [opened, setOpened] = useState(false)
+  return (
+    <CollapsibleSection
+      icon='IconChart'
+      onOpenChange={(next) => { setOpen(next); if (next) {setOpened(true)} }}
+      open={open}
+      subtitle='Utilidad bruta, margen y markup por producto o categoría.'
+      title='Rentabilidad por producto'
+    >
+      {opened ? <ProfitabilityTable currency={currency} filter={filter} /> : null}
+    </CollapsibleSection>
+  )
+}
 
 /**
  * Sales trend: every sales indicator backed by the system on one time scale.
@@ -88,7 +114,8 @@ export const SalesTrendChart = ({
   currency = getNumberCurrency(),
   defaultPeriod,
   title = 'Tendencia de ventas',
-  allowBars = false
+  allowBars = false,
+  density = 'default'
 }: SalesTrendChartProps) => {
   const { settings } = useDateFormat()
   const timezone = settings.timezone
@@ -116,6 +143,9 @@ export const SalesTrendChart = ({
     () => buildRequestedMetricIds(financial.selected, catalog),
     [financial.selected, catalog]
   )
+  // Con el catálogo del servidor, costo y utilidad reales salen en el panel financiero y en la
+  // tabla de rentabilidad; los indicadores locales equivalentes siempre dirían «No disponible».
+  const serverProfitability = catalog.some((definition) => definition.group === 'PROFITABILITY')
 
   const [trend, {
     loading, error, refetch, refreshing, isOffline
@@ -225,7 +255,7 @@ export const SalesTrendChart = ({
 
   const chips = useMemo((): MetricTrendCardMetric[] => {
     if (!model) {return []}
-    const items = SALES_METRIC_IDS.map((id): MetricTrendCardMetric => {
+    const items = SALES_METRIC_IDS.filter((id) => !(serverProfitability && LEGACY_COST_METRICS.has(id))).map((id): MetricTrendCardMetric => {
       const metric = model.metrics[id]
       return {
         id,
@@ -254,7 +284,7 @@ export const SalesTrendChart = ({
       })
     }
     return items
-  }, [model, active, compare, primary, formatValue])
+  }, [model, active, compare, primary, formatValue, serverProfitability])
 
   const breakdown = useMemo((): MetricTrendCardBreakdownRow[] => {
     if (!model || !trend) {return []}
@@ -274,8 +304,12 @@ export const SalesTrendChart = ({
       { id: 'net', label: 'Ventas netas', value: money(trend.totalRevenue), formula: metrics.net.formula, tone: 'total' },
       { id: 'taxes', label: 'Impuestos recaudados', value: minus(trend.totalTaxes), formula: metrics.taxes.formula, tone: 'negative' },
       { id: 'netExTax', label: 'Ingreso sin impuestos', value: money(metrics.netExTax.total), formula: metrics.netExTax.formula, tone: 'total' },
-      { id: 'cogs', label: 'Costo de mercancía', value: 'No disponible', formula: metrics.cogs.unavailableReason, tone: 'muted' },
-      { id: 'grossProfit', label: 'Utilidad bruta', value: 'No disponible', formula: metrics.grossProfit.unavailableReason, tone: 'muted' },
+      ...(serverProfitability
+        ? []
+        : [
+            { id: 'cogs', label: 'Costo de mercancía', value: 'No disponible', formula: metrics.cogs.unavailableReason, tone: 'muted' as const },
+            { id: 'grossProfit', label: 'Utilidad bruta', value: 'No disponible', formula: metrics.grossProfit.unavailableReason, tone: 'muted' as const }
+          ]),
       { id: 'tips', label: 'Propinas (no son ingreso)', value: money(trend.totalTips), formula: metrics.tips.formula, tone: 'muted' },
       { id: 'delivery', label: 'Domicilios (no son ventas)', value: money(trend.totalDelivery), formula: metrics.delivery.formula, tone: 'muted' },
       { id: 'pending', label: 'Devoluciones pendientes', value: money(trend.pendingRefunds), formula: 'Solicitadas sobre ventas del periodo y aún sin confirmar. No reducen las ventas netas.', tone: 'muted' },
@@ -290,7 +324,7 @@ export const SalesTrendChart = ({
       { id: 'ticket', label: 'Ticket promedio', value: money(trend.averageTicket), formula: 'Neto de las ventas efectivas ÷ cantidad de ventas efectivas del periodo.' },
       { id: 'units', label: 'Unidades vendidas', value: count(trend.totalUnitsSold), formula: metrics.units.formula }
     ]
-  }, [model, trend, formatValue])
+  }, [model, trend, formatValue, serverProfitability])
 
   const today = toLocalYMD(new Date(), timezone)
   const days = rangeDays(trend?.range?.startAt, trend?.range?.endAt)
@@ -345,6 +379,7 @@ export const SalesTrendChart = ({
             footnote: `Las ventas se cuentan en la fecha en que se crearon y las devoluciones en la fecha en que se confirmaron (zona horaria ${trend?.range?.timezone ?? timezone}). La comparación usa el periodo anterior equivalente: el mes o año calendario anterior, o el tramo de igual duración en los demás rangos.`
           }
         : undefined}
+      density={density}
       controls={[
         {
           label: 'Granularidad',
@@ -381,6 +416,9 @@ export const SalesTrendChart = ({
         ? {
             label: hero.label,
             value: formatValue(hero, hero.total),
+            animated: hero.total === null
+              ? undefined
+              : { amount: hero.total, format: (value: number) => formatValue(hero, value) },
             delta,
             note: model?.isPartial ? 'Periodo parcial' : undefined
           }
@@ -436,7 +474,6 @@ export const SalesTrendChart = ({
   const financialStatus = requestedMetrics.length === 0 || hasFinancialPayload
     ? 'ready'
     : error ? (isOffline ? 'offline' : 'error') : 'loading'
-  const showProfitability = catalog.some((definition) => definition.group === 'PROFITABILITY')
 
   return (
     <div className={styles.stack}>
@@ -445,6 +482,7 @@ export const SalesTrendChart = ({
         catalog={catalog}
         compare={compare}
         currency={currency}
+        density={density}
         errorMessage={customIncomplete ? undefined : error?.message}
         labels={labels}
         model={model}
@@ -458,7 +496,9 @@ export const SalesTrendChart = ({
         trend={hasFinancialPayload ? trend : undefined}
         warning={financial.warning}
       />
-      {showProfitability && <ProfitabilityTable currency={currency} filter={activeFilter} />}
+      {serverProfitability && (density === 'compact'
+        ? <CompactProfitability currency={currency} filter={activeFilter} />
+        : <ProfitabilityTable currency={currency} filter={activeFilter} />)}
     </div>
   )
 }

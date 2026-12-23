@@ -254,6 +254,8 @@ describe('Recepciones de mercancía — estados de la vista', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Devolver al proveedor' }))
     fireEvent.change(screen.getByLabelText('Unidades (máx. 24)'), { target: { value: '24' } })
     fireEvent.change(screen.getByLabelText('Motivo de la devolución'), { target: { value: 'Dañada' } })
+    expect(screen.getByText(/la devolución no se puede deshacer/)).toBeInTheDocument()
+    expect(returnGoods).not.toHaveBeenCalled()
 
     returnGoods.mockRejectedValueOnce(new Error('Failed to fetch'))
     fireEvent.click(screen.getByRole('button', { name: 'Devolver' }))

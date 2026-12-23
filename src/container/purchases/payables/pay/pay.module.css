@@ -1,6 +1,6 @@
 /* Modal «Pagar a proveedor»: flujo por pasos con resumen sticky. */
 /* Doble clase: gana a `.modal { width: auto }` de AwesomeModal sin depender del orden de carga. */
-.dialog.dialog { max-width: 1040px; width: min(1040px, 96vw); }
+.dialog.dialog { max-width: 1120px; width: min(1120px, 96vw); }
 
 .body {
   --pd-border: var(--color-neutral-gray-silver, #e2e4e9);
@@ -11,6 +11,11 @@
   --pd-ease: cubic-bezier(0.2, 0, 0, 1);
   --pd-focus: var(--color-secondary-blue, #236bfe);
   --pd-advance: #3f8f6b;
+  /* Semánticos a partir de los tokens de feedback, oscurecidos hacia el texto para contraste AA. */
+  --pd-danger: color-mix(in srgb, var(--color-feedback-error-dark, #e00) 78%, var(--pd-text));
+  --pd-warning: color-mix(in srgb, var(--color-feedback-warning-dark, #cc870f) 68%, var(--pd-text));
+  --pd-success: color-mix(in srgb, var(--color-feedback-success-dark, #50a773) 72%, var(--pd-text));
+  --pd-line: color-mix(in srgb, var(--pd-border) 70%, transparent);
 
   display: flex;
   flex-direction: column;
@@ -121,7 +126,10 @@
 .cashField { grid-column: 1 / -1; }
 
 .inlineAction {
+  align-items: center;
   align-self: flex-start;
+  display: inline-flex;
+  gap: 6px;
   background: none;
   border: 0;
   color: var(--color-primary-red, #ea1d2c);
@@ -137,6 +145,31 @@
 
 .hint { color: var(--pd-muted); font-size: 0.75rem; line-height: 1.4; margin: 0; }
 
+/* Icono junto a un texto: misma línea, separación fija y sin encogerse. */
+.withIcon { align-items: center; display: inline-flex; gap: 6px; }
+.withIcon > svg { flex: 0 0 auto; }
+.figureLabel { align-items: center; display: inline-flex; gap: 2px; justify-content: flex-end; }
+.summaryList dt, .summaryMeta dt { align-items: center; display: inline-flex; gap: 2px; }
+
+.helpTip {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  color: var(--pd-muted);
+  cursor: help;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 20px;
+  justify-content: center;
+  padding: 0;
+  transition: color 160ms var(--pd-ease);
+  width: 20px;
+}
+
+.helpTip:hover { color: var(--pd-text); }
+.helpTip:focus-visible { outline: 2px solid var(--pd-focus); outline-offset: 1px; }
+
 .warning {
   background: color-mix(in srgb, #b23a3a 6%, var(--pd-surface));
   border: 1px solid color-mix(in srgb, #b23a3a 25%, var(--pd-border));
@@ -151,42 +184,76 @@
 /* Distribución */
 .allocation { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 
-.allocationHead { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
-.sectionTitle { color: var(--pd-text); font-size: 0.875rem; font-weight: 700; margin: 0; }
+.allocationHead { align-items: flex-end; display: flex; flex-wrap: wrap; gap: var(--spacing-md, 0.5rem) var(--spacing-xl, 1rem); justify-content: space-between; }
+.allocationTitle { display: flex; flex-direction: column; gap: var(--spacing-xs, 0.125rem); min-width: 0; }
+.sectionTitle { color: var(--pd-text); font-size: var(--font-size-lg, 1rem); font-weight: var(--font-weight-bold, 700); margin: 0; }
 
-.quickActions { display: flex; flex-wrap: wrap; gap: 4px; }
+/* Acciones: la automática es la principal; pagar todo, secundaria; limpiar, sin borde. */
+.quickActions { align-items: center; display: flex; flex-wrap: wrap; gap: var(--spacing-md, 0.5rem); }
+.quickActions button { border-radius: var(--border-radius-sm, 0.625rem); font-size: var(--font-size-md, 0.875rem); min-height: 36px; white-space: nowrap; width: auto; }
+.quickGhost.quickGhost { background: transparent; border-color: transparent; color: var(--pd-muted); }
+.quickGhost.quickGhost:hover:not(:disabled) { background: var(--pd-subtle); color: var(--pd-text); }
 
-.quick {
-  background: var(--pd-surface);
-  border: 1px solid var(--pd-border);
-  border-radius: 999px;
-  color: var(--pd-text);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 600;
-  height: 28px;
-  padding: 0 10px;
-  transition: background 160ms var(--pd-ease), border-color 160ms var(--pd-ease);
-}
+.tableCard { border: 1px solid var(--pd-line); border-radius: var(--border-radius-md, 0.75rem); min-width: 0; overflow: hidden; }
+.tableCard [role='columnheader'] { font-size: var(--font-size-sm, 0.75rem); letter-spacing: 0.02em; }
 
-.quick:hover:not(:disabled) { background: var(--pd-subtle); border-color: var(--color-neutral-gray, #c9ccd3); }
-.quick:focus-visible { outline: 2px solid var(--pd-focus); outline-offset: 2px; }
-.quick:disabled { cursor: not-allowed; opacity: 0.5; }
-
-.tableCard { border: 1px solid var(--pd-border); border-radius: 12px; min-width: 0; overflow: hidden; }
-.tableCard [role='columnheader'] { font-size: 0.6875rem; letter-spacing: 0.02em; }
-
-.rowSelected { background: color-mix(in srgb, var(--pd-focus) 4%, transparent); }
+/* Filas: superficie blanca por defecto; el estado se lee en un tinte suave y una marca lateral. */
+.allocRow { align-items: center; background: var(--pd-surface); min-height: 68px; transition: background 160ms var(--pd-ease), box-shadow 160ms var(--pd-ease); }
+.allocRow:focus-within { background: color-mix(in srgb, var(--pd-focus) 3%, var(--pd-surface)); }
+.row_partial { background: color-mix(in srgb, var(--pd-focus) 4%, var(--pd-surface)); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--pd-focus) 55%, transparent); }
+.row_covered { background: color-mix(in srgb, var(--pd-success) 5%, var(--pd-surface)); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--pd-success) 60%, transparent); }
+.row_invalid { background: color-mix(in srgb, var(--pd-danger) 4%, var(--pd-surface)); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--pd-danger) 60%, transparent); }
+/* Dos clases: gana al recorte y al relleno propios de la celda de Table. Mismo margen lateral que el encabezado. */
+.tableCard .allocCell { overflow: visible; padding: var(--spacing-lg, 0.75rem) var(--spacing-md, 0.5rem); }
+.tableCard .allocCell .amountField { width: 100%; }
 
 .stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.strong { color: var(--pd-text); font-size: 0.8125rem; font-weight: 700; }
-.meta { color: var(--pd-muted); font-size: 0.75rem; }
-.late { color: #9c3b1f; font-size: 0.75rem; font-weight: 600; }
-.amount { display: block; font-size: 0.8125rem; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; width: 100%; }
-.settled { color: var(--pd-advance); font-weight: 700; }
-.amountInput { width: 100%; }
-.amountInput input { font-variant-numeric: tabular-nums; text-align: right; }
+.strong { color: var(--pd-text); font-size: var(--font-size-md, 0.875rem); font-weight: var(--font-weight-bold, 700); overflow-wrap: anywhere; }
+.meta { color: var(--pd-muted); font-size: var(--font-size-sm, 0.75rem); white-space: normal; }
+.late { color: var(--pd-danger); font-size: var(--font-size-sm, 0.75rem); font-weight: var(--font-weight-semibold, 600); }
+.settled { color: var(--pd-success); font-weight: var(--font-weight-bold, 700); }
+
+.invoiceId { align-items: center; display: inline-flex; gap: var(--spacing-md, 0.5rem); min-width: 0; }
+.invoiceIcon { align-items: center; background: var(--pd-subtle); border-radius: var(--border-radius-xs, 0.375rem); color: var(--pd-muted); display: inline-flex; flex: 0 0 32px; height: 32px; justify-content: center; }
+
+.dueDate { color: var(--pd-text); font-size: var(--font-size-md, 0.875rem); font-variant-numeric: tabular-nums; font-weight: var(--font-weight-semibold, 600); white-space: nowrap; }
+.dueStatus { color: var(--pd-muted); font-size: var(--font-size-sm, 0.75rem); white-space: nowrap; }
+.dueStatus[data-tone='late'] { color: var(--pd-danger); font-weight: var(--font-weight-semibold, 600); }
+.dueStatus[data-tone='today'] { color: var(--pd-warning); font-weight: var(--font-weight-semibold, 600); }
+.dueStatus[data-tone='soon'] { color: var(--pd-warning); }
+
+/* Importes: completos, a la derecha y con cifras tabulares; nunca con puntos suspensivos. */
+.amount { color: var(--pd-text); display: block; font-size: var(--font-size-md, 0.875rem); font-variant-numeric: tabular-nums; font-weight: var(--font-weight-medium, 500); text-align: right; white-space: nowrap; width: 100%; }
+.amountField input { font-variant-numeric: tabular-nums; text-align: right; }
+.fieldError { color: var(--pd-danger); font-size: var(--font-size-sm, 0.75rem); line-height: 1.3; overflow-wrap: anywhere; text-align: right; white-space: normal; }
+
+/* Saldo restante: proyección de esta distribución, no el estado contable de la factura. */
+.remaining { align-items: flex-end; display: flex; flex-direction: column; gap: 2px; width: 100%; }
+.remaining .amount { font-weight: var(--font-weight-bold, 700); }
+.remainingStatus { color: var(--pd-muted); font-size: var(--font-size-sm, 0.75rem); line-height: 1.3; text-align: right; white-space: normal; }
+.remaining[data-state='idle'] .amount { font-weight: var(--font-weight-medium, 500); }
+.remaining[data-state='covered'] .remainingStatus { color: var(--pd-success); font-weight: var(--font-weight-semibold, 600); }
+.remaining[data-state='partial'] .remainingStatus { color: color-mix(in srgb, var(--pd-focus) 75%, var(--pd-text)); font-weight: var(--font-weight-semibold, 600); }
+.remaining[data-state='invalid'] .remainingStatus { color: var(--pd-danger); font-weight: var(--font-weight-semibold, 600); }
+
+.distributionNote { color: var(--pd-muted); font-size: var(--font-size-sm, 0.75rem); line-height: 1.4; margin: 0; }
+
+/* Contenedor estrecho: una composición vertical por factura, sin scroll horizontal. */
+.cards { display: flex; flex-direction: column; list-style: none; margin: 0; padding: 0; }
+.card { background: var(--pd-surface); display: flex; flex-direction: column; gap: var(--spacing-lg, 0.75rem); padding: var(--spacing-lg, 0.75rem); transition: background 160ms var(--pd-ease); }
+.card + .card { border-top: 1px solid var(--pd-line); }
+.card[data-state='partial'] { background: color-mix(in srgb, var(--pd-focus) 4%, var(--pd-surface)); }
+.card[data-state='covered'] { background: color-mix(in srgb, var(--pd-success) 5%, var(--pd-surface)); }
+.card[data-state='invalid'] { background: color-mix(in srgb, var(--pd-danger) 4%, var(--pd-surface)); }
+.cardHead { align-items: center; display: flex; gap: var(--spacing-md, 0.5rem); min-width: 0; }
+.cardDue { margin-left: auto; text-align: right; }
+.cardDue .stack { align-items: flex-end; }
+.cardBody { display: grid; gap: var(--spacing-lg, 0.75rem); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cardCell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cardCell:nth-child(2) { align-items: flex-end; }
+.cardCell:first-child .amount { text-align: left; }
+.cardField { display: flex; flex-direction: column; gap: var(--spacing-sm, 0.25rem); grid-column: 1 / -1; }
+.cardLabel { color: var(--pd-muted); font-size: var(--font-size-sm, 0.75rem); }
 
 /* Resumen sticky */
 .summary {
@@ -205,10 +272,12 @@
 .summaryTitle { color: var(--pd-text); font-size: 0.8125rem; font-weight: 700; margin: 0; }
 
 .summaryList, .summaryMeta { display: flex; flex-direction: column; gap: 6px; margin: 0; }
-.summaryList > div, .summaryMeta > div { align-items: baseline; display: flex; gap: 8px; justify-content: space-between; }
+.summaryList > div, .summaryMeta > div { align-items: baseline; display: flex; gap: 6px; }
+/* Línea punteada guía entre concepto e importe: ocupa el espacio libre y queda sobre la línea base del texto. */
+.summaryList > div::before, .summaryMeta > div::before { border-bottom: 1px dotted var(--pd-border); content: ''; flex: 1 1 12px; min-width: 12px; order: 2; }
 .summaryList dt, .summaryMeta dt { color: var(--pd-muted); font-size: 0.8125rem; }
-.summaryList dt, .summaryMeta dt { flex: 1 1 auto; min-width: 0; width: auto; }
-.summaryList dd, .summaryMeta dd { flex: 0 0 auto; width: auto; margin-left: auto !important; text-align: right; }
+.summaryList dt, .summaryMeta dt { flex: 0 1 auto; min-width: 0; order: 1; width: auto; }
+.summaryList dd, .summaryMeta dd { flex: 0 0 auto; order: 3; text-align: right; white-space: nowrap; width: auto; }
 .summaryList dd { color: var(--pd-text); font-size: 0.9375rem; font-variant-numeric: tabular-nums; font-weight: 700; margin: 0; }
 .summaryMeta { border-top: 1px solid var(--pd-border); padding-top: 8px; }
 .summaryMeta dd { color: var(--pd-text); font-size: 0.8125rem; font-variant-numeric: tabular-nums; font-weight: 600; margin: 0; text-align: right; }
@@ -238,17 +307,109 @@
   z-index: 1;
 }
 
-.footerRight { display: flex; gap: 8px; margin-left: auto; width: auto; }
+.footerRight { align-items: center; display: flex; gap: 8px; margin-left: auto; width: auto; }
+/* Por qué no se puede avanzar: junto a la acción bloqueada, sin alarma. */
+.blockReason { align-items: center; color: var(--pd-muted); display: inline-flex; font-size: 0.75rem; gap: 6px; margin: 0 4px 0 0; }
+
+/* Revisión y confirmación */
+/* Responde al ancho del modal, no al de la ventana. */
+.review { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.reviewTop {
+  align-items: stretch;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+}
+
+.reviewHero {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--color-primary-red, #ea1d2c) 5%, var(--pd-surface)), var(--pd-surface) 65%);
+  border: 1px solid color-mix(in srgb, var(--pd-border) 70%, transparent);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  justify-content: center;
+  min-width: 0;
+  padding: 18px 20px;
+}
+
+.reviewLabel { align-items: center; color: var(--pd-muted); display: inline-flex; font-size: 0.8125rem; font-weight: 600; gap: 6px; }
+
+.reviewAmount {
+  color: var(--pd-text);
+  font-size: clamp(1.25rem, 8cqi, 2rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.reviewTo { color: var(--pd-muted); font-size: 0.8125rem; }
+.reviewTo b { color: var(--pd-text); font-weight: 700; }
+
+.reviewFacts { display: flex; flex-direction: column; gap: 10px; justify-content: center; margin: 0; min-width: 0; }
+.reviewFacts > div { align-items: baseline; display: grid; gap: 12px; grid-template-columns: 112px minmax(0, 1fr); }
+.reviewFacts dt { color: var(--pd-muted); font-size: 0.8125rem; }
+.reviewFacts dd { color: var(--pd-text); display: flex; flex-direction: column; font-size: 0.875rem; font-weight: 600; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.reviewFacts dd span { color: var(--pd-muted); font-size: 0.75rem; font-weight: 400; }
+.reviewFacts dd.reviewEmpty { color: var(--pd-muted); font-weight: 400; }
+
+.reviewTotals {
+  border: 1px solid color-mix(in srgb, var(--pd-border) 70%, transparent);
+  border-radius: 14px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+
+.reviewTotals > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 14px 18px; }
+.reviewTotals > div + div { border-left: 1px solid color-mix(in srgb, var(--pd-border) 70%, transparent); }
+.reviewTotals dt { align-items: center; color: var(--pd-muted); display: inline-flex; font-size: 0.8125rem; gap: 2px; }
+.reviewTotals dd { color: var(--pd-text); font-size: 1.125rem; font-variant-numeric: tabular-nums; font-weight: 700; margin: 0; white-space: nowrap; }
+.reviewTotals > div > span { color: var(--pd-muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.reviewAdvance dd { color: var(--pd-advance); }
+
+.reviewInvoices { border: 1px solid color-mix(in srgb, var(--pd-border) 70%, transparent); border-radius: 14px; max-height: 220px; overflow: auto; }
+.reviewInvoices table { border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; width: 100%; }
+.reviewInvoices th { background: var(--pd-subtle); color: var(--pd-muted); font-size: 0.75rem; font-weight: 600; position: sticky; text-align: left; top: 0; }
+.reviewInvoices th, .reviewInvoices td { padding: 8px 14px; white-space: nowrap; }
+.reviewInvoices tbody tr + tr td { border-top: 1px solid color-mix(in srgb, var(--pd-border) 60%, transparent); }
+.reviewInvoices th:nth-child(n+3), .reviewInvoices td:nth-child(n+3) { text-align: right; }
+
+@container (max-width: 620px) {
+  .reviewTop { grid-template-columns: minmax(0, 1fr); }
+  .reviewTotals { grid-template-columns: minmax(0, 1fr); }
+  .reviewTotals > div + div { border-left: 0; border-top: 1px solid color-mix(in srgb, var(--pd-border) 70%, transparent); }
+  .reviewInvoices th:nth-child(2), .reviewInvoices td:nth-child(2) { display: none; }
+  .reviewInvoices th, .reviewInvoices td { padding: 8px 10px; }
+}
+
+@media (max-width: 720px) {
+  .blockReason { display: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .result, .quick, .split > span, .changeButton { transition: none; }
+  .result, .split > span, .changeButton, .allocRow, .card { transition: none; }
 }
 
 @media (max-width: 860px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
-  .summary { bottom: 0; position: sticky; top: auto; }
+  .summary { position: static; }
   .fields { grid-template-columns: minmax(0, 1fr); }
   .supplierCard { grid-template-columns: 36px minmax(0, 1fr); }
   .cardFigures, .changeButton { grid-column: 1 / -1; }
   .cardFigures { justify-content: space-between; }
+}
+
+/* Diferencia de efectivo y anticipo reconocido */
+.settlement, .acknowledgement { border: 1px solid var(--pd-line); border-radius: var(--border-radius-md, 0.75rem); container-type: inline-size; display: flex; flex-direction: column; gap: var(--spacing-md, 0.5rem); grid-column: 1 / -1; min-width: 0; padding: var(--spacing-lg, 0.75rem); }
+.settlementFacts { display: grid; gap: 8px 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+.settlementFacts > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.settlementFacts dt { color: var(--pd-muted); font-size: 0.75rem; }
+.settlementFacts dd { color: var(--pd-text); font-size: 0.9375rem; font-variant-numeric: tabular-nums; font-weight: 700; margin: 0; }
+@container (max-width: 420px) {
+  .settlementFacts { grid-template-columns: minmax(0, 1fr); }
+  .settlementFacts > div { flex-direction: row; justify-content: space-between; gap: 12px; }
 }

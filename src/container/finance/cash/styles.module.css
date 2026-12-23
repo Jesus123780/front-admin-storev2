@@ -43,9 +43,18 @@
   gap: 0.25rem;
 }
 
+/* Acciones de la página en una fila, alineadas a la derecha del título. */
+.heading>.headingActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-md, 0.75rem);
+}
+
 .heading h1 {
   margin: 0;
-  font-size: clamp(1.55rem, 3vw, 2.1rem);
+  /* El encabezado global ya titula la página: este título no debe competir con él. */
+  font-size: clamp(1.25rem, 2vw, 1.5rem);
   letter-spacing: -.03em;
   line-height: 1.18;
 }

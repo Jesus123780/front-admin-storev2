@@ -5,11 +5,11 @@ import {
   Button, Icon, NewSelect, Table, type TableTitleColumn, Text, Tooltip
 } from 'pkg-components'
 import {
-  type CSSProperties, type KeyboardEvent, useEffect, useMemo, useRef, useState
+  type CSSProperties, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState
 } from 'react'
 
 import {
-  type DraftRow, firstProblemField, PRICE_PATTERN, type PurchaseFlow, type RowField, selectedRows
+  type DraftRow, firstProblemField, includedRows, PRICE_PATTERN, type PurchaseFlow, type RowField, type TaxCalculation
 } from './invoice-draft'
 import {
  fieldName, LineRow, type LineRowActions, type TextField 
@@ -31,6 +31,8 @@ interface LinesStepProps {
   /** Vista previa completa para el resumen económico; null sin permiso o con datos incompletos. */
   preview: SupplierInvoiceTaxPreview | null
   previewLoading: boolean
+  taxCalculation: TaxCalculation
+  onRetryTax: () => void
   loading: boolean
   supplierSelected: boolean
   /** Responsabilidad de IVA del proveedor a la fecha de emisión; null si se desconoce. */
@@ -82,7 +84,7 @@ const plural = (count: number, one: string, many: string) => (count === 1 ? `1 $
  * @returns Contenido del paso.
  */
 export const LinesStep = ({
-  flow, rows, onRow, onRemove, errors, showErrors, previewLines, tolerance, preview, previewLoading, loading, supplierSelected,
+  flow, rows, onRow, onRemove, errors, showErrors, previewLines, tolerance, preview, previewLoading, taxCalculation, onRetryTax, loading, supplierSelected,
   supplierVatResponsible, supplierHref, focusSignal, productChoices, productsLoading, onProductSearch, onAddProduct, messages, disabled
 }: LinesStepProps) => {
   const allIncluded = rows.length > 0 && rows.every(row => row.include)
@@ -136,7 +138,7 @@ export const LinesStep = ({
       const rowErrors = errors[row.key]
       if (!rowErrors) {continue}
       const shown: Partial<Record<RowField, string>> = {}
-      if (rowErrors.qty && row.pending !== null && row.qty > row.pending) {shown.qty = rowErrors.qty}
+      if (rowErrors.qty && (row.qty < 1 || (row.pending !== null && row.qty > row.pending))) {shown.qty = rowErrors.qty}
       if (rowErrors.unitPrice && row.unitPrice !== '' && !PRICE_PATTERN.test(row.unitPrice)) {shown.unitPrice = rowErrors.unitPrice}
       if (rowErrors.taxAmount && row.taxAmount !== '') {shown.taxAmount = rowErrors.taxAmount}
       if (Object.keys(shown).length) {result[row.key] = shown}
@@ -146,7 +148,7 @@ export const LinesStep = ({
 
   // Lo que falta para el total definitivo, en lenguaje del comercio.
   const pendingReasons = useMemo(() => {
-    const selected = selectedRows(rows)
+    const selected = includedRows(rows)
     const count = (field: RowField) => selected.filter(row => errors[row.key]?.[field]).length
     const issueCount = (code: string) => selected.filter(row => issues.get(row.key) === code).length
     const reasons: string[] = []
@@ -166,8 +168,9 @@ export const LinesStep = ({
 
   const rowsRef = useRef(rows)
   rowsRef.current = rows
-  const handlers = useRef({ onRow, onRemove, flow })
-  handlers.current = { onRow, onRemove, flow }
+  const handlers = useRef({ onRow, onRemove, onRetryTax, flow })
+  handlers.current = { onRow, onRemove, onRetryTax, flow }
+  const retryTax = useCallback(() => handlers.current.onRetryTax(), [])
 
   // Acciones estables: las filas memoizadas no se repintan porque cambie la identidad de un callback.
   const actions = useMemo<LineRowActions>(() => ({
@@ -261,6 +264,7 @@ export const LinesStep = ({
           <Table
             className={styles.linesGrid}
             data={[...rows]}
+            enableColumnDrag={false}
             enableColumnFormatting={false}
             renderBody={(data: DraftRow[], titles: TableTitleColumn[]) => data.map((row, rowIndex) => (
               <LineRow
@@ -276,6 +280,8 @@ export const LinesStep = ({
                 supplierHref={supplierHref}
                 supplierVatResponsible={supplierVatResponsible}
                 titles={titles}
+                taxCalculation={taxCalculation}
+                onRetryTax={retryTax}
                 tolerance={tolerance}
               />
             ))}
@@ -292,7 +298,7 @@ export const LinesStep = ({
         </div>
       )}
 
-      <MerchandiseSummary loading={previewLoading} pendingReasons={pendingReasons} preview={preview} rows={rows} />
+      <MerchandiseSummary calculation={taxCalculation} loading={previewLoading} pendingReasons={pendingReasons} preview={preview} rows={rows} />
     </div>
   )
 }

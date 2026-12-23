@@ -51,6 +51,9 @@ export type ToastMessage = {
    * Monotonic appearance order.
    */
   sequence?: number
+
+  /** Stays until the user closes it (security notices). */
+  persistent?: boolean
 }
 
 /**
@@ -95,7 +98,8 @@ export interface AppContextState {
   pendingOrderToOpen: string | null
   setPendingOrderToOpen: Dispatch<SetStateAction<string | null>>
   setSelectedStore: Dispatch<SetStateAction<unknown | null>>
-  setShowComponentModal: (index: number) => void
+  /** Índice del modal lateral; `false` lo cierra. */
+  setShowComponentModal: (index: number | boolean) => void
   setStatus: Dispatch<SetStateAction<string>>
   deleteToast: (id: string) => void
   setAlertBox: (err: ContainerToastProps | null) => void
@@ -335,7 +339,7 @@ const Provider = ({ children }: ProviderProps) => {
   const toggleModal = useCallback(
     (index: number) => {
       setModalsLector((previous) =>
-        previous === index ? false : index
+        typeof index !== 'number' || previous === index ? false : index
       )
     },
     []
@@ -347,9 +351,9 @@ const Provider = ({ children }: ProviderProps) => {
    * @param index Modal identifier.
    */
   const handleMenuLateral = useCallback(
-    (index: number) => {
+    (index: number | boolean) => {
       setShowComponentModal((previous) =>
-        previous === index ? false : index
+        typeof index !== 'number' || previous === index ? false : index
       )
     },
     []
@@ -384,7 +388,7 @@ const Provider = ({ children }: ProviderProps) => {
       }
 
       setShow((previous) =>
-        previous === index ? false : index
+        typeof index !== 'number' || previous === index ? false : index
       )
     },
     [pathname, router, searchParams, show]
@@ -445,6 +449,8 @@ const Provider = ({ children }: ProviderProps) => {
 
         position: opts.position ?? 'bottom-left',
 
+        persistent: opts.persistent === true,
+
         createdAt,
 
         sequence
@@ -458,7 +464,9 @@ const Provider = ({ children }: ProviderProps) => {
          * of 10 notifications.
          */
         if (next.length >= 10) {
-          next.shift()
+          // Drop the oldest ordinary toast; persistent ones wait for the user.
+          const oldest = next.findIndex(toast => toast.persistent !== true)
+          next.splice(oldest === -1 ? 0 : oldest, 1)
         }
 
         return [...next, newMsg]
@@ -548,7 +556,7 @@ const Provider = ({ children }: ProviderProps) => {
 
       handleMenu: (index: number | false) => {
         setMenu((previous) =>
-          previous === index ? false : index
+          typeof index !== 'number' || previous === index ? false : index
         )
       },
 

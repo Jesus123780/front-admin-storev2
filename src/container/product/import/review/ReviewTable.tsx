@@ -2,7 +2,7 @@
 
 import type { ProductImportRow, ProductImportRowPatch } from 'npm-pkg-hook'
 import {
-  Icon, Section, StatusTag, Table, TableCell, type TableTitleColumn, Text
+  formatNumber, Icon, NumberFormat, Section, StatusTag, Table, TableCell, type TableTitleColumn, Text
 } from 'pkg-components'
 import {
  Fragment, useMemo, useState 
@@ -20,13 +20,13 @@ rowStatus
 
 const COLUMNS: TableTitleColumn[] = [
   { id: 'row', key: 'row', name: 'Fila', width: '56px', minWidth: 48, sortable: false, justify: 'flex-end' },
-  { id: 'product', key: 'product', name: 'Producto', width: '2.2fr', minWidth: 200, sortable: false },
-  { id: 'category', key: 'category', name: 'Categoría', width: '1.1fr', minWidth: 120, sortable: false },
-  { id: 'salePrice', key: 'salePrice', name: 'Precio de venta', width: '1fr', minWidth: 110, sortable: false, justify: 'flex-end' },
-  { id: 'unitCost', key: 'unitCost', name: 'Costo unitario', width: '1fr', minWidth: 110, sortable: false, justify: 'flex-end' },
+  { id: 'product', key: 'product', name: 'Producto', width: '2.2fr', minWidth: 230, sortable: false },
+  { id: 'category', key: 'category', name: 'Categoría', width: '1.1fr', minWidth: 110, sortable: false },
+  { id: 'salePrice', key: 'salePrice', name: 'Precio', width: '1fr', minWidth: 100, sortable: false, justify: 'flex-end' },
+  { id: 'unitCost', key: 'unitCost', name: 'Costo', width: '1fr', minWidth: 95, sortable: false, justify: 'flex-end' },
   { id: 'quantity', key: 'quantity', name: 'Cantidad', width: '.7fr', minWidth: 80, sortable: false, justify: 'flex-end' },
-  { id: 'status', key: 'status', name: 'Estado', width: '1.5fr', minWidth: 170, sortable: false },
-  { id: 'actions', key: 'actions', name: 'Acciones', width: '1.3fr', minWidth: 190, sortable: false }
+  { id: 'status', key: 'status', name: 'Estado', width: '1.2fr', minWidth: 140, sortable: false },
+  { id: 'actions', key: 'actions', name: 'Acciones', width: '1.8fr', minWidth: 240, sortable: false }
 ]
 const LABEL: Readonly<Record<EditableField, string>> = {
   name: 'Nombre', barcode: 'Código', category: 'Categoría', salePrice: 'Precio', unitCost: 'Costo', quantity: 'Cantidad'
@@ -83,11 +83,12 @@ export const ReviewTable = ({
         renderBody={(items: typeof data, titles: TableTitleColumn[]) => items.map(({ id, row, status }, rowIndex) => {
           const expanded = open.has(id)
           const skipped = status.validation === 'skipped'
+          const today = !skipped && isExistingRow(row) ? row.matches.find(match => match.productId === row.matchProductId) : undefined
           return (
             <Fragment key={id}>
               <Section className={[styles.row, skipped ? styles.rowSkipped : '', expanded ? styles.rowOpen : ''].filter(Boolean).join(' ')} columnWidth={titles}>
-                <TableCell col={0} row={rowIndex}><span className={styles.rowNumber}>{row.rowNumber}</span></TableCell>
-                <TableCell col={1} row={rowIndex}>
+                <TableCell focusable={false} col={0} row={rowIndex}><span className={styles.rowNumber}>{row.rowNumber}</span></TableCell>
+                <TableCell focusable={false} col={1} row={rowIndex}>
                   <div className={styles.product}>
                     {cell(row, status, 'name', 'text', { className: styles.nameInput, placeholder: 'Sin nombre' })}
                     <div className={styles.productMeta}>
@@ -96,17 +97,29 @@ export const ReviewTable = ({
                     </div>
                   </div>
                 </TableCell>
-                <TableCell col={2} row={rowIndex}>{cell(row, status, 'category', 'text', { placeholder: 'Sin categoría' })}</TableCell>
-                <TableCell col={3} row={rowIndex}>{cell(row, status, 'salePrice', 'money', { placeholder: 'Sin precio' })}</TableCell>
-                <TableCell col={4} row={rowIndex}>{cell(row, status, 'unitCost', 'money', { placeholder: 'Sin costo' })}</TableCell>
-                <TableCell col={5} row={rowIndex}>{cell(row, status, 'quantity', 'integer')}</TableCell>
-                <TableCell col={6} row={rowIndex}>
+                <TableCell focusable={false} col={2} row={rowIndex}>{cell(row, status, 'category', 'text', { placeholder: 'Sin categoría' })}</TableCell>
+                <TableCell focusable={false} col={3} row={rowIndex}>
+                  <div className={styles.compared}>
+                    {cell(row, status, 'salePrice', 'money', { placeholder: 'Sin precio' })}
+                    {today?.salePrice && row.salePrice !== null && row.salePrice !== today.salePrice && <span className={styles.today}>Hoy <NumberFormat value={today.salePrice} /></span>}
+                  </div>
+                </TableCell>
+                <TableCell focusable={false} col={4} row={rowIndex}>{cell(row, status, 'unitCost', 'money', { placeholder: 'Sin costo' })}</TableCell>
+                <TableCell focusable={false} col={5} row={rowIndex}>
+                  <div className={styles.compared}>
+                    {cell(row, status, 'quantity', 'integer')}
+                    {today && row.quantity !== null && row.currentStock !== null && (
+                      <span className={styles.today}>Hoy {formatNumber(row.currentStock)}{row.resultingStock !== null && row.resultingStock !== row.currentStock ? ` → ${formatNumber(row.resultingStock)}` : ''}</span>
+                    )}
+                  </div>
+                </TableCell>
+                <TableCell focusable={false} col={6} row={rowIndex}>
                   <div className={styles.status}>
                     <StatusTag label={status.label} size='sm' tone={status.tone} />
                     {status.reason && <span className={styles.reason} title={status.reason}>{status.reason}</span>}
                   </div>
                 </TableCell>
-                <TableCell col={7} row={rowIndex}>
+                <TableCell focusable={false} col={7} row={rowIndex}>
                   <div className={styles.actions}>
                     <RowDecision disabled={disabled} row={row} onSave={onSave} />
                     <RowPrimaryAction disabled={disabled} row={row} status={status} onDetail={() => { if (!expanded) {toggle(id)} }} onSave={onSave} />

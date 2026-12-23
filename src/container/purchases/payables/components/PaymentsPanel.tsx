@@ -39,28 +39,18 @@ interface PaymentsPanelProps {
   errorMessage: string | null
   networkError: boolean
   onRetry: () => void
-  /** Proveedor con el que se filtra (desde «Ver pagos» de una fila). */
+  /** Proveedor con el que se filtra; el filtro se quita desde la barra de la página. */
   supplierFilter: { id: string, name: string } | null
-  onClearSupplier: () => void
   onOpen: (payment: SupplierPayment) => void
 }
 
 /** Historial de pagos con paginación de servidor. El detalle (distribución y asientos) se abre en un diálogo. */
 export const PaymentsPanel = ({
-  items, total, page, onPage, loading, refreshing, errorMessage, networkError, onRetry, supplierFilter, onClearSupplier, onOpen
+  items, total, page, onPage, loading, refreshing, errorMessage, networkError, onRetry, supplierFilter, onOpen
 }: PaymentsPanelProps) => {
   const firstLoad = loading && !refreshing
   return (
     <>
-      {supplierFilter && (
-        <div className={styles.toolbar}>
-          <span className={styles.chip}>
-            Proveedor: {supplierFilter.name}
-            <button aria-label='Quitar filtro de proveedor' className={styles.chipClear} onClick={onClearSupplier} type='button'>×</button>
-          </span>
-        </div>
-      )}
-
       {errorMessage && <ErrorState message={errorMessage} networkError={networkError} onRetry={onRetry} retrying={loading} />}
 
       <div className={styles.tableCard}>
@@ -92,8 +82,8 @@ export const PaymentsPanel = ({
                   </TableCell>
                   <TableCell col={4} row={rowIndex}><span className={styles.meta} title={payment.reference ?? ''}>{payment.reference ?? '—'}</span></TableCell>
                   <TableCell col={5} row={rowIndex}><span className={`${styles.amount} ${styles.amountStrong}`}>{money(payment.amount)}</span></TableCell>
-                  <TableCell col={6} row={rowIndex}><span className={styles.amount}>{isZero(payment.applied) ? '—' : money(payment.applied)}</span></TableCell>
-                  <TableCell col={7} row={rowIndex}><span className={`${styles.amount} ${isZero(payment.unapplied) ? styles.amountZero : styles.amountAdvance}`}>{isZero(payment.unapplied) ? '—' : money(payment.unapplied)}</span></TableCell>
+                  <TableCell col={6} row={rowIndex}><span className={styles.amount}>{money(payment.applied)}</span></TableCell>
+                  <TableCell col={7} row={rowIndex}><span className={`${styles.amount} ${isZero(payment.unapplied) ? styles.amountZero : styles.amountAdvance}`}>{money(payment.unapplied)}</span></TableCell>
                   <TableCell col={8} row={rowIndex}><StatusTag label={posted ? 'Registrado' : 'Anulado'} size='sm' tone={posted ? 'success' : 'failed'} /></TableCell>
                   <TableCell col={9} row={rowIndex}>
                     <div className={styles.rowActions}>

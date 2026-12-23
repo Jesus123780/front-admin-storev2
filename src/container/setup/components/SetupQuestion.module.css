@@ -1,0 +1,71 @@
+/* Pregunta única de /setup: una tarjeta con dos respuestas excluyentes. */
+.card {
+  align-items: center;
+  border: 1px solid color-mix(in srgb, var(--color-text-black) 10%, transparent);
+  border-radius: var(--border-radius-md);
+  display: grid;
+  gap: var(--spacing-xl);
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--spacing-xl) var(--spacing-2xl);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.title {
+  color: var(--color-text-black);
+  font-family: var(--font-family-medium);
+  font-size: var(--font-size-lg);
+  line-height: 1.35;
+  margin: 0;
+}
+
+.meta {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.choices {
+  display: flex;
+  gap: var(--spacing-md);
+}
+
+@media (max-width: 640px) {
+  .card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .choices > * {
+    flex: 1;
+  }
+}
+
+/* Llegada desde /purchases/recipes: borde rojo que rebota para ubicar la pregunta. */
+.highlight {
+  animation: bounce-border 700ms ease-in-out 3;
+  border-color: var(--color-primary-red);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary-red) 35%, transparent);
+}
+
+@keyframes bounce-border {
+  0%, 100% { transform: translateY(0) scale(1); }
+  30% { transform: translateY(-8px) scale(1.01); }
+  55% { transform: translateY(0) scale(1); }
+  75% { transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .highlight {
+    animation: none;
+  }
+}
+
+.extra {
+  margin-top: var(--spacing-xs);
+}

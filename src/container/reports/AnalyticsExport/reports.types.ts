@@ -109,6 +109,7 @@ export interface UseReportsExportResult {
   error: string | null
   recentRequests: ReportJob[]
   isLoadingRecent: boolean
+  recentError?: Error | null
   submit: (input: ReportExportInput) => Promise<ReportJob | null>
   downloadReport: (job: ReportJob) => Promise<boolean>
   cancel: (jobId: string) => Promise<void>

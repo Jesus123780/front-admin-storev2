@@ -1,5 +1,6 @@
 'use client'
 
+import { useLazyQuery, useMutation } from '@apollo/client'
 import {
   type EmployeeAccessState,
   type EmployeeMember,
@@ -20,6 +21,11 @@ import {
 } from 'react'
 
 import { Context } from '../../../../context/Context'
+import {
+  CREATE_PAIRING_CODE,
+  type CreatedPairingCode,
+  DEVICE_PAIRING_REQUIRED
+} from '../../../configuration/devices/queries'
 import access from './AccessQrModal.module.css'
 import { errorMessage } from './labels'
 import styles from './styles.module.css'
@@ -75,6 +81,8 @@ export const AccessQrModal = ({ employee, onClose }: Props) => {
   const [secondsLeft, setSecondsLeft] = useState(0)
   const [failure, setFailure] = useState<string | null>(null)
   const requested = useRef<string | null>(null)
+  /** Id of the current generation: late responses of a replaced QR or a closed modal are ignored. */
+  const requestSeq = useRef(0)
 
   const latest = useEmployeeAccessStatus(generated?.codeId, {
     active: Boolean(generated) && !['EXPIRED', 'REVOKED'].includes(generated?.status ?? '')
@@ -83,22 +91,59 @@ export const AccessQrModal = ({ employee, onClose }: Props) => {
   const status = failure ? 'ERROR' : viewStatus(state, secondsLeft)
   const final = status === 'EXPIRED' || status === 'REVOKED'
 
+  const [readPairingRequirement] = useLazyQuery<{ devicePairingSettings: { requirePairing: boolean } | null }>(DEVICE_PAIRING_REQUIRED, { fetchPolicy: 'network-only' })
+  const [createPairingCode] = useMutation<{ createDevicePairingCode: CreatedPairingCode }>(CREATE_PAIRING_CODE)
+  /** Pairing code carried by the QR when the store only admits paired devices. */
+  const [pairCode, setPairCode] = useState<string | null>(null)
+  /** The requirement could not be read or the code could not be created: the QR may not pair the device. */
+  const [pairingFailed, setPairingFailed] = useState(false)
+
+  /** null = the store does not require pairing; throws when it cannot be determined or the code cannot be created. */
+  const pairingCodeIfRequired = useCallback(async (): Promise<string | null> => {
+    const settings = await readPairingRequirement()
+    // Apollo 3 resolves lazy queries with `error` instead of rejecting.
+    if (settings.error) {throw settings.error}
+    if (!settings.data?.devicePairingSettings?.requirePairing) {return null}
+    const created = await createPairingCode()
+    const code = created.data?.createDevicePairingCode.code
+    if (!code) {throw new Error('Pairing code unavailable')}
+    return code
+  }, [readPairingRequirement, createPairingCode])
+
   const create = useCallback(async (eId: string) => {
+    const requestId = ++requestSeq.current
     setFailure(null)
     setGenerated(null)
+    setPairCode(null)
+    setPairingFailed(false)
     try {
-      const qr = await generate(eId)
+      const [qr, pairing] = await Promise.all([
+        generate(eId),
+        // Never blocks the access QR: the employee can still type a code from Configuración › Dispositivos.
+        pairingCodeIfRequired().then(
+          code => ({ code, failed: false }),
+          () => ({ code: null, failed: true })
+        )
+      ])
+      if (requestId !== requestSeq.current) {return}
       // Countdown from the server TTL (immune to device clock skew).
       setDeadline(Date.now() + qr.ttlSeconds * 1000)
       setSecondsLeft(qr.ttlSeconds)
       setGenerated(qr)
+      setPairCode(pairing.code)
+      setPairingFailed(pairing.failed)
     } catch (error) {
+      if (requestId !== requestSeq.current) {return}
       setFailure(errorMessage(error))
     }
-  }, [generate])
+  }, [generate, pairingCodeIfRequired])
+
+  // The pairing code goes in the fragment: browsers never send it to a server.
+  const accessUrl = generated ? (pairCode ? `${generated.url}#pair=${pairCode}` : generated.url) : ''
 
   useEffect(() => {
     if (!employee) {
+      requestSeq.current += 1
       requested.current = null
       setGenerated(null)
       setFailure(null)
@@ -151,7 +196,7 @@ export const AccessQrModal = ({ employee, onClose }: Props) => {
             className={`${access.qr_box} ${showQr ? '' : access.qr_faded}`}
             role='img'
           >
-            {generated && <ImageQRCode size={200} value={generated.url} />}
+            {generated && <ImageQRCode size={200} value={accessUrl} />}
             {!showQr && (
               <span className={access.qr_overlay} data-status={status}>{STATUS_COPY[status].label}</span>
             )}
@@ -200,10 +245,22 @@ export const AccessQrModal = ({ employee, onClose }: Props) => {
             <p className={styles.muted}>Este enlace solo abre en el POS. Activa el acceso en el menú Red local y genera un enlace nuevo.</p>
           )}
 
+          {generated && showQr && pairCode && (
+            <p className={styles.muted}>
+              El QR también vincula el dispositivo del empleado (código {pairCode}, vence en 10 minutos), porque este comercio solo admite dispositivos vinculados.
+            </p>
+          )}
+
+          {generated && showQr && pairingFailed && (
+            <p className={styles.muted} role='status'>
+              No se pudo generar el código de vinculación. Si el dispositivo del empleado no está vinculado, ingresa un código desde Configuración › Dispositivos.
+            </p>
+          )}
+
           {generated && showQr && (
             <div className={styles.copy_box}>
               <span className={styles.muted}>Enlace de un solo uso (no lo publiques):</span>
-              <CopyToClipboard copiedMessage='Enlace copiado' label='Copiar enlace' text={generated.url} />
+              <CopyToClipboard copiedMessage='Enlace copiado' label='Copiar enlace' text={accessUrl} />
             </div>
           )}
 

@@ -444,16 +444,19 @@ export function OrdersView ({ query }: OrdersViewProps) {
   return (
     <main className={styles.page}>
       <div className={styles.container}>
-        <header className={styles.header}>
-          <p className={styles.meta}>
-            <span>{formatOrderDate(range.fromDate.toISOString())} — {formatOrderDate(range.toDate.toISOString())}</span>
-            <span aria-live="polite" className={styles.sync} data-state={refreshing ? 'loading' : staleError ? 'stale' : 'idle'}>
-              {refreshing ? 'Actualizando…' : staleError ? 'Sin conexión: mostrando la última información' : 'Actualizado'}
-            </span>
-          </p>
-        </header>
+        {/* Wide: period line, then the summary (the wrapper adds no box). Phone: one line, summary first and the sync state as a dot. */}
+        <div className={styles.overview}>
+          <header className={styles.header}>
+            <p className={styles.meta}>
+              <span className={styles.range}>{formatOrderDate(range.fromDate.toISOString())} — {formatOrderDate(range.toDate.toISOString())}</span>
+              <span aria-live="polite" className={styles.sync} data-state={refreshing ? 'loading' : staleError ? 'stale' : 'idle'}>
+                <span className={styles.syncText}>{refreshing ? 'Actualizando…' : staleError ? 'Sin conexión: mostrando la última información' : 'Actualizado'}</span>
+              </span>
+            </p>
+          </header>
 
-        <OrdersSummary metrics={metrics} />
+          <OrdersSummary metrics={metrics} />
+        </div>
 
         <OrdersToolbar
           search={search}
@@ -525,6 +528,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
                         onPrint={code => { void printOrder(code) }}
                         onPdf={code => { void downloadPdf(code) }}
                         downloadingCode={downloadingCode}
+                        paymentNames={paymentNames}
                       />
                       )}
                 </div>

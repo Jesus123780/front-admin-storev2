@@ -11,7 +11,7 @@ import {
 import { TAX_OPTIONS } from '../../orders/PurchaseOrderForm'
 import { moneyGroup, toMinor } from '../invoice-format'
 import {
-  DESTINATION_OPTIONS, type DraftRow, lineBaseMinor, type PurchaseFlow, type RowField, VAT_CHARGING_CODES
+  DESTINATION_OPTIONS, type DraftRow, lineBaseMinor, missingTaxText, type PurchaseFlow, type RowField, type TaxCalculation, VAT_CHARGING_CODES
 } from './invoice-draft'
 import { LineIssue } from './LineIssue'
 import styles from './wizard.module.css'
@@ -23,7 +23,7 @@ export const fieldName = (field: TextField | 'tax' | 'destination', key: string)
 const NO_TAX = 'NONE'
 type TaxOption = { value: string, label: string }
 const TAX_CHOICES: TaxOption[] = [{ value: NO_TAX, label: 'Ninguno' }, ...TAX_OPTIONS.slice(1)]
-const cellSelect = { '--ns-height': '40px', '--ns-horizontal-padding': '10px' } as CSSProperties
+const cellSelect = { '--ns-horizontal-padding': '10px' } as CSSProperties
 const NOT_RESPONSIBLE_HINT = 'El proveedor no cobra IVA'
 
 export interface LineRowActions {
@@ -48,7 +48,9 @@ interface LineRowProps {
   supplierVatResponsible: boolean | null
   supplierHref: string | null
   tolerance: string | null
+  taxCalculation: TaxCalculation
   actions: LineRowActions
+  onRetryTax: () => void
 }
 
 const sameErrors = (a: LineRowProps['errors'], b: LineRowProps['errors']) =>
@@ -65,8 +67,10 @@ const sameProps = (prev: LineRowProps, next: LineRowProps) => sameErrors(prev.er
  * @returns Fila de la tabla y, si el servidor la rechazaría, su aviso con acciones.
  */
 export const LineRow = memo(({
-  row, rowIndex, titles, flow, line, errors, editingTax, disabled, supplierVatResponsible, supplierHref, tolerance, actions
+  row, rowIndex, titles, flow, line: previewLine, errors, editingTax, disabled, supplierVatResponsible, supplierHref, tolerance, taxCalculation, actions, onRetryTax
 }: LineRowProps) => {
+  // Sin cantidad o costo, lo calculado antes ya no corresponde a esta línea.
+  const line = lineBaseMinor(row) === null ? undefined : previewLine
   const issue = row.include ? line?.issue ?? null : null
   const editable = !disabled && row.include
   const base = lineBaseMinor(row)
@@ -147,6 +151,7 @@ export const LineRow = memo(({
           ariaLabel={`Impuesto de ${row.label}`}
           autoSelectDefault={false}
           clearable={false}
+          density='compact'
           disabled={!editable}
           error={issue === 'PURCHASE_TAX_SUPPLIER_NOT_RESPONSIBLE'}
           getOptionDisabled={option => supplierVatResponsible === false && VAT_CHARGING_CODES.has(option.value)}
@@ -194,13 +199,16 @@ export const LineRow = memo(({
             : (
               <span className={styles.cellStack}>
                 <span aria-label={`Impuesto calculado de ${row.label}`} className={styles.computedValue} role='status'>
-                  {line ? money(line.computed) : <span className={styles.muted}>Calculando…</span>}
+                  {line ? money(line.computed) : <span className={styles.muted}>{missingTaxText(row, taxCalculation)}</span>}
                 </span>
                 <span className={styles.computedMeta}>
-                  <span className={styles.muted}>Calculado</span>
-                  <Tooltip portal position='top' text='Se calcula con la tarifa vigente a la fecha de la factura. Cámbialo solo si la factura muestra otro valor.'>
-                    <button aria-label={`Escribir el impuesto de la factura para ${row.label}`} className={styles.linkButton} disabled={!editable} onClick={() => actions.onEditTax(row.key)} type='button'>Cambiar</button>
-                  </Tooltip>
+                  {line && <span className={styles.muted}>Calculado</span>}
+                  {!line && base !== null && taxCalculation === 'ERROR' && <button aria-label={`Volver a calcular el impuesto de ${row.label}`} className={styles.linkButton} disabled={!editable} onClick={onRetryTax} type='button'>Reintentar</button>}
+                  {base !== null && (
+                    <Tooltip portal position='top' text='Se calcula con la tarifa vigente a la fecha de la factura. Cámbialo solo si la factura muestra otro valor.'>
+                      <button aria-label={`Escribir el impuesto de la factura para ${row.label}`} className={styles.linkButton} disabled={!editable} onClick={() => actions.onEditTax(row.key)} type='button'>Cambiar</button>
+                    </Tooltip>
+                  )}
                 </span>
               </span>
               )}
@@ -213,6 +221,7 @@ export const LineRow = memo(({
             ariaLabel={`Cómo vendes ${row.label}`}
             autoSelectDefault={false}
             clearable={false}
+            density='compact'
             disabled={!editable}
             error={Boolean(errors?.destination)}
             getOptionLabel={option => option.label}
@@ -232,7 +241,7 @@ export const LineRow = memo(({
 
       <TableCell className={styles.editCell} col={7} row={rowIndex}>
         <span aria-label={`Total de ${row.label}`} className={styles.lineTotal}>
-          {base === null ? '—' : money(validTax === null ? base : base + (toMinor(validTax) ?? BigInt(0)))}
+          <span>{base === null ? '—' : money(validTax === null ? base : base + (toMinor(validTax) ?? BigInt(0)))}</span>
           {validTax !== null && validTax !== '0.00' && <span className={styles.muted}>incluye {money(validTax)} de impuesto</span>}
           {issue && line && line.tax !== '0.00' && <span className={styles.muted}>sin el impuesto por corregir</span>}
         </span>

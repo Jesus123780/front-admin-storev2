@@ -26,7 +26,7 @@ const PURCHASE_DESTINATION_OPTIONS: Option[] = DESTINATION_OPTIONS.map(option =>
 const PurchaseTaxFields = ({ row, disabled, taxOptions, onSave }: { row: ProductImportRow, disabled: boolean, taxOptions: Option[], onSave: SaveRow }) => (
   <>
     <span className={stock.cellControl}>
-      <CompactSelect
+      <CompactSelect floatingList
         disabled={disabled}
         label={`IVA de compra, fila ${row.rowNumber}`}
         options={taxOptions}
@@ -36,7 +36,7 @@ const PurchaseTaxFields = ({ row, disabled, taxOptions, onSave }: { row: Product
       />
     </span>
     <span className={stock.cellControl}>
-      <CompactSelect
+      <CompactSelect floatingList
         disabled={disabled}
         label={`Base del costo, fila ${row.rowNumber}`}
         options={COST_BASIS_OPTIONS}
@@ -45,11 +45,11 @@ const PurchaseTaxFields = ({ row, disabled, taxOptions, onSave }: { row: Product
       />
     </span>
     <span className={stock.cellControl}>
-      <CompactSelect
+      <CompactSelect floatingList
         disabled={disabled}
-        label={`Destinación de la compra, fila ${row.rowNumber}`}
+        label={`¿Este producto lo vendes con IVA?, fila ${row.rowNumber}`}
         options={PURCHASE_DESTINATION_OPTIONS}
-        placeholder='Destinación'
+        placeholder='¿Lo vendes con IVA?'
         value={row.purchaseDestination ?? ''}
         onChange={value => { if (value === 'TAXED' || value === 'EXEMPT' || value === 'EXCLUDED') {void onSave({ id: row.id, purchaseDestination: value })} }}
       />
@@ -84,7 +84,7 @@ const TaxCell = ({ row, canTax, disabled, taxOptions, onSave }: { row: ProductIm
       {row.taxCode && <span className={stock.cellMeta}>Archivo: {row.taxCode}</span>}
       {issue && canTax && (
         <span className={stock.cellControl}>
-          <CompactSelect disabled={disabled} label={`Impuesto, fila ${row.rowNumber}`} options={taxOptions} placeholder='Elegir impuesto' value='' onChange={value => { void onSave({ id: row.id, taxCode: value }) }} />
+          <CompactSelect floatingList disabled={disabled} label={`Impuesto, fila ${row.rowNumber}`} options={taxOptions} placeholder='Elegir impuesto' value='' onChange={value => { void onSave({ id: row.id, taxCode: value }) }} />
         </span>
       )}
       {issue && !canTax && <span className={stock.cellMeta}>Se usará el impuesto de la categoría o del comercio.</span>}
@@ -100,7 +100,7 @@ const EntryCell = ({ row, documents, disabled, taxOptions, onSave, onInvoice }: 
   return (
     <span className={stock.cellStack}>
       <span className={stock.cellControl}>
-        <CompactSelect
+        <CompactSelect floatingList
           disabled={disabled}
           label={`Forma de entrada, fila ${row.rowNumber}`}
           options={ENTRY_OPTIONS}
@@ -111,7 +111,7 @@ const EntryCell = ({ row, documents, disabled, taxOptions, onSave, onInvoice }: 
       </span>
       {existing && row.stockMode !== 'NONE' && row.stockMode !== 'PURCHASE' && (
         <span className={stock.cellControl}>
-          <CompactSelect
+          <CompactSelect floatingList
             disabled={disabled}
             label={`Cómo contar la cantidad, fila ${row.rowNumber}`}
             options={QUANTITY_OPTIONS}
@@ -151,12 +151,12 @@ export const StockTable = ({
         />
       )
     },
-    { id: 'product', key: 'product', name: 'Producto', width: '2fr', minWidth: 190 },
+    { id: 'product', key: 'product', name: 'Producto', width: '1.8fr', minWidth: 190 },
     { id: 'quantity', key: 'quantity', name: 'Cantidad', width: '.6fr', minWidth: 76, justify: 'flex-end' },
     { id: 'cost', key: 'cost', name: 'Costo unitario', width: '.8fr', minWidth: 100, justify: 'flex-end' },
     { id: 'supplier', key: 'supplier', name: 'Proveedor', width: '1fr', minWidth: 116 },
-    { id: 'entry', key: 'entry', name: 'Forma de entrada', width: '1.3fr', minWidth: 176 },
-    { id: 'tax', key: 'tax', name: 'Impuesto', width: '1.1fr', minWidth: 148 },
+    { id: 'entry', key: 'entry', name: 'Forma de entrada', width: '1.7fr', minWidth: 252 },
+    { id: 'tax', key: 'tax', name: 'Impuesto', width: '1.2fr', minWidth: 180 },
     { id: 'status', key: 'status', name: 'Estado', width: '.9fr', minWidth: 132 }
   ], [disabled, onTogglePage, pageChecked, selectable.length])
 

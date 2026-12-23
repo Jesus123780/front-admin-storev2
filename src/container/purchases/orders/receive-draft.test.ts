@@ -24,7 +24,8 @@ describe('receive-draft', () => {
     expect(checkRow(row({ unitCost: '-5' })).costError).toBe('El costo no puede ser negativo')
     expect(checkRow(row({ unitCost: '-5,50' })).costError).toBe('El costo no puede ser negativo')
     expect(checkRow(row({ unitCost: ',50' })).costError).toBe('Escribe el número completo, p. ej. 4000 o 4000,50')
-    expect(checkRow(row({ unitCost: '4000,' })).costError).toBe('Escribe el número completo, p. ej. 4000 o 4000,50')
+    // Coma recién escrita, aún sin centavos: el valor ya es inequívoco (normalizeAmount la ignora).
+    expect(checkRow(row({ unitCost: '4000,' }))).toMatchObject({ costError: null, costMinor: BigInt(400000), lineMinor: BigInt(800000) })
     expect(checkRow(row({ unitCost: '1.234.567' })).costError).toBe('Sin puntos de miles; coma solo para centavos')
     expect(checkRow(row({ unitCost: '-5' })).lineMinor).toBeNull()
   })

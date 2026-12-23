@@ -28,6 +28,7 @@ import {
 import {
   useContext, useEffect, useMemo, useRef, useState
 } from 'react'
+import { createPortal } from 'react-dom'
 
 import { useFeatureAvailability } from '@/container/rewards/FeatureGate'
 
@@ -38,15 +39,14 @@ import type { Role } from '../../types'
 import { AccessQrModal } from './AccessQrModal'
 import { EmployeeActionButton, type EmployeeRowAction } from './EmployeeActionButton'
 import { EmployeeActivity } from './EmployeeActivity'
+import { EmployeeHistoryModal } from './EmployeeHistoryModal'
 import { InviteEmployeeModal } from './InviteEmployeeModal'
 import {
   CHANNEL_LABEL,
   EMPLOYEE_STATUS_LABEL,
   errorMessage,
   formatDateTime,
-  INVITATION_STATUS_LABEL,
-  INVITATION_STATUS_TONE,
-  SENDER_LABEL
+  INVITATION_STATUS_LABEL
 } from './labels'
 import styles from './styles.module.css'
 
@@ -89,6 +89,19 @@ export const formatRemaining = (ms: number): string => {
   const hours = Math.floor(minutes / 60)
   const rest = minutes % 60
   return rest ? `${hours} h ${rest} min` : `${hours} h`
+}
+
+/** "Quedan 2 de 3 envíos esta hora" / "Sin envíos · disponible en 42 min". Null when the server sends no quota. */
+export const invitationQuotaLabel = (employee: EmployeeMember, now: number): { text: string, exhausted: boolean } | null => {
+  const quota = employee.invitationQuota
+  if (!quota) {return null}
+  const retryAt = quota.nextAvailableAt ? new Date(quota.nextAvailableAt).getTime() : 0
+  if (quota.remaining > 0 || retryAt <= now) {
+    // A slot that already freed up counts as available even before the next refetch.
+    const remaining = Math.max(quota.remaining, 1)
+    return { text: `${remaining === 1 ? 'Queda 1' : `Quedan ${remaining}`} de ${quota.limit} envíos esta hora`, exhausted: false }
+  }
+  return { text: `Sin envíos · disponible en ${formatRemaining(retryAt - now)}`, exhausted: true }
 }
 
 /** Locks still running at `now`. */
@@ -215,7 +228,9 @@ export const EmployeesPanel = ({ roles, onCreateRole }: Props) => {
 
   // Reloj para la cuenta regresiva de los bloqueos (solo corre si hay alguno).
   const [now, setNow] = useState(() => Date.now())
-  const hasLocks = employees.some(employee => (employee.accessLocks ?? []).length > 0)
+  // Countdowns on screen: access locks and exhausted invitation quotas.
+  const hasLocks = employees.some(employee =>
+    (employee.accessLocks ?? []).length > 0 || Boolean(employee.invitationQuota?.nextAvailableAt))
   useEffect(() => {
     if (!hasLocks) {return}
     setNow(Date.now())
@@ -256,7 +271,7 @@ export const EmployeesPanel = ({ roles, onCreateRole }: Props) => {
   const [historyTarget, setHistoryTarget] = useState<EmployeeMember | null>(null)
   const [showStoreActivity, setShowStoreActivity] = useState(false)
   const [accessTarget, setAccessTarget] = useState<EmployeeMember | null>(null)
-  const { invitations, loading: historyLoading } = useEmployeeInvitations(historyTarget?.eId, !historyTarget)
+  const { invitations, loading: historyLoading, error: historyError } = useEmployeeInvitations(historyTarget?.eId, !historyTarget)
 
   // Fila con una acción en curso (cambiar rol, suspender, quitar…).
   const busyId = actions.loading ? (confirm?.employee.eId ?? roleTarget?.eId ?? null) : null
@@ -466,11 +481,12 @@ export const EmployeesPanel = ({ roles, onCreateRole }: Props) => {
         const invitation = employee.lastInvitation
         if (!invitation) {return <span className={styles.muted}>—</span>}
         const sentAt = invitation.sentAt ?? invitation.createdAt
+        const quota = employee.status === 'INVITED' ? invitationQuotaLabel(employee, now) : null
         return (
           <button
             className={styles.invitation}
             aria-label={`Ver historial de invitaciones de ${employee.name ?? employee.email ?? 'empleado'}`}
-            title={`Ver historial · ${formatDateTime(sentAt)}`}
+            title={`Ver historial · ${formatDateTime(sentAt)}${quota ? ` · ${quota.text}` : ''}`}
             type='button'
             onClick={() => setHistoryTarget(employee)}
           >
@@ -484,6 +500,9 @@ export const EmployeesPanel = ({ roles, onCreateRole }: Props) => {
                 {CHANNEL_LABEL[invitation.channel]} · {INVITATION_STATUS_LABEL[invitation.status] ?? invitation.status}
               </Text>
               <Text color='gray-dark' customSize='0.6875rem'>{relativeTime(sentAt)}</Text>
+              {quota && (
+                <span className={quota.exhausted ? styles.quota_exhausted : styles.quota_hint}>{quota.text}</span>
+              )}
             </span>
           </button>
         )
@@ -696,143 +715,111 @@ export const EmployeesPanel = ({ roles, onCreateRole }: Props) => {
         </div>
       )}
 
-      <InviteEmployeeModal
-        employee={inviteTarget ?? null}
-        roles={assignableRoles}
-        onCreateRole={onCreateRole}
-        show={inviteTarget !== undefined}
-        onClose={() => setInviteTarget(undefined)}
-      />
-
-      {/* Change role */}
-      <AwesomeModal
-        customHeight='min-content'
-        footer={false}
-        header
-        padding='var(--spacing-2xl)'
-        show={roleTarget !== null}
-        size='small'
-        title='Cambiar rol'
-        zIndex={getGlobalStyle('--z-index-99999')}
-        onCancel={() => setRoleTarget(null)}
-        onHide={() => setRoleTarget(null)}
-      >
-        <div className={styles.dialog}>
-          <p className={styles.muted}>{roleTarget?.name ?? roleTarget?.email}</p>
-          <NewSelect
-            id='employee-role'
-            name='idRole'
-            optionName='name'
-            options={assignableRoles as unknown as Array<Record<string, unknown>>}
-            title='Nuevo rol'
-            value={newRole}
-            getOptionValue={option => String((option as unknown as Role).idRole ?? '')}
-            onChange={(event: { target?: { value?: unknown } }) => setNewRole(String(event?.target?.value ?? ''))}
+      {/* En <body>: el `container` de la página atrapa el `position: fixed` y el fondo no cubre la pantalla. */}
+      {typeof document !== 'undefined' && createPortal(
+        <div className={styles.dialogs}>
+          <InviteEmployeeModal
+            employee={inviteTarget ?? null}
+            roles={assignableRoles}
+            onCreateRole={onCreateRole}
+            show={inviteTarget !== undefined}
+            onClose={() => setInviteTarget(undefined)}
           />
-          <div className={styles.form_actions}>
-            <Button disabled={actions.loading} type='button' onClick={() => setRoleTarget(null)}>Cancelar</Button>
-            <Button
-              disabled={!newRole || newRole === roleTarget?.role?.idRole}
-              loading={actions.loading}
-              primary
-              type='button'
-              onClick={() => { void saveRole() }}
-            >
-              Guardar
-            </Button>
-          </div>
-        </div>
-      </AwesomeModal>
 
-      {/* Confirmations */}
-      <AwesomeModal
-        customHeight='min-content'
-        footer={false}
-        header
-        padding='var(--spacing-2xl)'
-        show={confirm !== null}
-        size='small'
-        title={confirm ? CONFIRM_COPY[confirm.kind].title : ''}
-        zIndex={getGlobalStyle('--z-index-99999')}
-        onCancel={() => setConfirm(null)}
-        onHide={() => setConfirm(null)}
-      >
-        {confirm && (
-          <div className={styles.dialog}>
-            <Text as='p' font='bold' size='md'>{confirm.employee.name ?? confirm.employee.email}</Text>
-            <p className={styles.muted}>{CONFIRM_COPY[confirm.kind].body}</p>
-            <div className={styles.form_actions}>
-              <Button disabled={actions.loading} type='button' onClick={() => setConfirm(null)}>Cancelar</Button>
-              <Button loading={actions.loading} primary type='button' onClick={() => { void runConfirm() }}>
-                {CONFIRM_COPY[confirm.kind].action}
-              </Button>
+          {/* Change role */}
+          <AwesomeModal
+            customHeight='min-content'
+            footer={false}
+            header
+            padding='var(--spacing-2xl)'
+            show={roleTarget !== null}
+            size='small'
+            title='Cambiar rol'
+            zIndex={getGlobalStyle('--z-index-99999')}
+            onCancel={() => setRoleTarget(null)}
+            onHide={() => setRoleTarget(null)}
+          >
+            <div className={styles.dialog}>
+              <p className={styles.muted}>{roleTarget?.name ?? roleTarget?.email}</p>
+              <NewSelect
+                id='employee-role'
+                name='idRole'
+                optionName='name'
+                options={assignableRoles as unknown as Array<Record<string, unknown>>}
+                title='Nuevo rol'
+                value={newRole}
+                getOptionValue={option => String((option as unknown as Role).idRole ?? '')}
+                onChange={(event: { target?: { value?: unknown } }) => setNewRole(String(event?.target?.value ?? ''))}
+              />
+              <div className={styles.form_actions}>
+                <Button disabled={actions.loading} type='button' onClick={() => setRoleTarget(null)}>Cancelar</Button>
+                <Button
+                  disabled={!newRole || newRole === roleTarget?.role?.idRole}
+                  loading={actions.loading}
+                  primary
+                  type='button'
+                  onClick={() => { void saveRole() }}
+                >
+                  Guardar
+                </Button>
+              </div>
             </div>
-          </div>
-        )}
-      </AwesomeModal>
+          </AwesomeModal>
 
-      {/* Invitation history */}
-      <AwesomeModal
-        footer={false}
-        header
-        customHeight='min-content'
-        padding='var(--spacing-xl)'
-        show={historyTarget !== null}
-        size={styles.modal_wide}
-        title='Historial del empleado'
-        zIndex={getGlobalStyle('--z-index-99999')}
-        onCancel={() => setHistoryTarget(null)}
-        onHide={() => setHistoryTarget(null)}
-      >
-        <div className={styles.dialog}>
-          <p className={styles.muted}>{historyTarget?.name ?? historyTarget?.email}</p>
-          {historyLoading && <p className={styles.muted}>Cargando…</p>}
-          <Text as='h3' font='bold' size='md'>Invitaciones</Text>
-          <ul className={styles.history}>
-            {invitations.map(item => (
-              <li key={item.idInvitation}>
-                <span className={styles.history_heading}>
-                  <strong>{CHANNEL_LABEL[item.channel]}</strong>
-                  <StatusTag
-                    label={INVITATION_STATUS_LABEL[item.status] ?? item.status}
-                    size='sm'
-                    tone={INVITATION_STATUS_TONE[item.status] ?? 'expired'}
-                  />
-                </span>
-                <span className={styles.muted}>
-                  {item.channel === 'WHATSAPP' ? `De ${SENDER_LABEL[item.senderType] ?? item.senderType} a +${item.recipient}` : `A ${item.recipient}`}
-                  {' · '}{formatDateTime(item.sentAt ?? item.createdAt)}
-                </span>
-                {item.error && <span className={styles.field_error}>{item.error}</span>}
-              </li>
-            ))}
-          </ul>
-          <Text as='h3' font='bold' size='md'>Cambios</Text>
-          {historyTarget && <EmployeeActivity eId={historyTarget.eId} />}
-        </div>
-      </AwesomeModal>
+          {/* Confirmations */}
+          <AwesomeModal
+            customHeight='min-content'
+            footer={false}
+            header
+            padding='var(--spacing-2xl)'
+            show={confirm !== null}
+            size='small'
+            title={confirm ? CONFIRM_COPY[confirm.kind].title : ''}
+            zIndex={getGlobalStyle('--z-index-99999')}
+            onCancel={() => setConfirm(null)}
+            onHide={() => setConfirm(null)}
+          >
+            {confirm && (
+              <div className={styles.dialog}>
+                <Text as='p' font='bold' size='md'>{confirm.employee.name ?? confirm.employee.email}</Text>
+                <p className={styles.muted}>{CONFIRM_COPY[confirm.kind].body}</p>
+                <div className={styles.form_actions}>
+                  <Button disabled={actions.loading} type='button' onClick={() => setConfirm(null)}>Cancelar</Button>
+                  <Button loading={actions.loading} primary type='button' onClick={() => { void runConfirm() }}>
+                    {CONFIRM_COPY[confirm.kind].action}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </AwesomeModal>
 
-      {/* Store-wide activity: who did what to which employee */}
-      <AwesomeModal
-        footer={false}
-        header
-        customHeight='min-content'
-        padding='0'
-        show={showStoreActivity}
-        size={styles.activity_modal}
-        title='Historial de cambios en empleados'
-        zIndex={getGlobalStyle('--z-index-99999')}
-        onCancel={() => setShowStoreActivity(false)}
-        onHide={() => setShowStoreActivity(false)}
-      >
-        {showStoreActivity && (
-          <div className={styles.store_activity}>
-            <EmployeeActivity />
-          </div>
-        )}
-      </AwesomeModal>
+          <EmployeeHistoryModal employee={historyTarget} invitations={invitations}
+            loading={historyLoading} error={historyError} onClose={() => setHistoryTarget(null)} />
 
-      <AccessQrModal employee={accessTarget} onClose={() => setAccessTarget(null)} />
+          {/* Store-wide activity: who did what to which employee */}
+          <AwesomeModal
+            footer={false}
+            header
+            customHeight='min-content'
+            padding='0'
+            show={showStoreActivity}
+            size={styles.activity_modal}
+            title='Historial de cambios en empleados'
+            zIndex={getGlobalStyle('--z-index-99999')}
+            onCancel={() => setShowStoreActivity(false)}
+            onHide={() => setShowStoreActivity(false)}
+          >
+            {showStoreActivity && (
+              <div className={styles.store_activity}>
+                <EmployeeActivity />
+              </div>
+            )}
+          </AwesomeModal>
+
+          <AccessQrModal employee={accessTarget} onClose={() => setAccessTarget(null)} />
+        </div>,
+        document.body
+      )}
     </section>
   )
 }

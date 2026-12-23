@@ -50,6 +50,8 @@ export const ROUTE_VIEWS: readonly RouteRule[] = [
   { prefix: '/merchant', views: ['settings'], writeAction: 'update' },
   // First-run checklist (container/setup): only for who can configure the store.
   { prefix: '/setup', views: ['settings'], writeAction: 'update' },
+  // Subscription plans: the backend only lets the owner activate or pay.
+  { prefix: '/planes', views: ['settings'], writeAction: 'update' },
   { prefix: '/schedules', views: ['schedules'], writeAction: 'update' },
   { prefix: '/whatsapp', views: ['whatsapp'], writeAction: 'update' },
   { prefix: '/management/employees', views: ['employees'] },

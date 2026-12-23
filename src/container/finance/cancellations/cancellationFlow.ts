@@ -112,7 +112,7 @@ export const NEXT_ACTION_LABELS: Readonly<Record<string, string>> = {
 }
 
 /** Siguiente paso posterior al pago, a partir de la fase y del estado fiscal. */
-export type FollowUpStep = 'CONFIRM_EXTERNAL' | 'VERIFY_PROVIDER' | 'ISSUE_CREDIT_NOTE' | 'RECOVER' | 'CLOSED' | null
+export type FollowUpStep = 'CONFIRM_EXTERNAL' | 'VERIFY_PROVIDER' | 'ISSUE_CREDIT_NOTE' | 'RECOVER' | 'CLOSE_REVIEW' | 'CLOSED' | null
 export function followUpStep (view: Pick<SaleCancellationView, 'operationPhase' | 'fiscalStatus'> | null): FollowUpStep {
   if (view === null || view.operationPhase === null) {return null}
   switch (view.operationPhase) {
@@ -120,6 +120,7 @@ export function followUpStep (view: Pick<SaleCancellationView, 'operationPhase' 
     case 'OPERATOR_CONFIRMED': return 'VERIFY_PROVIDER'
     case 'PREPARED':
     case 'RECOVERY_REQUIRED': return 'RECOVER'
+    case 'NEEDS_REVIEW': return 'CLOSE_REVIEW'
     case 'RECORDED_CASH':
     case 'PROVIDER_VERIFIED': return view.fiscalStatus === 'CREDIT_NOTE_PENDING' ? 'ISSUE_CREDIT_NOTE' : 'CLOSED'
     default: return null

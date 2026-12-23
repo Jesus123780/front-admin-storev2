@@ -9,19 +9,131 @@
   overflow: hidden;
 }
 
+/*
+ * Encabezado: identidad (crece) · precio · acciones. Flex con salto de línea: nunca hay scroll horizontal.
+ * `width: auto` en cada hijo: el reset global fija `width: 100%` en div, span y títulos.
+ */
 .header {
-  gap: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
   padding: 12px 20px;
   border-bottom: 1px solid var(--color-neutral-gray-silver, #ececec);
 }
 
 .thumb {
-  flex: 0 0 64px;
-  width: 64px;
-  height: 64px;
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
   border-radius: 12px;
   object-fit: cover;
 }
+
+.identity {
+  width: auto;
+  display: flex;
+  /* Base amplia: antes de recortar el nombre, las acciones bajan a la siguiente fila. */
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.titleRow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.name {
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-black, #1f2328);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Copiar ID: acción secundaria, solo icono (el nombre accesible y el tooltip los pone CopyToClipboard). */
+.copy {
+  width: auto;
+  display: inline-flex;
+  flex: 0 0 auto;
+  opacity: 0.72;
+  transition: opacity 160ms ease;
+}
+
+.copy:hover,
+.copy:focus-within { opacity: 1; }
+
+.statuses {
+  width: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.price {
+  width: auto;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding-right: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.priceNow {
+  width: auto;
+  color: var(--color-text-black, #1f2328);
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.priceBefore {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-neutral-gray-dark, #5f6670);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.actions {
+  width: auto;
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+}
+
+/* Misma altura, radio y tipografía para todas las acciones. */
+.action {
+  min-height: 36px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Eliminar se separa del resto: destructiva y menos prominente (sin borde hasta que se apunta o se enfoca). */
+.actions .actionDanger { margin-left: 8px; }
+.actions .actionDanger:not(:hover):not(:focus-visible) { border-color: transparent; }
 
 .panel {
   flex: 1;
@@ -93,7 +205,19 @@
   .columns2 { grid-template-columns: minmax(0, 1fr); }
   .imageLayout { grid-template-columns: minmax(0, 1fr); }
   .imagePreview { max-width: 200px; }
-  .header { flex-wrap: wrap; }
+  /* Las acciones bajan a su propia fila; identidad y precio conservan la primera. */
+  .actions { flex: 1 1 100%; padding-left: 0; }
+}
+
+@media (max-width: 520px) {
+  .header { padding: 12px 14px; }
+  /* Identidad junto a la miniatura; el precio pasa a su propia fila, en línea con el anterior. */
+  .identity { flex-basis: calc(100% - 72px); }
+  .name { white-space: normal; overflow-wrap: anywhere; }
+  .price { flex: 1 1 100%; flex-direction: row; align-items: baseline; gap: 10px; margin-left: 0; padding-right: 0; }
+  .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .action { justify-content: center; width: 100%; }
+  .actions .actionDanger { margin-left: 0; }
 }
 
 @media (max-width: 520px) {

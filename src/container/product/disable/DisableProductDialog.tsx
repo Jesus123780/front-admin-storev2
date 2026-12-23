@@ -24,6 +24,25 @@ interface DisableProductDialogProps {
 
 const formatUnits = (value: number): string => `${value} ${value === 1 ? 'unidad' : 'unidades'}`
 
+/** De lo que hay, cuánto espera una cuenta y cuánto está apartado por daño o vencimiento. */
+const heldText = ({ reserved, blocked }: { reserved: number, blocked: number }): string => {
+  const parts = [reserved > blocked && `${reserved - blocked} en cuentas o pedidos`, blocked > 0 && `${blocked} apartadas`].filter(Boolean)
+  return parts.length > 0 ? ` (${parts.join(' · ')})` : ''
+}
+
+/** «2 cuentas abiertas y 1 pedido en espera»; vacío si ninguna lo lleva. */
+const accountsText = (tabs: number, orders: number): string =>
+  [tabs > 0 && `${tabs} ${tabs === 1 ? 'cuenta abierta' : 'cuentas abiertas'}`, orders > 0 && `${orders} ${orders === 1 ? 'pedido en espera' : 'pedidos en espera'}`].filter(Boolean).join(' y ')
+
+/** Qué pasa con los platos que lo usan: con el inventario dado de baja no queda de dónde descontar. */
+const recipeText = (dishes: string[], writesOff: boolean): string => {
+  const one = dishes.length === 1
+  const outcome = writesOff
+    ? `Al dar de baja su inventario, ${one ? 'ese plato no se podrá' : 'esos platos no se podrán'} vender hasta que restaures este producto y registres una entrada, o lo quites de la receta.`
+    : `${one ? 'Ese plato se seguirá' : 'Esos platos se seguirán'} vendiendo mientras quede inventario de este producto. Para cambiar la receta tendrás que restaurarlo o quitarlo de ella.`
+  return `Es insumo de ${dishes.join(', ')}. ${outcome}`
+}
+
 /**
  * Confirmación de eliminar un producto con su inventario.
  * Muestra lo que tiene en stock (producto y complementos con control de inventario) y deja elegir:
@@ -48,6 +67,10 @@ export const DisableProductDialog = ({ product, zIndex, canWriteOff = true, onCl
 
   const archived = impact?.state === -1
   const hasStock = (impact?.totalUnits ?? 0) > 0
+  // Solo lo que espera una cuenta o un pedido impide cobrar y pide autorización; lo apartado no.
+  const blockedUnits = (impact?.units ?? []).reduce((sum, unit) => sum + unit.blocked, 0)
+  const accountUnits = Math.max(0, (impact?.totalReserved ?? 0) - blockedUnits)
+  const accounts = accountsText(impact?.openTabs ?? 0, impact?.openOrders ?? 0)
   const reasonOk = mode === 'KEEP' || reason.trim().length > 0
   const name = product?.pName ?? impact?.name ?? 'este producto'
 
@@ -85,6 +108,12 @@ export const DisableProductDialog = ({ product, zIndex, canWriteOff = true, onCl
         {archived && <AlertInfo type='warning' message='Este producto está archivado: no se puede eliminar.' />}
         {failed && <AlertInfo type='warning' message='No se pudo consultar su inventario. Se eliminará conservando el stock registrado.' />}
 
+        {(impact?.recipeDishes?.length ?? 0) > 0 && (
+          <AlertInfo
+            type='warning'
+            message={recipeText(impact?.recipeDishes ?? [], mode === 'WRITE_OFF' && hasStock)}
+          />
+        )}
         {hasStock && impact && (
           <>
             <Text as='p' customSize='0.8125rem' color='gray-dark'>Inventario registrado ({formatUnits(impact.totalUnits)}):</Text>
@@ -92,7 +121,7 @@ export const DisableProductDialog = ({ product, zIndex, canWriteOff = true, onCl
               {impact.units.filter(unit => unit.stock > 0 || unit.reserved > 0).map(unit => (
                 <li key={`${unit.unitType}:${unit.unitId}`}>
                   <span>{unit.unitType === 'EXTRA' ? 'Complemento · ' : ''}{unit.name}</span>
-                  <strong>{formatUnits(unit.stock)}{unit.reserved > 0 ? ` (${unit.reserved} comprometidas)` : ''}</strong>
+                  <strong>{formatUnits(unit.stock)}{heldText(unit)}</strong>
                 </li>
               ))}
             </ul>
@@ -128,10 +157,15 @@ export const DisableProductDialog = ({ product, zIndex, canWriteOff = true, onCl
           </>
         )}
 
-        {impact !== null && impact.totalReserved > 0 && (
+        {blockedUnits > 0 && (
+          <Text as='p' color='gray-dark' customSize='0.8125rem'>
+            {`${blockedUnits === 1 ? '1 unidad está apartada' : `${blockedUnits} unidades están apartadas`} por daño o vencimiento. No están en ninguna cuenta.`}
+          </Text>
+        )}
+        {(accountUnits > 0 || accounts !== '') && (
           <AlertInfo
             type='warning'
-            message={`Hay ${formatUnits(impact.totalReserved)} comprometidas en mesas abiertas o pedidos en espera. Esas cuentas no se podrán cobrar hasta reactivar el producto o anular la línea, y eliminarlo requiere autorización de inventario.`}
+            message={`${accountUnits > 0 ? `Hay ${formatUnits(accountUnits)} comprometidas en mesas abiertas o pedidos en espera${accounts && ` (${accounts})`}` : `Está en ${accounts}`}. Esas cuentas no se podrán cobrar hasta reactivar el producto o anular la línea, y eliminarlo requiere autorización de inventario.`}
           />
         )}
         {error && <AlertInfo message={error} role='alert' type='error' />}

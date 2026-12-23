@@ -54,3 +54,9 @@ test-results/
 /test-results-flows/
 /playwright-report-flows/
 /.next-orders-dev/
+
+
+/docs
+
+# dev HTTPS (npm run dev:https)
+/.dev-https

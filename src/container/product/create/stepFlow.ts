@@ -188,6 +188,8 @@ export interface DetailsSnapshot {
     ProBarCode: string
     taxCode: string
     priceIncludesTax: string
+    /** PREPARED | PURCHASED; '' = sin indicar. */
+    supplyType: string
 }
 
 const amount = (value: unknown): number => {
@@ -206,8 +208,27 @@ export const snapshotDetails = ({ names, values, freeShipping = false }: Details
     carProId: `${values?.carProId ?? ''}`,
     ProBarCode: normalizeCode(values?.ProBarCode),
     taxCode: `${values?.taxCode ?? ''}`.trim(),
-    priceIncludesTax: values?.priceIncludesTax === null || values?.priceIncludesTax === undefined ? '' : `${values.priceIncludesTax}`
+    priceIncludesTax: values?.priceIncludesTax === null || values?.priceIncludesTax === undefined ? '' : `${values.priceIncludesTax}`,
+    supplyType: `${values?.supplyType ?? ''}`
 })
+
+/** Estado guardado de un producto tal como lo devuelve el servidor. */
+export const snapshotProduct = (product: Record<string, unknown>): DetailsSnapshot => snapshotDetails({
+    names: `${product.pName ?? ''}`,
+    values: product,
+    freeShipping: Number(product.ProDelivery ?? 0) === 1
+})
+
+/**
+ * Lo guardado por un alta que ya se había hecho, para guardar como edición solo lo corregido después.
+ * El domicilio que el servidor no informa se da por igual: no se pide una edición por un dato que no se conoce.
+ */
+export const snapshotReplay = (product: Record<string, unknown>, current: DetailsSnapshot): DetailsSnapshot => {
+    const stored = snapshotProduct(product)
+    return product.ValueDelivery === null || product.ValueDelivery === undefined
+        ? { ...stored, ValueDelivery: current.ValueDelivery }
+        : stored
+}
 
 /** Campos que cambiaron respecto a lo guardado. */
 export const changedDetails = (saved: DetailsSnapshot | null, current: DetailsSnapshot): Array<keyof DetailsSnapshot> => {
@@ -248,6 +269,7 @@ export const buildDetailsUpdate = (
     // Vacío no borra la categoría ni el código de barras ya guardados.
     if (changed.has('carProId') && current.carProId !== '') { input.carProId = current.carProId }
     if (changed.has('ProBarCode') && current.ProBarCode !== '') { input.ProBarCode = current.ProBarCode }
+    if (changed.has('supplyType') && current.supplyType !== '') { input.supplyType = current.supplyType }
     if (changed.has('taxCode') || changed.has('priceIncludesTax')) { Object.assign(input, taxInput) }
     return Object.keys(input).length > 1 ? input : null
 }

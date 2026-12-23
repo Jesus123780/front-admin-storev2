@@ -6,8 +6,8 @@ import {
 export const PRODUCT_DISABLE_IMPACT = gql`
   query ProductDisableImpact($pId: ID!) {
     productDisableImpact(pId: $pId) {
-      pId name state totalUnits totalReserved
-      units { unitType unitId name stock reserved }
+      pId name state totalUnits totalReserved recipeDishes openTabs openOrders
+      units { unitType unitId name stock reserved blocked }
     }
   }
 `
@@ -25,7 +25,10 @@ export interface DisableImpactUnit {
   unitId: string
   name: string
   stock: number
+  /** Total que no se puede dar de baja libremente: cuentas y pedidos más lo apartado. */
   reserved: number
+  /** Parte de `reserved` apartada por daño o vencimiento; ninguna cuenta la espera. */
+  blocked: number
 }
 
 export interface DisableImpact {
@@ -35,6 +38,11 @@ export interface DisableImpact {
   state: number
   totalUnits: number
   totalReserved: number
+  /** Platos cuya receta activa usa este producto. */
+  recipeDishes?: string[]
+  /** Cuentas de mesa abiertas y pedidos en espera que lo llevan, controle inventario o no. */
+  openTabs?: number
+  openOrders?: number
   units: DisableImpactUnit[]
 }
 

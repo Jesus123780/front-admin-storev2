@@ -131,3 +131,29 @@
   font-size: 0.875rem;
   margin: 0;
 }
+
+:where([data-dashboard-widget]) .card {
+  background: transparent;
+  border: 0;
+  border-radius: var(--widget-inset-radius);
+  box-shadow: none;
+  flex-wrap: wrap;
+  padding: 0;
+  gap: 8px;
+}
+
+:where([data-dashboard-widget]) .body { flex-basis: 120px; }
+
+:where([data-dashboard-widget]) .name_row { flex-wrap: wrap; }
+
+:where([data-dashboard-widget]) .name { min-width: 0; max-width: 100%; }
+
+:where([data-dashboard-widget]) .aside { margin-left: auto; }
+
+:where([data-dashboard-widget]) .item + .item { border-top: 1px solid var(--widget-line); padding-top: 12px; }
+
+:where([data-dashboard-widget]) .card:hover .cta { text-decoration: underline; }
+
+@container (width < 300px) {
+  :where([data-dashboard-widget]) .aside { flex-direction: row; width: 100%; align-items: center; justify-content: space-between; }
+}

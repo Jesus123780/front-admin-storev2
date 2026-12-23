@@ -1,5 +1,5 @@
 import {
- allocateOne, distributeByDueDate, evaluateAllocation, fromMinor, payInFull, shareOf 
+ allocateOne, decimalText, distributeByDueDate, evaluateAllocation, fromMinor, payInFull, shareOf 
 } from './allocation'
 
 const invoices = [
@@ -58,5 +58,63 @@ describe('distribución de pagos a proveedor', () => {
   it('porcentaje para la barra proporcional', () => {
     expect(shareOf(BigInt(25), BigInt(100))).toBe(25)
     expect(shareOf(BigInt(1), BigInt(0))).toBe(0)
+  })
+})
+
+describe('importes escritos y su presentación', () => {
+  it('normaliza el valor del campo sin pasar por punto flotante', () => {
+    expect(decimalText('190400')).toBe('190400.00')
+    expect(decimalText('100.5')).toBe('100.50')
+    expect(decimalText('1250000.75')).toBe('1250000.75')
+    expect(decimalText(200000)).toBe('200000.00')
+    expect(decimalText('.5')).toBe('0.50')
+    expect(decimalText('007')).toBe('7.00')
+    // Por encima de 2^53 centavos un `Number` ya no es exacto.
+    expect(decimalText('90071992547409931.07')).toBe('90071992547409931.07')
+  })
+
+  it.each([
+    [2.01 * 1000000, '2010000.00'],
+    [2009999.9999999998, '2010000.00'],
+    [1.005 * 1000, '1005.00'],
+    [0.1 + 0.2, '0.30'],
+    [12.344, '12.34'],
+    [12.345, '12.35'],
+    [99.999, '100.00'],
+    [-2.0099999, ''],
+    [Number.NaN, ''],
+    [Number.POSITIVE_INFINITY, '']
+  ])('número calculado %s → «%s», redondeado al centavo', (value, expected) => {
+    expect(decimalText(value)).toBe(expected)
+  })
+
+  it('no inventa un importe con texto vacío o inválido', () => {
+    expect(decimalText('')).toBe('')
+    expect(decimalText(undefined)).toBe('')
+    expect(decimalText('12.345')).toBe('')
+    expect(decimalText('-5')).toBe('')
+    expect(decimalText('abc')).toBe('')
+  })
+
+  it('pago con centavos entre varias facturas: lo aplicado y el anticipo suman el pago', () => {
+    const two = invoices.slice(0, 2)
+    const result = evaluateAllocation('800.75', distributeByDueDate(BigInt(80075), two), two)
+    expect(result.applications).toEqual([{ invoiceId: 'b', amount: '500.00' }, { invoiceId: 'a', amount: '300.50' }])
+    expect(fromMinor(result.appliedMinor)).toBe('800.50')
+    expect(fromMinor(result.advanceMinor)).toBe('0.25')
+    expect(result.appliedMinor + result.advanceMinor).toBe(result.amountMinor)
+  })
+
+  it('pago parcial: se agota en la factura que vence primero y la siguiente queda con saldo', () => {
+    const result = evaluateAllocation('400.25', distributeByDueDate(BigInt(40025), invoices), invoices)
+    expect(result.applications).toEqual([{ invoiceId: 'b', amount: '99.75' }, { invoiceId: 'a', amount: '300.50' }])
+    expect(result.advanceMinor).toBe(BigInt(0))
+  })
+
+  it('valores elevados conservan los centavos', () => {
+    const big = [{ id: 'x', dueDate: '2026-12-01', balance: '12483336000.00' }]
+    const result = evaluateAllocation('12483336000.75', distributeByDueDate(BigInt('1248333600075'), big), big)
+    expect(fromMinor(result.appliedMinor)).toBe('12483336000.00')
+    expect(fromMinor(result.advanceMinor)).toBe('0.75')
   })
 })

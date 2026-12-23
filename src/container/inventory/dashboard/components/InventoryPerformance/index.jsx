@@ -27,7 +27,7 @@ export const InventoryPerformance = ({ filter }) => {
     { label:'Valor total de ventas concluidas',value:netTotal??0,numberformat:true,icon:{ icon:'IconUpTrend',color:getGlobalStyle('--color-icons-success'),size:28 } },
     { label:'Valor total descuentos aplicados',value:totalDiscount??0,numberformat:true,icon:{ icon:'IconPromo',color:getGlobalStyle('--color-icons-success'),size:28 } },
     { label:'Unidades en inventario',value:totalProductsInStock??0,icon:{ icon:'IconInventory',color:getGlobalStyle('--color-icons-warning'),size:28 },actionIcon:'IconUpRightArrow',onClick:()=>router.push('/products/units') },
-    { label:'Unidades despachadas',value:totalProductSold??0,icon:{ icon:'IconSales',color:getGlobalStyle('--color-icons-secondary'),size:28 } }
+    { label:'Unidades vendidas en pedidos concluidos, menos devoluciones',value:totalProductSold??0,icon:{ icon:'IconSales',color:getGlobalStyle('--color-icons-secondary'),size:28 } }
   ]
   const refresh = () => { void refetch().catch(()=>{}) }
   const available = weeks.some(row=>row.totalOut!==null)
@@ -62,7 +62,7 @@ export const InventoryPerformance = ({ filter }) => {
                     return <article key={row.weekStart} className={`${styles.weekCard} ${row.isCurrent?styles.currentWeek:''}`}>
                       <div className={styles.weekCardHeader}><p className={styles.weekRange}>{formatWeek(row.weekStart,row.weekEnd)}</p>{row.isCurrent&&<span className={styles.currentLabel}>En curso</span>}</div>
                       <p className={styles.weekUnits}>{formatUnits(row.totalOut)}</p>
-                      <p className={styles.unitLabel}>Unidades despachadas registradas</p>
+                      <p className={styles.unitLabel}>Unidades que salieron por ventas (incluye insumos)</p>
                       <div className={`${styles.percentageRow} ${tone}`}>
                         {(up||down)&&<Icon color={getGlobalStyle(up?'--color-icons-success':'--color-icons-error')} icon={up?'IconUpRightArrow':'IconDownRightArrow'} size={20}/>}
                         <span>{comparisonText(row)}</span>

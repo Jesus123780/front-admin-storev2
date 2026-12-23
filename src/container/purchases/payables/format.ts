@@ -1,10 +1,16 @@
 import type { SupplierPayableBucket } from 'npm-pkg-hook'
-import { formatExactMoney } from 'pkg-components'
+import { formatExactMoney, formatNumber } from 'pkg-components'
 
 import { parseMoney } from './advance-applications'
 
-/** Importe exacto del backend (texto decimal) con el formato numérico global del comercio. */
-export const money = (value: string | bigint | null | undefined): string => formatExactMoney(value ?? null, { hideZeroCents: true })
+/**
+ * Importe exacto del backend (texto decimal) o en centavos (bigint), con el formato y la moneda del comercio y
+ * siempre con dos decimales («$ 190.400,00»). Un valor desconocido se muestra «—», nunca «$ 0,00».
+ */
+export const money = (value: string | bigint | null | undefined): string => formatExactMoney(value ?? null)
+
+/** Participación (0–100, hasta dos decimales) con el separador decimal del comercio. */
+export const percent = (share: number): string => `${formatNumber(share, { maximumFractionDigits: 1 })}%`
 
 export const minorOf = (value: string | null | undefined): bigint => (value ? parseMoney(value) ?? BigInt(0) : BigInt(0))
 
@@ -26,17 +32,18 @@ export const AGING_BUCKETS = [
   { key: 'over90', bucket: 'OVER_90', label: 'Más de 90 días', description: 'Vencido hace más de 90 días', color: 'var(--ap-age-4)' }
 ] as const satisfies ReadonlyArray<{ key: string, bucket: SupplierPayableBucket, label: string, description: string, color: string }>
 
-export const BUCKET_FILTERS: ReadonlyArray<{ value: SupplierPayableBucket | 'ALL', label: string }> = [
+/** Filtros rápidos de la tabla. Los tramos específicos (1–30, 31–60…) se eligen en la gráfica de antigüedad. */
+export const QUICK_FILTERS: ReadonlyArray<{ value: SupplierPayableBucket | 'ALL', label: string }> = [
   { value: 'ALL', label: 'Todos' },
   { value: 'OVERDUE', label: 'Vencidos' },
   { value: 'CURRENT', label: 'Al día' },
-  { value: 'D1_30', label: '1–30' },
-  { value: 'D31_60', label: '31–60' },
-  { value: 'D61_90', label: '61–90' },
-  { value: 'OVER_90', label: '+90' },
   { value: 'ADVANCES', label: 'Con anticipos' },
   { value: 'UNRECONCILED', label: 'Con diferencias' }
 ]
+
+/** Nombre del filtro activo, sea rápido o un tramo de la gráfica. */
+export const bucketLabel = (bucket: SupplierPayableBucket): string =>
+  AGING_BUCKETS.find(item => item.bucket === bucket)?.label ?? QUICK_FILTERS.find(item => item.value === bucket)?.label ?? bucket
 
 /** Días de vencimiento respecto a hoy (Bogotá); positivo = vencida. */
 export const daysLate = (dueDate: string, today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Bogota' })): number =>

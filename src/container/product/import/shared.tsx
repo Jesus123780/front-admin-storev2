@@ -50,13 +50,14 @@ export const PROFIT_STATUS: Readonly<Record<ProductImportProfitStatus, { label: 
 export const Money = ({ value }: { value: string | null | undefined }) =>
   value === null || value === undefined || value === '' ? <span aria-label='Sin dato'>—</span> : <NumberFormat value={value} />
 
-export const CompactSelect = ({ label, options, value, disabled = false, placeholder, onChange, onSearch }: {
-  label: string, options: Option[], value: string, disabled?: boolean, placeholder?: string, onChange: (value: string) => void, onSearch?: (query: string) => void
+export const CompactSelect = ({ label, options, value, disabled = false, placeholder, floatingList = false, onChange, onSearch }: {
+  label: string, options: Option[], value: string, disabled?: boolean, placeholder?: string, floatingList?: boolean, onChange: (value: string) => void, onSearch?: (query: string) => void
 }) => (
   <SelectInput<Option>
     ariaLabel={label}
     autoSelectDefault={false}
     disabled={disabled}
+    floatingList={floatingList}
     getOptionLabel={option => option.label}
     getOptionValue={option => option.value}
     name={label}

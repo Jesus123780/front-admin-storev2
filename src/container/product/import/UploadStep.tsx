@@ -33,6 +33,8 @@ export interface UploadStepProps {
   parsed: ParsedProductImportFile | null
   reading: boolean
   fileError: string | null
+  /** Cuándo se guardó en el catálogo otro archivo con este mismo nombre. */
+  importedAt?: string | null
   phase: ProductImportDraftPhase
   progress: ProductImportDraftProgress
   uploadError: string | null
@@ -50,7 +52,7 @@ export interface UploadStepProps {
 
 /** Paso 1: elegir el archivo, asociar sus columnas y subirlo al borrador. */
 export const UploadStep = ({
-  snapshot, parsed, reading, fileError, phase, progress, uploadError, invalidQuantities, canUpload, alreadyUploaded,
+  snapshot, parsed, reading, fileError, importedAt = null, phase, progress, uploadError, invalidQuantities, canUpload, alreadyUploaded,
   onFile, onRemove, onMappingChange, onCancelUpload, onSubmit
 }: UploadStepProps) => {
   const template = useProductImportTemplate()
@@ -135,6 +137,9 @@ export const UploadStep = ({
         {reading && <Text>Leyendo el archivo…</Text>}
         {template.error && <Text className={styles.cellError}>{template.error}</Text>}
       </div>
+      {importedAt && !alreadyUploaded && (
+        <div className={styles.alert} role='status'><Text>{`Ya importaste un archivo con este nombre el ${new Date(importedAt).toLocaleDateString('es-CO')}. Si es el mismo, sus cantidades volverían a entrar al inventario.`}</Text></div>
+      )}
       {fileError && <div className={styles.alert} role='alert'><Text>{fileError}</Text></div>}
 
       {!hasFile && (
@@ -215,7 +220,7 @@ export const UploadStep = ({
           {parsed && invalidQuantities > 0 && (
             <div className={styles.notice}>
               <Text size='sm'>
-                {invalidQuantities === 1 ? 'Hay 1 fila con una cantidad' : `Hay ${formatNumber(invalidQuantities)} filas con una cantidad`} que no es un número entero. Se cargará sin cantidad y podrás escribirla en el siguiente paso.
+                {invalidQuantities === 1 ? 'Hay 1 fila con una cantidad' : `Hay ${formatNumber(invalidQuantities)} filas con una cantidad`} que no es un número entero. La corriges en el siguiente paso.
               </Text>
             </div>
           )}

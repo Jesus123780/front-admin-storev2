@@ -1,0 +1,2 @@
+/** Por qué lo que ya se tenía no se registra como compra. Lo leen el alta del producto y la subida de existencias. */
+export const ALREADY_OWNED_HELP = 'No es una compra nueva: esas unidades ya las pagaste. Registrarlas hoy como compra te crearía una deuda y un IVA que no existen, por eso no pedimos proveedor ni factura. Solo dinos cuánto te costaron, para calcular tu ganancia. Si las compraste después de empezar a usar el sistema, o todavía las debes, sí es una compra.'

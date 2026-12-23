@@ -1,323 +1,294 @@
 'use client'
 
 import {
-  convertToMilitaryTime,
   GET_ONE_SCHEDULE_STORE,
   GET_SCHEDULE_STORE,
-  timeSuggestions,
   useCreateSchedules,
   useFormatDate,
   useLogout,
-  useMobile,
-  useScheduleData,
   useSchedules,
   useSetScheduleOpenAll,
   useStore
 } from 'npm-pkg-hook'
+import Link from 'next/link'
 import {
-  AlertInfo,
-  AwesomeModal,
-  Checkbox,
-  Column,
-  getGlobalStyle,
-  HeaderSteps,
-  InputTimeHours,
-  RippleButton,
-  Row,
+  DEFAULT_ZOOM,
+  ScheduleEditor,
+  ScheduleHeader,
   ScheduleLinearWeekly,
-  Text
+  ScheduleTimeGrid,
+  Skeleton,
+  STEP_OPTIONS,
+  ZOOM_LEVELS,
+  toStorageTime,
+  useDateFormatter,
+  type ScheduleDraft,
+  type ScheduleEditorValue,
+  type ScheduleTimeGridHandle,
+  type StoreSchedule
 } from 'pkg-components'
-import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import React, {
- useContext, useEffect, useState 
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
 } from 'react'
 
+import { useAccess } from '../../context/AccessContext'
+import { useHideBreadcrumbs } from '../../context/BreadcrumbContext'
 import { Context } from '../../context/Context'
 import { autocompleteStoreSchedules } from './helpers'
+import styles from './styles.module.css'
 
-export const ScheduleTimings = ({ isChart = false }) => {
-  const { setAlertBox } = useContext(Context)
-  const [openStoreEveryDay, setOpenStoreEveryDay] = useState(false)
-  const [data, { loading: lsc }] = useSchedules({ schDay: 1 })
-  const [showTiming, setShowTiming] = useState(1)
-  const [showModalTiming, setShowModalTiming] = useState(false)
+const VIEW_KEY = 'schedules:view'
+const RESTAURANT_NOT_FOUND = 'El restaurante no existe'
+const SAVE_FAILED = 'No fue posible guardar el horario'
+
+interface ViewPrefs { hourHeight: number, stepMinutes: number }
+const DEFAULT_VIEW: ViewPrefs = { hourHeight: DEFAULT_ZOOM, stepMinutes: 15 }
+
+/** Preferencias de vista (escala e intervalo) de este equipo; no son datos del comercio. */
+const readView = (): ViewPrefs => {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(VIEW_KEY) ?? '{}') as Partial<ViewPrefs>
+    const hourHeight = Number(parsed.hourHeight)
+    const stepMinutes = Number(parsed.stepMinutes)
+    return {
+      hourHeight: (ZOOM_LEVELS as readonly number[]).includes(hourHeight) ? hourHeight : DEFAULT_VIEW.hourHeight,
+      stepMinutes: (STEP_OPTIONS as readonly number[]).includes(stepMinutes) ? stepMinutes : DEFAULT_VIEW.stepMinutes
+    }
+  } catch {
+    return DEFAULT_VIEW
+  }
+}
+
+/** `scheduleOpenAll` llega en la consulta del comercio, aunque `IStore` aún no lo declara. */
+const isOpenAll = (store: unknown): boolean => (store as { scheduleOpenAll?: boolean | null } | null | undefined)?.scheduleOpenAll === true
+
+interface EditorState { initial: ScheduleEditorValue, hint: string | null }
+interface SaveResult { success?: boolean | null, message?: string | null }
+type SaveMutation = (options: Record<string, unknown>) => Promise<{ data?: { setStoreSchedule?: SaveResult | null } | null } | undefined>
+
+/** Texto guardado del registro, o el del arrastre convertido a HH:mm[:ss] / 24:00. */
+const draftToValue = (draft: ScheduleDraft): ScheduleEditorValue => {
+  if (draft.source === 'open' && draft.schedule !== undefined) {
+    return { days: [Number(draft.schedule.schDay)], start: String(draft.schedule.schHoSta ?? ''), end: String(draft.schedule.schHoEnd ?? '') }
+  }
+  const day = draft.schedule !== undefined ? Number(draft.schedule.schDay) : draft.day
+  return { days: [day], start: toStorageTime(draft.start), end: toStorageTime(draft.end) }
+}
+
+const DRAFT_HINT: Record<ScheduleDraft['source'], string | null> = {
+  create: 'Nuevo horario desde el calendario. Ajusta los detalles y guarda.',
+  move: 'Movido en el calendario. Revisa y guarda para aplicarlo.',
+  resize: 'Duración ajustada en el calendario. Revisa y guarda para aplicarlo.',
+  open: null
+}
+
+/** Al mover o redimensionar, el aviso muestra el horario guardado para que el cambio sea explícito. */
+const draftHint = (draft: ScheduleDraft): string | null => {
+  const base = DRAFT_HINT[draft.source]
+  if ((draft.source === 'move' || draft.source === 'resize') && draft.schedule !== undefined) {
+    return `${base ?? ''} Antes: ${String(draft.schedule.schHoSta ?? '')} – ${String(draft.schedule.schHoEnd ?? '')}.`.trim()
+  }
+  return base
+}
+
+const TRAIL = (
+  <nav aria-label='Ruta de navegación' className={styles.trail}>
+    <Link href='/dashboard'>Inicio</Link>
+    <span aria-hidden='true'>›</span>
+    <span>Tienda</span>
+    <span aria-hidden='true'>›</span>
+    <span aria-current='page'>Horarios</span>
+  </nav>
+)
+
+const EMPTY_VALUE: ScheduleEditorValue = { days: [], start: '', end: '' }
+
+/** Vista compacta para el widget del tablero y el acceso rápido (sin encabezado propio). */
+const ScheduleCompact = () => {
+  const [data] = useSchedules({ schDay: 1 })
+  const [dataStore] = useStore()
   const { handleHourPmAM } = useFormatDate({})
-  const { onClickLogout } = useLogout({})
-  const { isMobile } = useMobile()
-  const [setStoreSchedule, { loading }] = useCreateSchedules()
-  const [handleSetStoreSchedule, { loading: loadingSchEday }] = useSetScheduleOpenAll()
-  const [dataStore, { loading: loadingStore }] = useStore()
-
-  useEffect(() => {
-    if (dataStore && !loadingStore) {
-      setOpenStoreEveryDay(Boolean(dataStore?.scheduleOpenAll))
-    }
-  }, [dataStore, loadingStore])
-
-  const handleSetStoreScheduleEveryDay = () => {
-    if (loadingStore || loadingSchEday) {return}
-
-    const nextValue = !openStoreEveryDay
-    setOpenStoreEveryDay(nextValue)
-    handleSetStoreSchedule(nextValue)
-  }
-
-  const [values, setValues] = useState({
-    endTime: null,
-    startTime: null
-  })
-
-  const { startTime, endTime } = values
-
-  const handleClick = (dayNumber, schedule) => {
-    const validDay = Number.isNaN(dayNumber) ? 0 : dayNumber
-    setShowTiming(validDay)
-
-    const daySchedule = Array.isArray(data)
-      ? data.find((day) => day?.schDay === dayNumber)
-      : null
-
-    setValues((currentValues) => ({
-      ...currentValues,
-      endTime: schedule?.schHoEnd || daySchedule?.schHoEnd || null,
-      startTime: schedule?.schHoSta || daySchedule?.schHoSta || null
-    }))
-    setShowModalTiming((current) => !current)
-  }
-
-  const handleChange = (event) => {
-    const { name, value } = event.target
-    setValues((currentValues) => ({
-      ...currentValues,
-      [name]: value
-    }))
-  }
-
-  function sumHours(hourOne, hourTwo) {
-    const [hoursOne, minutesOne] = hourOne.split(':').map(Number)
-    const [hoursTwo, minutesTwo] = hourTwo.split(':').map(Number)
-
-    let sumHour = hoursOne + hoursTwo
-    let sumMinutes = minutesOne + minutesTwo
-
-    if (sumMinutes >= 60) {
-      sumMinutes -= 60
-      sumHour++
-    }
-
-    if (sumHour >= 24) {
-      sumHour -= 24
-    }
-
-    return `${String(sumHour).padStart(2, '0')}:${String(sumMinutes).padStart(2, '0')}`
-  }
-
-  function isLessThanOneHour(hourOne, hourTwo) {
-    const sum = sumHours(hourOne, hourTwo)
-    const [sumHour, sumMinutes] = sum.split(':').map(Number)
-    const totalMinutes = (sumHour * 60) + sumMinutes
-    return totalMinutes < 60
-  }
-
-  const handleForm = async (event) => {
-    event.preventDefault()
-    if (loading || lsc) {return}
-
-    if (!startTime || !endTime) {
-      setAlertBox({ message: 'Llena todos los campos' })
-      return
-    }
-
-    const startHour = convertToMilitaryTime(startTime)
-    const endHour = convertToMilitaryTime(endTime)
-
-    if (startHour === endHour) {
-      setAlertBox({ message: 'Error, la hora de salida no debe ser igual a la hora final' })
-      return
-    }
-
-    if (startHour > endHour) {
-      setAlertBox({ message: 'Error, la hora de salida debe ser mayor que la de entrada' })
-      return
-    }
-
-    if (isLessThanOneHour(startTime, endTime)) {
-      setAlertBox({ message: 'Error, el horario debe ser mayor a una hora' })
-      return
-    }
-
-    try {
-      // Do not call cache.writeQuery from inside cache.modify. The modifier
-      // receives a field value (an array), while writeQuery expects an object
-      // shaped like { getStoreSchedules: [...] }. Refetch the active schedule
-      // queries instead, preserving each query's original variables.
-      const response = await setStoreSchedule({
-        variables: {
-          input: {
-            schHoSta: startTime,
-            schHoEnd: endTime,
-            schState: 1,
-            schDay: showTiming
-          }
-        },
-        refetchQueries: [GET_SCHEDULE_STORE, GET_ONE_SCHEDULE_STORE],
-        awaitRefetchQueries: true
-      })
-
-      const result = response?.data?.setStoreSchedule
-      if (result?.message) {
-        setAlertBox({ message: result.message })
-      }
-
-      const restaurantNotFoundMessage = 'El restaurante no existe'
-      if (result?.message === restaurantNotFoundMessage) {
-        setAlertBox({ message: restaurantNotFoundMessage })
-        onClickLogout({ redirect: true })
-      }
-
-      if (result?.success) {
-        setShowModalTiming(false)
-        setValues({ endTime: null, startTime: null })
-      }
-    } catch (error) {
-      setAlertBox({
-        message: error instanceof Error ? error.message : 'No fue posible guardar el horario'
-      })
-    }
-  }
-
-  const { days } = useScheduleData(data)
-
-  useEffect(() => {
-    if (!showTiming) {
-      setShowTiming(Number(new Date().getDay()))
-    }
-  }, [showTiming])
-
-  const inlineStyle = {
-    overflow: 'hidden',
-    paddingTop: '0',
-    margin: '0 auto',
-    maxWidth: getGlobalStyle('--width-max-desktop')
-  }
-
-  const [active, setActive] = useState(0)
-  const [overActive, setOverActive] = useState(0)
-
-  const handleOverActive = (index) => {
-    setOverActive(index)
-  }
-
-  const steps = ['Horarios', 'Con Horarios']
-
   return (
-    <div style={inlineStyle}>
-      <div style={{ width: '60%' }}>
-        <HeaderSteps
-          active={active}
-          handleOverActive={handleOverActive}
-          overActive={overActive}
-          setActive={setActive}
-          steps={steps}
-        />
-      </div>
-
-      <div style={{ margin: '0 1.25rem' }}>
-        <div style={{ width: '90%' }}>
-          <AlertInfo
-            message={active === 1
-              ? 'Puedes marcar que el restaurante esta abierto las 24h'
-              : 'Aquí puedes crear tus horarios de atención para programar tus actividades.'}
-            type='warning'
-          />
-        </div>
-
-        {active === 1 && (
-          <Checkbox
-            checked={openStoreEveryDay}
-            id='checkboxF'
-            label={openStoreEveryDay ? 'Abierto todos los días' : 'Con Horarios'}
-            name='desc'
-            onChange={handleSetStoreScheduleEveryDay}
-          />
-        )}
-      </div>
-
-      {active === 0 && (
-        <div style={{ width: '100%', overflow: 'hidden' }}>
-          <ScheduleLinearWeekly
-            handleClick={handleClick}
-            handleHourPmAM={handleHourPmAM}
-            isMobile={isChart || isMobile}
-            openStoreEveryDay={openStoreEveryDay}
-            schedules={autocompleteStoreSchedules(data)}
-            style={openStoreEveryDay ? { filter: 'grayscale(1)' } : {}}
-          />
-        </div>
-      )}
-
-      <AwesomeModal
-        borderRadius='10px'
-        btnCancel={true}
-        btnConfirm={false}
-        customHeight='400px'
-        footer={false}
-        header={true}
-        height='400px'
-        onCancel={() => setShowModalTiming((current) => !current)}
-        onHide={() => {
-          setValues({ endTime: null, startTime: null })
-          setShowModalTiming(false)
-        }}
-        padding='25px'
-        show={showModalTiming}
-        size={MODAL_SIZES.small}
-        title={days?.[showTiming]}
-        zIndex={getGlobalStyle('--z-index-99999')}
-      >
-        <form
-          onSubmit={handleForm}
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            height: '100%'
-          }}
-        >
-          <div>
-            <AlertInfo message='Crea el horario de la tienda' type='warning' />
-            <Row justifyContent='space-between'>
-              <Column>
-                <Text>Hora inicial</Text>
-                <InputTimeHours
-                  onSelected={(time) => handleChange({
-                    target: { name: 'startTime', value: time }
-                  })}
-                  times={timeSuggestions}
-                  value={values.startTime || ''}
-                  width='200px'
-                />
-              </Column>
-              <Column>
-                <Text>Hora final</Text>
-                <InputTimeHours
-                  onSelected={(time) => handleChange({
-                    target: { name: 'endTime', value: time }
-                  })}
-                  times={timeSuggestions}
-                  value={values.endTime || ''}
-                  width='200px'
-                />
-              </Column>
-            </Row>
-          </div>
-
-          <RippleButton disabled={!endTime || !startTime || loading} type='submit'>
-            {loading ? 'Cargando...' : 'Guardar'}
-          </RippleButton>
-        </form>
-      </AwesomeModal>
+    <div className={styles.compact}>
+      <ScheduleLinearWeekly
+        handleClick={() => undefined}
+        handleHourPmAM={handleHourPmAM}
+        isMobile
+        schedules={autocompleteStoreSchedules(data)}
+        style={isOpenAll(dataStore) ? { filter: 'grayscale(1)' } : {}}
+      />
     </div>
   )
 }
+
+/**
+ * Horarios de atención: calendario semanal recurrente con hora actual en la zona del comercio,
+ * escala ajustable y edición directa (clic, arrastre, redimensión) confirmada en un formulario.
+ */
+const SchedulePage = () => {
+  const { setAlertBox } = useContext(Context)
+  const [data, { loading: loadingSchedules }] = useSchedules({ schDay: 1 })
+  const [setStoreSchedule, createState] = useCreateSchedules()
+  const saving = (createState as { loading?: boolean }).loading === true
+  const [handleSetStoreSchedule, { loading: savingOpenAll }] = useSetScheduleOpenAll()
+  const [dataStore, { loading: loadingStore }] = useStore()
+  const { onClickLogout } = useLogout({})
+  const { settings } = useDateFormatter()
+  const { can } = useAccess()
+  const canEdit = can('schedules', 'update')
+  useHideBreadcrumbs()
+
+  const [openAll, setOpenAll] = useState(false)
+  useEffect(() => {
+    if (dataStore !== undefined && !loadingStore) setOpenAll(isOpenAll(dataStore))
+  }, [dataStore, loadingStore])
+
+  const [view, setView] = useState<ViewPrefs>(DEFAULT_VIEW)
+  useEffect(() => { setView(readView()) }, [])
+  const updateView = useCallback((patch: Partial<ViewPrefs>) => {
+    setView(current => {
+      const next = { ...current, ...patch }
+      try { window.localStorage.setItem(VIEW_KEY, JSON.stringify(next)) } catch { /* almacenamiento no disponible */ }
+      return next
+    })
+  }, [])
+
+  const schedules = useMemo<StoreSchedule[]>(() => (Array.isArray(data) ? data as StoreSchedule[] : []), [data])
+  const gridRef = useRef<ScheduleTimeGridHandle>(null)
+  const [editor, setEditor] = useState<EditorState | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const onDraft = useCallback((draft: ScheduleDraft) => {
+    if (!canEdit) return
+    setSaveError(null)
+    setEditor({ initial: draftToValue(draft), hint: draftHint(draft) })
+  }, [canEdit])
+
+  const closeEditor = useCallback(() => {
+    if (busy) return
+    setEditor(null)
+    setSaveError(null)
+  }, [busy])
+
+  /** Un registro por día: se guarda día a día (sin peticiones durante el arrastre) y se informa qué falló. */
+  const persist = async (days: number[], input: (day: number) => Record<string, unknown>): Promise<boolean> => {
+    const mutate = setStoreSchedule as unknown as SaveMutation
+    const failures: string[] = []
+    setBusy(true)
+    try {
+      for (const [index, day] of days.entries()) {
+        const last = index === days.length - 1
+        try {
+          const response = await mutate({
+            variables: { input: { ...input(day), schDay: day } },
+            ...(last ? { refetchQueries: [GET_SCHEDULE_STORE, GET_ONE_SCHEDULE_STORE], awaitRefetchQueries: true } : {})
+          })
+          const result = response?.data?.setStoreSchedule
+          if (result?.message === RESTAURANT_NOT_FOUND) {
+            setAlertBox({ message: RESTAURANT_NOT_FOUND })
+            onClickLogout({ redirect: true })
+            return false
+          }
+          if (result?.success !== true) failures.push(result?.message ?? SAVE_FAILED)
+        } catch (error) {
+          failures.push(error instanceof Error ? error.message : SAVE_FAILED)
+        }
+      }
+    } finally {
+      setBusy(false)
+    }
+    if (failures.length === 0) return true
+    setSaveError(days.length > 1 ? `${failures.length} de ${days.length} días no se guardaron: ${failures[0]}` : failures[0])
+    return false
+  }
+
+  const onSave = async ({ days, start, end }: ScheduleEditorValue): Promise<void> => {
+    if (busy) return
+    setSaveError(null)
+    if (await persist(days, () => ({ schHoSta: start, schHoEnd: end, schState: 1 }))) {
+      setEditor(null)
+      setAlertBox({ message: days.length > 1 ? 'Horarios guardados' : 'Horario guardado' })
+    }
+  }
+
+  const onCloseDays = async (days: number[]): Promise<void> => {
+    if (busy) return
+    const byDay = new Map(schedules.map(schedule => [Number(schedule.schDay), schedule]))
+    const ok = await persist(days, day => ({
+      schHoSta: String(byDay.get(day)?.schHoSta ?? '00:00'),
+      schHoEnd: String(byDay.get(day)?.schHoEnd ?? '00:00'),
+      schState: 0
+    }))
+    if (ok) {
+      setEditor(null)
+      setAlertBox({ message: days.length > 1 ? 'Días marcados como cerrados' : 'Día marcado como cerrado' })
+    }
+  }
+
+  const toggleOpenAll = (checked: boolean): void => {
+    if (loadingStore || savingOpenAll) return
+    setOpenAll(checked)
+    handleSetStoreSchedule(checked)
+  }
+
+  const timeZone = settings.timezone
+
+  return (
+    <section aria-label='Horarios de atención' className={styles.page}>
+      <ScheduleHeader
+        locale={settings.locale}
+        onOpenAllChange={canEdit ? toggleOpenAll : undefined}
+        openAll={openAll}
+        openAllDisabled={loadingStore || savingOpenAll}
+        schedules={schedules}
+        timeZone={timeZone}
+        toolbar={{
+          hourHeight: view.hourHeight,
+          onHourHeightChange: hourHeight => updateView({ hourHeight }),
+          onNow: () => gridRef.current?.scrollToNow('smooth'),
+          onStepChange: stepMinutes => updateView({ stepMinutes }),
+          stepMinutes: view.stepMinutes
+        }}
+        trail={TRAIL}
+      />
+
+      {loadingSchedules && schedules.length === 0
+        ? <Skeleton borderRadius='12px' height='60vh' width='100%' />
+        : (
+          <ScheduleTimeGrid
+            hourHeight={view.hourHeight}
+            onDraft={onDraft}
+            openAll={openAll}
+            readOnly={!canEdit}
+            ref={gridRef}
+            schedules={schedules}
+            selectedDay={editor !== null && editor.initial.days.length === 1 ? editor.initial.days[0] : null}
+            stepMinutes={view.stepMinutes}
+            timeZone={timeZone}
+          />
+          )}
+
+      <ScheduleEditor
+        error={saveError}
+        hint={editor?.hint ?? null}
+        initial={editor?.initial ?? EMPTY_VALUE}
+        onCloseDays={days => { void onCloseDays(days) }}
+        onHide={closeEditor}
+        onSave={value => { void onSave(value) }}
+        onStepChange={stepMinutes => updateView({ stepMinutes })}
+        saving={busy || saving}
+        schedules={schedules}
+        show={editor !== null}
+        stepMinutes={view.stepMinutes}
+      />
+    </section>
+  )
+}
+
+export const ScheduleTimings = ({ isChart = false }: { isChart?: boolean }) => (isChart ? <ScheduleCompact /> : <SchedulePage />)

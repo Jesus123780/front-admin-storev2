@@ -36,7 +36,7 @@ export interface StockSettingsProps {
   /** Stock escrito o ajustado con − / + (entero >= 0). */
   onStockChange?: (stock: number) => void
   onValidityChange?: (valid: boolean) => void
-  /** Bloquea el stock inicial. Ningún flujo lo activa hoy: desde proveedor empieza en 0 y sigue editable para existencias previas. */
+  /** Bloquea el stock inicial en 0: las unidades llegarán con la compra. */
   initialStockLocked?: boolean
   /** Se muestra como sección plegable (CollapsibleSection) con resumen de existencias al plegar. */
   collapsible?: boolean
@@ -229,7 +229,7 @@ export const StockSettings = ({
           </div>
 
           {initialStockLocked && (
-            <p className={styles.note}>Las unidades se registran al confirmar la recepción de compra.</p>
+            <p className={styles.note}>Las unidades entran cuando registres la compra.</p>
           )}
           {current === 0 && !initialStockLocked && (
             <p className={[styles.note, styles.noteDanger].join(' ')} role='status'>

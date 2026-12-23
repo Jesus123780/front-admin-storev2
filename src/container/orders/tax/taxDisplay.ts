@@ -1,7 +1,7 @@
 // TAX-3.4: presentación del impuesto persistido de una venta (recibo, checkout, detalle).
 // Sin estado ni npm-pkg-hook (mockeado en jest). Nunca lee el catálogo actual.
 import { isVerified } from '../view/components/ViewOrder/helpers/order-financials'
-import type { SaleFinancials } from '../view/components/ViewOrder/types/order'
+import type { SaleFinancials } from '../view/components/types/order'
 
 export interface TaxBreakdownRow {
   code: string

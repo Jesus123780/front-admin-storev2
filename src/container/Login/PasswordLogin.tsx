@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useRegisterDeviceUser } from 'npm-pkg-hook'
 import { Button, InputHooks } from 'pkg-components'
 import {
  type FormEvent, useContext, useState 
@@ -9,7 +10,9 @@ import {
 import { AuthBackButton } from '@/components/AuthBackButton'
 import { SecurityNote } from '@/components/SecurityNote'
 
+import { getDeviceId } from '../../../apollo/getDeviceId'
 import { Context } from '../../context/Context'
+import { pairHref } from '../../utils/session/devicePairing'
 import { loginWithPassword, PasswordLoginError } from '../../utils/session/loginWithPassword'
 import { safeNextPath, withNext } from '../../utils/session/nextPath'
 import { queueSessionNotice } from '../../utils/session/sessionNotice'
@@ -24,9 +27,11 @@ import { PasswordRequirements } from '../PasswordRecovery/PasswordRequirements'
  */
 export const PasswordLogin = () => {
   const [handleSession] = useSetSession()
+  const [handleRegisterDeviceUser] = useRegisterDeviceUser()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [needsPairing, setNeedsPairing] = useState(false)
   const [loading, setLoading] = useState(false)
   const { sendNotification } = useContext(Context)
 
@@ -47,11 +52,20 @@ export const PasswordLogin = () => {
     try {
       const { cookies, storeId } = await loginWithPassword({ email, password })
       await handleSession({ cookies })
+      // Same as the Google login: lists this device under "Dispositivos". Supplementary: a
+      // failure here must not undo a login that already succeeded.
+      try {
+        const deviceId = await getDeviceId()
+        if (deviceId) { await handleRegisterDeviceUser({ deviceId }) }
+      } catch {
+        // The session is already established.
+      }
       queueSessionNotice('login')
       window.location.assign(safeNextPath() ?? (storeId ? '/dashboard' : '/merchant'))
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Correo o contraseña incorrectos.'
       setError(message)
+      setNeedsPairing(cause instanceof PasswordLoginError && cause.kind === 'DEVICE_NOT_PAIRED')
       const locked = cause instanceof PasswordLoginError && cause.kind.startsWith('LOCKED')
       sendNotification({
         title: locked ? 'Ingreso bloqueado por reintentos' : 'No fue posible iniciar sesión',
@@ -99,6 +113,9 @@ export const PasswordLogin = () => {
           />
 
           {error && <p className={styles.error} role='alert'>{error}</p>}
+          {needsPairing && (
+            <Link className={styles.link} href={pairHref('/login/password')}>Vincular este dispositivo</Link>
+          )}
 
           <Button loading={loading} primary type='submit' width='100%'>
             Ingresar

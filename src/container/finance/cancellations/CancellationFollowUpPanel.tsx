@@ -2,7 +2,7 @@
 
 import type { SaleCancellationView } from 'npm-pkg-hook'
 import {
- AlertInfo, InputHooks, ProcessStepper 
+ AlertInfo, Button, CheckboxCube, CollapsibleSection, InputHooks, ProcessStepper 
 } from 'pkg-components'
 import { useState } from 'react'
 
@@ -11,7 +11,8 @@ import styles from '../refunds/Refunds.module.css'
 import {
  dateInputToIso, FISCAL_LABELS, followUpStep, lifecycleSteps 
 } from './cancellationFlow'
-import local from './CancellationsPage.module.css'
+import { CreditNoteStep } from './CreditNoteStep'
+import { FollowUpDateField } from './FollowUpDateField'
 
 const TEXT_MAX = 200
 const REASON_MAX = 1000
@@ -48,15 +49,12 @@ export function CancellationFollowUpPanel (props: CancellationFollowUpPanelProps
   const [withdrawReason, setWithdrawReason] = useState('')
   const [providerReference, setProviderReference] = useState('')
   const [settledDate, setSettledDate] = useState('')
-  const [creditNote, setCreditNote] = useState('')
-  const [issuedDate, setIssuedDate] = useState('')
   const [recoveryReason, setRecoveryReason] = useState('')
   if (step === null) {return null}
 
   const isRequester = !superAdmin && actorId !== null && refund !== null && refund.requestedBy === actorId
   const isConfirmer = !superAdmin && actorId !== null && refund !== null && refund.confirmedBy === actorId
   const settledAt = dateInputToIso(settledDate)
-  const issuedAt = dateInputToIso(issuedDate)
 
   return <section className={styles.panel} aria-labelledby='cancellation-follow-up-heading'>
     <h2 id='cancellation-follow-up-heading' tabIndex={-1} className={styles.cardTitle}>Seguimiento de la cancelación</h2>
@@ -73,27 +71,24 @@ export function CancellationFollowUpPanel (props: CancellationFollowUpPanelProps
             range={{ min: 0, max: TEXT_MAX }} placeholder='Número de autorización o comprobante (opcional)'
             onChange={event => { setExternalReference(event.target.value.slice(0, TEXT_MAX)); setAttested(false) }} />
         </div>
-        <label className={local.check}>
-          <input type='checkbox' checked={attested} disabled={locked} onChange={event => { setAttested(event.target.checked) }} />
-          <span>Verifiqué el abono en el portal del proveedor.</span>
-        </label>
-        <button type='button' className={styles.primary} disabled={locked || !attested}
+        <CheckboxCube checked={attested} disabled={locked} id='cancellation-external-ack' size='sm'
+          label='Verifiqué el abono en el portal del proveedor.' onChange={event => { setAttested(event.target.checked) }} />
+        <Button type='button' primary disabled={locked || !attested}
           onClick={() => { props.onConfirmExternal({ refundId: refund.id, externalReference: externalReference.trim() || null }) }}>
           Confirmar abono externo
-        </button>
+        </Button>
       </>}
       {canApprove && isRequester && <p className={styles.note}>Tú solicitaste esta devolución: otra persona con permiso de aprobación debe confirmarla.</p>}
       {!canApprove && <p className={styles.note}>Un supervisor con permiso de aprobación debe confirmar el abono.</p>}
-      {canMove && <details className={styles.inline}>
-        <summary>Retirar la solicitud (el banco la rechazó)</summary>
+      {canMove && <CollapsibleSection title='Retirar la solicitud' subtitle='Si el banco la rechazó' density='compact'>
         <div className={styles.field}>
           <InputHooks aria-label='Motivo del retiro' as='textarea' name='withdrawReason' value={withdrawReason} disabled={locked} required
             range={{ min: 0, max: REASON_MAX }} placeholder='Por qué se retira la devolución'
             onChange={event => { setWithdrawReason(event.target.value.slice(0, REASON_MAX)) }} />
         </div>
-        <button type='button' className={styles.secondary} disabled={locked || withdrawReason.trim() === ''}
-          onClick={() => { props.onWithdraw({ refundId: refund.id, reason: withdrawReason.trim() }) }}>Retirar solicitud</button>
-      </details>}
+        <Button type='button' disabled={locked || withdrawReason.trim() === ''}
+          onClick={() => { props.onWithdraw({ refundId: refund.id, reason: withdrawReason.trim() }) }}>Retirar solicitud</Button>
+      </CollapsibleSection>}
     </div>}
 
     {step === 'VERIFY_PROVIDER' && refund !== null && <div className={styles.stack}>
@@ -107,43 +102,20 @@ export function CancellationFollowUpPanel (props: CancellationFollowUpPanelProps
             range={{ min: 0, max: TEXT_MAX }} placeholder='Referencia del movimiento en el extracto'
             onChange={event => { setProviderReference(event.target.value.slice(0, TEXT_MAX)) }} />
         </div>
-        <label className={local.dateField}>
-          <span>Fecha de liquidación</span>
-          <input type='date' value={settledDate} disabled={locked} required onChange={event => { setSettledDate(event.target.value) }} />
-        </label>
-        {settledDate !== '' && settledAt === null && <p className={styles.fieldError}>La fecha no puede ser futura.</p>}
-        <button type='button' className={styles.primary} disabled={locked || providerReference.trim() === '' || settledAt === null}
+        <FollowUpDateField id='provider-settled' label='Fecha de liquidación' value={settledDate} disabled={locked} onChange={setSettledDate} />
+        <Button type='button' primary disabled={locked || providerReference.trim() === '' || settledAt === null}
           onClick={() => {
             if (settledAt !== null) {props.onVerifyProvider({ providerReference: providerReference.trim(), settledAmountMinor: refund.amountMinor, settledAt })}
           }}>
           Conciliar {formatMinor(refund.amountMinor)} con el proveedor
-        </button>
+        </Button>
       </>}
       {canApprove && isConfirmer && <p className={styles.note}>Tú confirmaste el abono: otra persona debe conciliarlo con el extracto.</p>}
       {!canApprove && <p className={styles.note}>Un supervisor con permiso de aprobación debe conciliar el abono.</p>}
     </div>}
 
-    {step === 'ISSUE_CREDIT_NOTE' && <div className={styles.stack}>
-      <p className={styles.help}>La cancelación está cerrada financieramente. Registra la nota crédito emitida para cerrar el documento de la venta.</p>
-      {canApprove
-        ? <>
-          <div className={styles.field}>
-            <InputHooks aria-label='Número de la nota crédito' name='creditNote' value={creditNote} disabled={locked} required
-              range={{ min: 0, max: TEXT_MAX }} placeholder='Prefijo y número de la nota crédito'
-              onChange={event => { setCreditNote(event.target.value.slice(0, TEXT_MAX)) }} />
-          </div>
-          <label className={local.dateField}>
-            <span>Fecha de emisión</span>
-            <input type='date' value={issuedDate} disabled={locked} required onChange={event => { setIssuedDate(event.target.value) }} />
-          </label>
-          {issuedDate !== '' && issuedAt === null && <p className={styles.fieldError}>La fecha no puede ser futura.</p>}
-          <button type='button' className={styles.primary} disabled={locked || creditNote.trim() === '' || issuedAt === null}
-            onClick={() => { if (issuedAt !== null) {props.onRegisterCreditNote({ documentReference: creditNote.trim(), issuedAt })} }}>
-            Registrar nota crédito
-          </button>
-        </>
-        : <p className={styles.note}>Un supervisor con permiso de aprobación debe registrar la nota crédito.</p>}
-    </div>}
+    {step === 'ISSUE_CREDIT_NOTE' && <CreditNoteStep saleReference={view.saleReference} refundedMinor={refund?.amountMinor ?? null}
+      canApprove={canApprove} locked={locked} onRegister={props.onRegisterCreditNote} />}
 
     {step === 'RECOVER' && <div className={styles.stack}>
       <AlertInfo type='warning' title='Cancelación interrumpida'
@@ -155,10 +127,26 @@ export function CancellationFollowUpPanel (props: CancellationFollowUpPanelProps
               range={{ min: 0, max: REASON_MAX }} placeholder='Por ejemplo: la caja se cerró durante la cancelación'
               onChange={event => { setRecoveryReason(event.target.value.slice(0, REASON_MAX)) }} />
           </div>
-          <button type='button' className={styles.primary} disabled={locked || recoveryReason.trim() === ''}
-            onClick={() => { props.onRecover(recoveryReason.trim()) }}>Recuperar cancelación</button>
+          <Button type='button' primary disabled={locked || recoveryReason.trim() === ''}
+            onClick={() => { props.onRecover(recoveryReason.trim()) }}>Recuperar cancelación</Button>
         </>
         : <p className={styles.note}>Un supervisor con permiso de aprobación debe recuperar esta cancelación.</p>}
+    </div>}
+
+    {step === 'CLOSE_REVIEW' && <div className={styles.stack}>
+      <AlertInfo type='warning' title='En revisión manual'
+        message='Mientras la revisión siga abierta, esta venta no se puede cancelar. Si ya la revisaste y no hubo devolución, ciérrala: no mueve dinero ni inventario y la venta queda libre para cancelarla.' />
+      {canApprove
+        ? <>
+          <div className={styles.field}>
+            <InputHooks aria-label='Resultado de la revisión' as='textarea' name='reviewReason' value={recoveryReason} disabled={locked} required
+              range={{ min: 0, max: REASON_MAX }} placeholder='Por ejemplo: el extracto muestra un solo cobro'
+              onChange={event => { setRecoveryReason(event.target.value.slice(0, REASON_MAX)) }} />
+          </div>
+          <Button type='button' primary disabled={locked || recoveryReason.trim() === ''}
+            onClick={() => { props.onRecover(recoveryReason.trim()) }}>Cerrar la revisión sin cancelar la venta</Button>
+        </>
+        : <p className={styles.note}>Un supervisor con permiso de aprobación debe cerrar esta revisión.</p>}
     </div>}
 
     {step === 'CLOSED' && <p role='status' className={styles.note}>

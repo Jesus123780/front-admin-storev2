@@ -13,7 +13,9 @@ import React, { useMemo } from 'react'
 
 import type { OrderRecord } from '../../../types'
 import { formatCOP, formatOrderDate } from '../../../utils/orders'
+import { useCompactWidth } from '../../hooks/useCompactWidth'
 import { financeOf, financialBadgeOf } from '../../model/orderBoard'
+import { OrderCard } from '../ViewOrder/OrderCard'
 import styles from './styles.module.css'
 
 interface Props {
@@ -32,6 +34,8 @@ interface Props {
   onPrint: (code: string) => void
   onPdf: (code: string) => void
   downloadingCode?: string | null
+  /** payId → payment method name (cards of the phone composition). */
+  paymentNames?: ReadonlyMap<string, string>
 }
 
 type Row = {
@@ -60,7 +64,9 @@ const TITLES: TableTitleColumn[] = [
  * layout in local storage). The status and the financial label use the same model
  * as the board, so a fully refunded order never looks financially current here.
  */
-export function ListOrders ({ orders, page, totalPages, onPage, columns, columnOf, onOpen, onHistory, onCopy, onPrint, onPdf, downloadingCode }: Props) {
+export function ListOrders ({ orders, page, totalPages, onPage, columns, columnOf, onOpen, onHistory, onCopy, onPrint, onPdf, downloadingCode, paymentNames }: Props) {
+  // A seven-column table does not fit a phone: there each order is a card (same data and actions).
+  const [rootRef, compact] = useCompactWidth<HTMLDivElement>()
   const byId = useMemo(() => new Map(columns.map(c => [c.id, c])), [columns])
 
   const rows = useMemo((): Row[] => orders.map(order => {
@@ -85,7 +91,29 @@ export function ListOrders ({ orders, page, totalPages, onPage, columns, columnO
   if (rows.length === 0) { return null }
 
   return (
-    <div className={styles.root}>
+    <div ref={rootRef} className={styles.root}>
+      {compact
+        ? (
+          <ul className={styles.cards} aria-label="Pedidos">
+            {orders.map((order, index) => (
+              <li key={order.pCodeRef}>
+                <OrderCard
+                  layout="list"
+                  order={order}
+                  stage={{ title: rows[index].column, color: rows[index].columnColor }}
+                  paymentName={order.payId ? paymentNames?.get(String(order.payId)) ?? null : null}
+                  onOpen={onOpen}
+                  onHistory={onHistory}
+                  onCopy={onCopy}
+                  onPrint={onPrint}
+                  onPdf={onPdf}
+                  busyPdf={downloadingCode === order.pCodeRef}
+                />
+              </li>
+            ))}
+          </ul>
+          )
+        : (
       <Table
         titles={TITLES}
         data={rows}
@@ -127,6 +155,7 @@ export function ListOrders ({ orders, page, totalPages, onPage, columns, columnO
           </Section>
         ))}
       />
+          )}
       {totalPages > 1 && (
         <Pagination
           currentPage={page}

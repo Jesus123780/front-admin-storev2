@@ -17,7 +17,7 @@ import stock from './stock.module.css'
 import type { InvoiceGroup } from './useStockStep'
 
 const DOC_KIND_OPTIONS: Option[] = Object.entries(SUPPLIER_DOC_KIND_LABEL).map(([value, label]) => ({ value, label }))
-const FIELD_STYLE = { '--ns-height': '52px', '--new-select-list-position': 'relative' } as CSSProperties
+const FIELD_STYLE = { '--ns-height': '44px', '--new-select-list-position': 'relative' } as CSSProperties
 const dateOf = (value: string): Date | null => value ? new Date(`${value}T12:00:00`) : null
 const isoOf = (value: Date): string => value.toLocaleDateString('sv-SE')
 const documentText = (document: Pick<ProductImportDocument, 'docPrefix' | 'docNumber'>) => `${document.docPrefix ?? ''}${document.docNumber}`
@@ -75,10 +75,10 @@ const InvoiceForm = ({ group, documents, disabled, onSave, onUse }: {
           />
         </div>
         <div className={stock.field}>
-          <InputHooks aria-label={`Prefijo, ${name}`} maxLength={10} name={`${id}-prefix`} placeholder='FE' title='Prefijo (opcional)' value={prefix} onChange={event => setPrefix(event.target.value.toUpperCase())} />
+          <InputHooks density='compact' aria-label={`Prefijo, ${name}`} maxLength={10} name={`${id}-prefix`} placeholder='FE' title='Prefijo (opcional)' value={prefix} onChange={event => setPrefix(event.target.value.toUpperCase())} />
         </div>
         <div className={stock.field}>
-          <InputHooks aria-label={`Número de factura, ${name}`} maxLength={30} name={`${id}-number`} required title='Número' value={number} onChange={event => setNumber(event.target.value)} />
+          <InputHooks density='compact' aria-label={`Número de factura, ${name}`} maxLength={30} name={`${id}-number`} required title='Número' value={number} onChange={event => setNumber(event.target.value)} />
         </div>
         <div className={`${stock.field} ${stock.dateField}`}>
           <InputDate
@@ -89,7 +89,7 @@ const InvoiceForm = ({ group, documents, disabled, onSave, onUse }: {
             label='Fecha de emisión'
             maxDate={new Date()}
             placeholder='Selecciona'
-            style={{ width: '100%', height: 52 }}
+            style={{ width: '100%', height: 44 }}
             value={dateOf(issueDate)}
             onChange={value => setIssueDate(isoOf(value))}
           />
@@ -104,7 +104,7 @@ const InvoiceForm = ({ group, documents, disabled, onSave, onUse }: {
             minDate={dateOf(issueDate) ?? undefined}
             placeholder='Selecciona'
             showClearButton={Boolean(dueDate)}
-            style={{ width: '100%', height: 52 }}
+            style={{ width: '100%', height: 44 }}
             value={dateOf(dueDate)}
             onChange={value => setDueDate(isoOf(value))}
             onCleanValue={() => setDueDate('')}

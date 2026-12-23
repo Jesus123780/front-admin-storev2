@@ -1,0 +1,6 @@
+/* En móvil se ocultan solo las migas de pan: el título y las acciones de la página siguen visibles. */
+@media (max-width: 640px) {
+  .header nav {
+    display: none;
+  }
+}

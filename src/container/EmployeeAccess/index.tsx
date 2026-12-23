@@ -15,6 +15,7 @@ import { AuthBackButton } from '@/components/AuthBackButton'
 import { SecurityNote } from '@/components/SecurityNote'
 
 import { Context } from '../../context/Context'
+import { pairingCodeFromHash } from '../../utils/session/devicePairing'
 import { buildSessionCookies } from '../../utils/session/buildSessionCookies'
 import { loginWithPassword } from '../../utils/session/loginWithPassword'
 import { resetPassword } from '../../utils/session/passwordReset'
@@ -25,6 +26,7 @@ import { AuthNextSteps } from '../PasswordRecovery/AuthNextSteps'
 import { PasswordFields } from '../PasswordRecovery/PasswordFields'
 import { isSubmittable } from '../PasswordRecovery/passwordPolicy'
 import otp from '../PasswordRecovery/WhatsappRecovery.module.css'
+import { DevicePairingStep } from './DevicePairingStep'
 import local from './styles.module.css'
 
 type Step = 'choose' | 'code' | 'setup'
@@ -47,7 +49,7 @@ const message = (error: unknown): string =>
  */
 export const EmployeeAccess = ({ token }: { token: string }) => {
   const { sendNotification } = useContext(Context)
-  const { preview, loading } = useEmployeeAccessPreview(token)
+  const { preview, loading, refetch } = useEmployeeAccessPreview(token)
   const { startChallenge, redeem, sendingCode, redeeming } = useEmployeeAccessRedemption()
   const [handleSession] = useSetSession()
 
@@ -64,6 +66,16 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
   const [confirm, setConfirm] = useState('')
   const [saving, setSaving] = useState(false)
 
+  // Pairing code that the administrator's QR carries in the fragment (stores that require
+  // paired devices). Read once and removed from the address bar and history.
+  const [pairCode, setPairCode] = useState<string | null>(null)
+  useEffect(() => {
+    const { hash, pathname, search } = window.location
+    if (!hash) {return}
+    setPairCode(pairingCodeFromHash(hash))
+    window.history.replaceState(window.history.state, '', `${pathname}${search}`)
+  }, [])
+
   const lastNotice = useRef<string | null>(null)
   const invalidStatus = !loading && step === 'choose' && !result && preview?.status !== 'GENERATED'
     ? preview?.status ?? 'INVALID' : null
@@ -78,6 +90,8 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
   const reportError = (cause: unknown) => {
     const description = message(cause)
     setError(description)
+    // The store may have started requiring paired devices meanwhile: the preview says so.
+    refetch().catch(() => undefined)
     sendNotification({ title: 'No se pudo validar el acceso', description, backgroundColor: 'error' })
   }
 
@@ -208,7 +222,18 @@ export const EmployeeAccess = ({ token }: { token: string }) => {
           </dl>
         )}
 
-        {usable && preview && step === 'choose' && (
+        {usable && preview && step === 'choose' && preview.devicePairingRequired && (
+          <DevicePairingStep
+            initialCode={pairCode}
+            onPaired={() => {
+              setError(null)
+              sendNotification({ title: 'Dispositivo vinculado', description: 'Ahora confirma tu identidad para ingresar.', backgroundColor: 'success' })
+              refetch().catch(() => undefined)
+            }}
+          />
+        )}
+
+        {usable && preview && step === 'choose' && !preview.devicePairingRequired && (
           <div className={styles.form}>
             {preview.sessionMismatch && (
               <p className={local.notice} role='note'>

@@ -1,0 +1,21 @@
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.field {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 280px;
+}
+
+.total {
+  flex: 1 1 100%;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--color-text-gray, #5f6672);
+  font-variant-numeric: tabular-nums;
+}

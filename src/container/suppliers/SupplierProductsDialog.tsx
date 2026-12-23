@@ -88,6 +88,8 @@ export const SupplierProductsDialog = ({ supplier, onClose, onStartPurchase, onS
   const [formOpen, setFormOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
+  /** Versión con que se abrió la edición: si otra persona la cambió, el servidor avisa en vez de pisarla. */
+  const [editingVersion, setEditingVersion] = useState<string | undefined>(undefined)
   const [products, productState] = useProductsFood({ search: search || null, max: 20, skip: !canAssociateExtra || !formOpen || Boolean(editingId), callback: () => undefined })
   const [loadExtras, extraState] = useExtProductFoodsAll()
   const extras = extraState as { data: ExtraOption[], loading: boolean, error?: Error | null }
@@ -383,6 +385,7 @@ export const SupplierProductsDialog = ({ supplier, onClose, onStartPurchase, onS
     setPurchaseUnit(item.purchaseUnit ?? '')
     setFactor(item.conversionFactor)
     setPreferred(item.preferred)
+    setEditingVersion(item.updatedAt)
     setFormOpen(true)
   }
 
@@ -393,7 +396,7 @@ export const SupplierProductsDialog = ({ supplier, onClose, onStartPurchase, onS
     try {
       const result = await mutations.upsertSupplierProduct({
         thirdPartyId: supplier.id, unitType, unitId, supplierSku: sku.trim(), purchaseUnit: purchaseUnit.trim(), conversionFactor: factor, preferred,
-        ...(!editingId && { createOnly: true })
+        ...(editingId ? { expectedUpdatedAt: editingVersion } : { createOnly: true })
       })
       if (!result?.success) {
         if (result?.code === 'SUPPLIER_PRODUCT_ALREADY_LINKED') {
@@ -506,6 +509,7 @@ export const SupplierProductsDialog = ({ supplier, onClose, onStartPurchase, onS
           detailsError={factorValid ? undefined : 'Ingresa entre 1 y 10.000 unidades por presentación.'}
           exitDisabled={mutations.saving}
           hasContextDraft={Boolean(sku || purchaseUnit || preferred || factor !== 1)}
+          defaultSupplyType='PURCHASED'
           initialStock={0}
           onExit={closeProduct}
           onProductCreated={product => { void linkCreatedProduct(product) }}

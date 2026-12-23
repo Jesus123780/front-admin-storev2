@@ -2,6 +2,8 @@
 
 import React from 'react'
 
+import { SaleOrigins } from '@/container/product/origins/SaleOrigins'
+
 import type { Order } from '../types/order'
 import { OrderActions } from './order-actions'
 import OrderClientInfo from './order-client-info'
@@ -14,7 +16,7 @@ import OrderPayments from './order-payments'
 import { FINANCIAL_HISTORY_ANCHOR, OrderQuickActions } from './order-quick-actions'
 import OrderTotals, { type PropsTotals } from './order-totals'
 import { FinancialHistory } from './refund-view/FinancialHistory'
-import { RefundInventoryDetails } from './refund-view/OrderRefundView'
+import { RefundInventoryDetails, type RefundOrderSummaryView } from './refund-view/OrderRefundView'
 import { RefundStatus } from './refund-view/RefundStatus'
 import { StatusHistory } from './refund-view/StatusHistory'
 
@@ -102,6 +104,7 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
                 <FinancialHistory saleReference={orderCode} createdAt={order?.createdAt} id={FINANCIAL_HISTORY_ANCHOR} />
                 {!modalView && <StatusHistory saleReference={orderCode} id='order-status-history' />}
                 <OrderItems items={order?.shoppingCarts ?? []} financials={order?.financials} />
+                <SaleOrigins saleReference={orderCode} />
                 <RefundInventoryDetails
                   summary={refundSummary}
                 />

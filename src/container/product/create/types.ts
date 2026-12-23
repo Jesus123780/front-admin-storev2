@@ -1,3 +1,6 @@
+import type { useDeleteProductsFood } from 'npm-pkg-hook'
+import type { RefObject } from 'react'
+
 export interface FoodComponentMemoProps {
     alt?: string
     check: {
@@ -10,11 +13,11 @@ export interface FoodComponentMemoProps {
     dataFree: any[]
     fetchMore?: () => void
     fileInputRef?: RefObject<HTMLInputElement>
-    handleChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void
+    handleChange: (e: { target: { name: string, value: string } }) => void
     handleChangeFilter?: (e: React.ChangeEvent<HTMLInputElement>) => void
     handleCheckFreeShipping?: (e: React.ChangeEvent<HTMLInputElement>) => void
     handleRegister: () => Promise<any>
-    handleDelete?: (id: string) => void
+    handleDelete?: ReturnType<typeof useDeleteProductsFood>['handleDelete']
     image?: string
     loading?: boolean
     setErrors: (errors: any) => void
@@ -51,8 +54,6 @@ export interface FoodComponentMemoProps {
     }
     setActive: React.Dispatch<React.SetStateAction<number>>
     setName: (name: string) => void
-    setShowMore: React.Dispatch<React.SetStateAction<boolean>>
-    showMore: boolean
     handleDecreaseStock?: () => void
     handleCheckStock?: () => void
     handleIncreaseStock?: () => void
@@ -63,8 +64,7 @@ export interface FoodComponentMemoProps {
     src?: string
     errors: any
     STEPS: { [key: string]: number }
-    state: any
-    setShowComponentModal: React.Dispatch<React.SetStateAction<boolean | number>>
+    setShowComponentModal: (index: number | boolean) => void
     handleClick: (value: boolean) => void
     pId?: string
     /** Formulario embebido en otra pantalla: no lee ni escribe `food` en la URL. */
@@ -77,12 +77,11 @@ export interface FoodComponentMemoProps {
     onExit?: () => void
     onResetDraft?: () => void
     exitDisabled?: boolean
-    open: boolean
     values?: {
         ProDescription?: string
-        ProDescuento?: string
-        ProPrice?: number
-        ValueDelivery?: string
+        ProDescuento?: number | string
+        ProPrice?: number | string
+        ValueDelivery?: number | string
         carProId?: string
         [key: string]: any
     }

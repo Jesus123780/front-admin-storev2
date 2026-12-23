@@ -1,15 +1,9 @@
 'use client'
 
-import { Icon, Text } from 'pkg-components'
-import {
- type FC,useId, useState 
-} from 'react'
+import { CheckboxCube, ContextualEmptyState, Icon, Options, SearchBar, Skeleton } from 'pkg-components'
+import { useId, useMemo, useState, type FC } from 'react'
 
-import type {
-  ReportCatalogCategory,
-  ReportDefinition,
-  ReportFormat
-} from './reports.types'
+import type { ReportCatalogCategory, ReportDefinition, ReportFormat } from './reports.types'
 import styles from './styles.module.css'
 
 interface ReportCatalogProps {
@@ -21,180 +15,85 @@ interface ReportCatalogProps {
   onToggleCategory: (reports: ReportDefinition[], selectAll: boolean) => void
 }
 
-/**
- * Determines whether a report supports the selected export format.
- *
- * @param report - Report definition to inspect.
- * @param format - Active export format.
- * @returns `true` when the report supports the format.
- */
-const supportsFormat = (report: ReportDefinition, format: ReportFormat): boolean =>
-  report.supportedFormats.includes(format)
+const icons: Record<string, string> = {
+  SALES: 'IconSales', PRODUCTS: 'IconBox', INVENTORY: 'IconInventory',
+  PURCHASES: 'IconSupplier', EXPENSES: 'IconWallet', CASH: 'IconCashRegister',
+  BILLING: 'IconInvoice', CLIENTS: 'IconUser', EMPLOYEES: 'IconPlusUser', FINANCIAL: 'IconChart'
+}
+const searchText = (value: string): string => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+const domId = (value: string): string => value.replace(/[^a-zA-Z0-9_-]/g, '-')
+const unique = (reports: ReportDefinition[]): ReportDefinition[] => [...new Map(reports.map(report => [report.id, report])).values()]
 
-/**
- * Renders catalog placeholders while report definitions are loading.
- *
- * @returns Accessible loading placeholders.
- */
-const CatalogSkeleton: FC = () => (
-  <div className={styles.catalog} role='status' aria-label='Cargando catálogo de reportes'>
-    {[0, 1].map((categoryIndex) => (
-      <div key={categoryIndex} className={styles.category} aria-hidden='true'>
-        <div className={styles.skeletonHeader} />
-        <div className={styles.reportGrid}>
-          {[0, 1, 2, 3].map((reportIndex) => (
-            <div key={reportIndex} className={styles.skeletonCard} />
-          ))}
-        </div>
-      </div>
-    ))}
-  </div>
-)
-
-/**
- * Backend-driven report catalog with collapsible categories and selectable
- * report cards. Disabled reports remain visible with an explanation.
- *
- * @param props - Catalog data, selection state and callbacks.
- * @returns The report catalog.
- */
-export const ReportCatalog: FC<ReportCatalogProps> = ({
-  categories,
-  isLoading,
-  selected,
-  format,
-  onToggle,
-  onToggleCategory
-}) => {
+export const ReportCatalog: FC<ReportCatalogProps> = ({ categories, isLoading, selected, format, onToggle, onToggleCategory }) => {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
-  const instanceId = useId()
+  const [query, setQuery] = useState('')
+  const instanceId = domId(useId())
+  const normalizedQuery = searchText(query)
+  const visible = useMemo(() => categories.map((group, index) => {
+    const reports = unique(group.reports)
+    const matching = !normalizedQuery || searchText(group.label).includes(normalizedQuery)
+      ? reports
+      : reports.filter(report => searchText(`${report.name} ${report.description}`).includes(normalizedQuery))
+    return { ...group, index, reports, matching }
+  }).filter(group => group.matching.length > 0), [categories, normalizedQuery])
 
   if (isLoading && categories.length === 0) {
-    return <CatalogSkeleton />
+    return <div aria-label='Cargando catálogo de reportes' role='status' className={styles.catalog}><Skeleton numberObject={5} height={60} borderRadius='12px' margin='0 0 4px' /></div>
   }
-
   if (!isLoading && categories.length === 0) {
-    return (
-      <div className={styles.stateBox}>
-        <Text size='sm' weight='semibold'>No hay reportes disponibles</Text>
-        <Text size='xs' className={styles.muted}>
-          El catálogo no devolvió reportes para este establecimiento.
-        </Text>
-      </div>
-    )
+    return <ContextualEmptyState icon='IconChart' title='No hay reportes disponibles' description='Tu usuario no tiene reportes habilitados en este comercio.' layout='stacked' appearance='plain' />
   }
 
   return (
     <div className={styles.catalog}>
-      {isLoading && (
-        <div className={styles.catalogUpdating} role='status'>
-          <span className={styles.loadingDot} aria-hidden='true' />
-          Actualizando catálogo…
-        </div>
-      )}
-
-      {categories.map((group, index) => {
-        const selectable = group.reports.filter((report) => (
-          report.enabled && supportsFormat(report, format)
-        ))
-        const selectedCount = selectable.filter((report) => selected.has(report.id)).length
+      <SearchBar ariaLabel='Buscar reportes' formAriaLabel='Buscar en el catálogo' padding='0' placeholder='Buscar reportes…' value={query} handleChange={setQuery} onClear={() => setQuery('')} />
+      {isLoading && <span className={styles.loadingHint} role='status'>Actualizando catálogo…</span>}
+      {visible.length === 0 && <ContextualEmptyState appearance='plain' layout='stacked' icon='IconSearch' title='No encontramos reportes' description='Prueba con otro nombre o categoría.' actions={[{ id: 'clear', label: 'Limpiar búsqueda', onClick: () => setQuery('') }]} />}
+      {visible.map(group => {
+        const selectable = group.reports.filter(report => report.enabled && report.supportedFormats.includes(format))
+        const selectedCount = selectable.filter(report => selected.has(report.id)).length
         const allSelected = selectable.length > 0 && selectedCount === selectable.length
-        const isOpen = expanded[group.category] ?? group.category === 'SALES'
-        const panelId = `${instanceId}-category-${index}`
-        const selectAllLabel = allSelected
-          ? `Quitar selección de ${group.label}`
-          : `Seleccionar todos los reportes de ${group.label}`
+        const isOpen = expanded[`${normalizedQuery ? 'search' : 'catalog'}-${group.category}`] ?? (normalizedQuery !== '' || group.index === 0)
+        const key = `${normalizedQuery ? 'search' : 'catalog'}-${group.category}`
+        const panelId = `${instanceId}-category-${group.index}`
+        const unavailable = group.reports.length - selectable.length
+        const countText = selectable.length === 0
+          ? 'Sin reportes disponibles'
+          : `${selectable.length} ${selectable.length === 1 ? 'disponible' : 'disponibles'}${unavailable > 0 ? ` · ${unavailable} no disponible${unavailable === 1 ? '' : 's'}` : ''}`
 
         return (
-          <section key={group.category} className={styles.category}>
-            <div className={styles.categoryHeader}>
-              <button
-                type='button'
-                className={styles.categoryToggle}
-                onClick={() => setExpanded((previous) => ({
-                  ...previous,
-                  [group.category]: !isOpen
-                }))}
-                aria-expanded={isOpen}
-                aria-controls={panelId}
-              >
-                <span className={styles.categoryChevron} aria-hidden='true'>
-                  <Icon icon={isOpen ? 'IconArrowTop' : 'IconArrowBottom'} size={14} />
-                </span>
-                <span className={styles.categoryHeading}>
-                  <Text size='sm' weight='semibold'>{group.label}</Text>
-                  {selectedCount > 0 && (
-                    <span className={styles.countPill} aria-label={`${selectedCount} seleccionados`}>
-                      {selectedCount}
-                    </span>
-                  )}
-                </span>
-              </button>
-
-              {selectable.length > 0 && (
-                <button
-                  type='button'
-                  className={styles.selectAll}
-                  onClick={() => onToggleCategory(selectable, !allSelected)}
-                  aria-label={selectAllLabel}
-                  aria-pressed={allSelected}
-                >
-                  {allSelected ? 'Quitar todos' : 'Seleccionar todos'}
-                </button>
-              )}
+          <section key={group.category} className={styles.category} aria-label={group.label} data-empty={selectable.length === 0}>
+            {/* Outside the disclosure button: a checkbox cannot live inside a <button>. */}
+            <div className={styles.categoryCheck}>
+              <CheckboxCube checked={allSelected} disabled={selectable.length === 0} id={`${panelId}-all`} indeterminate={selectedCount > 0 && !allSelected} label={<span className={styles.srOnly}>Seleccionar todos los reportes de {group.label}</span>} onChange={() => onToggleCategory(selectable, !allSelected)} size='sm' />
             </div>
-
-            {isOpen && (
-              <div
-                id={panelId}
-                className={styles.reportGrid}
-                role='group'
-                aria-label={`Reportes de ${group.label}`}
-              >
-                {group.reports.map((report) => {
-                  const disabled = !report.enabled || !supportsFormat(report, format)
+            <Options
+              active={isOpen}
+              className={styles.categoryOptions}
+              endAdornment={selectable.length > 0 && <span className={styles.categorySelection} data-selected={selectedCount > 0}>{selectedCount} de {selectable.length} {selectable.length === 1 ? 'seleccionado' : 'seleccionados'}</span>}
+              handleClick={() => setExpanded(previous => ({ ...previous, [key]: !isOpen }))}
+              icon={<span className={styles.categoryIcon}><Icon icon={icons[group.category.toUpperCase()] ?? 'IconChart'} size={20} color='currentColor' /></span>}
+              label={(
+                <span className={styles.categoryInfo}>
+                  <span className={styles.categoryName}>{group.label}</span>
+                  <span className={styles.categoryCount}>{countText}{selectedCount > 0 && <span className={styles.inlineSelection}> · {selectedCount} {selectedCount === 1 ? 'seleccionado' : 'seleccionados'}</span>}</span>
+                </span>
+              )}
+              variant='ghost'
+            >
+              <ul id={panelId} className={styles.reportList} aria-label={`Reportes de ${group.label}`}>
+                {isOpen && group.matching.map(report => {
+                  const disabled = !report.enabled || !report.supportedFormats.includes(format)
                   const isSelected = !disabled && selected.has(report.id)
-                  const reason = !report.enabled
-                    ? report.disabledReason || 'No disponible actualmente.'
-                    : !supportsFormat(report, format)
-                      ? `No disponible en formato ${format}.`
-                      : undefined
-                  const reasonId = `${panelId}-reason-${report.id}`
-
+                  const reason = !report.enabled ? report.disabledReason || 'No disponible actualmente.' : !report.supportedFormats.includes(format) ? `No disponible en ${format}.` : undefined
                   return (
-                    <label
-                      key={report.id}
-                      className={[
-                        styles.reportCard,
-                        isSelected ? styles.reportCardSelected : '',
-                        disabled ? styles.reportCardDisabled : ''
-                      ].filter(Boolean).join(' ')}
-                    >
-                      <input
-                        type='checkbox'
-                        className={styles.checkbox}
-                        checked={isSelected}
-                        disabled={disabled}
-                        onChange={() => onToggle(report.id)}
-                        aria-label={`Seleccionar ${report.name}`}
-                        aria-describedby={reason ? reasonId : undefined}
-                      />
-                      <span className={styles.reportBody}>
-                        <Text size='sm' weight='semibold'>{report.name}</Text>
-                        <Text size='xs' className={styles.muted}>
-                          {report.description}
-                        </Text>
-                        {reason && (
-                          <span id={reasonId} className={styles.reasonTag}>
-                            {reason}
-                          </span>
-                        )}
-                      </span>
-                    </label>
+                    <li key={report.id} className={styles.reportRow} data-selected={isSelected} data-disabled={disabled}>
+                      <CheckboxCube checked={isSelected} disabled={disabled} id={`${panelId}-${domId(report.id)}`} label={<span className={styles.reportText}><span className={styles.reportName}>{report.name}</span><span className={styles.reportDescription}>{report.description}</span>{reason && <span className={styles.reasonTag}>{reason}</span>}</span>} onChange={() => onToggle(report.id)} size='sm' />
+                    </li>
                   )
                 })}
-              </div>
-            )}
+              </ul>
+            </Options>
           </section>
         )
       })}

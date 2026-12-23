@@ -1,147 +1,164 @@
 .wrapper {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-xl);
-  width: 100%;
+  container-type: inline-size;
   min-width: 0;
-  padding: var(--spacing-2xl);
-  border: var(--border-width-xs) solid var(--color-neutral-gray);
-  border-radius: var(--border-radius-md);
-  background-color: var(--color-background-white);
+  min-height: 0;
+  max-height: 100%;
+  padding: var(--spacing-xl, 16px);
+  border: var(--border-width-xs, 1px) solid var(--color-neutral-gray);
+  border-radius: var(--border-radius-md, 12px);
+  background: var(--color-background-white);
   box-shadow: var(--box-shadow-2xs);
 }
 
 .header {
-  width: 100%;
+  display: grid;
+  gap: 4px;
+  padding-bottom: var(--spacing-lg, 12px);
 }
 
-.title {
+.header > * {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.title,
+.productName,
+.salesValue {
   color: var(--color-text-black);
 }
 
-.subtitle {
+.header .subtitle,
+.details .salesLabel {
   color: var(--color-text-gray-light);
 }
 
-.tableContainer {
-  width: 100%;
+.ranking {
+  min-height: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-neutral-gray-silver) transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+.product {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-lg, 12px);
+  padding-block: var(--spacing-lg, 12px);
+  border-top: var(--border-width-xs, 1px) solid var(--color-neutral-gray-light);
+  box-sizing: border-box;
   min-width: 0;
 }
 
-.productCell {
-  width: 100%;
-  min-width: 0;
+.product:last-child {
+  padding-bottom: 0;
+}
+
+.rankBadge,
+.thumb {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
 }
 
 .rankBadge {
-  display: inline-flex;
-  width: 1.875rem;
-  height: 1.875rem;
-  flex: 0 0 1.875rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--border-radius-full);
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-bold);
+  width: 32px;
+  border-radius: var(--border-radius-full, 50%);
+  font-size: var(--font-size-sm, 12px);
+  font-weight: 600;
   line-height: 1;
 }
 
 .rankFirst {
-  background-color: var(--color-campaigns-yellow);
-  color: var(--color-text-black);
+  color: #795309;
+  background: #fff3d4;
 }
 
 .rankSecond {
-  background-color: var(--color-neutral-gray);
-  color: var(--color-text-black);
+  color: #475569;
+  background: #edf1f6;
 }
 
 .rankThird {
-  background-color: var(--color-campaigns-orange);
-  color: var(--color-text-black);
+  color: #854a29;
+  background: #fae9df;
 }
 
 .rankDefault {
-  background-color: var(--color-neutral-gray-light);
   color: var(--color-text-gray-light);
+  background: var(--color-background-gray-light);
 }
 
 .thumb {
-  display: inline-flex;
-  flex: 0 0 2.75rem;
-  overflow: hidden;
-  border: var(--border-width-xs) solid var(--color-neutral-gray);
-  border-radius: var(--border-radius-xs);
-  background-color: var(--color-background-gray-light);
+  width: 48px;
+  border-radius: var(--border-radius-sm, 10px);
+  color: var(--color-text-gray-light);
+  background: var(--color-background-gray-light);
 }
 
 .thumbImg {
   display: block;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+  border-radius: inherit;
 }
 
-.productName {
+.details {
   min-width: 0;
-  color: var(--color-text-black);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
   overflow-wrap: anywhere;
 }
 
-.salesCell {
-  min-width: 0;
-}
-
-.salesValue {
-  color: var(--color-text-black);
+.product .salesValue {
+  width: auto;
+  justify-self: end;
+  text-align: right;
   white-space: nowrap;
 }
 
-.salesLabel {
+.unitLabel {
   color: var(--color-text-gray-light);
+  font-size: var(--font-size-sm, 12px);
+  font-weight: 400;
 }
 
 .stateBox {
-  display: flex;
-  min-height: 10rem;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-md);
-  padding: var(--spacing-4xl) var(--spacing-xl);
-  border: var(--border-width-xs) dashed var(--color-neutral-gray-silver);
-  border-radius: var(--border-radius-md);
-  background-color: var(--color-background-gray-light);
+  display: grid;
+  justify-items: center;
+  gap: var(--spacing-md, 8px);
+  padding-block: var(--spacing-xl, 16px);
   text-align: center;
 }
 
 .stateText {
   max-width: 28rem;
+  margin: 0;
   color: var(--color-text-gray-light);
 }
 
-@media (max-width: 640px) {
-  .wrapper {
-    padding: var(--spacing-xl);
+@container (width < 440px) {
+  .product { column-gap: 8px; }
+  .rankBadge { width: 28px; }
+  .thumb { width: 40px; border-radius: 8px; }
+  .product .salesValue { font-size: var(--font-size-md, 14px); }
+}
+
+@container (width < 340px) {
+  .product {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    row-gap: 6px;
   }
 
-  .productCell {
-    gap: var(--spacing-sm);
-  }
-
-  .rankBadge {
-    width: 1.625rem;
-    height: 1.625rem;
-    flex-basis: 1.625rem;
-  }
-
-  .thumb,
-  .thumbImg {
-    width: 2.5rem;
-    height: 2.5rem;
-  }
-
-  .thumb {
-    flex-basis: 2.5rem;
-  }
+  .salesValue { grid-column: 1 / -1; }
 }

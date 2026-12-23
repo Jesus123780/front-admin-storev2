@@ -8,7 +8,7 @@ import {
   AwesomeModal, Breadcrumbs, Button
 } from 'pkg-components'
 import {
-  useCallback, useContext, useEffect, useMemo, useState
+  useCallback, useContext, useEffect, useMemo, useRef, useState
 } from 'react'
 
 import { useAccess } from '../../context/AccessContext'
@@ -29,6 +29,7 @@ import styles from './SuppliersList.module.css'
 import { SuppliersTable } from './SuppliersTable'
 import { SuppliersToolbar } from './SuppliersToolbar'
 import { useSuppliersList } from './useSuppliersList'
+import { latestVersion } from './validation'
 
 const DESCRIPTION = 'Gestiona contactos, condiciones de pago y responsabilidades tributarias.'
 const TRAIL = [{ label: 'Proveedores' }]
@@ -46,6 +47,8 @@ const Directory = ({ storeId }: { storeId: string | null }) => {
   const [view, setView] = useState<View | null>(null)
   const [savedBurst, setSavedBurst] = useState<SavedBurst | null>(null)
   const [archiveError, setArchiveError] = useState('')
+  /** Lo que sigue abierto con el proveedor: al verlo, el segundo clic archiva de todas formas. */
+  const [pendingNotice, setPendingNotice] = useState('')
   const canCreate = canOperation('createThirdParty')
   const create = useCallback(() => setView({ mode: 'create' }), [])
   // `?supplier=<id>` (llegada desde una recepción, orden o factura): abre la ficha de ese proveedor una vez.
@@ -62,6 +65,7 @@ const Directory = ({ storeId }: { storeId: string | null }) => {
   }, [canOperation, linkedId, linked.thirdParty])
   const close = () => {
     setView(null)
+    setPendingNotice('')
     const params = new URLSearchParams(window.location.search)
     if (!params.has('supplier')) {return}
     params.delete('supplier')
@@ -98,20 +102,23 @@ const Directory = ({ storeId }: { storeId: string | null }) => {
     }
   }
 
+  /** Última versión guardada desde aquí: reintentar el cambio tributario no debe chocar con el propio guardado. */
+  const ownVersion = useRef(new Map<string, string>())
   const save = async (values: SupplierFormValues, supplier: ThirdParty | null): Promise<SupplierSaveOutcome> => {
     try {
       const result = supplier
-        ? await mutations.updateThirdParty(supplier.id, toInput(values))
+        ? await mutations.updateThirdParty(supplier.id, toInput(values), latestVersion(supplier.updatedAt, ownVersion.current.get(supplier.id)))
         : await mutations.createThirdParty(toInput(values), toFlags(values))
+      if (supplier && result?.success && result.thirdParty) {ownVersion.current.set(supplier.id, result.thirdParty.updatedAt)}
       return result ?? { success: false, message: 'No se pudo confirmar el registro del proveedor.' }
     } catch {
       return { success: false, message: 'No se pudo confirmar el guardado. Revisa tu conexión.' }
     }
   }
 
-  const scheduleProfile = async (supplier: ThirdParty, values: SupplierFormValues, validFrom: string, reason: string) => {
+  const scheduleProfile = async (supplier: ThirdParty, values: SupplierFormValues, validFrom: string, reason: string, correctsVersionId?: string | null) => {
     try {
-      const result = await mutations.scheduleTaxProfile(supplier.id, { ...toFlags(values), validFrom, reason })
+      const result = await mutations.scheduleTaxProfile(supplier.id, { ...toFlags(values), validFrom, reason }, correctsVersionId)
       if (!result?.success && result?.message) {notify(false, result.message)}
       return Boolean(result?.success)
     } catch {
@@ -124,7 +131,11 @@ const Directory = ({ storeId }: { storeId: string | null }) => {
     if (mutations.saving || !canOperation(active ? 'archiveThirdParty' : 'restoreThirdParty')) {return}
     setArchiveError('')
     try {
-      const result = active ? await mutations.archiveThirdParty(supplier.id) : await mutations.restoreThirdParty(supplier.id)
+      const result = active ? await mutations.archiveThirdParty(supplier.id, pendingNotice !== '') : await mutations.restoreThirdParty(supplier.id)
+      if (result?.code === 'THIRD_PARTY_HAS_PENDING') {
+        setPendingNotice(result.message ?? 'Todavía hay asuntos abiertos con este proveedor.')
+        return
+      }
       if (!result?.success) {
         setArchiveError(result?.message || 'No se pudo cambiar el estado del proveedor.')
         return
@@ -148,29 +159,32 @@ const Directory = ({ storeId }: { storeId: string | null }) => {
   const archive = view?.mode === 'archive' ? view.supplier : null
   const isActive = archive?.status === 'ACTIVE'
 
+  // Los modales van fuera de la página: `container` la convierte en referencia de `position: fixed` y su fondo no cubría la pantalla.
   return (
-    <section className={styles.page} aria-label='Directorio de proveedores'>
-      <Breadcrumbs
-        className={styles.heading}
-        items={TRAIL}
-        title='Proveedores'
-        description={DESCRIPTION}
-        actions={actions || undefined}
-      />
-      <PurchaseGuide current='suppliers' />
-      <div className={styles.card}>
-        <SuppliersToolbar list={list} />
-        <SuppliersTable
-          list={list}
-          saving={mutations.saving}
-          onCreate={canCreate ? create : undefined}
-          onEdit={edit}
-          onView={supplier => setView({ mode: 'detail', supplier })}
-          onProducts={products}
-          onCopy={text => { void copy(text) }}
-          onArchive={supplier => { setArchiveError(''); setView({ mode: 'archive', supplier }) }}
+    <>
+      <section className={styles.page} aria-label='Directorio de proveedores'>
+        <Breadcrumbs
+          className={styles.heading}
+          items={TRAIL}
+          title='Proveedores'
+          description={DESCRIPTION}
+          actions={actions || undefined}
         />
-      </div>
+        <PurchaseGuide current='suppliers' />
+        <div className={styles.card}>
+          <SuppliersToolbar list={list} />
+          <SuppliersTable
+            list={list}
+            saving={mutations.saving}
+            onCreate={canCreate ? create : undefined}
+            onEdit={edit}
+            onView={supplier => setView({ mode: 'detail', supplier })}
+            onProducts={products}
+            onCopy={text => { void copy(text) }}
+            onArchive={supplier => { setArchiveError(''); setView({ mode: 'archive', supplier }) }}
+          />
+        </div>
+      </section>
       {view?.mode === 'detail' && (
         <SupplierDetailsPanel key={view.supplier.id} supplier={view.supplier} onClose={close} onEdit={() => edit(view.supplier)} onProducts={() => products(view.supplier)} />
       )}
@@ -186,13 +200,14 @@ const Directory = ({ storeId }: { storeId: string | null }) => {
         <AwesomeModal
           show size={styles.confirm} customHeight='auto' borderRadius='14px' padding={20}
           title={isActive ? 'Archivar proveedor' : 'Restaurar proveedor'}
-          confirm={isActive ? 'Archivar' : 'Restaurar'} cancel='Cancelar'
+          confirm={isActive ? (pendingNotice ? 'Archivar de todas formas' : 'Archivar') : 'Restaurar'} cancel='Cancelar'
           disabled={mutations.saving} preventClose={mutations.saving} hideOnConfirm={false}
           onConfirm={() => { void changeStatus(archive) }} onHide={close}
         >
           <p><strong>{supplierName(archive)}</strong> {isActive
             ? 'dejará de estar disponible para nuevas compras. Sus productos y su historial se conservarán. Puedes restaurarlo en Archivados.'
             : 'volverá a estar disponible para nuevas compras.'}</p>
+          {isActive && pendingNotice && <p role='alert'>{pendingNotice}. Archivado no podrás comprarle ni facturarle; lo que le debes sí lo podrás pagar desde Cuentas por pagar.</p>}
           {archiveError && <p role='alert'>{archiveError}</p>}
         </AwesomeModal>
       )}
@@ -211,7 +226,7 @@ const Directory = ({ storeId }: { storeId: string | null }) => {
         submitting={mutations.saving}
       />
       <SupplierSavedBurst burst={savedBurst} />
-    </section>
+    </>
   )
 }
 

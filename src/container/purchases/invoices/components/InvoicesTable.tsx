@@ -6,10 +6,12 @@ import {
 import {
   Button, Icon, Pagination, Section, StatusTag, Table, TableCell, type TableSortChange, type TableTitleColumn, Text
 } from 'pkg-components'
+import Link from 'next/link'
 import { useMemo } from 'react'
 
+import { payInvoiceHref } from '../../payables/usePayInvoiceLink'
 import {
-  documentLabel, dueInfo, invoiceStatus, money, shortDate
+  documentLabel, dueInfo, invoiceStatus, money, shortDate, toMinor
 } from '../invoice-format'
 import styles from '../invoices.module.css'
 
@@ -25,15 +27,18 @@ const SORTABLE: Record<string, SupplierInvoiceSortKey> = { number: 'number', iss
 
 const COLUMNS: TableTitleColumn[] = [
   { id: 'number', key: 'number', name: 'Factura', width: '1fr', minWidth: 130, sortable: true, dataType: 'number' },
-  { id: 'supplier', key: 'supplier', name: 'Proveedor', width: '1.6fr', minWidth: 170 },
-  { id: 'kind', key: 'kind', name: 'Tipo', width: '1fr', minWidth: 120 },
+  { id: 'supplier', key: 'supplier', name: 'Proveedor', width: '1.6fr', minWidth: 142 },
+  { id: 'kind', key: 'kind', name: 'Tipo', width: '1fr', minWidth: 104 },
   { id: 'issueDate', key: 'issueDate', name: 'Emisión', width: '.75fr', minWidth: 96, sortable: true, dataType: 'date' },
   { id: 'dueDate', key: 'dueDate', name: 'Vencimiento', width: '1fr', minWidth: 130, sortable: true, dataType: 'date' },
   { id: 'total', key: 'total', name: 'Total', width: '.9fr', minWidth: 110, justify: 'flex-end', sortable: true, dataType: 'number' },
   { id: 'balance', key: 'balance', name: 'Saldo', width: '.9fr', minWidth: 110, justify: 'flex-end', sortable: true, dataType: 'number' },
   { id: 'status', key: 'status', name: 'Estado', width: '.9fr', minWidth: 120 },
-  { id: 'actions', key: 'actions', name: 'Acciones', width: '.55fr', minWidth: 84, justify: 'center' }
+  { id: 'actions', key: 'actions', name: 'Acciones', width: '.8fr', minWidth: 124, justify: 'center' }
 ]
+
+/** Con saldo y vigente. El servidor además exige que el proveedor esté activo y lo valida al registrar el pago. */
+const isPayable = (invoice: SupplierInvoice): boolean => invoice.status === 'POSTED' && (toMinor(invoice.balance) ?? BigInt(0)) > BigInt(0)
 
 interface InvoicesTableProps {
   items: readonly SupplierInvoice[]
@@ -51,6 +56,8 @@ interface InvoicesTableProps {
   filtered: boolean
   onClearFilters: () => void
   canRegister: boolean
+  /** Puede pagar a proveedores: las facturas con saldo muestran «Pagar». */
+  canPay: boolean
   onRegister: () => void
 }
 
@@ -60,7 +67,7 @@ interface InvoicesTableProps {
  * @returns Tabla con sus estados de carga, error y vacío.
  */
 export const InvoicesTable = ({
-  items, loading, refreshing, errorMessage, onRetry, today, page, pageSize, total, onPage, onSort, onOpen, filtered, onClearFilters, canRegister, onRegister
+  items, loading, refreshing, errorMessage, onRetry, today, page, pageSize, total, onPage, onSort, onOpen, filtered, onClearFilters, canRegister, canPay, onRegister
 }: InvoicesTableProps) => {
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const pagination = useMemo(() => ({ currentPage: Math.min(page, totalPages), totalPages, pageSize, mode: 'server' as const }), [page, pageSize, totalPages])
@@ -117,9 +124,12 @@ export const InvoicesTable = ({
                 <TableCell col={6} row={rowIndex}><span className={`${styles.amount} ${row.balance === '0.00' ? styles.amountMuted : ''}`}>{money(row.balance)}</span></TableCell>
                 <TableCell col={7} row={rowIndex}><StatusTag label={status.label} size='sm' tone={status.tone} /></TableCell>
                 <TableCell col={8} row={rowIndex}>
+                  <span className={styles.rowActions}>
+                  {canPay && isPayable(row.invoice) && <Link aria-label={`Pagar la factura ${document}, saldo ${money(row.balance)}`} className={styles.payLink} href={payInvoiceHref(row.invoice)}>Pagar</Link>}
                   <button aria-label={`Ver detalle de la factura ${document}`} className={styles.iconButton} onClick={() => onOpen(row.invoice)} title='Ver detalle' type='button'>
                     <Icon color='currentColor' icon='IconArrowRight' size={16} />
                   </button>
+                  </span>
                 </TableCell>
               </Section>
             )

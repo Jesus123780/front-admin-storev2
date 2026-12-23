@@ -38,6 +38,7 @@ import {
   findProtocolUrl, HANDOFF_PROTOCOL, handoffPageUrl, parseHandoffUrl
 } from './services/desktopHandoff'
 import { DesktopWhatsapp } from './services/desktopWhatsapp'
+import { DeviceIdentity } from './services/deviceIdentity'
 import { appOrigins, windowOpenDecision } from './services/externalNavigation'
 import { backendExecutable, DB_LOCKED_CODE } from './services/startBackend'
 
@@ -321,15 +322,17 @@ if (!primaryInstance) {
 } else if (process.env.NODE_ENV !== 'test') {
   if (app.isPackaged) {app.setAsDefaultProtocolClient(HANDOFF_PROTOCOL)}
 
-  // window.open / target=_blank: internal routes stay in an app window (previous behavior); other
-  // http(s) pages go to the system browser so they never get the preload bridge; anything else is denied.
+  // window.open / target=_blank never create a second window (single-window app): internal routes navigate the
+  // window that asked; other http(s) pages go to the system browser so they never get the preload bridge;
+  // anything else (about:blank included) is denied.
   // App origins are read on each call: endpoints change when services restart.
   app.on('web-contents-created', (_event, contents) => {
     contents.setWindowOpenHandler(({ url }) => {
       const origins = appOrigins([endpoints?.frontendUrl, endpoints?.lanUrl, is.dev ? devUrl() : null])
       const decision = windowOpenDecision(url, origins)
-      if (decision.action === 'allow') {return { action: 'allow' }}
-      if (decision.action === 'external') {
+      if (decision.action === 'navigate') {
+        void contents.loadURL(decision.url).catch(() => logEvent('window', 'internal_navigation_failed'))
+      } else if (decision.action === 'external') {
         void shell.openExternal(decision.url).catch(() => logEvent('window', 'external_open_failed'))
       } else {
         logEvent('window', 'window_open_denied')
@@ -353,6 +356,11 @@ if (!primaryInstance) {
   ipcMain.on('runtime:get-config', (event) => {
     event.returnValue = readRuntimeConfig(process.env)
   })
+
+  // Stable id of this computer for the devices list; never the installation id or a secret.
+  const deviceIdentity = new DeviceIdentity(app.getPath('userData'))
+  ipcMain.handle('device:get-id', () => deviceIdentity.get())
+  ipcMain.handle('device:adopt-id', (_event, candidate: unknown) => deviceIdentity.adopt(candidate))
 
   app.whenReady().then(async () => {
     try {

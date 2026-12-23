@@ -19,6 +19,7 @@
 
 /* Tabla */
 .tableWrap { min-width: 0; max-height: min(64vh, 720px); overflow: auto; border: 1px solid var(--pi-border); border-radius: var(--pi-radius); }
+/* El selector de la fila usa lista flotante (floatingList): la tabla no la recorta ni la fila crece al abrirla. */
 .row { align-items: center; border-bottom: 1px solid var(--pi-border); }
 .row:hover, .row:focus-within { background: var(--color-neutral-gray-white, #fafafa); }
 .rowOpen { background: var(--color-neutral-gray-white, #fafafa); border-bottom-color: transparent; }
@@ -44,12 +45,15 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: 6px;
+  text-overflow: ellipsis;
 }
 .cellDisplay { display: flex; align-items: center; justify-content: flex-start; text-align: start; cursor: text; }
 .cellDisplay.numeric { justify-content: flex-end; }
 .cellInput:hover:not(:disabled), .cellDisplay:hover:not(:disabled) { border-color: var(--color-neutral-gray, #d6d6d6); }
 .cellInput:focus-visible, .cellDisplay:focus-visible { outline: 2px solid var(--color-secondary-blue, #2563eb); outline-offset: 0; background: var(--color-background, #fff); }
 .cellInput:disabled, .cellDisplay:disabled { cursor: default; }
+/* La etiqueta y el código arrancan donde empieza el nombre (relleno de la celda editable). */
+.productMeta { padding-inline-start: 8px; }
 /* Problema en la celda: borde y fondo suaves, sin párrafos rojos que alarguen la fila. */
 .cellInput[aria-invalid='true'], .cellInvalid { border-color: var(--color-feedback-error-dark, #b42318); background: var(--color-primary-red-bg, #fef3f2); }
 .cellEmpty { color: var(--pi-muted); font-style: italic; }
@@ -62,8 +66,15 @@
 .reason { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; color: var(--pi-muted); }
 
 .actions { display: flex; align-items: center; justify-content: flex-start; gap: 6px; width: 100%; min-width: 0; }
-.decisionSelect { flex: 1 1 auto; min-width: 150px; max-width: 260px; --ns-height: 36px; }
+.decisionSelect { flex: 1 1 auto; min-width: 150px; max-width: 280px; --ns-height: 36px; }
+/* Solo hay un botón (la flecha): el selector reserva 82 px para dos y cortaba el valor. */
+.decisionSelect > div { --ns-actions-width: 46px; }
 .actions > button { white-space: nowrap; }
+.compared { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; width: 100%; min-width: 0; }
+.today { font-size: .75rem; line-height: 1.2; text-align: right; white-space: nowrap; color: var(--color-text-gray-dark, #5f6368); }
+.existing { display: flex; flex-direction: column; gap: var(--spacing-md, 12px); padding: var(--spacing-md, 12px) var(--spacing-lg, 16px); border: 1px solid var(--color-neutral-gray, #d6d6d6); border-radius: 8px; }
+.question { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.reasonField { width: 100%; max-width: 420px; }
 .buttonContent { display: inline-flex; align-items: center; gap: 6px; }
 .iconButton {
   display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center;

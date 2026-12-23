@@ -23,7 +23,7 @@ function requestPath(req: IncomingMessage): string {
   return (req.url ?? '').split('?')[0]
 }
 
-function isBackendRoute(path: string): boolean {
+export function isBackendRoute(path: string): boolean {
   return BACKEND_ROUTES.test(path) && !NEXT_AUTH_ROUTES.has(path)
 }
 

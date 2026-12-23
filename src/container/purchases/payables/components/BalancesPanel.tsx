@@ -4,12 +4,12 @@ import {
   type SupplierPayable, type SupplierPayableBucket, useColorByLetters
 } from 'npm-pkg-hook'
 import {
-  Icon, SearchBar, Section, SegmentedControl, StatusTag, Table, TableCell, type TableTitleColumn, Tooltip
+  Icon, NumberFormat, Section, StatusTag, Table, TableCell, type TableTitleColumn, Tooltip
 } from 'pkg-components'
 import { Fragment, useState } from 'react'
 
 import {
-  BUCKET_FILTERS, initials, isZero, money
+  initials, isZero, money
 } from '../format'
 import styles from '../payables.module.css'
 import { PagerFooter } from './PagerFooter'
@@ -22,15 +22,15 @@ export const BALANCES_PAGE_SIZE = 20
 
 const COLUMNS: TableTitleColumn[] = [
   { id: 'supplier', key: 'supplierName', name: 'Proveedor', justify: 'flex-start', width: 'minmax(200px, 1.8fr)', minWidth: 200 },
-  { id: 'current', key: 'current', name: 'Al día', justify: 'flex-end', width: 'minmax(96px, 1fr)', minWidth: 96 },
-  { id: 'd30', key: 'days1to30', name: '1–30', justify: 'flex-end', width: 'minmax(96px, 1fr)', minWidth: 96 },
-  { id: 'd60', key: 'days31to60', name: '31–60', justify: 'flex-end', width: 'minmax(96px, 1fr)', minWidth: 96 },
-  { id: 'd90', key: 'days61to90', name: '61–90', justify: 'flex-end', width: 'minmax(96px, 1fr)', minWidth: 96 },
-  { id: 'over', key: 'over90', name: '+90', justify: 'flex-end', width: 'minmax(96px, 1fr)', minWidth: 96 },
+  { id: 'current', key: 'current', name: 'Al día', justify: 'flex-end', width: 'minmax(80px, 1fr)', minWidth: 80 },
+  { id: 'd30', key: 'days1to30', name: '1–30', justify: 'flex-end', width: 'minmax(80px, 1fr)', minWidth: 80 },
+  { id: 'd60', key: 'days31to60', name: '31–60', justify: 'flex-end', width: 'minmax(80px, 1fr)', minWidth: 80 },
+  { id: 'd90', key: 'days61to90', name: '61–90', justify: 'flex-end', width: 'minmax(80px, 1fr)', minWidth: 80 },
+  { id: 'over', key: 'over90', name: '+90', justify: 'flex-end', width: 'minmax(80px, 1fr)', minWidth: 80 },
   { id: 'total', key: 'openInvoices', name: 'Total pendiente', justify: 'flex-end', width: 'minmax(120px, 1.1fr)', minWidth: 120 },
   { id: 'advances', key: 'advances', name: 'Anticipos', justify: 'flex-end', width: 'minmax(104px, 1fr)', minWidth: 104 },
   { id: 'ledger', key: 'reconciled', name: 'Contabilidad', justify: 'flex-start', width: '128px', minWidth: 128 },
-  { id: 'actions', key: '', name: 'Acciones', justify: 'flex-end', width: '176px', minWidth: 176 }
+  { id: 'actions', key: '', name: 'Acciones', justify: 'flex-end', width: '152px', minWidth: 152 }
 ]
 
 const AGING_KEYS = ['current', 'days1to30', 'days31to60', 'days61to90', 'over90'] as const
@@ -60,10 +60,10 @@ interface BalancesPanelProps {
 const Amount = ({ value, late = false, strong = false, advance = false }: { value: string, late?: boolean, strong?: boolean, advance?: boolean }) => {
   const zero = isZero(value)
   const tone = zero ? styles.amountZero : advance ? styles.amountAdvance : late ? styles.amountLate : ''
-  return <span className={`${styles.amount} ${strong && !zero ? styles.amountStrong : ''} ${tone}`}>{zero ? '—' : money(value)}</span>
+  return <span className={`${styles.amount} ${strong && !zero ? styles.amountStrong : ''} ${tone}`}><NumberFormat hideZeroCents={false} value={value} /></span>
 }
 
-/** Saldos por proveedor: búsqueda y filtro por tramo en servidor, filas expandibles con las facturas que componen el saldo. */
+/** Saldos por proveedor (la búsqueda y los filtros viven en la barra de la página y se resuelven en servidor), filas expandibles con las facturas que componen el saldo. */
 export const BalancesPanel = ({
   filters, fromOrder, onFilters, items, total, loading, refreshing, errorMessage, networkError, onRetry, canPay, onPay, onShowPayments
 }: BalancesPanelProps) => {
@@ -74,31 +74,6 @@ export const BalancesPanel = ({
 
   return (
     <>
-      <div className={styles.toolbar}>
-        <div className={styles.search}>
-          <SearchBar
-            ariaLabel='Buscar proveedor'
-            clearLabel='Limpiar búsqueda'
-            formAriaLabel='Buscar proveedor en cuentas por pagar'
-            handleChange={(value: string) => onFilters({ search: value, page: 1 })}
-            loading={refreshing}
-            onClear={() => onFilters({ search: '', page: 1 })}
-            padding='0'
-            placeholder='Buscar por nombre, razón social o NIT…'
-            value={filters.search}
-          />
-        </div>
-        <div className={styles.filters}>
-          <SegmentedControl
-            ariaLabel='Filtrar por vencimiento'
-            onChange={(value: string) => onFilters({ bucket: value === 'ALL' ? null : value as SupplierPayableBucket, page: 1 })}
-            options={BUCKET_FILTERS}
-            value={filters.bucket ?? 'ALL'}
-            variant='chips'
-          />
-        </div>
-      </div>
-
       {errorMessage && <ErrorState message={errorMessage} networkError={networkError} onRetry={onRetry} retrying={loading} />}
 
       <div className={styles.tableCard}>

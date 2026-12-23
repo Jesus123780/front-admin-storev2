@@ -21,13 +21,18 @@ import {
 import { useMemo } from 'react'
 
 import { accessLink } from '../src/utils/access/accessLink'
-import { backendBaseUrl } from '../src/utils/network/backendUrl'
+import { backendBaseUrl, cashSocketBaseUrl } from '../src/utils/network/backendUrl'
 import { resolveBackendUrl } from '../src/utils/network/resolveBackendUrl'
+import { pairHref, PAIR_PATH } from '../src/utils/session/devicePairing'
+import { navigateTo } from '../src/utils/session/navigate'
+import { clearSessionCookies } from '../src/utils/session/sessionCookies'
 import { cache } from './cache'
 import { removeDoubleQuotes } from './helpers'
 import { deepEqual, isPlainObject } from './helpers/apollo-client.helpers'
 import { isLoggedVar } from './helpers/is-logged-var'
+import { hasSessionTraces, shouldExpireSessionAt } from './helpers/session-presence'
 import {
+  clearAccessToken,
   getAccessToken,
   refreshSession
 } from './helpers/session-token'
@@ -65,7 +70,8 @@ const buildAuthHeaders = () => {
 const ERROR_CODES = {
   SESSION_EXPIRED: 'SESSION_EXPIRED',
   UNAUTHENTICATED: 'UNAUTHENTICATED',
-  FORBIDDEN: 'FORBIDDEN'
+  FORBIDDEN: 'FORBIDDEN',
+  DEVICE_NOT_PAIRED: 'DEVICE_NOT_PAIRED'
 } as const
 
 /**
@@ -117,8 +123,15 @@ const isHardAuthError = (error: {
 let lastSessionExpiration = 0
 const markSessionExpired = (message?: string): void => {
   if (globalThis.window === undefined) { return }
-  // Anonymous visitor (public routes): there is no session to end.
-  if (!getAccessToken() && !Cookies.get('usuario')) { return }
+  // Anonymous visitor (public routes): there is no session to end. Any session cookie counts
+  // (the middleware admits on `merchant`): otherwise a stale session stays on an empty shell.
+  if (!hasSessionTraces(getAccessToken())) { return }
+  // Public page other than / and /login (invitation, register...): residual cookies, not a session
+  // to end. Drop them without the logout + /login redirect so the visitor keeps the page.
+  if (!shouldExpireSessionAt(globalThis.location.pathname)) {
+    clearSessionCookies()
+    return
+  }
   // Burst guard, time-based so a later session can expire again.
   if (Date.now() - lastSessionExpiration < 5_000) { return }
   lastSessionExpiration = Date.now()
@@ -128,6 +141,25 @@ const markSessionExpired = (message?: string): void => {
     message: message ?? 'La sesión ha expirado',
     code: 403
   })
+}
+
+/**
+ * The store requires paired devices and this one is not (never paired, revoked, or the requirement
+ * was just turned on): open the pairing page and come back. The account session is kept: it may be
+ * valid in other stores, and once paired this one is admitted. Guarded against bursts.
+ */
+let pairingRedirectAt = 0
+const sendToDevicePairing = (message?: string): void => {
+  if (globalThis.window === undefined) { return }
+  const { pathname, search } = globalThis.location
+  if (pathname === PAIR_PATH || Date.now() - pairingRedirectAt < 5_000) { return }
+  pairingRedirectAt = Date.now()
+  // Public pages (temporary access, invitation) show their own pairing step.
+  if (!shouldExpireSessionAt(pathname)) {
+    if (message) { console.warn('[device-pairing]', message) }
+    return
+  }
+  navigateTo(pairHref(`${pathname}${search}`))
 }
 
 /**
@@ -153,6 +185,15 @@ const errorLink = onError(({ graphQLErrors, networkError, operation, forward }) 
   ] as Array<{ message?: string, extensions?: { code?: unknown } }>
   if (!errors.length) { return }
 
+  // The store requires paired devices and this one is not (never paired, revoked, or the
+  // requirement was just turned on): a refresh cannot fix it. End the session; the login
+  // page offers to pair the device.
+  const unpaired = errors.find((err) => getErrorCode(err) === ERROR_CODES.DEVICE_NOT_PAIRED)
+  if (unpaired) {
+    sendToDevicePairing(unpaired.message)
+    return
+  }
+
   // Never retry the same operation twice (no refresh loops).
   if (operation.getContext().sessionRetried) { return }
 
@@ -173,6 +214,17 @@ const errorLink = onError(({ graphQLErrors, networkError, operation, forward }) 
       // Network / 5xx: keep the session, the original error propagates.
       if (!unavailable) {
         markSessionExpired(hardAuthError?.message ?? 'La sesión ha expirado')
+        // Public page (temporary access QR, invitation...) opened on a device that keeps an
+        // old session: the visitor is anonymous there, so retry once without the dead token
+        // instead of reporting the link as invalid.
+        if (globalThis.window !== undefined && !shouldExpireSessionAt(globalThis.location.pathname)) {
+          clearAccessToken()
+          operation.setContext((prev: { headers?: Record<string, string> }) => ({
+            sessionRetried: true,
+            headers: { ...(prev?.headers ?? {}), authorization: 'Bearer' }
+          }))
+          return forward(operation)
+        }
       }
       return fromPromise(Promise.reject(networkError ?? new Error(errors[0]?.message ?? 'Unauthenticated')))
     }
@@ -206,10 +258,7 @@ function createHttpLink(service: string) {
   })
 }
 
-const cashSocketBase = (): string =>
-  typeof window !== 'undefined' && window.__POS_RUNTIME__?.lanClient
-    ? backendBaseUrl()
-    : process.env.NEXT_PUBLIC_CASH_WS_URL || backendBaseUrl()
+const cashSocketBase = cashSocketBaseUrl
 
 /** Normalize either an HTTP base URL or an explicit WebSocket endpoint. */
 function socketUrl(raw?: string): string | undefined {
@@ -238,7 +287,7 @@ function createWsLink(raw: () => string | undefined, label: string) {
     connectionParams: () => buildAuthHeaders(),
     on: {
       connected: () => console.info(`[${label}] Connected`),
-      closed: event => console.info(`[${label}] Closed`, event.code),
+      closed: event => console.info(`[${label}] Closed`, (event as { code?: number } | undefined)?.code),
       error: error => console.error(`[${label}] WebSocket error`, error)
     }
   }))

@@ -14,6 +14,7 @@ const mockRefetch = jest.fn(() => Promise.resolve({}))
 const mockMunicipalities = [{ code: '66001', name: 'Pereira', department: 'Risaralda' }]
 
 const mockNotify = jest.fn()
+let mockProfiles: unknown[] = []
 jest.mock('../../context/Context', () => ({ Context: jest.requireActual('react').createContext({ sendNotification: (...args: unknown[]) => mockNotify(...args) }) }))
 
 jest.mock('npm-pkg-hook', () => ({
@@ -23,7 +24,7 @@ jest.mock('npm-pkg-hook', () => ({
     { value: 'NIT_EXT', label: 'NIT extranjero' }
   ],
   MUNICIPALITY_SEARCH_MIN_LENGTH: 2,
-  useThirdPartyTaxProfiles: () => ({ profiles: [], refetch: mockRefetch }),
+  useThirdPartyTaxProfiles: () => ({ profiles: mockProfiles, refetch: mockRefetch }),
   useMunicipalitySearch: (search: string) => ({ municipalities: search.length >= 2 ? mockMunicipalities : [], loading: false, error: false }),
   useMunicipality: (code: string) => ({ municipality: mockMunicipalities.find(row => row.code === code) ?? null, loading: false })
 }))
@@ -50,7 +51,19 @@ const section = (title: string): HTMLElement => screen.getByRole('tab', { name: 
 describe('SupplierDialog', () => {
   // jsdom no implementa scrollIntoView (lo usan NewSelect y el foco del primer error).
   beforeAll(() => { Element.prototype.scrollIntoView = jest.fn() })
-  beforeEach(() => { jest.clearAllMocks() })
+  beforeEach(() => { jest.clearAllMocks(); mockProfiles = [] })
+
+  it('abierto desde otro modal usa la capa que le pasan', () => {
+    render(<SupplierDialog onClose={jest.fn()} onScheduleProfile={jest.fn()} onSubmit={jest.fn()} state={{ mode: 'create' }} submitting={false} zIndex={4321} />)
+    expect(document.body.querySelector('[style*="z-index: 4321"]')).toContainElement(screen.getByRole('dialog'))
+  })
+
+  it('se monta en <body>, fuera del contenedor de la página que lo abre', () => {
+    // Una página con `container` es la referencia de `position: fixed`: dentro de ella el fondo no cubre la pantalla.
+    const { container } = render(<SupplierDialog onClose={jest.fn()} onScheduleProfile={jest.fn()} onSubmit={jest.fn()} state={{ mode: 'create' }} submitting={false} />)
+    expect(document.body).toContainElement(screen.getByRole('dialog'))
+    expect(container).not.toContainElement(screen.getByRole('dialog'))
+  })
 
   it('registra con solo lo obligatorio y calcula el DV', async () => {
     const { submit, onClose, onSaved } = setup()
@@ -196,6 +209,21 @@ describe('SupplierDialog', () => {
     expect(screen.getByText('1 dato · Pereira')).toBeInTheDocument()
     save()
     await waitFor(() => expect(submit).toHaveBeenCalledWith(expect.objectContaining({ municipalityCode: '66001' }), null))
+  })
+
+  it('edición: puede corregir la última vigencia mal registrada en lugar de programar otra', async () => {
+    mockProfiles = [{ id: 'v2', validFrom: '2026-12-01', validTo: null }, { id: 'v1', validFrom: '2026-01-01', validTo: '2026-12-01' }]
+    const supplier = {
+      id: 't1', kind: 'JURIDICA', docType: 'NIT', docNumber: '900123456', dv: previewNitDv('900123456'), name: 'Huerta', paymentTermDays: 30,
+      isCustomer: false, isSupplier: true, status: 'ACTIVE', currentProfile: { validFrom: '2026-12-01', vatResponsible: false }
+    } as unknown as ThirdParty
+    const { schedule } = setup({ state: { mode: 'edit', supplier }, canScheduleProfile: true })
+    fireEvent.click(section('RUT'))
+    fireEvent.click(screen.getByRole('checkbox', { name: /Responsable de IVA/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /Corregir la vigencia del 2026-12-01/ }))
+    fireEvent.change(screen.getByLabelText(/Motivo del cambio/), { target: { value: 'Mal marcado' } })
+    save()
+    await waitFor(() => expect(schedule).toHaveBeenCalledWith(supplier, expect.objectContaining({ vatResponsible: true }), '2026-12-01', 'Mal marcado', 'v2'))
   })
 
   it('edición: precarga los datos y exige fecha y motivo para un cambio del RUT', async () => {

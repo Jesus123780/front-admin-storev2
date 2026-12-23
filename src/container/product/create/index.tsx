@@ -12,11 +12,13 @@ import {
     useGetOneProductsFood,
     useLogout,
     useManageQueryParams,
+    useRegisterInventoryEntry,
     useSaveAvailableProduct,
     useStore,
     useTaxCategories,
 } from 'npm-pkg-hook';
 import {
+    AmountInput,
     AwesomeModal,
     BarCodes,
     Button,
@@ -24,11 +26,13 @@ import {
     CollapsibleSection,
     Column,
     DaySelector,
+    getCurrencySymbol,
     getGlobalStyle,
     Icon,
     InputTags,
     MemoCardProductSimple,
     OptionalExtraProducts,
+    OptionCards,
     StepsNav,
     Text,
 } from 'pkg-components';
@@ -40,9 +44,21 @@ import React, {
 
 import { CatalogGallery, type CatalogGalleryHandle } from '@/components/CatalogGallery';
 
+import { useAccess } from '../../../context/AccessContext';
 import { Context } from '../../../context/Context';
 import { Categories } from '../../categories';
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems';
+import { useOpenPurchase } from '../stock-entry/useOpenPurchase';
+import { ALREADY_OWNED_HELP } from '../supply-type/alreadyOwned';
+import {
+    PREPARATION_LABEL,
+    PREPARATION_OPTIONS,
+    type PreparationMode,
+    type ProductSupplyType,
+    SUPPLY_TYPE_LABEL,
+    SUPPLY_TYPE_OPTIONS,
+    toSupplyType,
+} from '../supply-type/supplyType';
 import { useProductPricing } from '../tax/useProductPricing';
 import { backendErrorFields, translateProductResult } from './backendErrors';
 import { FormProduct } from './Form';
@@ -61,10 +77,26 @@ import {
     resolveStepMove,
     resolveStepStatuses,
     snapshotDetails,
+    snapshotProduct,
+    snapshotReplay,
     type StepFlowState,
 } from './stepFlow';
 import StockSettings from './StockSettings';
+import { STOCK_MAX } from './StockSettings/stockMath';
 import styles from './styles.module.css';
+import {
+    asksInitialUnits,
+    INITIAL_UNITS_LABEL,
+    initialEntryNotice,
+    initialEntryOf,
+    initialStockProblem,
+    type InitialUnits,
+    initialUnitsOptions,
+    neighborStep,
+    permittedAnswer,
+    registerInitialEntry,
+    visibleSteps,
+} from './supplyFlow';
 import { FoodComponentMemoProps } from './types';
 import {
     BARCODE_MAX_LENGTH,
@@ -120,6 +152,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     pId,
     embedded = false,
     lockInitialStock = false,
+    defaultSupplyType,
     detailsContent,
     detailsError,
     hasContextDraft,
@@ -153,21 +186,12 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     ...props
 }) => {
     const router = useRouter();
-    const location = useRouter();
     const searchParams = useSearchParams();
     const pathname = usePathname();
 
     const { onClickLogout } = useLogout({});
 
-    const { getQuery } = useManageQueryParams({
-        router: location,
-        searchParams,
-    });
-
-    const { handleQuery } = useManageQueryParams({
-        router,
-        searchParams,
-    });
+    const { getQuery, handleQuery } = useManageQueryParams();
 
     const { setAlertBox, sendNotification } = useContext(Context);
 
@@ -200,6 +224,15 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     const [resumeFailed, setResumeFailed] = useState(false);
     /** Cambia al reintentar: vuelve a consultar el producto que se retoma. */
     const [resumeAttempt, setResumeAttempt] = useState(0);
+    /** Unidades que ya existen al crear: el producto nace en 0 y se suman con su origen y su costo. */
+    const [initialUnits, setInitialUnits] = useState<InitialUnits | null>(null);
+    const [entryUnits, setEntryUnits] = useState(0);
+    const [entryCost, setEntryCost] = useState('');
+    /** El tipo sugerido por la pantalla que abre el formulario se aplica una vez por producto. */
+    const suggestedRef = useRef(false);
+    const { canOperation } = useAccess();
+    const openPurchase = useOpenPurchase();
+    const [registerEntry] = useRegisterInventoryEntry();
     const finishModeRef = useRef<'close' | 'another'>('close');
     const submitLock = useRef(createSubmitLock()).current;
     const latestProduct = useRef(createLatestRequest()).current;
@@ -249,7 +282,6 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         handleCheck: handleCheckDessert,
         handleRemoveList,
         setTitle,
-        loadingCreateSubDessert,
         loadingEditSubOptional,
         title,
         setCheck,
@@ -445,7 +477,8 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                 sendSuccessNotification();
 
                 sendNotification({
-                    description: result.message,
+                    // Sin horarios el backend responde «No se registró el horario»: siempre disponible no es un fallo.
+                    description: input.length === 0 ? 'Producto guardado. Está disponible todos los días.' : result.message,
                     title: 'Éxito',
                     backgroundColor: 'success',
                 });
@@ -455,7 +488,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
 
             // El backend puede detallar la causa en `errors`.
             const detailedError = result?.errors
-                ?.map((error) => error?.message)
+                ?.map((error: { message?: string } | null) => error?.message)
                 .filter(Boolean)
                 .join(' ');
 
@@ -519,7 +552,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         setFormEpoch((previous) => previous + 1);
         handleCleanSelectedDays();
         setDayConfigs({});
-        handleCleanData({});
+        handleCleanData();
         clearProductQuery();
         setErrors({
             ProDescription: false,
@@ -531,6 +564,10 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         });
         // Valores, nombre, inventario, tags, identificador y paso (hook del formulario).
         resetProductForm?.();
+        setInitialUnits(null);
+        setEntryUnits(0);
+        setEntryCost('');
+        suggestedRef.current = false;
         onResetDraft?.();
         setActive(STEPS.PRODUCT);
     };
@@ -538,11 +575,22 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     /** Tras guardar la disponibilidad: cierra el flujo o lo deja listo para otro producto. */
     const sendSuccessNotification = () => {
         const createAnother = finishModeRef.current === 'another';
+        const purchase = buysNow && productKey ? { unitType: 'PRODUCT' as const, unitId: productKey, name: `${names ?? ''}`.trim() } : null;
         resetFlow();
-        if (createAnother) {return;}
+        if (createAnother) {
+            if (purchase) {
+                sendNotification({
+                    backgroundColor: 'warning',
+                    title: 'Falta registrar la compra',
+                    description: `«${purchase.name}» quedó en 0. Registra su factura en Compras para sumar las unidades.`,
+                });
+            }
+            return;
+        }
         if (onExit) {onExit(); return;}
         setShowComponentModal(false);
         handleClick(false);
+        if (purchase) {openPurchase(purchase);}
     };
 
     /* ---------------------------------------------------------------
@@ -557,8 +605,27 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     const freeShipping = Boolean(check?.desc);
     const pricing = useProductPricing({ taxCode: values?.taxCode, priceIncludesTax: values?.priceIncludesTax, price: values?.ProPrice });
 
-    const stepValidation: Record<number, StepValidation> = {
-        [STEPS.PRODUCT]: validateDetails({
+    /* ---------------------------------------------------------------
+     * Tipo de producto: abre uno de los dos caminos. Embebido (venta o catálogo del proveedor) conserva el
+     * inventario simple: la pantalla anfitriona decide qué hacer con el producto.
+     * ------------------------------------------------------------- */
+    const supplyType = toSupplyType(values.supplyType);
+    const unitsPermissions = {
+        purchase: canOperation('registerDirectPurchase'),
+        opening: canOperation('registerInventoryEntry') && canOperation('openInventoryValuation'),
+    };
+    const canEnterUnits = supplyType === 'PURCHASED'
+        ? asksInitialUnits(unitsPermissions)
+        : supplyType === 'PREPARED' && canOperation('registerInventoryEntry');
+    /** Las unidades iniciales se registran como entrada, con su origen y su costo. */
+    const usesEntry = !embedded && !productId && Boolean(checkStock) && canEnterUnits;
+    const unitsAnswer = permittedAnswer(initialUnits, unitsPermissions);
+    const initialStock = { supplyType, answer: unitsAnswer, units: entryUnits, cost: entryCost };
+    const initialProblem = usesEntry ? initialStockProblem(initialStock) : null;
+    /** Al terminar se abre la factura del proveedor. */
+    const buysNow = !embedded && supplyType === 'PURCHASED' && unitsAnswer === 'BOUGHT';
+
+    const detailsValidation = validateDetails({
             names,
             values,
             freeShipping,
@@ -566,7 +633,12 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
             stock,
             manageStock: Boolean(checkStock),
             stockConfigValid: !checkStock || stockConfigValid,
-        }),
+        });
+
+    const stepValidation: Record<number, StepValidation> = {
+        [STEPS.PRODUCT]: detailsValidation.isValid && initialProblem !== null
+            ? { ...detailsValidation, isValid: false, firstError: initialProblem }
+            : detailsValidation,
         [STEPS.DESSERTS]: validateExtras(listSetupError),
         [STEPS.COMPLEMENTS]: { isValid: true, errors: {}, firstError: null },
         [STEPS.AVAILABILITY]: validateAvailability({
@@ -627,6 +699,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
      * Flujo por pasos: mismas reglas para el encabezado y el botón.
      * ------------------------------------------------------------- */
     const productKey = productId ? String(productId) : null;
+    const steps = visibleSteps(supplyType, titleHeaders.length);
     const currentDetails = snapshotDetails({ names, values, freeShipping });
     // Sin producto todo está por guardar; con producto, solo lo que difiere de lo último guardado.
     const detailsDirty = productKey ? savedDetails !== null && isDetailsDirty(savedDetails, currentDetails) : true;
@@ -686,23 +759,38 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
         }
 
         setAttempted(false);
-        sendNotification({
-            backgroundColor: 'success',
-            title: 'Éxito',
-            description: translateProductResult(result, 'Producto creado correctamente.'),
-        });
+        const replayed = result.replayed === true;
+        sendNotification(replayed
+            ? {
+                backgroundColor: 'warning',
+                title: 'El producto ya estaba creado',
+                description: 'El intento anterior sí lo guardó y no se creó otro. Revisa sus existencias al editarlo.',
+            }
+            : {
+                backgroundColor: 'success',
+                title: 'Éxito',
+                description: translateProductResult(result, 'Producto creado correctamente.'),
+            });
 
         const created = result?.data ?? {};
         const createdId = created?.pId;
         // Códigos generados por el backend: se muestran y pasan a ser lo guardado.
         if (created?.pCode) {handleChange({ target: { name: 'pCode', value: created.pCode } } as never);}
         if (created?.ProBarCode) {handleChange({ target: { name: 'ProBarCode', value: created.ProBarCode } } as never);}
-        setSavedDetails({
+        const saved = {
             ...currentDetails,
             ProBarCode: created?.ProBarCode ? `${created.ProBarCode}` : currentDetails.ProBarCode,
-        });
+        };
+        setSavedDetails(saved);
 
+        let synced = true;
         if (createdId) {
+            // El servidor devolvió lo del primer intento: lo que se haya corregido después se guarda como edición.
+            if (replayed) {
+                const stored = snapshotReplay(created, currentDetails);
+                synced = await updateProduct(String(createdId), stored);
+                setSavedDetails(synced ? saved : stored);
+            }
             // Sube las imágenes elegidas (orden y portada) ahora que el producto existe.
             const imageError = await galleryRef.current?.commit(createdId) ?? null;
             if (imageError) {
@@ -712,15 +800,27 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                     description: `${imageError} Puedes agregarlas al editar el producto.`,
                 });
             }
+            const entry = usesEntry ? initialEntryOf(initialStock) : null;
+            if (entry) {
+                const registered = await registerInitialEntry(registerEntry, { unitType: 'PRODUCT', unitId: createdId, ...entry });
+                if (registered.success) {
+                    handleChangeStock?.(Number(registered.stock ?? entry.units));
+                } else {
+                    sendNotification({
+                        backgroundColor: 'warning',
+                        ...initialEntryNotice(registered, entry.units),
+                    });
+                }
+            }
             // Embebido: el identificador vive en el formulario, no en la URL anfitriona.
             if (!embedded) {handleQuery('food', createdId);}
         }
-        return true;
+        return synced;
     };
 
     /** Actualiza el producto existente con solo lo que cambió. */
-    const updateProduct = async (): Promise<boolean> => {
-        const input = buildDetailsUpdate(String(productKey), savedDetails, currentDetails, buildProductTaxInput(values as never));
+    const updateProduct = async (id = String(productKey), saved = savedDetails): Promise<boolean> => {
+        const input = buildDetailsUpdate(id, saved, currentDetails, buildProductTaxInput(values as never));
         if (!input) {
             setSavedDetails(currentDetails);
             return true;
@@ -835,7 +935,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
 
     const isLastStep = active === stepCount - 1;
     const handleContinue = (): void => {
-        void (isLastStep ? finishFlow('close') : goToStep(active + 1));
+        void (isLastStep ? finishFlow('close') : goToStep(neighborStep(steps, active, 1)));
     };
 
     /* ---------------------------------------------------------------
@@ -944,11 +1044,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                 // El usuario volvió a Detalles y ya está editando: no se pisa lo que escribió.
                 if (live.active === STEPS.PRODUCT && live.detailsDirty) {return;}
                 hydrateProductForm?.(product);
-                setSavedDetails(snapshotDetails({
-                    names: `${product.pName ?? ''}`,
-                    values: product,
-                    freeShipping: Number(product.ProDelivery ?? 0) === 1,
-                }));
+                setSavedDetails(snapshotProduct(product));
             })
             .catch(() => {
                 // Sin conexión o error de red: se conserva lo que hay en pantalla.
@@ -957,32 +1053,134 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [active, productKey, resumeAttempt]);
 
+    const suggesting = Boolean(defaultSupplyType) && !suggestedRef.current;
+    /** Primera pregunta: hasta responderla no hay formulario. Un producto ya creado sin tipo no se interrumpe. */
+    const choosing = !resuming && !isProductCreated && !isSaving && active === STEPS.PRODUCT && supplyType === null && !suggesting;
+    const changeSupplyType = (value: ProductSupplyType | ''): void => {
+        handleChange({ target: { name: 'supplyType', value } } as unknown as React.ChangeEvent<HTMLInputElement>);
+    };
+    // Sugerencia del flujo que abre el formulario; no pisa lo que el usuario elija ni un producto retomado.
+    useEffect(() => {
+        if (!suggesting || isProductCreated) {return;}
+        suggestedRef.current = true;
+        if (defaultSupplyType && !supplyType) {changeSupplyType(defaultSupplyType);}
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `handleChange` cambia en cada render
+    }, [suggesting, supplyType, isProductCreated]);
+    // Con origen y costo propios, el producto nace en 0: la entrada suma las unidades una sola vez.
+    useEffect(() => {
+        if (usesEntry && !submitting && Number(stock ?? 0) !== 0) {handleChangeStock?.(0);}
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `handleChangeStock` cambia en cada render
+    }, [usesEntry, submitting, stock]);
+    const setStockControl = (on: boolean): void => {
+        // El inventario de un producto ya creado no se configura desde aquí.
+        if (!isProductCreated && Boolean(checkStock) !== on) {handleCheckStock?.();}
+    };
+    const chooseSupplyType = (next: ProductSupplyType): void => {
+        changeSupplyType(next);
+        // Lo preparado suele hacerse al pedirlo; por tandas se elige en la pregunta siguiente.
+        setStockControl(next === 'PURCHASED');
+        setCodesOpen(next === 'PURCHASED');
+        setInitialUnits(null);
+        setEntryUnits(0);
+        setEntryCost('');
+        focusField('names');
+    };
+    const chosenType = SUPPLY_TYPE_OPTIONS.find(({ value }) => value === supplyType);
+    // Quien no puede registrar entradas (o vende desde otra pantalla) crea unidades sin costo: se le avisa.
+    const showCostNote = !usesEntry && supplyType !== null && !isProductCreated && Boolean(checkStock) && Number(stock ?? 0) > 0;
+    const asksUnits = usesEntry && supplyType === 'PURCHASED';
+    // Lo recién comprado y lo que aún no hay quedan en 0: solo se cuentan las unidades que ya existen.
+    const countsUnits = usesEntry && (supplyType === 'PREPARED' || unitsAnswer === 'HAD');
+    const shownStock = usesEntry ? (countsUnits ? entryUnits : 0) : stock ?? 0;
+    const changeShownStock = usesEntry ? (countsUnits ? (units: number) => { setEntryUnits(Math.min(STOCK_MAX, Math.max(0, Math.trunc(units) || 0))); } : undefined) : handleChangeStock;
+    // Preparado al momento no lleva la cuenta de unidades: no hay inventario que configurar.
+    const showStock = supplyType !== 'PREPARED' || Boolean(checkStock);
+
     const components: Record<number, React.ReactNode> = {
         0: (
             <div className={styles.product_details} data-stock={checkStock ? 'on' : 'off'}>
                 <div className={styles.product_form}>
+                    <div className={styles.supply_type}>
+                        {chosenType && (
+                            <div className={styles.supply_chosen}>
+                                <Icon color={getGlobalStyle('--color-icons-primary')} icon={chosenType.icon ?? 'IconBox'} size={24} />
+                                <Text as="p" size="md" weight="bold">{chosenType.title}</Text>
+                                {!isProductCreated && (
+                                    <Button disabled={isSaving} onClick={() => { changeSupplyType(''); }} type="button">Cambiar</Button>
+                                )}
+                            </div>
+                        )}
+                        {supplyType === 'PREPARED' && (
+                            <OptionCards<PreparationMode>
+                                disabled={isProductCreated}
+                                label={PREPARATION_LABEL}
+                                onChange={(mode) => { setStockControl(mode === 'BATCH'); }}
+                                options={PREPARATION_OPTIONS}
+                                value={checkStock ? 'BATCH' : 'ON_DEMAND'}
+                            />
+                        )}
+                    </div>
                     <FormProduct {...propsForm} fieldErrors={visibleDetailsErrors} />
                 </div>
 
                 <div className={styles.product_stock}>
-                    <StockSettings
+                    {asksUnits && (
+                        <OptionCards<InitialUnits>
+                            disabled={isSaving}
+                            hint={unitsAnswer === 'HAD' ? ALREADY_OWNED_HELP : undefined}
+                            label={INITIAL_UNITS_LABEL}
+                            onChange={setInitialUnits}
+                            options={initialUnitsOptions(unitsPermissions)}
+                            value={unitsAnswer}
+                        />
+                    )}
+                    {showStock && (!asksUnits || unitsAnswer !== null) && <StockSettings
                         collapsible
                         // Con el producto creado el inventario no se cambia desde aquí: el backend
                         // solo lo mueve por entradas, ventas o ajustes de inventario.
                         disabled={isProductCreated}
-                        initialStockLocked={lockInitialStock}
+                        initialStockLocked={lockInitialStock || (usesEntry && !countsUnits)}
                         handleCheckStock={handleCheckStock}
-                        onStockChange={lockInitialStock ? undefined : handleChangeStock}
+                        onStockChange={lockInitialStock ? undefined : changeShownStock}
                         onValidityChange={setStockConfigValid}
-                        stock={stock ?? 0}
+                        stock={shownStock}
                         manageStock={checkStock}
                         minStock={values.minStock ?? 0}
                         maxStock={values.maxStock ?? null}
                         onChange={(config) => {
-                            handleChange({ target: { name: 'minStock', value: config.minStock } });
-                            handleChange({ target: { name: 'maxStock', value: config.maxStock } });
+                            handleChange({ target: { name: 'minStock', value: String(config.minStock) } });
+                            handleChange({ target: { name: 'maxStock', value: config.maxStock === null ? '' : String(config.maxStock) } });
                         }}
-                    />
+                    />}
+                    {countsUnits && (
+                        <div className={styles.entry_cost}>
+                            <AmountInput
+                                allowNegativeValue={false}
+                                decimalsLimit={2}
+                                density="compact"
+                                disabled={isSaving}
+                                key={`${formEpoch}-${supplyType}`}
+                                label={supplyType === 'PURCHASED' ? 'Costo por unidad*' : 'Costo por unidad (opcional)'}
+                                name="initial-unit-cost"
+                                onValueChange={(value) => { setEntryCost(String(value ?? '')); }}
+                                placeholder="0"
+                                prefix={getCurrencySymbol()}
+                            />
+                            <p className={styles.locked_note}>
+                                {supplyType === 'PURCHASED' ? 'Lo que te costó cada una.' : 'Lo que te cuesta hacer una. Si lo dejas vacío, entran sin costo.'}
+                            </p>
+                        </div>
+                    )}
+                    {showCostNote && (
+                        <div className={`${styles.locked_note} ${styles.purchase_note}`} role="note">
+                            {supplyType === 'PURCHASED'
+                                ? 'Estas unidades entran sin costo. Si las compraste, deja el inventario en 0 y registra la compra al terminar: así quedan con su costo y lo que le debes al proveedor.'
+                                : 'Estas unidades entran sin costo. Si quieres llevar lo que te cuesta prepararlas, deja el inventario en 0 y súbelas después con «Las preparé».'}
+                            {!lockInitialStock && handleChangeStock && (
+                                <Button onClick={() => { handleChangeStock(0); }} type="button">Dejar en 0</Button>
+                            )}
+                        </div>
+                    )}
                     {isProductCreated && (
                         <p className={styles.locked_note} role="note">
                             El inventario ya quedó registrado. Para cambiarlo usa el módulo de inventario o la edición del producto.
@@ -1149,10 +1347,10 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                                 setImagesOpen(true);
                                 requestAnimationFrame(() => galleryRef.current?.openPicker());
                             }}
-                            sum={checkStock}
-                            handleDecrement={handleDecreaseStock}
-                            handleIncrement={handleIncreaseStock}
-                            ProQuantity={stock}
+                            sum={Boolean(checkStock) && (!usesEntry || countsUnits)}
+                            handleDecrement={usesEntry ? () => { changeShownStock?.(shownStock - 1); } : handleDecreaseStock}
+                            handleIncrement={usesEntry ? () => { changeShownStock?.(shownStock + 1); } : handleIncreaseStock}
+                            ProQuantity={shownStock}
                             pId=""
                             tag={tags}
                             ProImage={coverPreview ?? '/images/dish-image-placeholder.png'}
@@ -1163,7 +1361,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                             // inválido y con domicilio gratis si se marcó «Envío gratis».
                             ProDescuento={detailsErrors.ProDescuento ? 0 : values?.ProDescuento}
                             ProDescription={values.ProDescription}
-                            ValueDelivery={freeShipping ? 0 : values.ValueDelivery}
+                            ValueDelivery={freeShipping ? 0 : Number(toAmount(values.ValueDelivery) ?? 0)}
                         />
                     </div>
                 </aside>
@@ -1175,7 +1373,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                 data={dataLines}
                 dataListIds={dataListIds}
                 editOneExtra={editOneExtra}
-                editOneItem={(args) => {
+                editOneItem={(args: Omit<Parameters<typeof editOneItem>[0], 'isCustomSubOpExPid'>) => {
                     editOneItem({ ...args, isCustomSubOpExPid: true });
                 }}
                 handleAdd={handleAdd}
@@ -1183,7 +1381,6 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                 handleChangeItems={handleChangeItems}
                 handleCheck={handleCheckDessert}
                 handleRemoveList={handleRemoveList} // editOneItem
-                loadingCreateSubDessert={loadingCreateSubDessert}
                 loadingEditSubOptional={loadingEditSubOptional}
                 openModalEditExtra={openModalEditExtra}
                 pId={pId}
@@ -1315,75 +1512,76 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
 
     return (
         <>
+            {/* Fuera del contenedor: `container-type` atrapa el `position: fixed` de los modales. */}
+            <AwesomeModal
+                customHeight="70vh"
+                footer={false}
+                header={false}
+                onCancel={() => false}
+                onConfirm={() => setShowCategoryModal(false)}
+                onHide={() => setShowCategoryModal(false)}
+                padding="20px"
+                question={false}
+                show={showCategoryModal}
+                size="50%"
+                zIndex={getGlobalStyle('--z-index-modal')}
+            >
+                <Categories />
+            </AwesomeModal>
+
+            <AwesomeModal
+                btnCancel
+                btnConfirm
+                cancel={exitCopy.cancel}
+                confirm={exitCopy.confirm}
+                customHeight="auto"
+                footer={true}
+                header={false}
+                onCancel={() => setOpenAlertClose(false)}
+                onConfirm={() => {
+                    setOpenAlertClose(false);
+                    cancelAll();
+                }}
+                onHide={() => setOpenAlertClose(false)}
+                padding="24px"
+                question={false}
+                show={openAlertClose}
+                size={MODAL_SIZES.small}
+                zIndex={getGlobalStyle('--z-index-high')}
+            >
+                <div className={styles.exit_dialog} role="alertdialog" aria-labelledby="product-exit-title">
+                    <span className={styles.exit_dialog_icon} aria-hidden="true">
+                        <Icon
+                            icon={isProductCreated ? 'IconSuccess' : 'IconInfo'}
+                            size={22}
+                            color={getGlobalStyle(
+                                isProductCreated ? '--color-icons-success' : '--color-icons-warning',
+                            )}
+                        />
+                    </span>
+                    <Text as="h2" id="product-exit-title" size="xl" weight="bold">
+                        {exitCopy.title}
+                    </Text>
+                    <Text as="p" size="sm" color="gray-dark">
+                        {exitCopy.body}
+                    </Text>
+                </div>
+            </AwesomeModal>
+
             <div className={`${styles.food_component} ${embedded ? styles.food_component_embedded : ''}`}>
-                <AwesomeModal
-                    customHeight="70vh"
-                    footer={false}
-                    header={false}
-                    onCancel={() => false}
-                    onConfirm={() => setShowCategoryModal(false)}
-                    onHide={() => setShowCategoryModal(false)}
-                    padding="20px"
-                    question={false}
-                    show={showCategoryModal}
-                    size="50%"
-                    zIndex={getGlobalStyle('--z-index-modal')}
-                >
-                    <Categories />
-                </AwesomeModal>
-
-                <AwesomeModal
-                    btnCancel
-                    btnConfirm
-                    cancel={exitCopy.cancel}
-                    confirm={exitCopy.confirm}
-                    customHeight="auto"
-                    footer={true}
-                    header={false}
-                    onCancel={() => setOpenAlertClose(false)}
-                    onConfirm={() => {
-                        setOpenAlertClose(false);
-                        cancelAll();
-                    }}
-                    onHide={() => setOpenAlertClose(false)}
-                    padding="24px"
-                    question={false}
-                    show={openAlertClose}
-                    size={MODAL_SIZES.small}
-                    zIndex={getGlobalStyle('--z-index-high')}
-                >
-                    <div className={styles.exit_dialog} role="alertdialog" aria-labelledby="product-exit-title">
-                        <span className={styles.exit_dialog_icon} aria-hidden="true">
-                            <Icon
-                                icon={isProductCreated ? 'IconSuccess' : 'IconInfo'}
-                                size={22}
-                                color={getGlobalStyle(
-                                    isProductCreated ? '--color-icons-success' : '--color-icons-warning',
-                                )}
-                            />
-                        </span>
-                        <Text as="h2" id="product-exit-title" size="xl" weight="bold">
-                            {exitCopy.title}
-                        </Text>
-                        <Text as="p" size="sm" color="gray-dark">
-                            {exitCopy.body}
-                        </Text>
-                    </div>
-                </AwesomeModal>
-
                 <div className={styles.header_steps_sticky}>
-                    <StepsNav
-                        active={active}
+                    {!choosing && <StepsNav
+                        active={steps.indexOf(active)}
                         ariaLabel="Pasos del producto"
                         busy={isBusy}
-                        onSelect={(step) => { void goToStep(step); }}
-                        statuses={stepStatuses}
-                        steps={STEP_TITLES}
-                    />
+                        onSelect={(step) => { void goToStep(steps[step]); }}
+                        statuses={steps.map((step) => stepStatuses[step])}
+                        steps={steps.map((step) => STEP_TITLES[step])}
+                    />}
                 </div>
 
                 <main className={styles.container_steps}>
-                    {!resuming && active === STEPS.PRODUCT && detailsContent}
+                    {!resuming && !choosing && active === STEPS.PRODUCT && detailsContent}
                     {resuming ? (
                         <div className={styles.resume_state} role="status" aria-live="polite">
                             <Text size="md" color="gray-dark">
@@ -1398,6 +1596,17 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                                 </div>
                             )}
                         </div>
+                    ) : choosing ? (
+                        <div className={styles.supply_choice}>
+                            <OptionCards
+                                hint="Según lo que elijas, te pedimos los datos que corresponden."
+                                label={SUPPLY_TYPE_LABEL}
+                                onChange={chooseSupplyType}
+                                options={SUPPLY_TYPE_OPTIONS}
+                                value={null}
+                                variant="launch"
+                            />
+                        </div>
                     ) : components[active] ?? null}
                 </main>
 
@@ -1410,13 +1619,13 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                         )}
 
                         {active > STEPS.PRODUCT && (
-                            <Button disabled={isBusy} onClick={() => { void goToStep(active - 1); }}>
+                            <Button disabled={isBusy} onClick={() => { void goToStep(neighborStep(steps, active, -1)); }}>
                                 Volver
                             </Button>
                         )}
                     </div>
 
-                    <div className={styles.actions_primary}>
+                    {!choosing && <div className={styles.actions_primary}>
                         {!isBusy && !currentValidation.isValid && currentValidation.firstError && (
                             <p className={styles.step_hint} role="status" aria-live="polite">
                                 <Icon
@@ -1435,13 +1644,13 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                         )}
 
                         <StepActionButton
-                            label={currentButton.label}
+                            label={isLastStep && buysNow ? 'Finalizar y registrar la compra' : currentButton.label}
                             busyLabel={currentButton.busyLabel}
                             busy={isBusy || (isLastStep && exitDisabled)}
                             final={isLastStep}
                             onClick={handleContinue}
                         />
-                    </div>
+                    </div>}
                 </footer>
             </div>
         </>

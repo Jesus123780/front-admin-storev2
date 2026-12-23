@@ -12,6 +12,7 @@ import {
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import React, { useState } from 'react'
 
+import { useModalLayer } from '../modalLayers'
 import styles from './styles.module.css'
 
 export interface ProductNotFoundDialogProps {
@@ -38,6 +39,8 @@ export const ProductNotFoundDialog: React.FC<ProductNotFoundDialogProps> = ({
   onCancel
 }) => {
   const [copied, setCopied] = useState(false)
+  // Sobre la ventana de venta: con una capa fija quedaba detrás.
+  const zIndex = useModalLayer(show)
 
   const handleCopy = async () => {
     try {
@@ -64,7 +67,7 @@ export const ProductNotFoundDialog: React.FC<ProductNotFoundDialogProps> = ({
       show={show}
       size={MODAL_SIZES.small}
       title="Producto no encontrado"
-      zIndex={getGlobalStyle('--z-index-99999')}
+      zIndex={zIndex}
     >
       <Column style={{ gap: getGlobalStyle('--spacing-lg') }}>
         <Text as="p" color="gray-dark" size="md">

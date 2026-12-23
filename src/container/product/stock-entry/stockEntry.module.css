@@ -1,0 +1,21 @@
+.root {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.missing {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-feedback-warning, #b45309) 40%, var(--color-neutral-gray, #e5e5e5));
+  border-radius: 12px;
+}

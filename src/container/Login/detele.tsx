@@ -233,14 +233,15 @@ export const Login: React.FC<ILogin> = ({ googleLoaded = false }) => {
           const { credential } = response
           if (credential) {
             const data = decodeToken(credential)
+            if (!data) {return}
             const session = {
               user: {
-                name: data.name,
-                username: data.name,
-                lastName: data.name,
-                email: data.email,
+                name: String(data.name ?? ''),
+                username: String(data.name ?? ''),
+                lastName: String(data.name ?? ''),
+                email: String(data.email ?? ''),
                 id: data.sub,
-                image: data.picture
+                image: String(data.picture ?? '')
               }
             }
             // wrap call to display loader properly
@@ -262,7 +263,7 @@ export const Login: React.FC<ILogin> = ({ googleLoaded = false }) => {
   useEffect(() => {
     const ironSession = Cookies.get(String(process.env.NEXT_PUBLIC_SESSION_NAME))
     const jwtSession = Cookies.get('session')
-    const expired = isTokenExpired(jwtSession)
+    const expired = isTokenExpired(jwtSession ?? '')
     if (expired && jwtSession) {
       onClickLogout({ redirect: false })
       signOutAuth({

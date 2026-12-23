@@ -2,7 +2,9 @@
 import {
  buildDeliveryUpdate, changeDraftMode, DELIVERY_MODE_INFO, DELIVERY_MODES, deliveryAdminError, editDeliveryDraft, formatDeliveryMoney, initialDeliveryDraft, normalizeDeliveryDraft, useDeliveryMethodMutations, useGetAllDeliveryMethods, useStore 
 } from 'npm-pkg-hook';
-import { EmptyData } from 'pkg-components';
+import {
+ AmountInput, Button, EmptyData, getCurrencySymbol, Icon, InputHooks, InputQuery, NewSelect, SegmentedControl, StatusTag, ToggleSwitch 
+} from 'pkg-components';
 import type { FormEvent } from 'react';
 import {
  useEffect, useMemo, useRef, useState 
@@ -93,6 +95,12 @@ export type DeliveryMethodDraft = Omit<CreateDeliveryMethodInput, 'defaultFee'> 
 };
 type Sort = 'DEFAULT' | 'NAME' | 'ACTIVE';
 const FILTERS = [['ALL', 'Todos'], ['ACTIVE', 'Activos'], ['INACTIVE', 'Inactivos']] as const;
+type Option<V extends string = string> = { value: V; label: string };
+const SORT_OPTIONS: Option<Sort>[] = [{ value: 'DEFAULT', label: 'Orden original' }, { value: 'NAME', label: 'Nombre A–Z' }, { value: 'ACTIVE', label: 'Activos primero' }];
+type FeeChoice = 'MANUAL' | 'FIXED' | 'SUGGESTED';
+const FEE_OPTIONS: Option<FeeChoice>[] = [{ value: 'MANUAL', label: 'Definir durante la venta' }, { value: 'FIXED', label: 'Tarifa fija' }, { value: 'SUGGESTED', label: 'Tarifa sugerida (editable en caja)' }];
+const optionLabel = (option: Option) => option.label;
+const optionValue = (option: Option) => option.value;
 const collator = new Intl.Collator('es-CO', { sensitivity: 'base', numeric: true });
 type Filter = 'ALL' | 'ACTIVE' | 'INACTIVE';
 type Editor = {
@@ -107,19 +115,6 @@ type Notice = {
 } | null;
 const feeLabel = (m: ManagedDeliveryMethod) => m.defaultFee === null ? 'Tarifa en caja' : DELIVERY_MODE_INFO[m.mode].free ? 'Sin cobro al cliente' : m.allowFeeOverride ? 'Tarifa sugerida' : 'Tarifa fija';
 const term = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-type GlyphName = 'refresh' | 'plus' | 'layers' | 'check' | 'pause' | 'search' | 'edit' | 'info';
-const glyphs: Record<GlyphName, string> = {
-    refresh: 'M20 7v5h-5M20 12a8 8 0 1 0-2.4 5.7', plus: 'M12 5v14M5 12h14',
-    layers: 'M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5',
-    check: 'M20 11v1a8 8 0 1 1-4-7M8 11l4 4 8-9', pause: 'M9 6v12M15 6v12',
-    search: 'M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15ZM16 16l5 5',
-    edit: 'm4 16 12-12 4 4L8 20H4v-4ZM14 6l4 4', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5M12 8h.01'
-};
-function Glyph({ name }: {
-    name: GlyphName;
-}) {
-    return <svg viewBox='0 0 24 24' width='20' height='20' fill='none' stroke='currentColor' strokeWidth='1.65' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'><path d={glyphs[name]}/></svg>;
-}
 function DeliveryMethodsManager({ storeId }: {
     storeId: string;
 }) {
@@ -130,6 +125,8 @@ function DeliveryMethodsManager({ storeId }: {
     const [editor, setEditor] = useState<Editor | null>(null), [draft, setDraft] = useState<DeliveryMethodDraft>(() => initialDeliveryDraft());
     const [notice, setNotice] = useState<Notice>(null), [confirmation, setConfirmation] = useState<ManagedDeliveryMethod | null>(null);
     const [saving, setSaving] = useState(false);
+    // Sesión de edición: remonta el editor en cada apertura para que los controles no controlados (AmountInput) muestren el borrador nuevo.
+    const [session, setSession] = useState(0);
     const actionLock = useRef(false), editorRef = useRef<HTMLElement | null>(null), titleRef = useRef<HTMLParagraphElement | null>(null);
     const locked = saving || writes.busy;
     const rows = useMemo(() => {
@@ -154,9 +151,9 @@ function DeliveryMethodsManager({ storeId }: {
     } }, [editor]);
     const closeEditor = () => { setEditor(null); titleRef.current?.focus(); };
     const startCreate = () => { if (locked || !catalog.ready)
-        {return;} setNotice(null); setDraft(initialDeliveryDraft()); setEditor({ kind: 'create' }); };
+        {return;} setNotice(null); setDraft(initialDeliveryDraft()); setEditor({ kind: 'create' }); setSession(n => n + 1); };
     const startEdit = (m: ManagedDeliveryMethod) => { if (locked || !catalog.ready)
-        {return;} setNotice(null); setDraft(editDeliveryDraft(m)); setEditor({ kind: 'edit', original: m }); };
+        {return;} setNotice(null); setDraft(editDeliveryDraft(m)); setEditor({ kind: 'edit', original: m }); setSession(n => n + 1); };
     const patch = <K extends keyof DeliveryMethodDraft,>(key: K, value: DeliveryMethodDraft[K]) => setDraft(current => ({ ...current, [key]: value }));
     async function run(work: () => Promise<void>) {
         if (actionLock.current || !catalog.ready) {
@@ -227,17 +224,17 @@ function DeliveryMethodsManager({ storeId }: {
     return <main className={styles.page}>
    <header className={styles.heading}>
      <div><p ref={titleRef} tabIndex={-1}>Controla cómo se cobran y distribuyen los domicilios de tu comercio.</p></div>
-     <div className={styles.actions}><button type='button' data-busy={catalog.loading} onClick={catalog.refresh} disabled={locked || catalog.loading} className={styles.secondary}><Glyph name='refresh'/>Actualizar</button><button type='button' onClick={startCreate} disabled={locked || !catalog.ready} className={styles.primary}><Glyph name='plus'/>Nuevo método</button></div>
+     <div className={styles.actions}><Button type='button' iconName='IconReload' iconSize={16} borderRadius='10px' padding='9px 14px' loading={catalog.loading} onClick={catalog.refresh} disabled={locked || catalog.loading}>Actualizar</Button><Button primary type='button' iconName='IconPlus' iconSize={16} borderRadius='10px' padding='10px 18px' onClick={startCreate} disabled={locked || !catalog.ready}>Nuevo método</Button></div>
    </header>
-   {notice && <div className={`${styles.notice} ${notice.kind === 'error' ? styles.error : notice.kind === 'success' ? styles.success : ''}`} role={notice.kind === 'error' ? 'alert' : 'status'}><span>{notice.text}</span><button type='button' aria-label='Cerrar mensaje' onClick={() => setNotice(null)}>×</button></div>}
-   {catalog.error && <div className={`${styles.notice} ${styles.error}`} role='alert'><div><strong>{catalog.error.code === 'FORBIDDEN' ? 'Acceso administrativo requerido' : 'No se pudo consultar el catálogo'}</strong><p>{catalog.error.message}</p>{catalog.error.code === 'FORBIDDEN' && <p>Solicita al administrador los permisos de gestión de entregas.</p>}</div><button type='button' className={styles.secondary} onClick={catalog.refresh}>Reintentar</button></div>}
+   {notice && <div className={`${styles.notice} ${notice.kind === 'error' ? styles.error : notice.kind === 'success' ? styles.success : ''}`} role={notice.kind === 'error' ? 'alert' : 'status'}><span>{notice.text}</span><Button type='button' iconName='IconClose' iconSize={16} padding='6px' aria-label='Cerrar mensaje' title='Cerrar mensaje' onClick={() => setNotice(null)} /></div>}
+   {catalog.error && <div className={`${styles.notice} ${styles.error}`} role='alert'><div><strong>{catalog.error.code === 'FORBIDDEN' ? 'Acceso administrativo requerido' : 'No se pudo consultar el catálogo'}</strong><p>{catalog.error.message}</p>{catalog.error.code === 'FORBIDDEN' && <p>Solicita al administrador los permisos de gestión de entregas.</p>}</div><Button type='button' borderRadius='10px' padding='9px 14px' onClick={catalog.refresh}>Reintentar</Button></div>}
    <section className={styles.metrics} aria-label='Resumen de modalidades' aria-busy={catalog.loading}>
      {([
-            { key: 'ALL', label: 'Métodos configurados', value: catalog.methods.length, icon: 'layers', hint: 'Catálogo completo' },
-            { key: 'ACTIVE', label: 'Disponibles en POS', value: active, icon: 'check', hint: 'Habilitados para ventas' },
-            { key: 'INACTIVE', label: 'Inactivos', value: catalog.methods.length - active, icon: 'pause', hint: 'Fuera del punto de venta' }
+            { key: 'ALL', label: 'Métodos configurados', value: catalog.methods.length, icon: 'IconBoxes', hint: 'Catálogo completo' },
+            { key: 'ACTIVE', label: 'Disponibles en POS', value: active, icon: 'IconSuccess', hint: 'Habilitados para ventas' },
+            { key: 'INACTIVE', label: 'Inactivos', value: catalog.methods.length - active, icon: 'IconPower', hint: 'Fuera del punto de venta' }
         ] as const).map(item => <button type='button' className={styles.metric} key={item.key} data-kind={item.key} aria-pressed={filter === item.key} disabled={!catalog.ready} onClick={() => setFilter(item.key)}>
-       <span className={styles.metricIcon}><Glyph name={item.icon}/></span>
+       <span className={styles.metricIcon} aria-hidden='true'><Icon color='currentColor' icon={item.icon} size={20}/></span>
        <span>{item.label}</span><strong>{catalog.ready ? item.value : '—'}</strong><small>{item.hint}</small>
      </button>)}
    </section>
@@ -245,12 +242,12 @@ function DeliveryMethodsManager({ storeId }: {
      <section className={styles.catalog} aria-labelledby='delivery-list-title'>
        <header className={styles.catalogHead}><div><h2 id='delivery-list-title'>Modalidades</h2><p>Los cambios se aplican a nuevas ventas.</p></div><span className={styles.count} aria-live='polite'>{catalog.ready ? `${rows.length} métodos` : '—'}</span></header>
        <div className={styles.filters}>
-         <label className={styles.search}><span className={styles.srOnly}>Buscar método</span><Glyph name='search'/><input type='search' value={search} onChange={e => setSearch(e.target.value)} placeholder='Buscar nombre o código…'/></label>
+         <div className={styles.search} role='search'><InputQuery aria-label='Buscar método' name='delivery-search' autoComplete='off' placeholder='Buscar nombre o código…' dataForm={{ search }} handleChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Escape' && search) {setSearch('');} }}/></div>
          <div className={styles.filterRow}>
-           <div className={styles.tabs} role='group' aria-label='Filtrar por estado'>{FILTERS.map(([key, label]) => <button key={key} type='button' aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
-           <label className={styles.sort}><span className={styles.srOnly}>Ordenar métodos</span><select value={sort} onChange={e => setSort(e.target.value as Sort)}><option value='DEFAULT'>Orden original</option><option value='NAME'>Nombre A–Z</option><option value='ACTIVE'>Activos primero</option></select></label>
+           <SegmentedControl className={styles.tabs} ariaLabel='Filtrar por estado' value={filter} options={FILTERS.map(([value, label]) => ({ value, label }))} onChange={setFilter}/>
+           <div className={styles.sort}><NewSelect<Option<Sort>> name='delivery-sort' ariaLabel='Ordenar métodos' autoSelectDefault={false} options={SORT_OPTIONS} getOptionLabel={optionLabel} getOptionValue={optionValue} value={sort} onValueChange={value => setSort((value || 'DEFAULT') as Sort)}/></div>
          </div>
-         {(search || filter !== 'ALL' || sort !== 'DEFAULT') && <button type='button' className={styles.clear} onClick={resetFilters}>Restablecer filtros</button>}
+         {(search || filter !== 'ALL' || sort !== 'DEFAULT') && <Button type='button' className={styles.clear} iconName='IconCancel' iconSize={16} borderRadius='10px' padding='8px 10px' onClick={resetFilters}>Restablecer filtros</Button>}
        </div>
        {catalog.loading && !catalog.ready && <div className={styles.skeletons} role='status'><span className={styles.srOnly}>Consultando métodos de entrega…</span>{[0, 1, 2].map(i => <div key={i} className={styles.skeleton} aria-hidden='true'><b /><span /><span /></div>)}</div>}
        {catalog.ready && rows.length === 0 && <div className={styles.empty} role='status'><EmptyData variant='surprised' height={220} width={220} title='No hay métodos con este filtro' description='Prueba otra búsqueda o crea un método personalizado.' showAction={Boolean(search) || filter !== 'ALL'} actionLabel='Ver todos los métodos' onClick={resetFilters} /></div>}
@@ -258,30 +255,30 @@ function DeliveryMethodsManager({ storeId }: {
             const meta = DELIVERY_MODE_INFO[m.mode];
             const isBase = m.mode === 'NONE';
             return <article key={m.id} className={`${styles.method} ${selected?.id === m.id ? styles.selected : ''}`} data-active={m.active}>
-         <div className={styles.methodTop}><div className={styles.icon} aria-hidden='true'>{isBase ? <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.7'><path d='M3 10l9-7 9 7M5 9v12h14V9M9 21v-7h6v7'/></svg> : <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.7'><path d='M3 5h12v12H3zM15 9h4l3 4v4h-7'/><circle cx='7' cy='18' r='2'/><circle cx='18' cy='18' r='2'/></svg>}</div><div className={styles.methodTitle}><h3>{m.name}</h3><small>{m.code} · v{m.revision}</small></div><span className={`${styles.state} ${m.active ? styles.active : ''}`}><i aria-hidden='true'/>{m.active ? 'Activo' : 'Inactivo'}</span></div>
+         <div className={styles.methodTop}><div className={styles.icon} aria-hidden='true'><Icon color='currentColor' icon={isBase ? 'home' : 'IconDelivery'} size={22}/></div><div className={styles.methodTitle}><h3>{m.name}</h3><small>{m.code} · v{m.revision}</small></div><StatusTag size='sm' tone={m.active ? 'success' : 'expired'} label={m.active ? 'Activo' : 'Inactivo'}/></div>
          <p className={styles.description}>{meta.description}</p><dl className={styles.details}><div><dt>{feeLabel(m)}</dt><dd>{formatDeliveryMoney(m.defaultFee)}</dd></div><div><dt>Recauda</dt><dd>{meta.collector}</dd></div><div><dt>Beneficiario</dt><dd>{meta.beneficiary}</dd></div></dl>
-         <div className={styles.methodFooter}><button type='button' className={styles.secondary} disabled={locked || !catalog.ready} onClick={() => startEdit(m)}><Glyph name='edit'/>Editar</button><button type='button' className={styles.switchButton} role='switch' aria-checked={m.active} aria-label={`${m.active ? 'Desactivar' : 'Activar'} ${m.name}`} disabled={locked || isBase} title={isBase ? 'El retiro siempre está disponible' : undefined} onClick={() => toggle(m)}><i aria-hidden='true'/><span>{isBase ? 'Siempre activo' : m.active ? 'Desactivar' : 'Activar'}</span></button></div>
+         <div className={styles.methodFooter}><Button type='button' iconName='IconEdit' iconSize={16} borderRadius='10px' padding='9px 14px' disabled={locked || !catalog.ready} onClick={() => startEdit(m)}>Editar</Button><div className={styles.switch} title={isBase ? 'El retiro siempre está disponible' : undefined}><ToggleSwitch id={`delivery-active-${m.id}`} size='small' successColor='green' checked={m.active} disabled={locked || isBase} ariaLabel={isBase ? `${m.name}: siempre activo` : `${m.active ? 'Desactivar' : 'Activar'} ${m.name}`} label={isBase ? 'Siempre activo' : m.active ? 'Desactivar' : 'Activar'} onChange={() => toggle(m)}/></div></div>
        </article>;
         })}
      </section>
-     {editor ? <section key={editor.kind === 'edit' ? editor.original.id : 'create'} className={styles.editor} ref={editorRef} onKeyDown={e => { if (e.key === 'Escape' && !locked) {
+     {editor ? <section key={session} className={styles.editor} ref={editorRef} onKeyDown={e => { if (e.key === 'Escape' && !locked) {
             e.stopPropagation();
             closeEditor();
         } }} tabIndex={-1} aria-labelledby='edit-delivery-title'>
-       <header className={styles.editorHead}><div><p className={styles.eyebrow}>{editor.kind === 'create' ? 'NUEVA MODALIDAD' : 'CONFIGURACIÓN'}</p><h2 id='edit-delivery-title'>{editor.kind === 'create' ? 'Crear método' : 'Editar método'}</h2><p className={styles.editorSubtitle}>{editor.kind === 'create' ? 'Configura cómo se cobrará la entrega.' : editor.original.name}</p></div><button className={styles.close} type='button' aria-label='Cerrar editor' disabled={locked} onClick={closeEditor}>×</button></header>
-       {stale && <div role='alert' className={`${styles.notice} ${styles.error}`}><div>La configuración cambió mientras editabas. Carga la última revisión antes de guardar.</div><button type='button' className={styles.secondary} onClick={() => fresh ? startEdit(fresh) : closeEditor()}>{fresh ? 'Cargar revisión' : 'Cerrar'}</button></div>}
+       <header className={styles.editorHead}><div><p className={styles.eyebrow}>{editor.kind === 'create' ? 'NUEVA MODALIDAD' : 'CONFIGURACIÓN'}</p><h2 id='edit-delivery-title'>{editor.kind === 'create' ? 'Crear método' : 'Editar método'}</h2><p className={styles.editorSubtitle}>{editor.kind === 'create' ? 'Configura cómo se cobrará la entrega.' : editor.original.name}</p></div><Button type='button' iconName='IconClose' iconSize={18} padding='8px 10px' borderRadius='10px' aria-label='Cerrar editor' title='Cerrar editor' disabled={locked} onClick={closeEditor}/></header>
+       {stale && <div role='alert' className={`${styles.notice} ${styles.error}`}><div>La configuración cambió mientras editabas. Carga la última revisión antes de guardar.</div><Button type='button' borderRadius='10px' padding='9px 14px' onClick={() => fresh ? startEdit(fresh) : closeEditor()}>{fresh ? 'Cargar revisión' : 'Cerrar'}</Button></div>}
        <form onSubmit={save}><fieldset disabled={locked || !catalog.ready || stale} className={styles.fields}>
-         <label>Nombre<input value={draft.name} required maxLength={120} onChange={e => patch('name', e.target.value)} placeholder='Ej. Domicilio zona norte'/></label>
-         <label>Código<input value={draft.code} required maxLength={48} readOnly={editor.kind === 'edit'} onChange={e => patch('code', e.target.value.toUpperCase())} placeholder='DOMICILIO_NORTE'/><small>Identificador único. No se puede cambiar después de crear.</small></label>
-         <label>Modalidad financiera<select value={draft.mode} disabled={editor.kind === 'edit'} onChange={e => setDraft(d => changeDraftMode(d, e.target.value as DeliveryMode))}>{DELIVERY_MODES.filter(m => m !== 'NONE' || editor.kind === 'edit' && draft.mode === 'NONE').map(mode => <option key={mode} value={mode}>{DELIVERY_MODE_INFO[mode].label}</option>)}</select></label>
+         <InputHooks id='delivery-name' name='delivery-name' title='Nombre' required maxLength={120} value={draft.name} onChange={event => patch('name', event.target.value)} placeholder='Ej. Domicilio zona norte'/>
+         <div className={styles.field}><InputHooks id='delivery-code' name='delivery-code' title='Código' required maxLength={48} readOnly={editor.kind === 'edit'} aria-describedby='delivery-code-hint' value={draft.code} onChange={event => patch('code', event.target.value.toUpperCase())} placeholder='DOMICILIO_NORTE'/><small id='delivery-code-hint'>Identificador único. No se puede cambiar después de crear.</small></div>
+         <NewSelect<Option<DeliveryMode>> id='delivery-mode' name='delivery-mode' title='Modalidad financiera' autoSelectDefault={false} disabled={locked || !catalog.ready || stale || editor.kind === 'edit'} options={(DELIVERY_MODES as DeliveryMode[]).filter(mode => mode !== 'NONE' || editor.kind === 'edit' && draft.mode === 'NONE').map(mode => ({ value: mode, label: DELIVERY_MODE_INFO[mode].label }))} getOptionLabel={optionLabel} getOptionValue={optionValue} value={draft.mode} onValueChange={value => { if (value) {setDraft(d => changeDraftMode(d, value as DeliveryMode));} }}/>
          <div className={styles.explainer}><strong>{info.label}</strong><p>{info.description}</p><dl><div><dt>Cobra</dt><dd>{info.collector}</dd></div><div><dt>Recibe</dt><dd>{info.beneficiary}</dd></div></dl></div>
-         {info.free ? <p className={styles.zeroFee}>Tarifa del cliente: <strong>$ 0,00</strong>. No se modifica en caja.</p> : <><label>Tipo de tarifa<select value={draft.variableFee ? 'MANUAL' : draft.allowFeeOverride ? 'SUGGESTED' : 'FIXED'} onChange={e => { const choice = e.target.value; setDraft(d => ({ ...d, variableFee: choice === 'MANUAL', allowFeeOverride: choice !== 'FIXED' })); }}><option value='MANUAL'>Definir durante la venta</option><option value='FIXED'>Tarifa fija</option><option value='SUGGESTED'>Tarifa sugerida (editable en caja)</option></select></label>{!draft.variableFee && <label>Tarifa del cliente (COP)<input inputMode='decimal' required value={draft.defaultFee} onChange={e => patch('defaultFee', e.target.value)} placeholder='5000,00'/><small>Sin separadores de miles. Hasta dos decimales.</small></label>}</>}
-         <label className={styles.check}><input type='checkbox' checked={draft.active} disabled={draft.mode === 'NONE'} onChange={e => patch('active', e.target.checked)}/><span><strong>Disponible en el POS</strong><small>Permite elegir esta modalidad al crear ventas.</small></span></label>
+         {info.free ? <p className={styles.zeroFee}>Tarifa del cliente: <strong>$ 0,00</strong>. No se modifica en caja.</p> : <><NewSelect<Option<FeeChoice>> id='delivery-fee-type' name='delivery-fee-type' title='Tipo de tarifa' autoSelectDefault={false} disabled={locked || !catalog.ready || stale} options={FEE_OPTIONS} getOptionLabel={optionLabel} getOptionValue={optionValue} value={draft.variableFee ? 'MANUAL' : draft.allowFeeOverride ? 'SUGGESTED' : 'FIXED'} onValueChange={value => { if (!value) {return;} const choice = value as FeeChoice; setDraft(d => ({ ...d, variableFee: choice === 'MANUAL', allowFeeOverride: choice !== 'FIXED' })); }}/>{!draft.variableFee && <AmountInput key={draft.mode} id='delivery-fee' name='delivery-fee' label='Tarifa del cliente' allowDecimals decimalScale={2} decimalsLimit={2} prefix={getCurrencySymbol()} defaultValue={draft.defaultFee || undefined} onValueChange={(value: string | number | undefined) => patch('defaultFee', value === undefined || value === '' ? '' : Number(value).toFixed(2))}/>}</>}
+         <div className={styles.check}><div><strong>Disponible en el POS</strong><small>Permite elegir esta modalidad al crear ventas.</small></div><ToggleSwitch id='delivery-active' size='small' successColor='green' checked={draft.active} disabled={draft.mode === 'NONE'} ariaLabel='Disponible en el POS' onChange={checked => patch('active', checked)}/></div>
          {editor.kind === 'edit' && <small>La modalidad financiera es inmutable: crea otra si necesitas cambiar quién cobra o recibe.</small>}
-       </fieldset><footer className={styles.formActions}><button type='button' className={styles.secondary} disabled={locked} onClick={closeEditor}>Cancelar</button><button type='submit' className={styles.primary} disabled={locked || !catalog.ready || stale}>{locked ? 'Guardando…' : 'Guardar método'}</button></footer></form>
-     </section> : <aside className={styles.guide}><div className={styles.guideIcon}><Glyph name='info'/></div><p className={styles.eyebrow}>REGLAS DE RECAUDO</p><h2>El domicilio no siempre es un ingreso</h2><p>Selecciona una modalidad para configurar la tarifa, su disponibilidad y la política de cobro.</p><div className={styles.guideRow}><strong>Ingreso propio</strong><span>El comercio cobra y conserva el valor del servicio.</span></div><div className={styles.guideRow}><strong>Recaudo de terceros</strong><span>Se cobra en caja, pero se debe entregar al proveedor.</span></div><div className={styles.guideRow}><strong>Pago directo</strong><span>El envío no se suma al cobro del POS.</span></div><div className={styles.guideRow}><strong>Domicilio gratuito</strong><span>El cliente paga cero por la entrega; el costo se registra por venta.</span></div><small>No modifica ventas ya registradas ni permite eliminar su historial.</small></aside>}
+       </fieldset><footer className={styles.formActions}><Button type='button' borderRadius='10px' padding='10px 18px' disabled={locked} onClick={closeEditor}>Cancelar</Button><Button primary type='submit' borderRadius='10px' padding='10px 18px' loading={locked} disabled={locked || !catalog.ready || stale}>{locked ? 'Guardando…' : 'Guardar método'}</Button></footer></form>
+     </section> : <aside className={styles.guide}><div className={styles.guideIcon} aria-hidden='true'><Icon color='currentColor' icon='IconInfo' size={20}/></div><p className={styles.eyebrow}>REGLAS DE RECAUDO</p><h2>El domicilio no siempre es un ingreso</h2><p>Selecciona una modalidad para configurar la tarifa, su disponibilidad y la política de cobro.</p><div className={styles.guideRow}><strong>Ingreso propio</strong><span>El comercio cobra y conserva el valor del servicio.</span></div><div className={styles.guideRow}><strong>Recaudo de terceros</strong><span>Se cobra en caja, pero se debe entregar al proveedor.</span></div><div className={styles.guideRow}><strong>Pago directo</strong><span>El envío no se suma al cobro del POS.</span></div><div className={styles.guideRow}><strong>Domicilio gratuito</strong><span>El cliente paga cero por la entrega; el costo se registra por venta.</span></div><small>No modifica ventas ya registradas ni permite eliminar su historial.</small></aside>}
    </div>
-   {confirmation && <section className={styles.confirmation} role='region' aria-label='Confirmar cambio de disponibilidad'><div><strong>{confirmation.active ? '¿Desactivar' : '¿Activar'} {confirmation.name}?</strong><p>{confirmation.active ? 'Dejará de estar disponible para nuevas ventas. No afecta el historial.' : 'Los cajeros podrán seleccionarlo después de actualizar el catálogo.'}</p></div><div className={styles.actions}><button type='button' className={styles.secondary} disabled={locked} onClick={() => setConfirmation(null)}>Cancelar</button><button type='button' className={styles.primary} disabled={locked || !catalog.ready} onClick={confirmToggle}>{locked ? 'Guardando…' : 'Confirmar'}</button></div></section>}
+   {confirmation && <section className={styles.confirmation} role='region' aria-label='Confirmar cambio de disponibilidad'><div><strong>{confirmation.active ? '¿Desactivar' : '¿Activar'} {confirmation.name}?</strong><p>{confirmation.active ? 'Dejará de estar disponible para nuevas ventas. No afecta el historial.' : 'Los cajeros podrán seleccionarlo después de actualizar el catálogo.'}</p></div><div className={styles.actions}><Button type='button' borderRadius='10px' padding='10px 18px' disabled={locked} onClick={() => setConfirmation(null)}>Cancelar</Button><Button primary type='button' borderRadius='10px' padding='10px 18px' destructive={confirmation.active} loading={locked} disabled={locked || !catalog.ready} onClick={confirmToggle}>{locked ? 'Guardando…' : 'Confirmar'}</Button></div></section>}
  </main>;
 }
 export default function DeliveryMethodsPage() {

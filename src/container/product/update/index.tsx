@@ -1,9 +1,9 @@
 'use client'
 
+import { useApolloClient } from '@apollo/client'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
-  buildProductTaxInput,
   useAmountInput,
   useCategoriesProduct,
   useDessert,
@@ -11,7 +11,6 @@ import {
   useEditProduct,
   useFormTools,
   useGetOneProductsFood,
-  useRestockProduct,
   useStore,
   useTaxCategories,
   useUpdateManageStock,
@@ -30,13 +29,11 @@ import {
   MemoCardProductSimple,
   type ModalOrigin,
   OptionalExtraProducts,
-  Text,
-  ToggleSwitch
+  Text
 } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 // Ruta directa: el barril optimizado de pkg-components (optimizePackageImports) no siempre
 // ve una exportación recién añadida hasta reiniciar el servidor de desarrollo.
-import { StockEntryPanel } from 'pkg-components/stories/organisms/StockEntryPanel'
 import React, {
   useCallback,
   useContext,
@@ -50,11 +47,11 @@ import { useShareOrigin } from '@/utils/network/shareOrigin'
 import { useAccess } from '../../../context/AccessContext'
 import { useBreadcrumbLabel } from '../../../context/BreadcrumbContext'
 import { Context } from '../../../context/Context'
-import { STOCK_MAX } from '../create/StockSettings/stockMath'
 import {
- type DetailsField, normalizeName, toAmount, unchangedAmounts, validateDetails 
+ type DetailsField, unchangedAmounts, validateDetails 
 } from '../create/validation'
 import { DisableProductDialog } from '../disable/DisableProductDialog'
+import { invalidateProductCache } from '../disable/useDisableProduct'
 import { DeletedExtras } from '../extras/DeletedExtras'
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems'
 import { ProductInsights } from '../insights/ProductInsights'
@@ -62,18 +59,30 @@ import {
  BarcodeZoomModal, ExpandBarcodeButton, QrZoomModal 
 } from '../list/ProductActions'
 import { ProductCode } from '../list/ProductCode'
+import { managesStock } from '../list/stock'
+import { ProductProfitabilityBanner } from '../profitability/ProductProfitabilityBanner'
+import { StockEntry } from '../stock-entry/StockEntry'
+import { toSupplyType } from '../supply-type/supplyType'
 import { isValidTaxCode } from '../tax/taxPreview'
 import { useProductPricing } from '../tax/useProductPricing'
 import { Form } from './Form'
+import { mergeRead, productChanges, type ProductValues } from './productChanges'
+import { stockLimitsProblem } from './stockLimits'
+import { StockMode } from './StockMode'
 import styles from './styles.module.css'
+
+/** Campos que mueve el inventario, no el formulario. */
+const INVENTORY_FIELDS = new Set(['stock', 'previousStock', 'manageStock', 'reservedStock', 'blockedStock', 'availableStock', 'shortageStock', 'updatedAt'])
+
+/** Contenido editable del producto como texto: si no cambia, el formulario no se vuelve a llenar. */
+const editableSignature = (product: unknown): string =>
+  JSON.stringify(product, (key, value: unknown) => (INVENTORY_FIELDS.has(key) ? undefined : value)) ?? ''
 
 export const Update = ({ id = '' } = { id: null }) => {
   // STATES
   const { canOperation } = useAccess()
   const [modal, setModal] = useState(false)
   const [updateManageStock] = useUpdateManageStock()
-  const [restockProduct] = useRestockProduct()
-  const [restockLoading, setRestockLoading] = useState(false)
   // Portada de la galería (se actualiza al subir/ordenar/quitar imágenes).
   const [galleryCover, setGalleryCover] = useState<string | null | undefined>(undefined)
   /** URL de la portada tal como la muestra la galería; null mientras no hay imágenes. */
@@ -83,6 +92,12 @@ export const Update = ({ id = '' } = { id: null }) => {
   const [handleChange, handleSubmit, setDataValue, { dataForm, errorForm }] = useFormTools({
     sendNotification
   })
+  const hydratedRef = useRef<string | null>(null)
+  /** Producto tal como lo vio la persona: contra él se calculan sus cambios. */
+  const readRef = useRef<ProductValues | null>(null)
+  /** Tras un rechazo por cambio ajeno, la próxima lectura es la nueva base. */
+  const acceptNextRef = useRef(false)
+  const client = useApolloClient()
   const router = useRouter()
   const initialState = {
     alt: '/images/placeholder-image.webp',
@@ -104,40 +119,6 @@ export const Update = ({ id = '' } = { id: null }) => {
   const [currentStock, setCurrentStock] = useState(0)
 
   /**
-   * Registra una ENTRADA (RESTOCK) de `units` unidades. El backend recibe el stock
-   * objetivo (actual + unidades), aplica solo la diferencia positiva dentro de una
-   * transacción y escribe un único movimiento en el kardex.
-   * @param units - Unidades que ingresan (entero > 0).
-   * @returns true si la entrada se aplicó; false para conservar la cantidad y reintentar.
-   */
-  const handleRestockProduct = async (units: number): Promise<boolean> => {
-    if (!id || !Number.isInteger(units) || units <= 0) {return false}
-    setRestockLoading(true)
-    try {
-      const response = await restockProduct({ pId: id, stock: currentStock + units })
-      sendNotification({
-        title: response?.success ? 'Exitoso' : 'Error',
-        description: response?.message ?? '',
-        backgroundColor: response?.success ? 'success' : 'error'
-      })
-      // El backend devuelve el stock real también cuando rechaza (p. ej. cambió en otra sesión).
-      if (response?.data && Number.isFinite(Number(response.data.stock))) {
-        setCurrentStock(Number(response.data.stock))
-      }
-      return Boolean(response?.success)
-    } catch {
-      sendNotification({
-        title: 'Error',
-        description: 'No fue posible registrar la entrada. Intenta nuevamente.',
-        backgroundColor: 'error'
-      })
-      return false
-    } finally {
-      setRestockLoading(false)
-    }
-  }
-
-  /**
    * Updates stock management state
    * @param {boolean} newState - The new value of manageStock
    */
@@ -146,11 +127,11 @@ export const Update = ({ id = '' } = { id: null }) => {
     message: string
   }
 
-  type UpdateStockState = (newState: boolean) => Promise<void>
+  type UpdateStockState = (newState: boolean) => Promise<boolean>
 
   const updateStockState: UpdateStockState = useCallback(
     async (newState: boolean) => {
-      const response: UpdateManageStockResponse = await updateManageStock({ pId: id, manageStock: newState })
+      const response: UpdateManageStockResponse = await updateManageStock({ pId: String(id ?? ''), manageStock: newState })
       const notifyUpdateResult = (success: boolean, message: string) => {
         sendNotification({
           title: success ? 'Exitoso' : 'Error',
@@ -158,21 +139,26 @@ export const Update = ({ id = '' } = { id: null }) => {
           backgroundColor: success ? 'success' : 'error'
         })
       }
-      notifyUpdateResult(response.success, response.message)
+      notifyUpdateResult(Boolean(response?.success), response?.message ?? 'No se pudo cambiar el inventario.')
+      return Boolean(response?.success)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [id]
   )
 
   /**
-   * Toggles checkStock and updates it
+   * Enciende o apaga el conteo de unidades. Si el servidor lo rechaza, la pantalla vuelve a lo guardado.
    */
-  const handleCheckStock = () => {
-    setCheckStock((prev) => {
-      const newState = !prev
-      updateStockState(newState)
-      return newState
-    })
+  const [savingStockMode, setSavingStockMode] = useState(false)
+  const changeStockControl = async (on: boolean) => {
+    if (savingStockMode || on === checkStock) {return}
+    setSavingStockMode(true)
+    setCheckStock(on)
+    try {
+      if (!(await updateStockState(on))) {setCheckStock(!on)}
+    } finally {
+      setSavingStockMode(false)
+    }
   }
 
   // QUERIES
@@ -192,6 +178,9 @@ export const Update = ({ id = '' } = { id: null }) => {
   const {
     handleAdd: handleAddExtra,
     handleRemove,
+    pendingRemoval,
+    confirmRemoval,
+    cancelRemoval,
     handleSubmit: onSubmitUpdate,
     handleLineChange,
     loading: l,
@@ -205,13 +194,14 @@ export const Update = ({ id = '' } = { id: null }) => {
     inputRefs,
     handleCleanLines: CleanLines
   } = useDessertWithPrice({
+    asksOpenAccounts: true,
     sendNotification,
     setAlertBox,
     dataExtra
   })
 
   const handleOpenModal = () => {
-    const linesData = dataExtra?.map((item) => {
+    const linesData = dataExtra?.map((item: { extraName?: string, extraPrice?: number | string, exState?: unknown }) => {
       return {
         extraName: item.extraName || '',
         extraPrice: item?.extraPrice?.toString() || '',
@@ -454,6 +444,10 @@ export const Update = ({ id = '' } = { id: null }) => {
     /** '' / null = hereda de la tienda. */
     taxCode?: string | null
     priceIncludesTax?: boolean | string | null
+    /** PREPARED | PURCHASED; null = sin indicar. */
+    supplyType?: string | null
+    minStock?: number | string | null
+    maxStock?: number | string | null
   }
 
   const taxError = isValidTaxCode((dataForm as DataForm | undefined)?.taxCode, taxCategories)
@@ -465,6 +459,8 @@ export const Update = ({ id = '' } = { id: null }) => {
       editProductFoods?: {
         success?: boolean
         message?: string
+        code?: string | null
+        errors?: unknown[] | null
       }
     }
   }
@@ -478,25 +474,7 @@ export const Update = ({ id = '' } = { id: null }) => {
       event: e,
       action: async () => {
         const {
-          pName,
-          ProPrice,
-          ProDescuento,
-          ValueDelivery,
-          ProUniDisponibles,
-          ProDescription,
-          ProProtegido,
-          ProAssurance,
-          ProWidth,
-          ProHeight,
-          ProLength,
-          ProWeight,
-          ProQuantity,
-          ProOutstanding,
-          ProDelivery,
-          ProVoltaje,
-          ProBarCode: ProBarCodeForm,
-          pState,
-          sTateLogistic
+          pName, ProPrice, ProDescuento, ValueDelivery, ProDescription, ProBarCode: ProBarCodeForm
         } = dataForm as DataForm || {}
 
         if (taxError) {
@@ -524,42 +502,40 @@ export const Update = ({ id = '' } = { id: null }) => {
           return
         }
 
+        const limitsProblem = checkStock ? stockLimitsProblem(dataForm as DataForm) : null
+        if (limitsProblem) {
+          sendNotification({ title: 'Revisa el formulario', description: limitsProblem.message, backgroundColor: 'warning' })
+          document.querySelector<HTMLElement>(`[name="${limitsProblem.field}"]`)?.focus()
+          return
+        }
+
         try {
-          const response: EditProductFoodsResponse = await editProductFoods({
-            variables: {
-              input: {
-                pId: id,
-                pName: normalizeName(pName),
-                ProPrice: toAmount(ProPrice) ?? 0,
-                ProDescuento: toAmount(ProDescuento) ?? 0,
-                ValueDelivery: toAmount(ValueDelivery) ?? 0,
-                ProUniDisponibles,
-                ProDescription,
-                ProProtegido,
-                ProAssurance,
-                ProWidth,
-                ProHeight,
-                ProLength,
-                ProWeight,
-                ProQuantity,
-                ProOutstanding,
-                ProDelivery,
-                ProVoltaje,
-                // An empty barcode must not clear the barcode already saved.
-                ...(ProBarCodeForm ? { ProBarCode: ProBarCodeForm } : {}),
-                pState,
-                sTateLogistic,
-                // Impuesto: null explícito = hereda de la tienda.
-                ...buildProductTaxInput(dataForm as DataForm)
+          const read = readRef.current ?? {}
+          acceptNextRef.current = false
+          const { changes, expected } = productChanges(dataForm ?? {}, read, checkStock)
+          if (Object.keys(changes).length > 0) {
+            const response: EditProductFoodsResponse = await editProductFoods({
+              variables: { input: { pId: id, ...changes, expected } }
+            })
+            const result = response?.data?.editProductFoods
+            if (!result?.success) {
+              // El hook solo anuncia los errores por campo; el rechazo con mensaje se dice aquí.
+              if (result?.message && !result.errors?.length) {
+                sendNotification({ title: 'No se guardó', description: result.message, backgroundColor: 'error' })
               }
+              if (result?.code === 'PRODUCT_CHANGED') {
+                // La persona ya sabe qué cambió: el siguiente intento parte de lo que hay ahora.
+                readRef.current = dataProduct
+                acceptNextRef.current = true
+                await invalidateProductCache(client)
+              }
+              return
             }
-          })
-
-          const productUpdated = Boolean(
-            response?.data?.editProductFoods?.success
-          )
-
-          if (!productUpdated) {return}
+            readRef.current = { ...read, ...changes }
+          } else if (selectedCategory === carProId) {
+            sendNotification({ title: 'Sin cambios', description: 'No hay cambios por guardar.', backgroundColor: 'info' })
+            return
+          }
 
           // Save the category from this same main form button.
           // handleSaveCategory skips the mutation when the category did not change.
@@ -598,11 +574,28 @@ export const Update = ({ id = '' } = { id: null }) => {
 
   // EFFECTS
   useEffect(() => {
-    handleGetOneProduct({ pId: id })
+    handleGetOneProduct({ pId: String(id ?? '') })
     // Sin producto aún (refetch): no vaciar el formulario; evita inputs controlled→uncontrolled.
-    if (dataProduct) { setDataValue(dataProduct) }
+    // Una entrada o una venta solo cambian existencias: no deben borrar lo que se está editando sin guardar.
+    const editable = editableSignature(dataProduct)
+    // Mientras se relee, la consulta llega vacía: no reemplaza lo que ya se está editando.
+    const emptied = !dataProduct?.pId && Boolean(readRef.current?.pId)
+    if (dataProduct && !emptied && hydratedRef.current !== editable) {
+      hydratedRef.current = editable
+      const read = readRef.current
+      if (read && read.pId === dataProduct.pId) {
+        // Otro equipo guardó con esta ficha abierta: no se pierde lo que se está escribiendo.
+        const merged = mergeRead(dataForm ?? {}, read, dataProduct)
+        readRef.current = acceptNextRef.current ? dataProduct : merged.read
+        setDataValue(merged.form)
+      } else {
+        readRef.current = dataProduct
+        setDataValue(dataProduct)
+      }
+      acceptNextRef.current = false
+    }
     // Siempre boolean: undefined mientras carga vuelve el ToggleSwitch no controlado (warning de React).
-    setCheckStock(Boolean(dataProduct?.manageStock))
+    setCheckStock(managesStock(dataProduct))
     const stock = Number(dataProduct?.stock) || 0
     setCurrentStock(stock)
 
@@ -637,6 +630,27 @@ export const Update = ({ id = '' } = { id: null }) => {
   return (
     <div className={styles.content}>
       <div className={styles.container}>
+        <AwesomeModal
+          btnConfirm
+          cancel='Conservar'
+          confirm='Eliminar de todos modos'
+          customHeight='auto'
+          footer
+          header={false}
+          onCancel={cancelRemoval}
+          onConfirm={() => { void confirmRemoval() }}
+          onHide={cancelRemoval}
+          padding='24px'
+          question={false}
+          show={Boolean(pendingRemoval)}
+          size={MODAL_SIZES.small}
+          zIndex={getGlobalStyle('--z-index-99999')}
+        >
+          <div aria-labelledby='remove-extra-title' role='alertdialog'>
+            <Text as='h2' id='remove-extra-title' size='xl' weight='bold'>¿Eliminar este complemento?</Text>
+            <Text as='p' color='gray-dark' size='sm'>{pendingRemoval?.message ?? ''}</Text>
+          </div>
+        </AwesomeModal>
         <DisableProductDialog
           canWriteOff={canOperation('adjustInventoryStock', 'MUTATION')}
           product={alertModal ? { pId: String(id), pName: dataForm?.pName } : null}
@@ -673,6 +687,7 @@ export const Update = ({ id = '' } = { id: null }) => {
           />
           <>
             <div>
+              <ProductProfitabilityBanner productId={id ? String(id) : null} productName={dataProduct?.pName ?? null} stockManaged={checkStock} />
               <Text
                 as='h2'
                 size='3xl'
@@ -763,28 +778,28 @@ export const Update = ({ id = '' } = { id: null }) => {
                 )}
               </Column>
               <Column>
-                <ToggleSwitch
-                  checked={checkStock}
-                  id='stock'
-                  label={`Stock: ${checkStock ? 'Gestionado' : 'No gestionado'}`}
-                  onChange={() => {
-                    return handleCheckStock()
-                  }}
-                  style={{ marginBottom: getGlobalStyle('--spacing-2xl') }}
-                  successColor='green'
+                <StockMode
+                  busy={savingStockMode || loading}
+                  managed={checkStock}
+                  maxStock={(dataForm as DataForm | undefined)?.maxStock}
+                  minStock={(dataForm as DataForm | undefined)?.minStock}
+                  onChange={on => { void changeStockControl(on) }}
+                  onLimitChange={handleChange}
+                  stock={currentStock}
+                  supplyType={toSupplyType((dataForm as DataForm | undefined)?.supplyType)}
                 />
                 {checkStock && (
                   <div style={{ marginBottom: getGlobalStyle('--spacing-2xl') }}>
-                    <StockEntryPanel
-                      currentStock={currentStock}
-                      loading={restockLoading}
-                      maxStock={STOCK_MAX}
-                      onConfirm={handleRestockProduct}
+                    <StockEntry
+                      name={String(dataProduct?.pName ?? '')}
+                      onApplied={setCurrentStock}
+                      supplyType={toSupplyType((dataForm as DataForm | undefined)?.supplyType)}
+                      unitId={String(id)}
                     />
                   </div>
                 )}
               </Column>
-              <ProductInsights pId={String(id)} refreshKey={Number(currentStock) || 0} showKardex={checkStock} />
+              <ProductInsights onApplied={setCurrentStock} pId={String(id)} refreshKey={Number(currentStock) || 0} showKardex={checkStock} />
             </div>
 
             <div>
@@ -800,7 +815,7 @@ export const Update = ({ id = '' } = { id: null }) => {
               <Button
                 color='black'
                 onClick={() => {
-                  handleGetOneProduct({ pId: id })
+                  handleGetOneProduct({ pId: String(id ?? '') })
                   return setShowDessert(!showDessert)
                 }}
                 width='50%'

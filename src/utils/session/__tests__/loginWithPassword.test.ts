@@ -24,4 +24,11 @@ describe('loginErrorFrom', () => {
     expect(error.message).toContain('desde este equipo')
     expect(error.message).toContain('1 minuto')
   })
+
+  it('403 dispositivo no vinculado: no cuenta como contraseña incorrecta', () => {
+    const error = loginErrorFrom(403, { code: 'DEVICE_NOT_PAIRED', error: 'Este dispositivo no está vinculado al comercio.' })
+    expect(error.kind).toBe('DEVICE_NOT_PAIRED')
+    expect(error.message).toBe('Este dispositivo no está vinculado al comercio.')
+    expect(loginErrorFrom(403, { error: 'Otro' }).kind).toBe('OTHER')
+  })
 })

@@ -12,8 +12,11 @@
   min-width: 0;
 }
 
-.toolbar {
+.summary {
+  container-type: inline-size;
   display: flex;
+  flex-direction: column;
+  gap: 14px;
   min-width: 0;
 }
 

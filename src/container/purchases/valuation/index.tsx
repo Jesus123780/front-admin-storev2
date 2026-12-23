@@ -29,6 +29,7 @@ import {
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import { PurchaseGuide } from '../components/PurchaseGuide'
+import { isServerAnswer } from '../server-answer'
 import styles from './valuation.module.css'
 
 type StatusFilter = 'ALL' | 'UNVALUED' | 'PROVISIONAL' | 'VALUED'
@@ -139,7 +140,14 @@ export const InventoryValuationView = () => {
     let result: Awaited<ReturnType<typeof openInventoryValuation>> | undefined
     try {
       result = await openInventoryValuation(requestKey.current, ready.map(item => ({ unitType: 'PRODUCT', unitId: item.id, unitCost: item.unitCost })))
-    } catch {
+    } catch (error) {
+      if (isServerAnswer(error)) {
+        // El servidor respondió (permiso, sesión): es definitivo, no incierto.
+        requestKey.current = newPurchaseRequestKey()
+        sendNotification({ title: 'No se pudieron registrar los costos', description: error.message || 'Error inesperado', backgroundColor: 'error' })
+        setConfirming(false)
+        return
+      }
       // Sin respuesta: se conserva la clave, así reintentar con los mismos costos no registra dos veces.
       // Se refresca el estado: si el primer intento quedó, esos productos ya aparecen con costo.
       void valuations.refetch().catch(() => undefined)
@@ -324,6 +332,7 @@ export const InventoryValuationView = () => {
               ))}
             </ul>
             <p className={styles.confirmTotal}><span>Total</span><strong><NumberFormat value={minorToString(readyTotal)} /></strong></p>
+            <p role='alert'><strong>Es definitivo: después de registrarlo, este costo inicial no se puede cambiar.</strong> Un cero de más queda en el costo de cada venta. Revisa cada valor antes de confirmar.</p>
             <p className={styles.muted}>
               Tus existencias no cambian: solo les pones valor. Ese valor queda en la contabilidad como inventario inicial (contra patrimonio);
               valida las cifras con tu contador. Después, cada compra recalcula sola el costo promedio.

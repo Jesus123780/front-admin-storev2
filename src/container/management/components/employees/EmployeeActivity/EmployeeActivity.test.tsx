@@ -21,7 +21,9 @@ jest.mock('pkg-components', () => ({
   ),
   Icon: () => <svg aria-hidden='true' />,
   Skeleton: () => <span aria-hidden='true' />,
-  Tag: ({ label }: { label: string }) => <span>{label}</span>,
+  ActivityTimeline: ({ items, label }: import('pkg-components').ActivityTimelineProps) => (
+    <ol aria-label={label}>{items.map(item => <li key={item.id}><span>{item.title}</span>{item.meta}{item.action}</li>)}</ol>
+  ),
   Text: ({ as: Element = 'span', children }: {
     as?: 'p' | 'span', children: React.ReactNode
   }) => <Element>{children}</Element>
@@ -118,7 +120,7 @@ describe('EmployeeActivity', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Cargando historial…')
     const row = within(await screen.findByRole('listitem'))
     expect(row.getByText('Acceso suspendido')).toBeVisible()
-    expect(row.getByText('Ana', { selector: 'strong' }).closest('p')).toHaveTextContent('Ana suspendió a Lía')
+    expect(row.getByText('Ana', { selector: 'strong' }).closest('li')).toHaveTextContent('Ana suspendió a Lía')
     expect(row.getByText('Lía', { selector: 'strong' })).toBeVisible()
     expect(row.getByText(`fecha:${ISO_DATE}`, { selector: 'time' })).toHaveAttribute('datetime', ISO_DATE)
     expect(screen.getByText('1 registro visible')).toBeVisible()
@@ -235,7 +237,7 @@ describe('EmployeeActivity', () => {
     expect(row.getByRole('link', { name: 'Ana' })).toHaveAttribute('href', 'mailto:ana@x.co')
     expect(row.getByRole('link', { name: 'Lía' })).toHaveAttribute('href', 'mailto:lia@x.co')
     expect(row.getByRole('link', { name: 'CAJA' })).toHaveAttribute('href', '/management?tab=roles')
-    expect(row.getByText('WhatsApp')).toBeVisible()
+    expect(row.getByText(/por WhatsApp/)).toBeVisible()
     expect(row.getByText('Envío fallido')).toBeVisible()
   })
 

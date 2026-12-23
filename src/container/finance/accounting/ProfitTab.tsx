@@ -12,7 +12,7 @@ export const PROFIT_AND_LOSS = gql`
   query ProfitAndLoss($from: String!, $to: String!) {
     profitAndLoss(from: $from, to: $to) {
       from to operatingRevenue salesReturns netRevenue costOfSales costRecorded
-      grossProfit expenses operatingProfit otherIncome netProfit grossMargin
+      grossProfit expenses recordedExpenses productionTransfer operatingProfit otherIncome netProfit grossMargin
       incomplete incompleteReasons
     }
   }
@@ -29,6 +29,10 @@ export interface ProfitAndLoss {
   costRecorded: boolean
   grossProfit: string
   expenses: string
+  /** Gastos antes de descontar lo trasladado a productos preparados. */
+  recordedExpenses: string
+  /** Costo de lo preparado que pasó de los gastos al inventario. */
+  productionTransfer: string
   operatingProfit: string
   otherIncome: string
   netProfit: string
@@ -51,6 +55,8 @@ const labelsFor = (incomplete: boolean) => incomplete
     }
   : { gross: 'Utilidad bruta', operating: 'Utilidad operacional', net: 'Utilidad del periodo' }
 
+const hasTransfer = (pl: ProfitAndLoss): boolean => Number(pl.productionTransfer) !== 0
+
 /**
  * Filas del estado de resultados. Las deducciones llegan positivas y FinancialLedger les antepone «−»
  * (nunca «−$0»); los subtotales y el resultado conservan el signo que calculó el backend.
@@ -72,7 +78,10 @@ export const profitRows = (pl: ProfitAndLoss): FinancialLedgerRow[] => {
         : pl.incompleteReasons.includes(PL_REASON_UNCOSTED) ? { tag: { label: 'Costo parcial', tone: 'review' as const } } : {})
     },
     { key: 'gross', label: label.gross, value: pl.grossProfit, unit: 'MONEY', effect: 'TOTAL', emphasis: 'strong' },
-    { key: 'expenses', label: 'Gastos (5)', value: pl.expenses, unit: 'MONEY', effect: 'SUBTRACT', hint: 'Incluye el redondeo de efectivo (5395).' },
+    { key: 'expenses', label: 'Gastos (5)', value: pl.recordedExpenses, unit: 'MONEY', effect: 'SUBTRACT', hint: 'Incluye el redondeo de efectivo (5395).' },
+    ...(hasTransfer(pl)
+      ? [{ key: 'production', label: 'Costo trasladado a productos preparados', value: pl.productionTransfer, unit: 'MONEY' as const, effect: 'ADD' as const, hint: 'Lo que costó preparar productos pasó de los gastos al inventario.' }]
+      : []),
     { key: 'operating', label: label.operating, value: pl.operatingProfit, unit: 'MONEY', effect: 'TOTAL', emphasis: 'strong' },
     { key: 'other', label: 'Otros ingresos', value: pl.otherIncome, unit: 'MONEY', effect: 'ADD' },
     { key: 'net', label: label.net, value: pl.netProfit, unit: 'MONEY', effect: 'TOTAL', emphasis: 'total' }
@@ -107,6 +116,14 @@ export function ProfitTab ({ range }: { range: { from: string, to: string } }) {
         />
       )}
 
+      {hasTransfer(pl) && (
+        <AlertInfo
+          message='El costo de lo que preparaste pasó de los gastos al inventario. Si no registraste como gasto los insumos y la preparación, este resultado aparece más alto de lo real.'
+          role='status'
+          type='warning'
+        />
+      )}
+
       <div className={styles.metrics}>
         <div className={styles.tile}>
           <Text as='p' color='gray-dark' size='sm'>Ingresos operacionales netos</Text>
@@ -122,7 +139,6 @@ export function ProfitTab ({ range }: { range: { from: string, to: string } }) {
             animated
             animation='reel'
             ariaValueText={pl.grossMargin === null ? 'No disponible' : `${pl.grossMargin} %`}
-            direction='decrease'
             duration={900}
             invalidValue='No disponible'
             maximumFractionDigits={2}

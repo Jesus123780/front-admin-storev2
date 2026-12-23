@@ -26,9 +26,10 @@ import { createPortal } from 'react-dom'
 
 import { CommitmentsLocatorButton } from '@/components/CommitmentsLocatorButton'
 
+import { StockEntry } from '../stock-entry/StockEntry'
 import styles from './actions.module.css'
 import {
-  reservedOf, sellableOf, shortageOf
+  orderedOf, reservedOf, sellableOf, setAsideOf, shortageOf
 } from './stock'
 
 export interface InventoryProductDetail {
@@ -51,6 +52,7 @@ export interface InventoryProductDetail {
   updatedAt?: string | null
   // Existencias en tiempo real de la fila (ver ./stock).
   reservedStock?: number | null
+  blockedStock?: number | null
   availableStock?: number | null
   shortageStock?: number | null
   // Datos comerciales de la fila: respaldo cuando productFoodsOne no resuelve (productos eliminados).
@@ -92,6 +94,7 @@ const PRODUCT_DETAIL = gql`
       extraPrice
       stock
       reservedStock
+      blockedStock
       availableStock
       shortageStock
       manageStock
@@ -129,6 +132,7 @@ export interface ProductExtra {
   extraPrice?: number | null
   stock?: number | null
   reservedStock?: number | null
+  blockedStock?: number | null
   availableStock?: number | null
   shortageStock?: number | null
   manageStock?: boolean | null
@@ -412,7 +416,8 @@ const ExtraItem = ({ extra, href }: { extra: ProductExtra, href?: string }) => {
     ...(tracked
       ? [
           ['Stock físico', formatCount(extra.stock ?? 0)],
-          ['Reservado', formatCount(extra.reservedStock ?? 0)],
+          ['En pedidos', formatCount(orderedOf(extra))],
+          ...(setAsideOf(extra) > 0 ? [['Apartadas', formatCount(setAsideOf(extra))] as [string, string]] : []),
           ['Disponible', formatCount(available)],
           ...(shortage > 0 ? [['Faltante', formatCount(shortage)] as [string, string]] : [])
         ] as Array<[string, string]>
@@ -442,7 +447,7 @@ const ExtraItem = ({ extra, href }: { extra: ProductExtra, href?: string }) => {
           )}
           <DetailFacts facts={facts} />
           {tracked && (
-            <CommitmentsLocatorButton count={toNumber(extra.reservedStock) ?? 0} name={name} unitId={extra.exPid} unitType='EXTRA' />
+            <CommitmentsLocatorButton count={orderedOf(extra)} name={name} unitId={extra.exPid} unitType='EXTRA' />
           )}
           <ItemLink href={href} label='Editar complemento' />
         </div>
@@ -857,24 +862,15 @@ const useLastShown = <T,>(value: T | null): T | null => {
 
 export const RestockModal = ({
   product,
-  loading,
   onClose,
-  onConfirm
+  onApplied
 }: {
   product: InventoryProductDetail | null
-  loading: boolean
   onClose: () => void
-  onConfirm: (units: number) => void
+  /** La entrada quedó registrada en el servidor. */
+  onApplied: () => void
 }) => {
-  const [units, setUnits] = useState('')
-  const inputId = useId()
   const shown = useLastShown(product)
-  useEffect(() => { if (product !== null) {setUnits('')} }, [product])
-
-  const current = toNumber(shown?.stock) ?? 0
-  const amount = Math.floor(Number(units))
-  const valid = Number.isFinite(amount) && amount > 0
-
   return (
     <AwesomeModal
       customHeight='min-content'
@@ -882,45 +878,14 @@ export const RestockModal = ({
       header
       padding='var(--spacing-2xl)'
       show={product !== null}
-      size='small'
-      title='Reabastecer producto'
+      size='medium'
+      title={shown ? `Subir existencias de ${shown.pName}` : 'Subir existencias'}
       zIndex={DETAIL_CHILD_MODAL_Z_INDEX}
       onCancel={onClose}
       onHide={onClose}
     >
-      <form
-        className={styles.form}
-        onSubmit={event => {
-          event.preventDefault()
-          if (valid && !loading) {onConfirm(amount)}
-        }}
-      >
-        <Text as='p' color='gray-dark' customSize='0.875rem'>
-          {shown?.pName} · stock actual <strong>{formatCount(current)}</strong>
-        </Text>
-        <label className={styles.field} htmlFor={inputId}>
-          Unidades que entran
-          <input
-            autoFocus
-            id={inputId}
-            inputMode='numeric'
-            min={1}
-            placeholder='Ej. 10'
-            type='number'
-            value={units}
-            onChange={event => setUnits(event.target.value)}
-          />
-        </label>
-        {valid && (
-          <Text as='p' color='gray-dark' customSize='0.8125rem'>
-            Quedará en <strong>{formatCount(current + amount)}</strong> unidades.
-          </Text>
-        )}
-        <div className={styles.form_actions}>
-          <Button disabled={loading} type='button' onClick={onClose}>Cancelar</Button>
-          <Button disabled={!valid} loading={loading} primary type='submit'>Registrar entrada</Button>
-        </div>
-      </form>
+      {/* `key`: lo escrito para un producto no pasa al siguiente. */}
+      {shown && <StockEntry key={shown.pId} name={shown.pName} unitId={shown.pId} onApplied={onApplied} />}
     </AwesomeModal>
   )
 }

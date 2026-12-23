@@ -57,6 +57,8 @@ interface FinancialMetricsPanelProps {
   tooltipLabels: readonly string[]
   currency: string
   periodLabel?: string
+  /** `compact` (phones): see MetricTrendCard. */
+  density?: 'default' | 'compact'
 }
 
 const formatByUnit = (unit: DashboardMetricUnit, value: number | null, currency: string): string => {
@@ -103,7 +105,8 @@ export const FinancialMetricsPanel = ({
   labels,
   tooltipLabels,
   currency,
-  periodLabel
+  periodLabel,
+  density = 'default'
 }: FinancialMetricsPanelProps) => {
   const coverage = trend?.coverage ?? null
   const partial = isCoveragePartial(coverage)
@@ -200,6 +203,7 @@ export const FinancialMetricsPanel = ({
 
   return (
     <MetricTrendCard
+      density={density}
       description='Métricas del catálogo del servidor. Usa el periodo y el intervalo de la tendencia de arriba.'
       errorMessage={errorMessage}
       metrics={chips}

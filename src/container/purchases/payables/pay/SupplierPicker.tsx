@@ -3,7 +3,7 @@
 import {
  type SupplierPayable, useColorByLetters, useSupplierPayables, useThirdParties 
 } from 'npm-pkg-hook'
-import { SearchBar, Skeleton } from 'pkg-components'
+import { Icon, SearchBar, Skeleton } from 'pkg-components'
 import {
  useEffect, useMemo, useState 
 } from 'react'
@@ -12,6 +12,7 @@ import { ErrorState } from '../components/SectionState'
 import {
  initials, isZero, money 
 } from '../format'
+import { HelpTip } from './HelpTip'
 import styles from './pay.module.css'
 
 export interface SupplierChoice {
@@ -133,11 +134,11 @@ export const SupplierCard = ({ choice, payable, loading, failed = false, onChang
         <span className={styles.resultMeta}>{[choice.tradeName, choice.document].filter(Boolean).join(' · ') || 'Sin documento'}</span>
       </span>
       <span className={styles.cardFigures}>
-        <span><span className={styles.resultMeta}>Deuda total</span><strong className={styles.tabular}>{figure(row?.openInvoices)}</strong></span>
-        <span><span className={styles.resultMeta}>Vencido</span><strong className={styles.tabular}>{figure(row?.overdue)}</strong></span>
-        <span><span className={styles.resultMeta}>Anticipos</span><strong className={`${styles.tabular} ${styles.resultAdvance}`}>{figure(row?.advances)}</strong></span>
+        <span><span className={`${styles.resultMeta} ${styles.figureLabel}`}>Deuda total<HelpTip label='la deuda total' text='Lo que falta por pagar de las facturas de este proveedor, vencidas o no.' /></span><strong className={styles.tabular}>{figure(row?.openInvoices)}</strong></span>
+        <span><span className={`${styles.resultMeta} ${styles.figureLabel}`}>Vencido<HelpTip label='lo vencido' text='Parte de la deuda cuya fecha de pago ya pasó.' /></span><strong className={styles.tabular}>{figure(row?.overdue)}</strong></span>
+        <span><span className={`${styles.resultMeta} ${styles.figureLabel}`}>Anticipos<HelpTip label='los anticipos' text='Dinero que ya le pagaste al proveedor y aún no se ha aplicado a ninguna factura.' /></span><strong className={`${styles.tabular} ${styles.resultAdvance}`}>{figure(row?.advances)}</strong></span>
       </span>
-      <button className={styles.changeButton} disabled={disabled} onClick={onChange} type='button'>Cambiar proveedor</button>
+      <button className={`${styles.changeButton} ${styles.withIcon}`} disabled={disabled} onClick={onChange} type='button'><Icon color='currentColor' icon='IconChange' size={14} />Cambiar proveedor</button>
     </div>
   )
 }

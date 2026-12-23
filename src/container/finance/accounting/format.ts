@@ -91,7 +91,8 @@ export const CONCEPT_LABEL: Record<string, string> = {
   FINANCIAL_INCOME: 'Ingresos financieros',
   INVENTORY_LOSSES: 'Mermas y vencidos',
   INVENTORY_SURPLUS: 'Sobrantes de inventario',
-  INVENTORY_OPENING: 'Apertura de inventario'
+  INVENTORY_OPENING: 'Apertura de inventario',
+  PRODUCTION_TRANSFER: 'Costo trasladado a productos preparados'
 }
 
 /** First and last day of the current month, as YYYY-MM-DD in local time. */
@@ -133,17 +134,16 @@ export const entryStatus = (entry: { reversedBy?: string | null, reversalOf?: st
     : { label: 'Contabilizado', tone: 'success' }
 
 /**
- * Props de CounterAnimation (pkg-components), con la misma configuración que «Ventas del día». Los centavos solo
- * se muestran si el monto los tiene, para que un total contable nunca aparezca redondeado. El texto accesible lleva
- * el decimal exacto del backend; null → «—», nunca un cero inventado.
+ * Props de CounterAnimation (pkg-components) para importes: siempre dos decimales (es-CO, «$ 1.000,00»), así un total
+ * contable nunca aparece redondeado y tarjetas vecinas se leen con la misma precisión. La dirección es la del cambio
+ * real (auto). El texto accesible lleva el decimal exacto del backend; null → «—», nunca un cero inventado.
  */
 export const moneyCounter = (amount: string | null) => {
-  const digits = amount !== null && /\.\d*[1-9]/.test(amount) ? 2 : 0
+  const digits = 2
   return {
     animated: true,
     animation: 'reel' as const,
     ariaValueText: amount === null ? 'Sin importe' : formatMoney(amount),
-    direction: 'decrease' as const,
     duration: 900,
     formatStyle: 'currency' as const,
     invalidValue: '—',

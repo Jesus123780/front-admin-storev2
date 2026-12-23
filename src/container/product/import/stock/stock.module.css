@@ -114,10 +114,11 @@ button.metric[aria-pressed='true'] { background: var(--st-surface); box-shadow: 
 .invoiceHead { display: inline-flex; flex-direction: column; gap: 1px; min-width: 0; text-align: start; }
 .invoiceName { font-weight: 700; }
 .invoiceMeta { font-size: .8125rem; color: var(--st-muted); font-variant-numeric: tabular-nums; }
-.invoiceBody { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
+.invoiceBody { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 16px; }
 .invoiceReuse { display: grid; grid-template-columns: minmax(0, 360px) auto; align-items: center; gap: 12px; --ns-height: 44px; }
 .invoiceGrid {
   display: grid;
+  --ns-height: 44px;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, .8fr) minmax(0, 1fr);
   align-items: end;
   gap: 20px 12px;
@@ -137,14 +138,18 @@ button.metric[aria-pressed='true'] { background: var(--st-surface); box-shadow: 
 /* Filtros */
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; --ns-height: 40px; }
 .filters > * { width: auto; }
-.filterSearch { flex: 1 1 220px; max-width: 320px; min-width: 180px; }
+.filterSearch { flex: 1 1 260px; max-width: 340px; min-width: 240px; }
 .filterSelect { flex: 0 1 240px; min-width: 200px; }
 .stateFilter { flex: 0 0 auto; }
 .filterResult { display: inline-flex; align-items: center; gap: 10px; margin-inline-start: auto; white-space: nowrap; }
 
 .selectionBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; background: var(--st-surface); border: 1px solid var(--st-border); border-radius: var(--st-radius); --ns-height: 36px; }
 .selectionBar > * { width: auto; }
-.taxBulk { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto; }
+/* Cada acción masiva ocupa su fila: a la izquierda qué cambia y a quién afecta, a la derecha el valor y el botón. */
+.selectionBar > .bulkIntro { flex: 1 1 100%; width: 100%; }
+.selectionBar > .taxBulk { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; padding-top: 8px; border-top: 1px solid var(--st-border); }
+.bulkLabel { display: flex; flex: 1 1 260px; flex-direction: column; gap: 2px; min-width: 0; font-size: .875rem; }
+.taxBulk .filterSelect { flex: 0 1 220px; }
 
 /* Tabla */
 .tableWrap { min-width: 0; }
@@ -157,6 +162,8 @@ button.metric[aria-pressed='true'] { background: var(--st-surface); box-shadow: 
 .cell { overflow: visible; padding-block: 10px; }
 .cellStack { display: flex; flex-direction: column; gap: 3px; min-width: 0; width: 100%; }
 .cellControl { display: block; width: 100%; --ns-height: 36px; }
+/* Solo hay un botón (la flecha): el selector reserva 82 px para dos y cortaba el valor. */
+.cellControl > div { --ns-actions-width: 46px; }
 .cellStrong { font-weight: 600; font-variant-numeric: tabular-nums; }
 .cellMuted { color: var(--st-muted); }
 .cellMeta { font-size: .75rem; line-height: 1.35; color: var(--st-muted); }

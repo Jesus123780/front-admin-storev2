@@ -43,7 +43,12 @@ const NUMERIC_DOCUMENTS = new Set(['NIT', 'CC', 'TI'])
 const tooLong = (value: string, max: number, label: string): string | undefined =>
   (value.trim().length > max ? `${label}: máximo ${max} caracteres.` : undefined)
 
-export interface ProfileChange { validFrom: string, reason: string }
+/** `correct`: corrige la última vigencia (nadie ha facturado con ella) en lugar de programar otra. */
+export interface ProfileChange { validFrom: string, reason: string, correct?: boolean }
+
+/** La más reciente entre la versión con que se abrió el proveedor y la que guardó esta misma pantalla. */
+export const latestVersion = (opened: string | undefined, own: string | undefined): string | undefined =>
+  own && (!opened || own > opened) ? own : opened
 
 export const validateSupplier = (
   values: SupplierFormValues,
@@ -103,6 +108,8 @@ export const validateSupplier = (
     if (!profileChange.validFrom) {errors.validFrom = 'Indica desde qué fecha aplica el cambio.'}
     else if (latestValidFrom && profileChange.validFrom <= latestValidFrom) {
       errors.validFrom = `Elige una fecha posterior al ${latestValidFrom}.`
+    } else if (Number(profileChange.validFrom.slice(0, 4)) > new Date().getFullYear() + 1) {
+      errors.validFrom = 'Revisa el año: la vigencia puede empezar como máximo el año siguiente.'
     }
     if (!profileChange.reason.trim()) {errors.reason = 'Explica brevemente el cambio; queda en el historial.'}
     else if (profileChange.reason.trim().length > 300) {errors.reason = 'El motivo admite hasta 300 caracteres.'}
@@ -124,7 +131,8 @@ const SERVER_FIELD: Readonly<Record<string, SupplierField>> = {
   THIRD_PARTY_PROFILE_DATE_INVALID: 'validFrom',
   THIRD_PARTY_PROFILE_REASON_REQUIRED: 'reason',
   THIRD_PARTY_PROFILE_CONFLICT: 'simpleRegime',
-  THIRD_PARTY_PROFILE_NOT_AFTER: 'validFrom'
+  THIRD_PARTY_PROFILE_NOT_AFTER: 'validFrom',
+  THIRD_PARTY_PROFILE_DATE_TOO_FAR: 'validFrom'
 }
 
 /** `THIRD_PARTY_FIELD_TOO_LONG` trae el campo como prefijo del mensaje ("Correo: máximo 160 caracteres"). */

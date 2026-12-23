@@ -1,0 +1,190 @@
+/* Mobile dashboard: one scroll (the page), cards sized by their content. */
+.root {
+  --mobile-gap: var(--spacing-md, 12px);
+  --mobile-radius: 16px;
+  --mobile-surface: var(--color-background-white);
+  --mobile-line: color-mix(in srgb, var(--color-text-black) 8%, transparent);
+
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xl, 20px);
+  width: 100%;
+  min-width: 0;
+  max-width: 1024px;
+  margin: 0 auto;
+  padding: var(--spacing-md, 12px) var(--spacing-md, 12px) calc(var(--spacing-4xl, 48px) + env(safe-area-inset-bottom, 0px));
+  overflow-x: clip;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md, 12px);
+  width: 100%;
+  min-width: 0;
+}
+
+.headerCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: auto;
+  min-width: 0;
+}
+
+.heading,
+.date {
+  margin: 0;
+  line-height: 1.2;
+}
+
+.manageButton {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--color-text-black);
+  background: var(--mobile-surface);
+  border: 1px solid var(--mobile-line);
+  border-radius: 12px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.manageButton:focus-visible {
+  outline: 2px solid var(--color-secondary-blue, #0062ff);
+  outline-offset: 2px;
+}
+
+.manageButton:active {
+  background: var(--color-background-gray-light);
+}
+
+/* Two columns for glanceable figures; charts span the full row. */
+.feed {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mobile-gap);
+  width: 100%;
+  min-width: 0;
+}
+
+.card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm, 8px);
+  min-width: 0;
+  background: var(--mobile-surface);
+  border: 1px solid var(--mobile-line);
+  border-radius: var(--mobile-radius);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  overflow: hidden;
+}
+
+.card[data-span='full'] {
+  grid-column: 1 / -1;
+}
+
+.cardTitle {
+  margin: 0;
+  padding: var(--spacing-lg, 16px) var(--spacing-lg, 16px) 0;
+}
+
+.marker {
+  display: contents;
+}
+
+/* The widget root fills the card; no inner scroll, no fixed height. */
+.card [data-dashboard-widget] > * {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: var(--spacing-lg, 16px);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  container-type: inline-size;
+}
+
+/* Half cards share a row: the shorter one fills it instead of leaving a blank band. */
+.card[data-span='half'] [data-dashboard-widget] > * {
+  flex: 1 1 auto;
+}
+
+.placeholder {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--spacing-lg, 16px);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs, 4px);
+  padding: var(--spacing-xl, 20px);
+  text-align: center;
+  background: var(--mobile-surface);
+  border: 1px dashed var(--mobile-line);
+  border-radius: var(--mobile-radius);
+}
+
+.empty > p {
+  margin: 0;
+}
+
+.more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm, 8px);
+  min-width: 0;
+}
+
+.moreTitle {
+  margin: 0;
+  padding-inline: 2px;
+}
+
+.moreList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm, 8px);
+  min-width: 0;
+}
+
+.secondaryItem {
+  min-width: 0;
+  background: var(--mobile-surface);
+  border-radius: var(--mobile-radius);
+}
+
+.secondaryItem [data-dashboard-widget] > * {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  container-type: inline-size;
+}
+
+/* Portrait tablets: wider gutters, figures stay in two columns. */
+@media (min-width: 40em) {
+  .root {
+    --mobile-gap: var(--spacing-lg, 16px);
+
+    padding-inline: var(--spacing-xl, 20px);
+  }
+}

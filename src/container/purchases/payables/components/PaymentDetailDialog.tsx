@@ -1,7 +1,7 @@
 'use client'
 
 import {
- type SupplierPayment, useSupplierPaymentLedger, useSupplierPaymentMutations 
+ type SupplierPayment, useSupplierPaymentLedger, useSupplierPaymentMutations, useSupplierPaymentSettlement 
 } from 'npm-pkg-hook'
 import {
  AwesomeModal, Button, InputHooks, StatusTag 
@@ -12,10 +12,13 @@ import {
 
 import { useAccess } from '../../../../context/AccessContext'
 import { Context } from '../../../../context/Context'
+import { CASH_ALREADY_RETURNED, CashReturnField } from '../../components/CashReturnField'
+import { useCashReturn } from '../../components/useCashReturn'
 import {
  isZero, METHOD_LABEL, money 
 } from '../format'
 import styles from '../payables.module.css'
+import { RESOLUTION_LABEL } from '../settlement'
 import { describeError } from './SectionState'
 
 interface PaymentDetailDialogProps {
@@ -37,24 +40,32 @@ export const PaymentDetailDialog = ({ payment, canApplyAdvance, canVoid, onApply
   const canReadLedger = canOperation('journalEntries', 'QUERY')
   const ledger = useSupplierPaymentLedger(payment?.id ?? null, { skip: !canReadLedger })
   const [reason, setReason] = useState('')
+  /** Qué se va a anular: el pago completo o un lote de anticipo aplicado. Nada se envía hasta confirmarlo. */
+  const [confirming, setConfirming] = useState<{ advanceBatch: string | null } | null>(null)
+  const { settlement } = useSupplierPaymentSettlement(payment?.id ?? null)
+  /** La otra parte de un pago con dos medios: se anulan juntas. */
+  const partner = settlement?.payments.find(item => item.id !== payment?.id) ?? null
+  /** De dónde salió el efectivo, sea este pago o su otra parte. */
+  const cashLeg = payment?.method === 'CASH' ? payment : partner?.method === 'CASH' ? partner : null
+  const cash = useCashReturn(canVoid && payment?.status === 'POSTED' ? cashLeg?.sessionId ?? null : null)
   const voiding = useRef(false)
   const voidUncertain = useRef(false)
-  useEffect(() => { setReason(''); voidUncertain.current = false }, [payment?.id])
+  useEffect(() => { setReason(''); setConfirming(null); voidUncertain.current = false }, [payment?.id])
   const close = () => {
     if (saving) {return}
     if (voidUncertain.current) { voidUncertain.current = false; onUncertainOutcome?.() }
     onClose()
   }
 
-  const voidIt = async (target: SupplierPayment) => {
+  const voidIt = async (target: SupplierPayment, advanceBatch: string | null) => {
     if (saving || voiding.current) {return}
     voiding.current = true
     try {
-      const result = await voidSupplierPayment(target.id, reason.trim())
+      const result = await voidSupplierPayment(target.id, reason.trim(), advanceBatch ? { advanceBatch } : { returnSessionId: cash.returnSessionId })
       if (!result) { voidUncertain.current = true; throw new Error('Sin respuesta del servidor.') }
       sendNotification({
-        title: result.success ? 'Pago anulado' : 'No se pudo anular',
-        description: result.success ? 'Se devolvió el saldo a las facturas y se reversó el asiento' : (result.message ?? 'No se pudo anular el pago'),
+        title: result.success ? (advanceBatch ? 'Anticipo disponible de nuevo' : 'Pago anulado') : 'No se pudo anular',
+        description: result.success ? `Se devolvió el saldo a las facturas y se reversó el asiento.${result.cashReturned === false ? ` ${CASH_ALREADY_RETURNED}` : ''}` : (result.message ?? 'No se pudo anular el pago'),
         backgroundColor: result.success ? 'success' : 'error'
       })
       if (result.success) {onClose()}
@@ -71,6 +82,10 @@ export const PaymentDetailDialog = ({ payment, canApplyAdvance, canVoid, onApply
   }
 
   const posted = payment?.status === 'POSTED'
+  const batch = confirming?.advanceBatch ?? null
+  const inBatch = payment?.applications.filter(item => item.advanceBatch === batch && item.status === 'ACTIVE') ?? []
+  const canUndoAdvance = posted && canVoid && Boolean(payment?.applications.some(item => item.advanceBatch && item.status === 'ACTIVE'))
+  const cashReady = batch !== null || cashLeg === null || cash.ready
   return (
     <AwesomeModal
       btnCancel={false} btnConfirm={false} customHeight='auto' footer={false} header onHide={close} padding={0}
@@ -89,19 +104,43 @@ export const PaymentDetailDialog = ({ payment, canApplyAdvance, canVoid, onApply
             <div className={styles.fact}><dt>Anticipo disponible</dt><dd className={isZero(payment.unapplied) ? '' : styles.amountAdvance}>{money(payment.unapplied)}</dd></div>
           </dl>
 
+          {settlement && (
+            <section aria-label='Cómo se liquidó'>
+              <p className={styles.blockTitle}>Cómo se liquidó: {RESOLUTION_LABEL[settlement.resolution] ?? settlement.resolution}</p>
+              <dl className={styles.facts}>
+                <div className={styles.fact}><dt>Deuda de esas facturas</dt><dd>{money(settlement.debt)}</dd></div>
+                <div className={styles.fact}><dt>Salió de la caja</dt><dd>{money(settlement.cash)}</dd></div>
+                <div className={styles.fact}><dt>Salió del banco</dt><dd>{money(settlement.bank)}</dd></div>
+                <div className={styles.fact}><dt>Pagó de facturas</dt><dd>{money(settlement.applied)}</dd></div>
+                <div className={styles.fact}><dt>Quedó pendiente</dt><dd>{money(settlement.pending)}</dd></div>
+                <div className={styles.fact}><dt>Quedó como anticipo</dt><dd>{money(settlement.advance)}</dd></div>
+              </dl>
+              {settlement.advanceReason && <p className={styles.notice}>Motivo del anticipo: {settlement.advanceReason}</p>}
+              {partner && <p className={styles.notice}>Va junto con el pago #{partner.number} ({METHOD_LABEL[partner.method].toLowerCase()}, {money(partner.amount)}{partner.reference ? `, soporte ${partner.reference}` : ''}).</p>}
+              <p className={styles.notice}>Así quedó al registrarlo, el {new Date(settlement.createdAt).toLocaleString('es-CO')}</p>
+            </section>
+          )}
+
           <div>
             <p className={styles.blockTitle}>Distribución entre facturas</p>
             {payment.applications.length === 0
               ? <p className={styles.notice}>Este pago no se ha aplicado a facturas: todo el valor quedó como anticipo.</p>
               : (
                 <table className={styles.miniTable}>
-                  <thead><tr><th scope='col'>Factura</th><th scope='col'>Estado</th><th className={styles.num} scope='col'>Abono</th></tr></thead>
+                  <thead><tr><th scope='col'>Factura</th><th scope='col'>Estado</th><th className={styles.num} scope='col'>Abono</th>{canUndoAdvance && <th className={styles.num} scope='col'>Acción</th>}</tr></thead>
                   <tbody>
                     {payment.applications.map(item => (
                       <tr key={item.id}>
                         <td>#{item.invoiceNumber ?? '—'}</td>
                         <td><StatusTag label={item.status === 'ACTIVE' ? 'Vigente' : 'Revertido'} size='sm' tone={item.status === 'ACTIVE' ? 'success' : 'refunded'} /></td>
                         <td className={styles.num}>{money(item.amount)}</td>
+                        {canUndoAdvance && (
+                          <td className={styles.num}>
+                            {item.status === 'ACTIVE' && item.advanceBatch && (
+                              <Button aria-label={`Deshacer el anticipo aplicado a la factura #${item.invoiceNumber ?? '—'}`} disabled={saving} onClick={() => setConfirming({ advanceBatch: item.advanceBatch ?? null })} type='button'>Deshacer</Button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -135,22 +174,37 @@ export const PaymentDetailDialog = ({ payment, canApplyAdvance, canVoid, onApply
 
           {payment.voidReason && <p className={styles.notice}>Motivo de la anulación: {payment.voidReason}</p>}
 
-          {posted && (canApplyAdvance || canVoid) && (
+          {posted && !confirming && (canApplyAdvance || canVoid) && (
             <div className={styles.voidRow}>
-              {canVoid && (
-                <InputHooks
-                  maxLength={300}
-                  name='void-reason'
-                  onChange={event => setReason(event.target.value)}
-                  placeholder={payment.method === 'CASH' ? 'Motivo (el efectivo vuelve a la caja)' : 'Motivo de la anulación'}
-                  title='Motivo de la anulación'
-                  value={reason}
-                />
-              )}
               {canApplyAdvance && !isZero(payment.unapplied) && (
                 <Button onClick={() => onApplyAdvance(payment)} type='button'>Aplicar anticipo</Button>
               )}
-              {canVoid && <Button disabled={!reason.trim() || saving} onClick={() => { void voidIt(payment) }} type='button'>{saving ? 'Anulando…' : 'Anular pago'}</Button>}
+              {canVoid && <Button disabled={saving} onClick={() => setConfirming({ advanceBatch: null })} type='button'>Anular pago</Button>}
+            </div>
+          )}
+          {posted && confirming && (
+            <div aria-label={batch ? 'Deshacer anticipo aplicado' : 'Anular pago'} className={styles.voidRow} role='group'>
+              <div>
+                <p className={styles.blockTitle}>{batch ? '¿Deshacer este anticipo aplicado?' : `¿Anular el pago #${payment.number}?`}</p>
+                <p className={styles.notice}>
+                  {batch
+                    ? `El dinero no se mueve: vuelve a quedar como anticipo del proveedor y ${inBatch.map(item => `la factura #${item.invoiceNumber ?? '—'} vuelve a deber ${money(item.amount)}`).join(' y ')}.`
+                    : 'Las facturas vuelven a deber lo que este pago les abonó. Es definitivo: si te equivocas, tendrás que registrar un pago nuevo.'}
+                </p>
+                {!batch && partner && <p className={styles.notice}>También se anula el pago #{partner.number} ({METHOD_LABEL[partner.method].toLowerCase()}, {money(partner.amount)}): son las dos partes de una misma operación.</p>}
+                {!batch && cashLeg && <CashReturnField cash={cash} className={styles.notice} disabled={saving} />}
+              </div>
+              <InputHooks
+                disabled={saving}
+                maxLength={300}
+                name='void-reason'
+                onChange={event => setReason(event.target.value)}
+                placeholder='Motivo de la anulación'
+                title='Motivo de la anulación'
+                value={reason}
+              />
+              <Button disabled={saving} onClick={() => setConfirming(null)} type='button'>Volver</Button>
+              <Button disabled={!reason.trim() || saving || !cashReady} onClick={() => { void voidIt(payment, batch) }} type='button'>{saving ? 'Anulando…' : batch ? 'Sí, deshacer' : 'Sí, anular'}</Button>
             </div>
           )}
         </div>

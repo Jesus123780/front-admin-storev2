@@ -18,7 +18,7 @@ import styles from './styles.module.css'
  * @param {Function} props.handle - Opens a store modal (number, name, open).
  * @param {Function} props.onDeleteStore - Starts the delete flow.
  * @param {Function} props.onTransferOwnership - Starts the ownership transfer.
- * @returns {JSX.Element|null} Actions.
+ * @returns Actions.
  */
 export const ButtonsAction = ({
   handle = (number, name, bool) => { return { number, name, bool } },

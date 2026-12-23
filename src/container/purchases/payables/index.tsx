@@ -1,12 +1,15 @@
 'use client'
 
 import {
-  type SupplierPayable, type SupplierPayment, useSupplierPayables, useSupplierPayments
+  type SupplierPayable, type SupplierPayableBucket, type SupplierPayment, useSupplierPayables, useSupplierPayments
 } from 'npm-pkg-hook'
-import { Button, SegmentedControl } from 'pkg-components'
-import { useEffect, useState } from 'react'
+import {
+  type ActiveFilterItem, Button, FilterBar, InputQuery, SegmentedControl
+} from 'pkg-components'
+import { useContext, useEffect, useState } from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
+import { Context } from '../../../context/Context'
 import { PurchaseGuide } from '../components/PurchaseGuide'
 import { RelatedFilter, useRelatedFilter } from '../components/RelatedFilter'
 import { ApplyAdvanceDialog } from './ApplyAdvanceDialog'
@@ -16,11 +19,18 @@ import {
 import { PayablesSummary } from './components/PayablesSummary'
 import { PaymentDetailDialog } from './components/PaymentDetailDialog'
 import { PAYMENTS_PAGE_SIZE, PaymentsPanel } from './components/PaymentsPanel'
+import { bucketLabel, QUICK_FILTERS } from './format'
 import { PayDialog } from './pay/PayDialog'
 import type { SupplierChoice } from './pay/SupplierPicker'
 import styles from './payables.module.css'
+import { usePayInvoiceLink } from './usePayInvoiceLink'
 
 type Tab = 'balances' | 'payments'
+const VIEWS: ReadonlyArray<{ value: Tab, label: string, icon: string }> = [
+  { value: 'balances', label: 'Saldos por proveedor', icon: 'IconSupplierBill' },
+  { value: 'payments', label: 'Historial de pagos', icon: 'IconHistory' }
+]
+const QUICK_VALUES = new Set<string>(QUICK_FILTERS.map(item => item.value))
 
 /** Debounce de la búsqueda: la caja de texto responde al instante y la consulta espera una pausa. */
 const useDebounced = (value: string, delay = 300): string => {
@@ -41,13 +51,14 @@ const choiceOf = (row: SupplierPayable): SupplierChoice => ({
  * pantalla. Cada sección carga y falla por separado; un fallo nunca se presenta como «sin registros».
  */
 export const PayablesView = () => {
-  const { canOperation } = useAccess()
+  const { canOperation, ready } = useAccess()
+  const { sendNotification } = useContext(Context)
   const [tab, setTab] = useState<Tab>('balances')
   const [filters, setFilters] = useState<BalancesFilters>({ search: '', bucket: null, page: 1 })
   const search = useDebounced(filters.search)
   const [paymentsPage, setPaymentsPage] = useState(1)
   const [paymentsSupplier, setPaymentsSupplier] = useState<{ id: string, name: string } | null>(null)
-  const [paying, setPaying] = useState<{ supplier: SupplierChoice | null } | null>(null)
+  const [paying, setPaying] = useState<{ supplier: SupplierChoice | null, invoiceId?: string } | null>(null)
   const [detail, setDetail] = useState<SupplierPayment | null>(null)
   const [applying, setApplying] = useState<SupplierPayment | null>(null)
 
@@ -67,8 +78,27 @@ export const PayablesView = () => {
 
   const updateFilters = (next: Partial<BalancesFilters>) => setFilters(current => ({ ...current, ...next }))
   const canPay = canOperation('paySupplier')
+  usePayInvoiceLink({
+    enabled: ready && canPay,
+    // La respuesta puede tardar: si entretanto se abrió otro pago, ese manda.
+    onPay: (supplier, invoiceId) => setPaying(current => current ?? { supplier: choiceOf(supplier), invoiceId }),
+    onUnavailable: description => sendNotification({ title: 'No se abrió el pago', description, backgroundColor: 'warning' })
+  })
   const scopedName = payables.items.find(row => row.thirdPartyId === scope.id)?.supplierName ??
     payments.items.find(row => row.thirdPartyId === scope.id)?.supplierName ?? 'Proveedor de la orden'
+  // Única fuente de verdad de los filtros: `filters` (búsqueda y tramo) y el proveedor del historial.
+  const activeFilters: ActiveFilterItem[] = tab === 'balances'
+    ? [
+      ...(filters.search.trim() ? [{ id: 'search', label: 'Búsqueda', value: filters.search.trim(), onRemove: () => updateFilters({ search: '', page: 1 }) }] : []),
+      ...(filters.bucket ? [{ id: 'bucket', label: QUICK_VALUES.has(filters.bucket) ? 'Filtro' : 'Antigüedad', value: bucketLabel(filters.bucket), onRemove: () => updateFilters({ bucket: null, page: 1 }) }] : [])
+    ]
+    : paymentsSupplier && !scope.id ? [{ id: 'supplier', label: 'Proveedor', value: paymentsSupplier.name, onRemove: () => { setPaymentsSupplier(null); setPaymentsPage(1) } }] : []
+  // Buscando: desde la primera tecla (pausa del debounce) hasta que llega la respuesta del servidor.
+  const searching = tab === 'balances' && (filters.search !== search || (payables.loading && Boolean(search.trim())))
+  const filtering = activeFilters.length > 0
+  const clearFilters = () => {
+    if (tab === 'balances') {updateFilters({ search: '', bucket: null, page: 1 })} else {setPaymentsSupplier(null); setPaymentsPage(1)}
+  }
   const clearSupplier = () => {
     scope.remove()
     setPaymentsSupplier(null)
@@ -81,7 +111,11 @@ export const PayablesView = () => {
       {/* El título lo pone el encabezado global; aquí van la explicación y la acción principal. */}
       <div className={styles.intro}>
         <PurchaseGuide current='payables' />
-        {canPay && <Button className={styles.primaryAction} onClick={() => setPaying({ supplier: null })} primary type='button'>Pagar a proveedor</Button>}
+        {canPay && (
+          <Button className={styles.primaryAction} iconName='IconSupplierPayment' iconSize={22} onClick={() => setPaying({ supplier: null })} primary type='button'>
+            Pagar a proveedor
+          </Button>
+        )}
       </div>
 
       <PayablesSummary
@@ -94,17 +128,56 @@ export const PayablesView = () => {
         summary={payables.summary}
       />
 
-      <div className={styles.tabsRow}>
-        <SegmentedControl
-          ariaLabel='Secciones de cuentas por pagar'
-          onChange={(value: string) => setTab(value as Tab)}
-          options={[
-            { value: 'balances', label: 'Saldos por proveedor' },
-            { value: 'payments', label: 'Historial de pagos' }
-          ]}
-          value={tab}
-        />
-      </div>
+      <FilterBar
+        activeFilters={activeFilters}
+        ariaLabel='Vista y filtros de cuentas por pagar'
+        className={styles.toolbar}
+        fields={tab === 'balances'
+          ? (
+            <SegmentedControl
+              ariaLabel='Filtros rápidos de saldos'
+              className={styles.quickFilters}
+              onChange={(value: string) => updateFilters({ bucket: value === 'ALL' ? null : value as SupplierPayableBucket, page: 1 })}
+              options={QUICK_FILTERS}
+              size='sm'
+              value={filters.bucket === null ? 'ALL' : QUICK_VALUES.has(filters.bucket) ? filters.bucket : null}
+              variant='chips'
+            />
+          )
+          : undefined}
+        loading={tab === 'balances' ? payables.refreshing || searching : payments.refreshing}
+        onClearAll={clearFilters}
+        // El conteo acompaña a los filtros activos; sin filtros lo da el pie de la tabla.
+        resultCount={!filtering || searching ? null
+          : tab === 'balances'
+            ? payables.loading || payables.errorMessage ? null : payables.total
+            : payments.loading || payments.errorMessage ? null : payments.total}
+        resultLabel={count => (tab === 'balances' ? (count === 1 ? 'proveedor' : 'proveedores') : (count === 1 ? 'pago' : 'pagos'))}
+        search={tab === 'balances'
+          ? (
+            <InputQuery
+              aria-label='Buscar proveedor por nombre, razón social o NIT'
+              autoComplete='off'
+              dataForm={{ search: filters.search }}
+              density='compact'
+              handleChange={event => updateFilters({ search: event.target.value, page: 1 })}
+              loading={searching}
+              name='payables-search'
+              onKeyDown={event => { if (event.key === 'Escape' && filters.search) {updateFilters({ search: '', page: 1 })} }}
+              placeholder='Buscar proveedor, razón social o NIT'
+            />
+          )
+          : undefined}
+        views={(
+          <SegmentedControl
+            ariaLabel='Secciones de cuentas por pagar'
+            className={styles.viewSwitch}
+            onChange={(value: Tab) => setTab(value)}
+            options={VIEWS}
+            value={tab}
+          />
+        )}
+      />
 
       {scope.id && tab === 'balances' && (
         <RelatedFilter
@@ -138,7 +211,6 @@ export const PayablesView = () => {
             items={payments.items}
             loading={payments.loading}
             networkError={payments.networkError}
-            onClearSupplier={clearSupplier}
             onOpen={setDetail}
             onPage={setPaymentsPage}
             onRetry={() => { void payments.refetch() }}
@@ -149,7 +221,7 @@ export const PayablesView = () => {
           />
         )}
 
-      <PayDialog initialSupplier={paying?.supplier ?? null} onClose={() => setPaying(null)} onUncertainOutcome={() => { void payments.refetch(); void payables.refetch() }} show={paying !== null} />
+      <PayDialog initialInvoiceId={paying?.invoiceId ?? null} initialSupplier={paying?.supplier ?? null} onClose={() => setPaying(null)} onUncertainOutcome={() => { void payments.refetch(); void payables.refetch() }} show={paying !== null} />
       <PaymentDetailDialog
         canApplyAdvance={canOperation('applySupplierAdvance')}
         canVoid={canOperation('voidSupplierPayment')}

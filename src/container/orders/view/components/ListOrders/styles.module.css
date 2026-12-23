@@ -15,3 +15,5 @@
 .actions button:hover { background: var(--color-neutral-gray-light); color: var(--color-text-black); }
 .actions button:disabled { cursor: progress; opacity: .5; }
 .code:focus-visible, .actions button:focus-visible { outline: 2px solid var(--color-secondary-blue); outline-offset: 2px; }
+.cards { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.cards > li { min-width: 0; }

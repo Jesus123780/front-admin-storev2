@@ -19,6 +19,12 @@
 
 .panel * { box-sizing: border-box; min-width: 0; }
 
+/* Concepto del resumen: ícono + texto + ayuda. width:auto evita el reset global de div/span al 100 %. */
+.term { display: inline-flex; align-items: center; gap: 0.375rem; width: auto; }
+.termIcon { display: inline-flex; flex: 0 0 auto; width: auto; color: var(--d-muted); opacity: 0.85; }
+.help { display: inline-flex; flex: 0 0 auto; width: auto; color: var(--d-muted); border-radius: 50%; opacity: 0.7; outline-offset: 2px; }
+.help:hover, .help:focus-visible { opacity: 1; color: var(--d-accent); }
+
 .header { display: grid; gap: 0.25rem; }
 .title { margin: 0; }
 .muted { margin: 0; color: var(--d-muted); line-height: 1.5; }

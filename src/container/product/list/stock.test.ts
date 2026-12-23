@@ -1,5 +1,5 @@
 import {
-  reservedOf, sellableOf, shortageOf, stockStatusOf
+  managesStock, reservedOf, sellableOf, shortageOf, stockStatusOf
 } from './stock'
 
 describe('stock del listado (tiempo real)', () => {
@@ -41,5 +41,26 @@ describe('stock del listado (tiempo real)', () => {
     expect(stockStatusOf({ stock: 25, availableStock: 25, maxStock: 25 }, 5)).toBe('AVAILABLE')
     expect(stockStatusOf({ stock: 99, availableStock: 99, maxStock: 0 }, 5)).toBe('AVAILABLE')
     expect(stockStatusOf({ stock: 99, availableStock: 99, maxStock: null }, 5)).toBe('AVAILABLE')
+  })
+})
+
+describe('managesStock (mismo criterio que el servidor)', () => {
+  it('solo false desactiva el control; null o ausente = gestionado; sin producto = false', () => {
+    expect(managesStock({ manageStock: false })).toBe(false)
+    expect(managesStock({ manageStock: true })).toBe(true)
+    expect(managesStock({ manageStock: null })).toBe(true)
+    expect(managesStock({})).toBe(true)
+    expect(managesStock(null)).toBe(false)
+    expect(managesStock(undefined)).toBe(false)
+  })
+})
+
+describe('lo apartado por daño no es un pedido', () => {
+  it('separa pedidos y apartadas', () => {
+    const { orderedOf, setAsideOf } = jest.requireActual<typeof import('./stock')>('./stock')
+    expect([orderedOf({ reservedStock: 5, blockedStock: 3 }), setAsideOf({ reservedStock: 5, blockedStock: 3 })]).toEqual([2, 3])
+    expect([orderedOf({ reservedStock: 5 }), setAsideOf({ reservedStock: 5 })]).toEqual([5, 0])
+    // La suscripción actualiza lo reservado antes que lo apartado: nunca queda negativo.
+    expect([orderedOf({ reservedStock: 1, blockedStock: 3 }), setAsideOf({ reservedStock: 1, blockedStock: 3 })]).toEqual([0, 1])
   })
 })

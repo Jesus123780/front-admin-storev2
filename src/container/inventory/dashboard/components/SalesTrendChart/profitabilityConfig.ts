@@ -13,9 +13,9 @@ export interface ProfitabilityColumn {
   numeric: boolean
 }
 
-export const PROFITABILITY_DIMENSIONS: ReadonlyArray<{ value: DashboardProfitabilityDimension, label: string, column: string }> = [
-  { value: 'PRODUCT', label: 'Por producto', column: 'Producto' },
-  { value: 'CATEGORY', label: 'Por categoría', column: 'Categoría' }
+export const PROFITABILITY_DIMENSIONS: ReadonlyArray<{ value: DashboardProfitabilityDimension, label: string, column: string, icon: string }> = [
+  { value: 'PRODUCT', label: 'Por producto', column: 'Producto', icon: 'IconBox' },
+  { value: 'CATEGORY', label: 'Por categoría', column: 'Categoría', icon: 'IconCategorie' }
 ]
 
 export const PROFITABILITY_ORDERS: ReadonlyArray<{ value: DashboardProfitabilityOrder, label: string }> = [
@@ -41,7 +41,7 @@ export const PROFITABILITY_HINTS = {
  * Los anchos `fr` se reparten sobre el ancho real del widget respetando `minWidth`.
  */
 export const profitabilityColumns = (nameLabel: string): ProfitabilityColumn[] => [
-  { id: 'name', label: nameLabel, width: '2.2fr', minWidth: 200, numeric: false },
+  { id: 'name', label: nameLabel, width: '2.4fr', minWidth: 240, numeric: false },
   { id: 'units', label: 'Unid.', hint: 'Unidades vendidas en el periodo.', width: '0.6fr', minWidth: 76, numeric: true },
   { id: 'revenue', label: 'Ingreso s/ imp.', hint: PROFITABILITY_HINTS.revenue, width: '1fr', minWidth: 156, numeric: true },
   { id: 'cost', label: 'Costo', hint: PROFITABILITY_HINTS.cost, width: '1fr', minWidth: 112, numeric: true },

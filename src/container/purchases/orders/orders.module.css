@@ -1,4 +1,5 @@
-.page {
+.page,
+.dialogs {
   --po-surface: var(--color-background-white, #fff);
   --po-text: var(--color-text-black, #24272c);
   --po-line: var(--color-neutral-gray, #e4e6ea);
@@ -7,6 +8,9 @@
   --po-soon: #2155a1;
   --po-late: #a73915;
   color: var(--po-text);
+}
+
+.page {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -15,7 +19,7 @@
   container: orders / inline-size;
 }
 
-:global(:root[data-theme='dark']) .page {
+:global(:root[data-theme='dark']) :is(.page, .dialogs) {
   --po-soon: #a4c6ff;
   --po-late: #ffba94;
 }
@@ -208,7 +212,7 @@
   border-color: color-mix(in srgb, currentColor 26%, var(--po-surface));
 }
 .action:disabled { opacity: 0.55; cursor: wait; }
-.page :is(button, a):focus-visible, .related :is(a, button):focus-visible {
+:is(.page, .dialogs) :is(button, a):focus-visible, .related :is(a, button):focus-visible {
   outline: 2px solid var(--color-secondary-blue, #236bfe) !important;
   outline-offset: 2px;
 }

@@ -1,10 +1,13 @@
 import { ApolloError } from '@apollo/client'
+import { act, renderHook } from '@testing-library/react'
 
-import { messageForClientCode, messageForTransportError } from './useClientActions'
+import { messageForClientCode, messageForTransportError, useClientActions } from './useClientActions'
+
+const mockCreate = jest.fn()
 
 jest.mock('npm-pkg-hook', () => ({
   CLIENT_STATE: { INACTIVE: 0, ACTIVE: 1, DELETED: -1 },
-  useCreateClient: () => [jest.fn(), { loading: false }],
+  useCreateClient: () => [(...args: unknown[]) => mockCreate(...args), { loading: false }],
   useDeleteClients: () => [jest.fn(), { loading: false }],
   useEditClient: () => [jest.fn(), { loading: false }],
   useSetClientStatus: () => [jest.fn(), { loading: false }]
@@ -34,5 +37,25 @@ describe('errores de transporte', () => {
     expect(messageForTransportError(sqlError)).not.toMatch(/SQLITE|ILIKE|syntax/)
     expect(messageForTransportError(new Error('Boom'))).toMatch(/Inténtalo de nuevo/)
     expect(messageForTransportError('x')).toMatch(/Inténtalo de nuevo/)
+  })
+})
+
+describe('alta de cliente', () => {
+  const values = { clientName: 'Ana', clientLastName: '', ClientAddress: '', clientNumber: '', ccClient: '', gender: 0 } as unknown as Parameters<ReturnType<typeof useClientActions>['create']>[0]
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+  const keys = () => mockCreate.mock.calls.map(([options]) => (options as { variables: { input: { createKey: string } } }).variables.input.createKey)
+
+  it('si se perdió la respuesta, el reintento usa la misma clave; tras una respuesta, la siguiente alta es otra', async () => {
+    const { result } = renderHook(() => useClientActions(jest.fn()))
+    // Sin conexión: Apollo resuelve sin datos (onError del hook) o rechaza.
+    mockCreate.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue({ data: { createClients: { success: true } } })
+    for (const ok of [false, false, true, true]) {
+      await act(async () => { expect((await result.current.create(values)).ok).toBe(ok) })
+    }
+    const [first, second, third, fourth] = keys()
+    expect(first).toMatch(UUID)
+    expect([second, third]).toEqual([first, first])
+    expect(fourth).toMatch(UUID)
+    expect(fourth).not.toBe(first)
   })
 })

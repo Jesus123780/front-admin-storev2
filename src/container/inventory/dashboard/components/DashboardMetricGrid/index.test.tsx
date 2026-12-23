@@ -14,9 +14,9 @@ import { DashboardMetricGrid } from './index'
 
 describe('DashboardMetricGrid (ACC-1)', () => {
   it('rotula lo cobrado como "Ventas (cobrado)" y muestra el ingreso sin impuestos aparte', () => {
-    render(<DashboardMetricGrid filter={{ preset: 'day' }} currency='COP' periodLabel=''/>)
+    render(<DashboardMetricGrid filter={{ preset: 'day' }} currency='COP'/>)
     expect(screen.getByText('Ventas (cobrado)')).toBeInTheDocument()
     expect(screen.queryByText('Ingreso neto')).not.toBeInTheDocument()
-    expect(screen.getByText('Ingresos sin impuestos').nextElementSibling?.textContent).toMatch(/832,41/)
+    expect(screen.getByText('Ingresos sin impuestos').closest('dt')?.nextElementSibling?.textContent).toMatch(/832,41/)
   })
 })

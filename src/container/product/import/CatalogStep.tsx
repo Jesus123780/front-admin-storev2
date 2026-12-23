@@ -4,9 +4,9 @@ import {
   type ProductImportJobPayload, type ProductImportNameCount, useCategoriesProduct, useProductImportMutations, useThirdParties, useThirdPartyMutations
 } from 'npm-pkg-hook'
 import {
- Button, Checkbox, Text 
+ Button, CheckboxCube, getGlobalStyle, InputHooks, SegmentedControl, Text 
 } from 'pkg-components'
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 
 import {
  type SupplierFormValues, toFlags, toInput 
@@ -21,20 +21,6 @@ import styles from './styles.module.css'
 type CategoryMode = 'create' | 'use' | 'rename'
 type SupplierMode = 'use' | 'create' | 'none'
 interface StoreCategory { carProId: string, pName: string }
-
-const Choices = <T extends string>({ legend, name, value, options, disabled, onChange }: {
-  legend: string, name: string, value: T, options: ReadonlyArray<{ value: T, label: string }>, disabled: boolean, onChange: (value: T) => void
-}) => (
-  <fieldset className={styles.choices}>
-    <legend className={styles.visuallyHidden}>{legend}</legend>
-    {options.map(option => (
-      <label className={styles.choice} key={option.value}>
-        <input checked={value === option.value} disabled={disabled} name={name} type='radio' onChange={() => onChange(option.value)} />
-        {option.label}
-      </label>
-    ))}
-  </fieldset>
-)
 
 const CategoryCard = ({ item, categories, disabled, onApply }: {
   item: ProductImportNameCount, categories: Option[], disabled: boolean, onApply: (mode: CategoryMode, value: string) => void
@@ -51,18 +37,27 @@ const CategoryCard = ({ item, categories, disabled, onApply }: {
         <Text weight='bold'>«{item.name}»</Text>
         <Text color='gray-dark' size='sm'>{productsText(item.rows)}</Text>
       </div>
-      <Choices
+      <SegmentedControl<CategoryMode>
+        ariaLabel={`Qué hacer con la categoría ${item.name}`}
         disabled={disabled}
-        legend={`Qué hacer con la categoría ${item.name}`}
-        name={`${id}-mode`}
-        options={[{ value: 'create', label: `Crear «${item.name}»` }, { value: 'use', label: 'Usar una existente' }, { value: 'rename', label: 'Corregir el nombre' }]}
+        options={[{ value: 'create', label: 'Crearla' }, { value: 'use', label: 'Usar una existente' }, { value: 'rename', label: 'Corregir el nombre' }]}
         value={mode}
+        variant='chips'
         onChange={setMode}
       />
       <div className={styles.fieldRow}>
         {mode === 'use' && <CompactSelect disabled={disabled} label={`Categoría existente para ${item.name}`} options={categories} placeholder='Elige una categoría' value={categoryId} onChange={setCategoryId} />}
         {mode === 'rename' && (
-          <input aria-label={`Nombre correcto de la categoría ${item.name}`} className={styles.textInput} disabled={disabled} maxLength={60} value={name} onChange={event => setName(event.target.value)} />
+          <InputHooks
+            aria-label={`Nombre correcto de la categoría ${item.name}`}
+            density='compact'
+            disabled={disabled}
+            maxLength={60}
+            name={`${id}-name`}
+            title='Nombre correcto'
+            value={name}
+            onChange={(event: { target: { value: string } }) => setName(event.target.value)}
+          />
         )}
         <div>
           <Button disabled={disabled || !ready} primary type='button' onClick={() => onApply(mode, mode === 'use' ? categoryId : renamed)}>
@@ -93,9 +88,9 @@ const SupplierCard = ({ item, suppliers, disabled, canCreate, onSearch, onApply 
         <Text weight='bold'>«{item.name}»</Text>
         <Text color='gray-dark' size='sm'>{productsText(item.rows)}</Text>
       </div>
-      <Choices disabled={disabled} legend={`Qué hacer con el proveedor ${item.name}`} name={`${id}-mode`} options={options} value={mode} onChange={setMode} />
+      <SegmentedControl<SupplierMode> ariaLabel={`Qué hacer con el proveedor ${item.name}`} disabled={disabled} options={options} value={mode} variant='chips' onChange={setMode} />
       {mode !== 'none' && (
-        <Checkbox checked={link} disabled={disabled} id={`${id}-link`} label='Agregar estos productos al catálogo del proveedor' onChange={() => setLink(current => !current)} />
+        <CheckboxCube checked={link} disabled={disabled} id={`${id}-link`} size='sm' label='Agregar estos productos al catálogo del proveedor' onChange={() => setLink(current => !current)} />
       )}
       <div className={styles.fieldRow}>
         {mode === 'use' && (
@@ -142,6 +137,10 @@ export const CatalogStep = ({ jobId, summary, canEdit, onBack, onNext }: WizardS
     // El patch masivo no escribe texto: el nombre se corrige fila por fila.
     if (mode === 'rename') {report(await mutations.patchProductImportRowsByFilter(jobId, filter, { category: value }), `Se cambió «${item.name}» por «${value}».`)}
   }
+  const createAllCategories = async () => {
+    if (!jobId) {return}
+    report(await mutations.bulkUpdateProductImportRows(jobId, { filter: { unresolvedCategory: true }, createCategory: true }), 'Las categorías nuevas se crearán al importar.')
+  }
   const linkSupplier = async (name: string, supplierId: string, link: boolean) =>
     jobId ? report(await mutations.bulkUpdateProductImportRows(jobId, { filter: { supplier: name }, supplierId, linkSupplier: link }), `«${name}» quedó asociado al proveedor.`) : false
   const applySupplier = async (item: ProductImportNameCount, mode: SupplierMode, supplierId: string, link: boolean) => {
@@ -153,6 +152,8 @@ export const CatalogStep = ({ jobId, summary, canEdit, onBack, onNext }: WizardS
       `${productsText(item.rows)} se importarán sin proveedor.`
     )
   }
+  // Referencia estable: el formulario se reinicia cuando cambia su estado.
+  const supplierDraft = useMemo(() => creating ? { mode: 'create' as const, name: creating.name } : null, [creating])
   const createSupplier = async (values: SupplierFormValues): Promise<boolean> => {
     if (!creating) {return false}
     const result = await thirdPartyMutations.createThirdParty(toInput(values), toFlags(values))
@@ -178,6 +179,9 @@ export const CatalogStep = ({ jobId, summary, canEdit, onBack, onNext }: WizardS
             <Text as='h4' weight='bold'>{categories.length === 1 ? '1 categoría por resolver' : `${categories.length} categorías por resolver`}</Text>
             <Text color='gray-dark' size='sm'>Estas categorías vienen en tu archivo y no existen en tu comercio. Lo que elijas se aplica a todos sus productos.</Text>
           </div>
+          {categories.length > 1 && canEdit && (
+            <div><Button disabled={disabled} primary type='button' onClick={() => { void createAllCategories() }}>Crear todas las categorías</Button></div>
+          )}
           <ul className={styles.cardList}>
             {categories.map(item => <CategoryCard categories={categoryOptions} disabled={disabled} item={item} key={item.name} onApply={(mode, value) => { void applyCategory(item, mode, value) }} />)}
           </ul>
@@ -209,11 +213,13 @@ export const CatalogStep = ({ jobId, summary, canEdit, onBack, onNext }: WizardS
       )}
 
       <SupplierDialog
-        state={creating ? { mode: 'create' } : null}
+        state={supplierDraft}
         submitting={mutations.saving || thirdPartyMutations.saving}
         onClose={() => setCreating(null)}
         onScheduleProfile={async () => false}
         onSubmit={values => createSupplier(values)}
+        // El asistente también corre dentro de un modal: sin esta capa el diálogo quedaría detrás.
+        zIndex={getGlobalStyle('--z-index-modal')}
       />
 
       <StepFooter

@@ -3,9 +3,20 @@ import { appOrigins, windowOpenDecision } from './externalNavigation'
 describe('windowOpenDecision', () => {
   const origins = appOrigins(['http://localhost:3123', 'http://192.168.1.20:3123/', null, undefined, '', 'not a url'])
 
-  it('keeps internal routes of the app inside an app window', () => {
-    expect(windowOpenDecision('http://localhost:3123/dashboard/commitments?table=1', origins)).toEqual({ action: 'allow' })
-    expect(windowOpenDecision('http://192.168.1.20:3123/terms', origins)).toEqual({ action: 'allow' })
+  it('internal routes navigate the same window: never a second window', () => {
+    expect(windowOpenDecision('http://localhost:3123/dashboard/commitments?table=1', origins))
+      .toEqual({ action: 'navigate', url: 'http://localhost:3123/dashboard/commitments?table=1' })
+    expect(windowOpenDecision('http://192.168.1.20:3123/terms', origins)).toEqual({ action: 'navigate', url: 'http://192.168.1.20:3123/terms' })
+  })
+
+  it('raw files served by the app open in the system viewer, not in the app window', () => {
+    expect(windowOpenDecision('http://localhost:3123/api/images/photo.webp', origins))
+      .toEqual({ action: 'external', url: 'http://localhost:3123/api/images/photo.webp' })
+  })
+
+  it('no decision opens an app window', () => {
+    const urls = ['http://localhost:3123/', 'http://localhost:3123/api/x', 'https://example.com/', 'about:blank', 'javascript:alert(1)']
+    expect(urls.map(url => windowOpenDecision(url, origins).action)).toEqual(['navigate', 'external', 'external', 'deny', 'deny'])
   })
 
   it('sends external https and http pages to the system browser', () => {

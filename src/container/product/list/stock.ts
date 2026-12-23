@@ -13,6 +13,8 @@ export interface StockSnapshot {
   stock?: number | null
   manageStock?: boolean | null
   reservedStock?: number | null
+  /** Parte de `reservedStock` apartada por daño o vencimiento. */
+  blockedStock?: number | null
   availableStock?: number | null
   shortageStock?: number | null
   maxStock?: number | null
@@ -27,6 +29,12 @@ const toCount = (value: unknown): number | null => {
 
 /** Unidades comprometidas en mesas (0 si el backend no las informa). */
 export const reservedOf = (product: StockSnapshot): number => Math.max(0, toCount(product.reservedStock) ?? 0)
+
+/** Unidades apartadas por daño o vencimiento: ninguna cuenta las espera. */
+export const setAsideOf = (product: StockSnapshot): number => Math.min(reservedOf(product), Math.max(0, toCount(product.blockedStock) ?? 0))
+
+/** Unidades que esperan las cuentas abiertas y los pedidos en espera. */
+export const orderedOf = (product: StockSnapshot): number => reservedOf(product) - setAsideOf(product)
 
 /** Unidades comprometidas por encima de lo físico (faltante). */
 export const shortageOf = (product: StockSnapshot): number => Math.max(0, toCount(product.shortageStock) ?? 0)
@@ -57,3 +65,10 @@ export const stockStatusOf = (product: StockSnapshot, min: number): StockStatus 
   if (max !== null && max > 0 && (toCount(product.stock) ?? 0) > max) {return 'OVERSTOCK'}
   return 'AVAILABLE'
 }
+
+/**
+ * El producto controla existencias: solo `false` lo desactiva (null/undefined = gestionado), mismo criterio que
+ * `stockStatusOf` y que el servidor (`isStockManaged`). Sin producto cargado aún, false.
+ */
+export const managesStock = (product: { manageStock?: boolean | null } | null | undefined): boolean =>
+  Boolean(product) && product?.manageStock !== false

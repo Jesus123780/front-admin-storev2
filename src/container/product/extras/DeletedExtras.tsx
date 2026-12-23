@@ -28,6 +28,17 @@ const DELETED_OPTIONS = gql`
     ExtProductFoodsOptionalDeleted(pId: $pId) { opSubExPid OptionalSubProName groupId groupName groupState updatedAt }
   }
 `
+// Grupos eliminados con las opciones que vuelven con él.
+const DELETED_GROUPS = gql`
+  query DeletedOptionGroups($pId: ID!) {
+    ExtProductFoodsOptionalAll(pId: $pId, deleted: true) { opExPid code OptionalProName updatedAt ExtProductFoodsSubOptionalAll { opSubExPid OptionalSubProName } }
+  }
+`
+const RESTORE_GROUP = gql`
+  mutation RestoreOptionGroup($code: ID, $state: Int) {
+    DeleteExtProductFoodsOptional(opExPid: $code, state: $state) { success message }
+  }
+`
 // Igual que con los extras: `state: 1` elimina la opción y cualquier otro valor la reactiva.
 const RESTORE_OPTION = gql`
   mutation RestoreOption($opSubExPid: ID, $state: Int) {
@@ -50,6 +61,14 @@ interface DeletedExtra {
   manageStock?: boolean | null
   stock?: number | null
   updatedAt?: string | null
+}
+
+interface DeletedGroup {
+  opExPid: string
+  code: string
+  OptionalProName?: string | null
+  updatedAt?: string | null
+  ExtProductFoodsSubOptionalAll?: Array<{ opSubExPid: string, OptionalSubProName?: string | null } | null> | null
 }
 
 interface DeletedOption {
@@ -93,12 +112,17 @@ export const DeletedExtras: React.FC<DeletedExtrasProps> = ({
   const { data: optionsData, refetch: refetchOptions } = useQuery<{ ExtProductFoodsOptionalDeleted: DeletedOption[] | null }>(DELETED_OPTIONS, {
     variables: { pId }, skip: !pId, fetchPolicy: 'network-only'
   })
+  const { data: groupsData, refetch: refetchGroups } = useQuery<{ ExtProductFoodsOptionalAll: Array<DeletedGroup | null> | null }>(DELETED_GROUPS, {
+    variables: { pId }, skip: !pId, fetchPolicy: 'no-cache'
+  })
+  const [restoreGroupMutation, { loading: restoringGroup }] = useMutation(RESTORE_GROUP)
   const [restore, { loading: restoringExtra }] = useMutation(RESTORE_EXTRA)
   const [restoreOptionMutation, { loading: restoringOption }] = useMutation(RESTORE_OPTION)
-  const loading = restoringExtra || restoringOption
+  const loading = restoringExtra || restoringOption || restoringGroup
   const extras = (data?.ExtProductFoodsDeleted ?? []).filter((extra): extra is DeletedExtra => extra !== null)
   const options = (optionsData?.ExtProductFoodsOptionalDeleted ?? []).filter((option): option is DeletedOption => option !== null)
-  const total = extras.length + options.length
+  const groups = (groupsData?.ExtProductFoodsOptionalAll ?? []).filter((group): group is DeletedGroup => group !== null)
+  const total = extras.length + options.length + groups.length
 
   useEffect(() => { if (defaultOpen) {setOpen(true)} }, [defaultOpen])
 
@@ -121,6 +145,23 @@ export const DeletedExtras: React.FC<DeletedExtrasProps> = ({
   }, [optionFound, highlightOptionId])
 
   if (total === 0) {return null}
+
+  const onRestoreGroup = async (group: DeletedGroup): Promise<void> => {
+    setMessage(null)
+    try {
+      const { data: result } = await restoreGroupMutation({ variables: { code: group.code, state: 0 } })
+      const response = result?.DeleteExtProductFoodsOptional as { success?: boolean, message?: string } | undefined
+      if (response?.success) {
+        setMessage(`«${group.OptionalProName ?? 'Grupo'}» restaurado`)
+        await Promise.all([refetchGroups(), refetchOptions()])
+        onRestored?.()
+      } else {
+        setMessage(response?.message ?? 'No se pudo restaurar el grupo')
+      }
+    } catch {
+      setMessage('No se pudo restaurar el grupo')
+    }
+  }
 
   const onRestoreOption = async (option: DeletedOption): Promise<void> => {
     setMessage(null)
@@ -183,6 +224,31 @@ export const DeletedExtras: React.FC<DeletedExtrasProps> = ({
               <Button type='button' disabled={loading} onClick={() => { void onRestore(extra as DeletedExtra) }}>Restaurar</Button>
             )}
           />}
+          {groups.length > 0 && (
+            <>
+              <Text as='span' size='sm' font='semibold'>Grupos de opciones eliminados</Text>
+              <div className={itemStyles.container}>
+                {groups.map(group => {
+                  const names = (group.ExtProductFoodsSubOptionalAll ?? []).map(option => option?.OptionalSubProName).filter(Boolean)
+
+                  return (
+                    <article key={group.opExPid} className={`${itemStyles.item} ${itemStyles.itemEditing}`}>
+                      <div className={itemStyles.info}>
+                        <div className={itemStyles.nameWrapper}>
+                          <h3 className={itemStyles.title}>{group.OptionalProName ?? 'Sin nombre'}</h3>
+                          <Text className={itemStyles.stockHint}>{names.length > 0 ? `Vuelve con: ${names.join(', ')}` : 'Sin opciones activas'}</Text>
+                          {group.updatedAt && <Text className={itemStyles.stockHint}>Eliminado el {formatDate(group.updatedAt)}</Text>}
+                        </div>
+                      </div>
+                      <div className={itemStyles.actions}>
+                        <Button aria-label={`Restaurar el grupo ${group.OptionalProName ?? ''}`} disabled={loading} type='button' onClick={() => { void onRestoreGroup(group) }}>Restaurar</Button>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            </>
+          )}
           {options.length > 0 && (
             <>
               <Text as='span' size='sm' font='semibold'>Opciones eliminadas</Text>
@@ -202,7 +268,7 @@ export const DeletedExtras: React.FC<DeletedExtrasProps> = ({
                         <div className={itemStyles.nameWrapper}>
                           <h3 className={itemStyles.title}>{option.OptionalSubProName}</h3>
                           <Text className={itemStyles.stockHint}>
-                            {noGroup ? 'Categoría: ya no existe' : `Categoría: ${option.groupName ?? 'Sin nombre'}${groupGone ? ' (también eliminada)' : ''}`}
+                            {noGroup ? 'Grupo: ya no existe' : `Grupo: ${option.groupName ?? 'Sin nombre'}${groupGone ? ' (también eliminado)' : ''}`}
                           </Text>
                           {option.updatedAt && (
                             <Text className={itemStyles.stockHint}>Eliminada el {formatDate(option.updatedAt)}</Text>
@@ -213,7 +279,7 @@ export const DeletedExtras: React.FC<DeletedExtrasProps> = ({
                         <Button
                           type='button'
                           disabled={loading || blocked}
-                          title={blocked ? 'Restaura primero la categoría de la opción' : undefined}
+                          title={blocked ? noGroup ? 'Su grupo ya no existe' : 'Restaura primero el grupo de la opción' : undefined}
                           onClick={() => { void onRestoreOption(option) }}
                         >
                           Restaurar

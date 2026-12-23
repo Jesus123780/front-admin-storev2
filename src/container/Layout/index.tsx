@@ -81,9 +81,10 @@ import { MerchantLevelHeader } from '../rewards/MerchantLevelHeader'
 import { RewardsCelebrationHost } from '../rewards/RewardsCelebrationHost'
 import { SetupRedirect } from '../setup/SetupRedirect'
 import { clearSetupRedirectFlags } from '../setup/steps'
-import { AccessGuard, START_PAGE_FLAG } from './AccessGuard'
+import { AccessGuard } from './AccessGuard'
 import { AccessSync } from './AccessSync'
 import { buildAsideBadges } from './asideBadges'
+import EmployeeSignInListener from './EmployeeSignInListener'
 import { Footer } from './Footer/index'
 import { heights, widths } from './helpers'
 import {
@@ -291,7 +292,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
         // Context exposes a toggle, so only invoke it
         // when the effective theme actually needs to change.
         if (effectiveTheme !== currentTheme) {
-          toggleTheme()
+          toggleTheme?.()
         }
 
         sendNotification({
@@ -462,7 +463,6 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   const logout = useSessionLogout()
   // The next sign-in (maybe another employee) must apply its own start page.
   const onClickLogout = useCallback(async (params?: Parameters<typeof logout>[0]) => {
-    try { window.sessionStorage.removeItem(START_PAGE_FLAG) } catch { /* storage unavailable */ }
     try { clearSetupRedirectFlags(window.sessionStorage) } catch { /* storage unavailable */ }
     await logout(params)
   }, [logout])
@@ -593,7 +593,8 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
       statusTypes
     }
   ] = useManageNewOrder({
-    client,
+    // pkg-hook enlazado resuelve su propia copia de Apollo: misma versión, tipos nominalmente distintos.
+    client: client as unknown as Parameters<typeof useManageNewOrder>[0]['client'],
     idStore: canSeeOrders ? idStore : '',
     setCountOrders,
     setIsOpenOrder,
@@ -1085,7 +1086,6 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           connected={connected}
           isMobile={isTablet}
           loading={false}
-          loadingDeliveryTime={loadingDeliveryTime}
           logicalVersion={logicalVersion}
           modules={modulesOrder}
           can={asideActions}
@@ -1096,7 +1096,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           onDragEnd={onDragEnd}
           salesOpen={salesOpen}
           setCollapsed={setCollapsed}
-          setSalesOpen={setSalesOpen}
+          setSalesOpen={(next: React.SetStateAction<boolean>) => { setSalesOpen(typeof next === 'function' ? next(salesOpen) : next) }}
           setShowComponentModal={setShowComponentModal}
           version={version}
           user={dataUser}
@@ -1122,7 +1122,8 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           {idStore && <SetupRedirect idStore={idStore} />}
           <UserPreferencesSync />
           {idStore && <WhatsAppMessageListener idStore={idStore} />}
-          {idStore && <RewardsCelebrationHost storeId={idStore} paused={salesOpen} />}
+          {idStore && <EmployeeSignInListener idStore={idStore} />}
+          {idStore && <RewardsCelebrationHost storeId={idStore} paused={salesOpen || searchParams.has('upload_product_file')} />}
           <BreadcrumbProvider>
             <PageBreadcrumbs modules={modulesOrder} />
             <StoreMembershipCheck idStore={idStore}>

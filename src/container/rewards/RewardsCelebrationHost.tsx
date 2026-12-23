@@ -17,7 +17,7 @@ const parse = (n: RewardsNotification): Payload => { try { return JSON.parse(n.p
 /**
  * Shows pending achievement/level celebrations once per store. Dedup is persistent: the server
  * stops listing a notification after it is acknowledged, from this or any other device.
- * Paused while a sale is being created so it never interrupts checkout.
+ * Paused while a sale is being created or products are being imported, so it never covers that work.
  */
 export function RewardsCelebrationHost({ storeId, paused }: { storeId: string; paused: boolean }) {
   const access = useRewardFeatureAccess(storeId, true, 30_000)

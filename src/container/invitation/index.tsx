@@ -7,7 +7,9 @@ import {
 import {
  Button, InputHooks, Loading
 } from 'pkg-components'
-import { type FormEvent, useState } from 'react'
+import {
+ type FormEvent, useEffect, useState
+} from 'react'
 
 import { AuthBackButton } from '@/components/AuthBackButton'
 import { SecurityNote } from '@/components/SecurityNote'
@@ -22,11 +24,47 @@ import styles from './styles.module.css'
 const formatDate = (value?: string | null): string =>
   getDateFormatter().formatLongDate(value, { time: true })
 
-const MESSAGES: Record<string, { title: string, body: string }> = {
-  ACCEPTED: { title: 'Invitación ya utilizada', body: 'Tu acceso ya está activo. Inicia sesión para entrar al comercio.' },
-  EXPIRED: { title: 'La invitación venció', body: 'Pide al comercio que te envíe una nueva invitación.' },
-  INVALID: { title: 'Invitación no válida', body: 'El enlace no es válido o fue revocado. Pide una nueva invitación.' }
+interface BlockedMessage {
+  title: string
+  /** Qué ocurrió y por qué no se puede continuar. */
+  body: string
+  /** Qué puede hacer ahora la persona. */
+  next: string
 }
+
+export const MESSAGES: Record<'ACCEPTED' | 'EXPIRED' | 'INVALID' | 'UNREACHABLE', BlockedMessage> = {
+  ACCEPTED: {
+    title: 'Esta invitación ya se usó',
+    body: 'Tu acceso al comercio ya está activo; el enlace solo sirve una vez.',
+    next: 'Inicia sesión con tu cuenta para entrar.'
+  },
+  EXPIRED: {
+    title: 'Esta invitación venció',
+    body: 'Por seguridad, las invitaciones tienen fecha límite y esta ya pasó.',
+    next: 'Pide al administrador del comercio que te reenvíe la invitación.'
+  },
+  INVALID: {
+    title: 'Este enlace no es válido',
+    body: 'El enlace está incompleto, se modificó o la invitación fue cancelada.',
+    next: 'Pide al administrador del comercio una nueva invitación.'
+  },
+  UNREACHABLE: {
+    title: 'No pudimos revisar la invitación',
+    body: 'No hay conexión con el servidor del comercio en este momento.',
+    next: 'Revisa la conexión e inténtalo de nuevo. Tu invitación no se ha perdido.'
+  }
+}
+
+/** Sin respuesta del servidor (red caída), a diferencia de un rechazo de la invitación. */
+const isUnreachable = (cause: unknown): boolean => {
+  if (!cause) {return false}
+  const graphQLErrors = (cause as { graphQLErrors?: unknown[] }).graphQLErrors
+  return !Array.isArray(graphQLErrors) || graphQLErrors.length === 0
+}
+
+/** Cookie legible de la sesión del POS (las de autenticación son HttpOnly). */
+const hasStoreSession = (): boolean =>
+  typeof document !== 'undefined' && /(?:^|;\s*)merchant=[^;]+/.test(document.cookie)
 
 const errorText = (cause: unknown): string =>
   (cause as { graphQLErrors?: Array<{ message?: string }> })?.graphQLErrors?.[0]?.message ??
@@ -42,18 +80,33 @@ const errorText = (cause: unknown): string =>
  *    (e.g. accounts created with Google).
  */
 export const Invitation = ({ token }: { token: string }) => {
-  const { preview, loading, error } = useInvitationPreview(token)
+  const { preview, loading, error, refetch } = useInvitationPreview(token)
   const { accept, loading: accepting } = useAcceptInvitation()
   const [handleSession] = useSetSession()
+  // Tras montar: la cookie no existe en el render del servidor.
+  const [signedIn, setSignedIn] = useState(false)
+  useEffect(() => { setSignedIn(hasStoreSession()) }, [])
 
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
   const [signingIn, setSigningIn] = useState(false)
+  // El preview es network-only sin notifyOnNetworkStatusChange: `loading` no
+  // vuelve a true al reintentar, así que el reintento lleva su propio estado.
+  const [retrying, setRetrying] = useState(false)
 
   const busy = accepting || signingIn
   const here = `/invitation/${encodeURIComponent(token)}`
+
+  const retry = () => {
+    if (retrying) {return}
+    setRetrying(true)
+    // Si la red sigue caída el rechazo se absorbe: el estado UNREACHABLE se mantiene.
+    refetch()
+      .catch(() => undefined)
+      .finally(() => { setRetrying(false) })
+  }
 
   /** Opens the inviting store right after accepting. */
   const enterStore = async (idStore: string) => {
@@ -119,19 +172,41 @@ export const Invitation = ({ token }: { token: string }) => {
     )
   }
 
-  const blocked = !preview || error ? MESSAGES.INVALID : MESSAGES[preview.status]
+  const unreachable = isUnreachable(error)
+  const blocked: BlockedMessage | undefined = unreachable
+    ? MESSAGES.UNREACHABLE
+    : !preview || error
+      ? MESSAGES.INVALID
+      : MESSAGES[preview.status as keyof typeof MESSAGES]
 
   if (blocked || !preview) {
     const message = blocked ?? MESSAGES.INVALID
     return (
       <main className={styles.page}>
-        <section className={styles.card} role='alert'>
-          <AuthBackButton />
-          <header className={styles.header}>
-            <h1>{message.title}</h1>
+        <section aria-labelledby='invitation-blocked-title' className={styles.card}>
+          <AuthBackButton fallbackHref={signedIn ? '/dashboard' : '/login'} />
+          <header className={styles.header} role='alert'>
+            <h1 id='invitation-blocked-title'>{message.title}</h1>
             <p className={styles.muted}>{message.body}</p>
           </header>
-          <Link className={styles.link} href='/login'>Ir a iniciar sesión</Link>
+          <p className={styles.next}>{message.next}</p>
+          <div className={styles.form}>
+            {unreachable && (
+              <Button
+                disabled={retrying}
+                loading={retrying}
+                primary
+                type='button'
+                width='100%'
+                onClick={retry}
+              >
+                {retrying ? 'Revisando…' : 'Intentar de nuevo'}
+              </Button>
+            )}
+            {signedIn
+              ? <Link className={unreachable ? styles.link : styles.primary_link} href='/dashboard'>Ir al inicio</Link>
+              : <Link className={unreachable ? styles.link : styles.primary_link} href='/login'>Ir a iniciar sesión</Link>}
+          </div>
         </section>
       </main>
     )

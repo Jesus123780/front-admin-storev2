@@ -16,17 +16,21 @@ import { useExtraImages } from './useExtraImages'
 /**
  * Component to render extra products and their options.
  * @param {Object} props - Props for the component.
- * @param {Object} props.propsExtra - Props for the component.
- * @param {Array} props.dataExtra - Data for extra products.
- * @param {Array} props.dataOptional - Data for optional products.
- * @param {boolean} props.disabled - Flag to indicate if the component is disabled.
- * @param {boolean} props.editing - Flag to indicate if the component is in editing mode.
- * @param {any} props.modal - State for the modal.
- * @param {any} props.pId - Product ID.
- * @param {Function} props.setModal - Function to set the modal state.
- * @param {Function} props.handleAddOptional - Function.
- * @param {Function} props.handleIncrementExtra - Function.
- * @param {Function} props.handleDecrementExtra - Function.
+ * @param {Record<string, unknown>} [props.propsExtra] - Props for the component.
+ * @param {Array<Object>} [props.dataExtra] - Data for extra products.
+ * @param {Array<Object>} [props.dataOptional] - Data for optional products.
+ * @param {boolean} [props.disabled] - Flag to indicate if the component is disabled.
+ * @param {boolean} [props.editing] - Flag to indicate if the component is in editing mode.
+ * @param {boolean} [props.modal] - State for the modal.
+ * @param {string | number | null} [props.pId] - Product ID.
+ * @param {string | null} [props.highlightExPid] - Extra to highlight.
+ * @param {string | null} [props.highlightSubOptionalId] - Option to highlight.
+ * @param {() => void} [props.setModal] - Function to set the modal state.
+ * @param {Function} [props.handleAddOptional] - Function.
+ * @param {Function} [props.handleIncrementExtra] - Function.
+ * @param {Function} [props.handleDecrementExtra] - Function.
+ * @param {Function} [props.handleSetExtraQuantity] - Function.
+ * @param {Function} [props.handleRemoveExtra] - Function.
  */
 export const ExtrasProductsItems = ({
   dataOptional = [],

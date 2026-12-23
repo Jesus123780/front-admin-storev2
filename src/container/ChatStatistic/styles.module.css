@@ -1,5 +1,8 @@
 .wrapper {
+  font-variant-numeric: tabular-nums;
   margin: var(--spacing-4xl, 3rem) 0 0;
   min-width: 0;
   width: 100%;
 }
+
+:where([data-dashboard-widget]) .wrapper { margin: 0; }

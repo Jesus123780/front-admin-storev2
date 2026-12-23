@@ -14,19 +14,23 @@ import {
   useProductImports
 } from 'npm-pkg-hook'
 import {
-  Button, Checkbox, formatNumber, StatusTag, Text
+  AlertInfo, Button, CheckboxCube, formatNumber, StatusTag, Text
 } from 'pkg-components'
+import Link from 'next/link'
 import {
   type ReactNode, useContext, useEffect, useId, useRef, useState
 } from 'react'
 
 import { Context } from '../../../context/Context'
+import { productPagesFreshness } from '../list/pageCache'
 import {
   EmptyState, JOB_STATUS, Money, NOT_COMPUTABLE, PAGE_SIZE, Pager, percentText, productsText, rowsText, StepFooter
 } from './shared'
 import type { WizardStepProps } from './steps'
 import styles from './styles.module.css'
 
+/** Catálogo completo de productos. */
+const PRODUCTS_HREF = '/products/view?all=true'
 const FAILED_FILTER: ProductImportRowFilter = { state: 'FAILED' }
 const STATUS_TEXT: Readonly<Record<ProductImportStatus, string>> = {
   PENDING: 'Sin confirmar',
@@ -88,7 +92,7 @@ export const ImportHistory = ({ onOpen }: { onOpen: (job: ProductImportJob) => v
                       </td>
                       <td>
                         <div className={styles.inline}>
-                          <Button title={`Abrir la importación de ${job.fileName}`} type='button' onClick={() => onOpen(job)}>{finished ? 'Ver reporte' : 'Abrir'}</Button>
+                          <Button title={`${finished ? 'Ver reporte' : 'Abrir'}: ${job.fileName}`} type='button' onClick={() => onOpen(job)}>{finished ? 'Ver reporte' : 'Abrir'}</Button>
                           {finished && job.status !== 'CANCELLED' && (
                             <Button disabled={files.downloading !== null} title={`Descargar el reporte de ${job.fileName}`} type='button' onClick={() => { void files.downloadReport(job.id) }}>Descargar</Button>
                           )}
@@ -136,6 +140,8 @@ export const ProcessStep = ({ jobId, job, summary, canEdit, blockedRows, onBack,
     if (running) { wasRunning.current = true; return }
     if (!finished || !wasRunning.current) {return}
     wasRunning.current = false
+    // Las páginas del catálogo en caché son anteriores a la importación.
+    productPagesFreshness.invalidateAll()
     sendNotification({
       title: 'Importar productos',
       description: `${STATUS_TEXT[status]} ${formatNumber(processed)} de ${formatNumber(total)} registros procesados${failedCount > 0 ? `, ${formatNumber(failedCount)} con error` : ''}.`,
@@ -179,7 +185,7 @@ export const ProcessStep = ({ jobId, job, summary, canEdit, blockedRows, onBack,
               <Metric label='Unidades que entran'>{formatNumber(summary.unitsIn)}</Metric>
               <Metric label='Compras a registrar'>{formatNumber(summary.purchases)}</Metric>
               <Metric label='Inversión total'><Money value={summary.investment} /></Metric>
-              <Metric label='Con advertencias'>{formatNumber(summary.warningRows)}</Metric>
+              <Metric label='Con avisos'>{formatNumber(summary.warningRows)}</Metric>
               <Metric label='Con errores pendientes'>{blockedRows === null ? '…' : formatNumber(blocked)}</Metric>
             </dl>
           )
@@ -187,10 +193,10 @@ export const ProcessStep = ({ jobId, job, summary, canEdit, blockedRows, onBack,
         {blocked > 0 && (
           <div className={styles.blocker}>
             <Text>Quedan {rowsText(blocked)} con errores. Puedes volver a corregirlas o importar solo lo que está completo.</Text>
-            <Checkbox checked={onlyValid} disabled={!canEdit} id={`${checkId}-valid`} label='Importar solo los productos válidos' onChange={() => setOnlyValid(value => !value)} />
+            <CheckboxCube checked={onlyValid} disabled={!canEdit} size='sm' id={`${checkId}-valid`} label='Importar solo los productos válidos' onChange={() => setOnlyValid(value => !value)} />
           </div>
         )}
-        <Checkbox checked={reviewed} disabled={!canEdit} id={`${checkId}-reviewed`} label='Confirmo que revisé la información' onChange={() => setReviewed(value => !value)} />
+        <CheckboxCube checked={reviewed} disabled={!canEdit} size='sm' id={`${checkId}-reviewed`} label='Confirmo que revisé la información' onChange={() => setReviewed(value => !value)} />
         <Text color='gray-dark' size='sm'>Al importar, los productos se guardan en tu catálogo y se registran las existencias y compras indicadas. Hasta ese momento puedes volver a cualquier paso.</Text>
         {alert}
         <StepFooter
@@ -214,17 +220,22 @@ export const ProcessStep = ({ jobId, job, summary, canEdit, blockedRows, onBack,
           <StatusTag label={JOB_STATUS[status].label} size='sm' tone={JOB_STATUS[status].tone} />
           <Text aria-live='polite' role='status'>{formatNumber(processed)} de {formatNumber(total)} registros procesados</Text>
         </div>
-        <Text aria-live='polite' color='gray-dark' role='status' size='sm'>{STATUS_TEXT[status]}{current?.error ? ` ${current.error}` : ''}</Text>
+        <Text aria-live='polite' color='gray-dark' role='status' size='sm'>{running && tracking.disconnected ? 'En pausa: sin conexión.' : STATUS_TEXT[status]}{current?.error ? ` ${current.error}` : ''}</Text>
       </div>
 
+      {running && tracking.disconnected && (
+        <AlertInfo message='La importación continuará al volver la conexión. Lo que ya se guardó no se pierde ni se repite.' role='alert' size='sm' title='Sin conexión con el servidor' type='warning' />
+      )}
       {running && (
         <>
-          <div className={styles.notice}>
-            <Text size='sm'>
-              Puedes seguir usando el sistema mientras termina; te avisaremos al finalizar.
-              {isElectron ? ' Si cierras la aplicación, la importación se pausa y continúa cuando la abras de nuevo.' : ''}
-            </Text>
-          </div>
+          {!tracking.disconnected && (
+            <div className={styles.notice}>
+              <Text size='sm'>
+                Puedes seguir usando el sistema mientras termina; te avisaremos al finalizar.
+                {isElectron ? ' Si cierras la aplicación, la importación se pausa y continúa cuando la abras de nuevo.' : ''}
+              </Text>
+            </div>
+          )}
           {canEdit && (
             <div className={styles.inline}>
               {confirmCancel
@@ -257,7 +268,7 @@ export const ProcessStep = ({ jobId, job, summary, canEdit, blockedRows, onBack,
                   <Metric label='Valor del inventario'><Money value={report.inventoryValue} /></Metric>
                   <Metric label='Valor potencial de venta'><Money value={report.potentialSale} /></Metric>
                   <Metric label='Utilidad bruta potencial'>{report.potentialProfit === null ? NOT_COMPUTABLE : <Money value={report.potentialProfit} />}</Metric>
-                  <Metric label='Margen bruto ponderado'>{report.weightedMarginPercent === null ? NOT_COMPUTABLE : percentText(report.weightedMarginPercent)}</Metric>
+                  <Metric label='Ganancia promedio'>{report.weightedMarginPercent === null ? NOT_COMPUTABLE : percentText(report.weightedMarginPercent)}</Metric>
                   <Metric label='Productos con pérdida'>{formatNumber(report.lossRows)}</Metric>
                   <Metric label='Movimientos de inventario'>{formatNumber(report.stockMovements)}</Metric>
                   <Metric label='Compras registradas'>{formatNumber(report.purchasesRegistered)}</Metric>
@@ -315,7 +326,10 @@ export const ProcessStep = ({ jobId, job, summary, canEdit, blockedRows, onBack,
               {failedCount > 0 && <Button disabled={files.downloading !== null} type='button' onClick={() => { void files.downloadFailedRows(jobId) }}>Descargar productos fallidos</Button>}
               {failedCount > 0 && canEdit && status !== 'CANCELLED' && <Button disabled={mutations.saving} type='button' onClick={() => { void run('retry') }}>Reintentar fallidos</Button>}
             </div>
-            <Button primary type='button' onClick={onRestart}>Nueva importación</Button>
+            <div className={styles.inline}>
+              <Button type='button' onClick={onRestart}>Nueva importación</Button>
+              <Link className={styles.primaryLink} href={PRODUCTS_HREF}>Ver mis productos</Link>
+            </div>
           </div>
         </>
       )}

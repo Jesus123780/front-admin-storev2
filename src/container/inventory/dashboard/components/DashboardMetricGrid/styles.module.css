@@ -1,4 +1,33 @@
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--spacing-xl, 1.25rem); width: 100%; min-width: 0; align-items: stretch; }
-.grid > * { min-width: 0; }
-.errorSpan { grid-column: 1 / -1; }
-@media (max-width: 560px) { .grid { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-lg, 1rem); } }
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1.1fr) minmax(0, .82fr);
+  grid-template-areas: 'revenue orders products' 'revenue orders customers';
+  grid-template-rows: 1fr 1fr;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  align-items: stretch;
+}
+
+.grid > section:nth-child(1) { grid-area: revenue; }
+.grid > section:nth-child(2) { grid-area: orders; }
+.grid > section:nth-child(3) { grid-area: products; }
+.grid > section:nth-child(4) { grid-area: customers; }
+.errorSpan { grid-column: 1 / -1; grid-row: 1 / -1; }
+
+@container (width < 1060px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: 'revenue orders' 'products customers';
+    grid-template-rows: auto auto;
+  }
+}
+
+@container (width < 660px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'revenue' 'orders' 'products' 'customers';
+    grid-template-rows: auto;
+    gap: 12px;
+  }
+}

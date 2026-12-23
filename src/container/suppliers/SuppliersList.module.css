@@ -43,7 +43,8 @@ header.heading {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.heading > div:last-child:not(:has(nav)) { margin-left: auto; }
+/* El reset global da width: 100 % a los div: sin width: auto las acciones dejaban el título en 0 px. */
+.heading > div:last-child:not(:has(nav)) { margin-left: auto; width: auto; }
 .heading button {
   height: 40px;
   font-size: 14px;
@@ -70,7 +71,8 @@ header.heading {
 
 .page :is(button, select), .confirm button { cursor: pointer; }
 .page :is(button, select):focus-visible,
-.heading button:focus-visible {
+.heading button:focus-visible,
+.confirm button:focus-visible {
   outline: 2px solid var(--color-secondary-blue, #2463da) !important;
   outline-offset: -2px;
 }
@@ -380,4 +382,11 @@ header.heading {
 }
 @media (prefers-reduced-motion: reduce) {
   .page * { transition: none !important; }
+}
+
+/* En móvil se ocultan solo las migas de pan: el título y las acciones siguen visibles. */
+@media (max-width: 640px) {
+  .heading nav {
+    display: none;
+  }
 }

@@ -28,9 +28,11 @@
 .panelNumber { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 40px; padding: 0 6px; box-sizing: border-box; font-size: 1rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--color-text-black, #1a1a1a); background: var(--color-neutral-gray-white, #fafafa); border: 1px solid var(--pi-border); border-radius: 10px; }
 .panelHeading { flex-wrap: nowrap; position: relative; }
 .panelTitle { font-size: 1.125rem; line-height: 1.3; }
-.footer { padding-top: var(--spacing-md, 12px); border-top: 1px solid var(--pi-border); }
+/* Fijo al final del asistente: «Continuar» siempre a la vista. */
+.footer { position: sticky; bottom: 0; z-index: 20; padding: var(--spacing-md, 12px) 0 4px; background: var(--color-base-white, #fff); border-top: 1px solid var(--pi-border); }
 /* Atrás a la izquierda y la acción principal a la derecha, en una sola fila. */
 .footer > .inline { flex-wrap: nowrap; margin-inline-start: auto; width: auto; }
+.footer > .inline:first-child:not(:last-child) { margin-inline-start: 0; }
 .footer > * { width: auto; }
 .footer .hint:empty { display: none; }
 .hint { color: var(--pi-muted); font-size: .875rem; }
@@ -93,7 +95,7 @@
 .progressBar {
   height: 100%;
   border-radius: inherit;
-  background: var(--color-primary-red, #d92d20);
+  background: var(--color-feedback-success-dark, #15803d);
   transition: width .2s ease;
 }
 
@@ -137,7 +139,7 @@
 .table tbody tr:last-child td { border-bottom: 0; }
 .table tbody tr:focus-within { background: var(--color-neutral-gray-white, #fafafa); }
 .rowSkipped { opacity: .6; }
-.numeric { text-align: end; font-variant-numeric: tabular-nums; }
+.numeric, .table .numeric { text-align: end; font-variant-numeric: tabular-nums; }
 .sample { color: var(--pi-muted); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mappingSelect { min-width: 220px; --ns-height: 44px; }
 .decision { display: flex; flex-direction: column; gap: 6px; min-width: 230px; --ns-height: 40px; }
@@ -239,13 +241,9 @@
 .stepLocked { opacity: .55; }
 .miniTrack { height: 4px; margin-top: 4px; }
 
-.sectionCard { display: flex; flex-direction: column; gap: var(--spacing-sm, 8px); padding: var(--spacing-md, 12px) var(--spacing-lg, 16px); border: 1px solid var(--pi-border); border-radius: var(--pi-radius); min-width: 0; }
-.choices { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; border: 0; }
-.choice { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.fieldRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--spacing-md, 12px); }
+.sectionCard { display: flex; flex-direction: column; gap: var(--spacing-md, 12px); padding: var(--spacing-md, 12px) var(--spacing-lg, 16px); border: 1px solid var(--pi-border); border-radius: var(--pi-radius); min-width: 0; }
+.fieldRow { --ns-height: 44px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--spacing-md, 12px); }
 .fieldRow > * { flex: 1 1 200px; min-width: 0; max-width: 360px; }
-.textInput { height: 40px; padding: 0 10px; font: inherit; border: 1px solid var(--color-neutral-gray, #d6d6d6); border-radius: 6px; box-sizing: border-box; min-width: 0; }
-.textInput:focus-visible { outline: 2px solid var(--color-secondary-blue, #2563eb); outline-offset: 1px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { padding: 6px 12px; font: inherit; font-size: .875rem; color: inherit; background: var(--color-base-white, #fff); border: 1px solid var(--pi-border); border-radius: 999px; cursor: pointer; }
 .chip[aria-pressed='true'] { border-color: var(--color-primary-red, #d92d20); box-shadow: inset 0 0 0 1px var(--color-primary-red, #d92d20); }
@@ -279,3 +277,7 @@
 .cardList, .plainList { margin: 0; padding: 0; list-style: none; }
 .cardList { display: flex; flex-direction: column; gap: var(--spacing-md, 12px); }
 .miniTrack, .miniTrack > span { display: block; }
+.panelTitle:focus { outline: none; }
+.panelTitle:focus-visible { outline: 2px solid var(--color-secondary-blue, #2563eb); outline-offset: 4px; border-radius: 4px; }
+.primaryLink { display: inline-flex; align-items: center; padding: 10px 20px; border-radius: 2.1875rem; background: var(--color-primary-red); color: var(--color-text-white, #fff); font-size: 1rem; line-height: 1.25; text-decoration: none; }
+.primaryLink:focus-visible { outline: 2px solid var(--color-secondary-blue, #2563eb); outline-offset: 2px; }

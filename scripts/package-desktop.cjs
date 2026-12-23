@@ -8,13 +8,17 @@
  *   npm run package:desktop -- --skip-backend   # reutiliza el binario ya copiado en ./front-back-server
  *   npm run package:desktop -- --publish        # publica en GitHub Releases (lo usa release:win)
  *   npm run package:desktop -- --only-whatsapp  # solo prepara dist/whatsapp-service (lo usa CI)
+ *   npm run package:desktop -- --win-zip        # macOS: además, zip de PRUEBA para Windows x64 (sin instalador)
+ *   npm run package:desktop -- --win-zip-only   # macOS: solo el zip de prueba para Windows x64
  *
  * El microservicio de WhatsApp (dist/whatsapp-service) se reconstruye SIEMPRE
  * desde ../ms-whatsapp-notifications: nunca se publica un staging anterior.
  *
  * Construye para el sistema y la arquitectura de la máquina donde se ejecuta:
  * el backend usa sqlite3 (nativo), así que el binario de Windows se genera en
- * Windows y el de macOS en un Mac de la misma arquitectura (no hay compilación cruzada).
+ * Windows y el de macOS en un Mac de la misma arquitectura. Única excepción: --win-zip arma en macOS un zip
+ * de PRUEBA para Windows con binarios nativos precompilados win32-x64, verificados por cabecera PE
+ * (scripts/desktop-cross/windows-zip.cjs). El instalador NSIS que se distribuye se genera en Windows o CI.
  *
  * Repo del backend: ../front-back-server (o POS_BACKEND_REPO).
  */
@@ -33,6 +37,8 @@ const dirOnly = args.has('--dir')
 const skipBackend = args.has('--skip-backend')
 const publish = args.has('--publish')
 const onlyWhatsapp = args.has('--only-whatsapp')
+const winZipOnly = args.has('--win-zip-only')
+const winZip = winZipOnly || args.has('--win-zip')
 
 const platform = process.platform
 const arch = process.arch
@@ -63,6 +69,8 @@ const fail = (message) => {
 }
 
 if (publish && dirOnly) {fail('--publish no es compatible con --dir.')}
+if (winZip && platform !== 'darwin') {fail('--win-zip es para macOS; en Windows usa npm run package:desktop (instalador NSIS nativo).')}
+if (winZip && (publish || onlyWhatsapp)) {fail('--win-zip es un build de prueba: no se combina con --publish ni --only-whatsapp.')}
 if (!target) {fail(`Plataforma no soportada: ${platform}/${arch}. Ejecuta el comando en macOS (arm64/x64) o Windows x64.`)}
 
 const run = (title, command, commandArgs, cwd = root, env = {}) => {
@@ -79,7 +87,8 @@ const run = (title, command, commandArgs, cwd = root, env = {}) => {
 
 console.log(`Empaquetando para ${target.name}${dirOnly ? ' (solo carpeta)' : ''}`)
 
-if (!skipBackend && !onlyWhatsapp) {
+const buildNativeBackend = !skipBackend && !onlyWhatsapp && !winZipOnly
+if (buildNativeBackend) {
   if (!fs.existsSync(path.join(backendRepo, 'package.json'))) {
     fail(`No se encontró el backend en ${backendRepo}. Clónalo junto a este repo o define POS_BACKEND_REPO.`)
   }
@@ -92,11 +101,9 @@ if (!skipBackend && !onlyWhatsapp) {
 }
 
 const binaryPath = path.join(root, 'front-back-server', target.binary)
-if (!onlyWhatsapp && !fs.existsSync(binaryPath)) {fail(`Falta el backend empaquetado: ${path.relative(root, binaryPath)}`)}
+if (!onlyWhatsapp && !winZipOnly && !fs.existsSync(binaryPath)) {fail(`Falta el backend empaquetado: ${path.relative(root, binaryPath)}`)}
 
-const packageWhatsapp = () => {
-  const npmCli = process.env.npm_execpath
-  if (!npmCli) {fail('Ejecuta el empaquetado con npm run package:desktop.')}
+const compileWhatsappService = () => {
   if (!fs.existsSync(path.join(whatsappRepo, 'package-lock.json'))) {
     fail(`No se encontró ms-whatsapp-notifications en ${whatsappRepo}. Clónalo junto a este repo o define POS_WHATSAPP_REPO.`)
   }
@@ -109,6 +116,12 @@ const packageWhatsapp = () => {
   // Clean compile: a stale dist/ in the service repo must not leak into the installer.
   fs.rmSync(path.join(whatsappRepo, 'dist'), { recursive: true, force: true })
   run('WhatsApp: compilar', 'npm', ['run', 'build'], whatsappRepo)
+}
+
+const packageWhatsapp = () => {
+  const npmCli = process.env.npm_execpath
+  if (!npmCli) {fail('Ejecuta el empaquetado con npm run package:desktop.')}
+  compileWhatsappService()
 
   // The stage is regenerated from scratch (no artifacts of a previous version).
   fs.rmSync(whatsappStage, { recursive: true, force: true })
@@ -180,7 +193,7 @@ const packageWhatsapp = () => {
   }
 }
 
-try {packageWhatsapp()} catch (error) {fail(error.message)}
+try {winZipOnly ? compileWhatsappService() : packageWhatsapp()} catch (error) {fail(error.message)}
 
 if (onlyWhatsapp) {
   console.log(`\n✔ WhatsApp preparado en ${path.relative(root, whatsappStage)}`)
@@ -192,13 +205,30 @@ run('Frontend: next build', 'npm', ['run', 'next:build'], root, {
   NEXT_PUBLIC_WHATSAPP_WS_URL: whatsappPath
 })
 run('Electron: compilar main/preload (tsup)', 'npm', ['run', 'electron:compile'])
-run(
-  'Electron Builder',
-  'npx',
-  ['electron-builder', ...target.builder, '--publish', publish ? 'always' : 'never'],
-  root,
-  // Sin certificado: build de prueba sin firmar (la firma/notarización es aparte).
-  platform === 'darwin' && !process.env.CSC_LINK ? { CSC_IDENTITY_AUTO_DISCOVERY: 'false' } : {}
-)
+if (!winZipOnly) {
+  run(
+    'Electron Builder',
+    'npx',
+    ['electron-builder', ...target.builder, '--publish', publish ? 'always' : 'never'],
+    root,
+    // Sin certificado: build de prueba sin firmar (la firma/notarización es aparte).
+    platform === 'darwin' && !process.env.CSC_LINK ? { CSC_IDENTITY_AUTO_DISCOVERY: 'false' } : {}
+  )
+}
 
-console.log(`\n✔ Listo (${target.name}). Artefactos en ${path.join('dist')}${path.sep}`)
+if (winZip) {
+  require('./desktop-cross/windows-zip.cjs').packageWindowsZip({
+    root,
+    backendRepo,
+    whatsappRepo,
+    whatsappNodeVersion,
+    skipBackend,
+    backendBuilt: buildNativeBackend,
+    dirOnly,
+    run,
+    fail
+  })
+}
+
+const built = [winZipOnly ? null : target.name, winZip ? 'Windows x64 (zip de prueba)' : null].filter(Boolean).join(' + ')
+console.log(`\n✔ Listo (${built}). Artefactos en ${path.join('dist')}${path.sep}`)

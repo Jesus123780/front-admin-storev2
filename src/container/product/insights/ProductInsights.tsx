@@ -1,20 +1,25 @@
 'use client'
 
 import { useQuery } from '@apollo/client'
-import { getDateFormatter,useProductInventory } from 'npm-pkg-hook'
+import { useProductInventory } from 'npm-pkg-hook'
 import {
-  Column, LoaderSubItem, numberFormat, Row, Text, TREND_COLORS, TrendChart, type TrendTooltipRow
+  Column, LoaderSubItem, numberFormat, Text, TREND_COLORS, TrendChart, type TrendTooltipRow
 } from 'pkg-components'
 import React, {
- useCallback, useEffect, useMemo, useState
+ useCallback, useEffect, useMemo, useRef, useState
 } from 'react'
 
+import { GET_INVENTORY_MOVEMENTS } from '../origins/queries'
+import { OriginProfitability } from '../origins/OriginProfitability'
+import { StockOrigins } from '../origins/StockOrigins'
 import { GET_PRODUCT_SALES_BY_MONTH, GET_PRODUCT_STOCK_MOVEMENTS_BY_MONTH } from './queries'
+import { type DetailedStockMovement, RecentStockMovements } from './RecentStockMovements'
 import { buildProductSalesChart, type ProductSalesByMonthData } from './sales-chart-model'
 import { buildStockChart, type StockMonthData } from './stock-chart-model'
 import styles from './styles.module.css'
 
 const TIMEZONE = 'America/Bogota'
+const KARDEX_PAGE = 10
 
 /** Color y trazo por tipo de movimiento: la identidad no depende solo del color. */
 const STOCK_STYLE = {
@@ -30,19 +35,14 @@ const clockOf = (now: Date): { year: number, month: number } => {
   return { year: Number(parts.find(part => part.type === 'year')?.value), month: Number(parts.find(part => part.type === 'month')?.value) }
 }
 
-const formatDate = (value?: string | number | null): string => {
-  if (value === null || value === undefined || value === '') { return '' }
-  return getDateFormatter().formatDateTime(value, { fallback: String(value) })
-}
-
-interface Movement { id: string, label: string, delta: number, reason: string | null, createdAt: string }
-
 interface ProductInsightsProps {
   pId: string
   /** Muestra el kardex (solo tiene sentido si el producto controla stock). Default: true. */
   showKardex?: boolean
   /** Cambia (p. ej. el stock) cuando el anfitrión registra una entrada: relee el kardex. */
   refreshKey?: number
+  /** Una merma hecha desde el desglose cambió las existencias. */
+  onApplied?: (stock: number) => void
 }
 
 /**
@@ -52,7 +52,7 @@ interface ProductInsightsProps {
  * @param props - Ver {@link ProductInsightsProps}.
  * @returns La gráfica y el kardex.
  */
-export const ProductInsights = ({ pId, showKardex = true, refreshKey = 0 }: ProductInsightsProps): React.ReactElement => {
+export const ProductInsights = ({ pId, showKardex = true, refreshKey = 0, onApplied }: ProductInsightsProps): React.ReactElement => {
   const [year, setYear] = useState(() => clockOf(new Date()).year)
   const clock = useMemo(() => clockOf(new Date()), [])
   const { data, loading, error } = useQuery<{ getProductSalesByMonth: ProductSalesByMonthData }>(GET_PRODUCT_SALES_BY_MONTH, {
@@ -65,12 +65,43 @@ export const ProductInsights = ({ pId, showKardex = true, refreshKey = 0 }: Prod
     skip: !pId || !showKardex,
     fetchPolicy: 'cache-and-network'
   })
-  const { movements, loading: loadingMovements, refetch: refetchMovements } = useProductInventory({ pId, skip: !pId || !showKardex, limit: 8 })
+  const { movements, loading: loadingMovements, error: movementsError, refetch: refetchMovements } = useProductInventory({ pId, skip: !pId || !showKardex, limit: 8 })
+  // Kardex detallado (saldos, documento, usuario y lotes). Con un servidor anterior se usa el resumen de arriba.
+  const kardex = useQuery<{ inventoryMovements: { items: DetailedStockMovement[], nextCursor: string | null } }>(GET_INVENTORY_MOVEMENTS, {
+    variables: { unitId: pId, first: KARDEX_PAGE },
+    skip: !pId || !showKardex,
+    fetchPolicy: 'cache-and-network',
+    notifyOnNetworkStatusChange: true
+  })
+  const detailed = kardex.data?.inventoryMovements
+  const loadMore = (): void => {
+    void kardex.fetchMore({
+      variables: { after: detailed?.nextCursor },
+      updateQuery: (previous, { fetchMoreResult }) => ({
+        inventoryMovements: { ...fetchMoreResult.inventoryMovements, items: [...previous.inventoryMovements.items, ...fetchMoreResult.inventoryMovements.items] }
+      })
+    }).catch(() => undefined)
+  }
   // Una entrada o ajuste hecho en la pantalla anfitriona cambia el stock: se relee el kardex.
+  const seenKey = useRef(refreshKey)
   useEffect(() => {
-    if (refreshKey !== 0 && showKardex && pId) { void refetchMovements(); void stock.refetch() }
+    if (seenKey.current === refreshKey) { return }
+    seenKey.current = refreshKey
+    if (showKardex && pId) {
+      // Apollo expone el fallo de la consulta en movementsError.
+      void refetchMovements().catch(() => undefined)
+      void stock.refetch()
+      void kardex.refetch().catch(() => undefined)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey])
+
+  const onStockChanged = (units?: number): void => {
+    void refetchMovements().catch(() => undefined)
+    void kardex.refetch().catch(() => undefined)
+    void stock.refetch()
+    if (units !== undefined) { onApplied?.(units) }
+  }
 
   const model = useMemo(() => (data?.getProductSalesByMonth ? buildProductSalesChart(data.getProductSalesByMonth, clock) : null), [data, clock])
   const stockModel = useMemo(
@@ -128,6 +159,8 @@ export const ProductInsights = ({ pId, showKardex = true, refreshKey = 0 }: Prod
               )}
       {showKardex && (
         <Column style={{ gap: 8 }}>
+          <StockOrigins onChanged={onStockChanged} refreshKey={refreshKey} unitId={pId} />
+          <OriginProfitability productId={pId} refreshKey={refreshKey} />
           <Text size='md' weight='bold'>{`Movimientos de inventario ${year}`}</Text>
           {model && stockModel && (
             <TrendChart
@@ -151,23 +184,9 @@ export const ProductInsights = ({ pId, showKardex = true, refreshKey = 0 }: Prod
               tooltipLabels={model.tooltipLabels}
             />
           )}
-          <Text size='md' weight='bold'>Últimos movimientos</Text>
-          {loadingMovements && movements.length === 0
-            ? <LoaderSubItem />
-            : movements.length === 0
-              ? <Text color='gray-dark' size='sm'>Sin movimientos registrados.</Text>
-              : (movements as Movement[]).map(movement => (
-                <Row alignItems='center' className={styles.movement} key={movement.id}>
-                  <Column style={{ minWidth: 0, flex: 1 }}>
-                    <Text size='sm' weight='semibold'>{movement.label}</Text>
-                    {movement.reason && <Text color='gray-dark' size='xs'>{movement.reason}</Text>}
-                  </Column>
-                  <Text color='gray-dark' size='xs'>{formatDate(movement.createdAt)}</Text>
-                  <Text color={movement.delta < 0 ? 'error' : 'success'} size='sm' style={{ minWidth: 40, textAlign: 'right' }} weight='bold'>
-                    {movement.delta > 0 ? `+${movement.delta}` : movement.delta}
-                  </Text>
-                </Row>
-              ))}
+          {detailed
+            ? <RecentStockMovements error={Boolean(kardex.error)} loading={kardex.loading} movements={detailed.items} onLoadMore={detailed.nextCursor ? loadMore : undefined} />
+            : <RecentStockMovements error={Boolean(movementsError)} loading={loadingMovements} movements={movements} />}
         </Column>
       )}
     </Column>

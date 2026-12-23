@@ -1,8 +1,9 @@
 /* z-index: los popovers (periodo, mesa, orden) quedan por encima del tablero de columnas.
    container-type crea stacking context, por eso se eleva el root completo. */
-.root { display: grid; gap: 8px; min-width: 0; container-type: inline-size; position: relative; z-index: 40; }
+.root { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; container-type: inline-size; position: relative; z-index: 40; }
 .bar {
-  --control-h: 50px;
+  --control-h: max(48px, 3rem);
+  --layout-control-height: var(--control-h);
   display: grid;
   grid-template-columns: auto minmax(220px, 290px) minmax(0, 1fr);
   grid-template-areas:
@@ -22,9 +23,8 @@
 .select { flex: 0 1 200px; min-width: 150px; }
 
 /* Normaliza alturas de los controles de pkg-components. */
-.layout > div { box-sizing: border-box; height: var(--control-h); margin: 0; align-items: stretch; }
 .period > div { max-width: none; }
-.period button[aria-haspopup='dialog'] { min-height: var(--control-h); height: var(--control-h); padding-block: 0; }
+.period button[aria-haspopup='dialog'] { box-sizing: border-box; min-height: var(--control-h); height: var(--control-h); padding-block: 0; }
 .search input { height: 100%; min-width: 0; }
 /* Consultando: la lupa de InputQuery se reemplaza por un spinner en su misma caja (20px), sin mover el layout. */
 .searching { position: relative; }
@@ -58,15 +58,7 @@
     grid-template-areas: 'layout period search filters actions';
   }
 }
-@container (max-width: 640px) {
-  .bar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'layout actions' 'period period' 'search search' 'filters filters';
-  }
-  .select { flex: 1 1 0; }
-}
-
-.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-bottom: 2px; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-bottom: 2px; min-width: 0; }
 /* One family per region of the board; the financial one sits apart, like its panel. */
 .chipFamily { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; width: auto; max-width: 100%; padding: 3px 6px 3px 10px; border-radius: 999px; background: var(--color-neutral-gray-white, #fafafa); }
 .chipFamily[data-family='money'] { margin-left: auto; border: 1px solid var(--color-neutral-gray, #e5e5e5); }
@@ -86,3 +78,107 @@
 .chip:focus-visible { outline: 2px solid var(--color-secondary-blue); outline-offset: 2px; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
+/* Solo en la composición de teléfono (ver el bloque @container): fuera de ella no ocupan lugar. */
+.chipMore { display: none; }
+/* En barras anchas los chips siguen siendo hijos directos de la familia. */
+.chipScroll { display: contents; }
+.filterTrigger { position: relative; display: inline-flex; width: auto; }
+.filterBadge {
+  position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+  display: grid; place-items: center; border-radius: 999px; border: 2px solid var(--color-base-white);
+  background: var(--color-primary-red); color: var(--color-base-white);
+  font-size: 0.6875rem; font-style: normal; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.actions .filterTrigger[data-active='true'] button { border-color: var(--color-text-black); }
+
+/* Panel inferior de filtros (portal en <body>, por eso no depende del contenedor de la barra). */
+.sheet {
+  max-width: 100vw; overflow: hidden; box-sizing: border-box; 
+  /* El fondo oscuro del panel usa --z-index-high: el panel va justo encima (la lista flotante de los selectores, aún más arriba). */
+  z-index: calc(var(--z-index-high, 999999999) + 1);
+  border-radius: 16px 16px 0 0; box-shadow: 0 -8px 32px rgb(0 0 0 / 18%);
+  color: var(--color-text-black); font-family: var(--font-family-regular, 'Open Sans', sans-serif);
+}
+.sheetBody {
+  display: grid; gap: 16px; box-sizing: border-box;
+  max-height: min(85vh, 560px); max-height: min(85dvh, 560px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
+.sheetBody::before { content: ''; justify-self: center; width: 36px; height: 4px; border-radius: 999px; background: var(--color-neutral-gray-silver); }
+.sheetHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sheetHeader h2 { margin: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.3; }
+.sheetClose {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: -6px -10px -6px 0; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--color-icons-gray); cursor: pointer;
+}
+.sheetFields { display: grid; gap: 14px; padding-top: 4px; }
+.sheetFields .select { min-width: 0; }
+.sheetLink {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 12px; box-sizing: border-box;
+  border: 1px solid var(--color-neutral-gray); border-radius: var(--border-radius-2xs); background: var(--color-base-white);
+  color: var(--color-text-black); font: inherit; font-size: var(--font-size-md, .875rem); font-weight: 600; text-align: left; cursor: pointer;
+}
+.sheetLink > span { flex: 1; min-width: 0; }
+.sheetFooter { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.sheetReset, .sheetApply {
+  min-height: 48px; padding: 0 18px; border-radius: var(--border-radius-2xs);
+  font: inherit; font-size: var(--font-size-md, .875rem); font-weight: 700; cursor: pointer;
+}
+.sheetReset { border: 1px solid var(--color-neutral-gray-silver); background: var(--color-base-white); color: var(--color-text-black); }
+.sheetReset:disabled { color: var(--color-text-inactive, #9a9a9a); border-color: var(--color-neutral-gray); cursor: default; }
+.sheetApply { border: 1px solid var(--color-primary-red); background: var(--color-primary-red); color: var(--color-base-white); }
+.sheetClose:focus-visible, .sheetLink:focus-visible, .sheetReset:focus-visible, .sheetApply:focus-visible { outline: 2px solid var(--color-secondary-blue); outline-offset: 2px; }
+/* Horizontal: el panel no supera el alto visible y se centra con un ancho de lectura. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .sheetBody { max-height: 92vh; max-height: 92dvh; gap: 10px; }
+  .sheetFields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Teléfono. Va al final: debe ganar a las reglas base de arriba con la misma especificidad.
+   Dos filas de controles (vista + acciones, fecha + búsqueda) y dos de indicadores; mesa y orden van al panel de filtros. */
+@container (max-width: 640px) {
+  .bar { --control-h: 44px; display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+  /* El DOM sigue el orden de escritorio; aquí las acciones acompañan a la vista en la primera fila. */
+  .layout { order: 1; flex: 1 1 calc(100% - 112px); justify-self: stretch; }
+  /* 96 px por opción a 320 px: icono y texto completos con un relleno menor. */
+  .bar .layout button { flex: 1 1 0; min-width: 0; gap: 4px; padding-inline: 4px; }
+  .bar .layout > [role='group'] { width: 100%; }
+  .actions { order: 2; flex: none; width: auto; gap: 8px; }
+  .search { order: 4; flex: 1 1 128px; }
+  /* Un día cabe junto a la búsqueda; un rango necesita la fila completa para leerse sin recortes. */
+  .period { order: 3; flex: 1 1 148px; }
+  .period[data-span='range'] { flex-basis: 100%; }
+  .period > div { width: 100%; min-width: 0; }
+  .period button[aria-haspopup='dialog'] { gap: 8px; padding: 0 8px; border-radius: var(--border-radius-2xs); }
+  .period button[aria-haspopup='dialog'] > span:first-child { flex: 0 0 28px; width: 28px; height: 28px; }
+  .period[data-span='day'] button[aria-haspopup='dialog'] > span:last-child { display: none; }
+
+  /* Indicadores: una fila por familia bajo su etiqueta fija; cada fila se desplaza por separado. */
+  .chips { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0; }
+  .chip { min-height: 38px; padding: 0 11px; }
+  .chip[aria-pressed='true'] { border-color: var(--color-text-black); background: var(--color-text-black); color: var(--color-base-white); }
+  .chip[aria-pressed='true'] .count { background: color-mix(in srgb, var(--color-base-white) 22%, transparent); color: inherit; }
+  .chipFamily,
+  .chipFamily[data-family='money'] {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; width: 100%; max-width: 100%; min-width: 0; margin: 0; padding: 0; box-sizing: border-box;
+    border: 0; border-radius: 0; background: none;
+  }
+  .chipFamilyLabel { font-size: 0.75rem; line-height: 1rem; }
+  .chipScroll {
+    display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; box-sizing: border-box;
+    overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity; scroll-padding-inline: 0 40px;
+  }
+  .chipScroll::-webkit-scrollbar { display: none; }
+  .chipScroll > .chip { scroll-snap-align: start; }
+  /* Lo ya recorrido se desvanece a la izquierda; a la derecha, el botón fijo dice que hay más. */
+  .chipScroll[data-start='true'] { mask-image: linear-gradient(to right, transparent, #000 28px); }
+  .chipMore {
+    position: sticky; right: 0; z-index: 1; flex: none; align-self: stretch;
+    display: grid; place-items: center end; width: 40px; margin-left: auto; padding: 0 4px 0 0;
+    border: 0; background: linear-gradient(to right, transparent, var(--color-base-white) 55%);
+    color: var(--color-text-black); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 150ms ease;
+  }
+  .chipScroll[data-end='true'] .chipMore { opacity: 1; pointer-events: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .chipMore { transition: none; } }

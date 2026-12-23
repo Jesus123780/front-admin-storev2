@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
+  type ProductSupplyType,
   useCategoriesProduct,
   useCreateProduct,
   useDeleteProductsFood,
@@ -31,6 +32,8 @@ interface ProductProps {
    * llegarán por compra se registran al recibirlas.
    */
   initialStock?: number
+  /** Tipo marcado al abrir (desde un proveedor, lo que se crea se compra). El usuario puede cambiarlo. */
+  defaultSupplyType?: ProductSupplyType
   /** Bloquea el stock inicial. Ningún flujo lo activa hoy. */
   lockInitialStock?: boolean
   detailsContent?: ReactNode
@@ -43,7 +46,7 @@ interface ProductProps {
 }
 
 export const Product = ({
-  barcode, onProductCreated, initialStock, lockInitialStock = false, detailsContent, detailsError, hasContextDraft, requestExitRef, onExit, onResetDraft, exitDisabled
+  barcode, onProductCreated, initialStock, defaultSupplyType, lockInitialStock = false, detailsContent, detailsError, hasContextDraft, requestExitRef, onExit, onResetDraft, exitDisabled
 }: ProductProps = {}) => {
   const {
     setAlertBox,
@@ -57,10 +60,6 @@ export const Product = ({
   // si no, al query param `?barcode=` (persiste al recargar, AC-22).
   const initialBarcode = barcode ?? searchParams?.get('barcode') ?? ''
   // STATES AND HOOKS
-  const handleCloseCreateProduct = () => {
-    handleClick(false)
-    setShowComponentModal(false)
-  }
   const {
     dataTags,
     loading: loadingCreatingProduct,
@@ -68,8 +67,6 @@ export const Product = ({
     handleRemoveTag,
     handleRegisterTags,
     search,
-    searchFilter,
-    showMore,
     tags,
     handleDecreaseStock,
     checkStock,
@@ -86,7 +83,6 @@ export const Product = ({
     loadingRegisterTags: loadingTags,
     ...propsCreateProduct
   } = useCreateProduct({
-    handleCloseCreateProduct,
     // Las imágenes las sube la galería al crear el producto (CatalogGallery.commit).
     image: null,
     router,
@@ -99,10 +95,6 @@ export const Product = ({
 
   const [productsFood, { loading, fetchMore }] = useProductsFood({
     search: search?.length >= 4 ? search : '',
-    gender: searchFilter?.gender || [],
-    desc: searchFilter?.desc || [],
-    categories: searchFilter?.speciality,
-    max: showMore,
     min: 0
   })
 
@@ -123,9 +115,11 @@ export const Product = ({
 
   const foodComponentProps = {
     ...propsCreateProduct,
+    pId: propsCreateProduct.pId ?? undefined,
     // Embebido (venta): la URL es de la pantalla anfitriona, no del formulario.
     embedded: barcode !== undefined || typeof onProductCreated === 'function',
     lockInitialStock,
+    defaultSupplyType,
     detailsContent,
     detailsError,
     hasContextDraft,

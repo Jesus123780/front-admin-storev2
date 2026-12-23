@@ -1,5 +1,7 @@
 import { gql } from '@apollo/client'
 
+import { INVENTORY_PRODUCT_FIELDS } from '@/container/product/list/inventory.queries'
+
 /**
  * Listado paginado (en backend) de unidades en inventario: productos y
  * complementos que se manejan por inventario y tienen existencias
@@ -7,9 +9,9 @@ import { gql } from '@apollo/client'
  *
  * El backend (query `getManagedUnitsInStock` del módulo stock) hace el UNION de
  * ambas fuentes, aplica el filtro de inventario y pagina con LIMIT/OFFSET sobre
- * el conjunto combinado, devolviendo `{ data, pagination }` con el mismo
- * contrato que `productFoodsAll`. Así la vista escala sin traer todo el
- * catálogo al cliente.
+ * el conjunto combinado. Para la página ya paginada completa por lote, sin N+1,
+ * la fila de producto (`product`, mismos campos que el listado general) y el
+ * dueño de cada complemento (`ownerName`); solo si se piden.
  */
 export const GET_MANAGED_UNITS_IN_STOCK = gql`
   query getManagedUnitsInStock($page: Int, $pageSize: Int, $search: String) {
@@ -31,11 +33,23 @@ export const GET_MANAGED_UNITS_IN_STOCK = gql`
         minStock
         stockStatus
         active
+        image
+        updatedAt
+        ownerId
+        ownerName
+        reservedStock
+        blockedStock
+        availableStock
+        shortageStock
+        product {
+          ...InventoryProductFields
+        }
         __typename
       }
       __typename
     }
   }
+  ${INVENTORY_PRODUCT_FIELDS}
 `
 
 /**

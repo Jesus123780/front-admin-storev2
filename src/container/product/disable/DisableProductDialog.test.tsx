@@ -66,6 +66,24 @@ describe('DisableProductDialog', () => {
     expect(screen.getByText(/no se podrán cobrar hasta reactivar el producto o anular la línea/)).toBeTruthy()
   })
 
+  const unit = (over: Record<string, unknown>) => ({ unitType: 'PRODUCT', unitId: 'p1', name: 'Pizza', stock: 10, reserved: 0, blocked: 0, ...over })
+
+  it('unidades vencidas sin ninguna cuenta: dice que están apartadas y no habla de cuentas ni autorización', () => {
+    mockImpact = impact({ totalReserved: 10, units: [unit({ reserved: 10, blocked: 10 })] })
+    setup()
+    expect(screen.getByText('10 unidades (10 apartadas)')).toBeTruthy()
+    expect(screen.getByText('10 unidades están apartadas por daño o vencimiento. No están en ninguna cuenta.')).toBeTruthy()
+    expect(screen.queryByText(/no se podrán cobrar|autorización/)).toBeNull()
+  })
+
+  it('con cuentas y apartadas a la vez separa cada cifra', () => {
+    mockImpact = impact({ totalReserved: 7, units: [unit({ reserved: 5, blocked: 2 }), unit({ unitType: 'EXTRA', unitId: 'x1', name: 'Queso', reserved: 2, blocked: 2 })] })
+    setup()
+    expect(screen.getByText('10 unidades (3 en cuentas o pedidos · 2 apartadas)')).toBeTruthy()
+    expect(screen.getByText(/^4 unidades están apartadas/)).toBeTruthy()
+    expect(screen.getByText(/^Hay 3 unidades comprometidas en mesas abiertas.*requiere autorización/)).toBeTruthy()
+  })
+
   it('producto archivado: avisa y no permite eliminar', () => {
     mockImpact = impact({ state: -1 })
     setup()
@@ -93,5 +111,28 @@ describe('DisableProductDialog', () => {
     setup()
     await act(async () => { fireEvent.click(screen.getByText('Eliminar', { selector: 'button' })) })
     expect(screen.getByRole('alert').textContent).toBe('Rechazado')
+  })
+})
+
+describe('cuentas sin existencias y platos que lo usan', () => {
+  it('un plato sin existencias en cuentas abiertas avisa dónde está y que pide autorización', () => {
+    mockImpact = impact({ totalUnits: 0, openTabs: 2, openOrders: 1 })
+    setup()
+    expect(screen.getByText('Está en 2 cuentas abiertas y 1 pedido en espera. Esas cuentas no se podrán cobrar hasta reactivar el producto o anular la línea, y eliminarlo requiere autorización de inventario.')).toBeTruthy()
+  })
+
+  it('sin cuentas ni unidades comprometidas no habla de autorización', () => {
+    mockImpact = impact({ openTabs: 0, openOrders: 0 })
+    setup()
+    expect(screen.queryByText(/autorización/)).toBeNull()
+  })
+
+  it('insumo: el aviso cambia según se conserve o se dé de baja el inventario', () => {
+    mockImpact = impact({ recipeDishes: ['Hamburguesa'] })
+    setup()
+    expect(screen.getByText(/^Es insumo de Hamburguesa\. Ese plato se seguirá vendiendo mientras quede inventario/)).toBeTruthy()
+    fireEvent.click(screen.getByLabelText(/Dar de baja el inventario/))
+    expect(screen.queryByText(/se seguirá vendiendo/)).toBeNull()
+    expect(screen.getByText(/ese plato no se podrá vender hasta que restaures este producto y registres una entrada, o lo quites de la receta/)).toBeTruthy()
   })
 })

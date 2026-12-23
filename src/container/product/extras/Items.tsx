@@ -207,7 +207,8 @@ const Items = <T extends ExtraItem = ExtraItem>({
         const extraPrice = Number(extra?.extraPrice) || 0
 
         // Inventario del extra.
-        const managesStock = Boolean(extra?.manageStock)
+        // Al vender, sin dato = controlado (como el servidor). Al editar, una línea nueva aún no lo define.
+        const managesStock = editing ? Boolean(extra?.manageStock) : extra?.manageStock !== false
         const availableStock = Math.max(0, !editing && Number.isFinite(extra?.availableStock)
           ? Number(extra.availableStock)
           : Number(extra?.stock) || 0)

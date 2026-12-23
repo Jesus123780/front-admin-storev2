@@ -123,7 +123,13 @@ export const SupplierInvoicesView = () => {
     const raw = canOperation('registerDirectPurchase') ? sessionStorage.getItem(catalogPrefillKey) : null
     if (raw) {
       try {
-        const value = JSON.parse(raw) as { flow?: unknown, thirdPartyId?: unknown, unitIds?: unknown }
+        const value = JSON.parse(raw) as { flow?: unknown, thirdPartyId?: unknown, unitIds?: unknown, unit?: { unitType?: unknown, unitId?: unknown, name?: unknown } | null }
+        const unit = value.unit
+        if (value.flow === 'DIRECT' && unit && (unit.unitType === 'PRODUCT' || unit.unitType === 'EXTRA') && typeof unit.unitId === 'string' && typeof unit.name === 'string') {
+          setPrefill({ unit: { unitType: unit.unitType, unitId: unit.unitId, name: unit.name } })
+          setCreating(true)
+          return
+        }
         if (value.flow === 'DIRECT' && typeof value.thirdPartyId === 'string' && Array.isArray(value.unitIds) && value.unitIds.every(id => typeof id === 'string')) {
           setPrefill({ thirdPartyId: value.thirdPartyId, unitIds: value.unitIds as string[] })
           setCreating(true)
@@ -143,7 +149,7 @@ export const SupplierInvoicesView = () => {
     try {
       const result = await voidSupplierInvoice(invoice.id, reason)
       if (result?.success) {
-        sendNotification({ title: 'Factura anulada', description: 'Se revirtieron el asiento y el ajuste de costo', backgroundColor: 'success' })
+        sendNotification({ title: 'Factura anulada', description: 'Se revirtieron el asiento y el ajuste de costo. Las existencias no cambiaron.', backgroundColor: 'success' })
         setDetail(null)
         setReason('')
       } else {
@@ -272,6 +278,7 @@ export const SupplierInvoicesView = () => {
       </div>
 
       <InvoicesTable
+        canPay={canOperation('paySupplier') && canOperation('supplierPayables', 'QUERY')}
         canRegister={canRegister}
         errorMessage={list.errorMessage}
         filtered={filtered}

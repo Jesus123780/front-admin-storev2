@@ -9,7 +9,7 @@ import {
   usePaginatedCategories
 } from 'npm-pkg-hook'
 import {
- AwesomeModal, EmptyData, formatNumber,getGlobalStyle, HeaderSteps, Icon, SearchBar, Pagination, RippleButton, StatusTag, type StatusTone, Table, TableCell, Text 
+ AwesomeModal, EmptyData, formatNumber,getGlobalStyle, HeaderSteps, Icon, InputHooks, SearchBar, Pagination, RippleButton, StatusTag, type StatusTone, Table, TableCell, Text 
 } from 'pkg-components'
 import React, {
   useCallback,
@@ -20,6 +20,7 @@ import React, {
   useRef,
   useState
 } from 'react'
+import { createPortal } from 'react-dom'
 
 import { CatalogGallery, type CatalogGalleryHandle } from '../../components/CatalogGallery'
 import { useAccess } from '../../context/AccessContext'
@@ -129,11 +130,13 @@ const EDIT_CATEGORY_PRODUCT = gql`
     $pName: String!
     $ProDescription: String
     $carProId: ID!
+    $expected: ExpectedCategoryInput
   ) {
     editOneCategoryProduct(
       pName: $pName
       ProDescription: $ProDescription
       carProId: $carProId
+      expected: $expected
     ) {
       success
       message
@@ -1243,7 +1246,8 @@ export const Categories: React.FC<CategoriesProps> = ({
           variables: {
             carProId: modal.category.carProId,
             pName,
-            ProDescription
+            ProDescription,
+            expected: { pName: modal.category.pName ?? '', ProDescription: modal.category.ProDescription ?? '' }
           }
         })
 
@@ -1834,385 +1838,343 @@ export const Categories: React.FC<CategoriesProps> = ({
         </div>
       </div>
 
-      {/* Create / edit category */}
+      {/* En <body>: el `container` de la página atrapa el `position: fixed` y el fondo no cubre la pantalla.
+          Misma capa que los modales que contienen a Categories (es la máxima): con empate queda encima el último del DOM. */}
+      {typeof document !== 'undefined' && createPortal(
+        <div className={styles.dialogs}>
+          {/* Create / edit category */}
 
-      <AwesomeModal
-        title={
-          modal?.type === 'edit'
-            ? 'Editar categoría'
-            : 'Nueva categoría'
-        }
-        show={
-          modal?.type === 'create' ||
-          modal?.type === 'edit'
-        }
-        onHide={closeModal}
-        onCancel={closeModal}
-        footer={false}
-        header
-        size='small'
-        customHeight='min-content'
-        padding='var(--spacing-2xl)'
-        zIndex={getGlobalStyle('--z-index-99999')}
-      >
-        <form
-          className={styles.categoryForm}
-          aria-busy={isSaving}
-          onSubmit={event => {
-            void saveCategory(event)
-          }}
-        >
-          <div className={styles.modalIntroduction}>
-            <div
-              className={styles.modalIcon}
-              aria-hidden='true'
-            >
-              <Icon
-                icon={
-                  modal?.type === 'edit'
-                    ? 'IconEdit'
-                    : 'IconCategorie'
-                }
-                size={25}
-                color='var(--color-primary-red-dark)'
-              />
-            </div>
-
-            <div className={styles.modalCopy}>
-              <Text
-                size='lg'
-                font='medium'
-                weight={500}
-              >
-                Información de la categoría
-              </Text>
-
-              <Text
-                as='p'
-                size='sm'
-                lineHeight='relaxed'
-                color='var(--color-text-gray-light)'
-              >
-                {modal?.type === 'edit'
-                  ? 'Actualiza los datos de esta categoría.'
-                  : 'Agrupa productos relacionados dentro de tu catálogo.'}
-              </Text>
-            </div>
-          </div>
-
-          {modal?.type === 'edit' && (
-            <div className={styles.categoryMetadata}>
-              <div className={styles.metadataItem}>
-                <Text
-                  size='xs'
-                  color='var(--color-text-gray-light)'
-                >
-                  Estado actual
-                </Text>
-
-                <CategoryStatus
-                  state={modal.category.pState}
-                />
-              </div>
-
-              <div className={styles.metadataItem}>
-                <Text
-                  size='xs'
-                  color='var(--color-text-gray-light)'
-                >
-                  Fecha de creación
-                </Text>
-
-                <Text size='sm'>
-                  {formatDate(modal.category.createdAt)}
-                </Text>
-              </div>
-
-              <div className={styles.metadataItem}>
-                <Text
-                  size='xs'
-                  color='var(--color-text-gray-light)'
-                >
-                  Última modificación
-                </Text>
-
-                <Text size='sm'>
-                  {formatDate(modal.category.updatedAt)}
-                </Text>
-              </div>
-            </div>
-          )}
-
-          {/* Creación: las imágenes se suben al crear. Edición: se aplican al momento. */}
-          <CatalogGallery
-            ref={galleryRef}
-            key={modal?.type === 'edit' ? modal.category.carProId : 'new-category'}
-            entityType='CATEGORY'
-            entityId={modal?.type === 'edit' ? modal.category.carProId : null}
-            itemName={form.catName}
-            title='Imágenes de la categoría'
-            disabled={isSaving}
-            onChange={() => { void apolloClient.refetchQueries({ include: CATEGORY_REFETCH_QUERIES }).catch(() => undefined) }}
-          />
-
-          <div className={styles.formField}>
-            <div className={styles.fieldHeading}>
-              <label htmlFor={`${uid}-name`}>
-                <Text
-                  size='md'
-                  font='medium'
-                  weight={500}
-                >
-                  Nombre de la categoría
-                  <span className={styles.required}> *</span>
-                </Text>
-              </label>
-
-              <Text
-                size='xs'
-                color='var(--color-text-gray-light)'
-              >
-                {form.catName.length}/120
-              </Text>
-            </div>
-
-            <input
-              id={`${uid}-name`}
-              className={styles.formInput}
-              value={form.catName}
-              placeholder='Ej. Bebidas'
-              required
-              autoFocus
-              minLength={2}
-              maxLength={120}
-              autoComplete='off'
-              disabled={isSaving}
-              onChange={event => {
-                setForm(current => ({
-                  ...current,
-                  catName: event.target.value
-                }))
-
-                setFormError('')
+          <AwesomeModal
+            title={
+              modal?.type === 'edit'
+                ? 'Editar categoría'
+                : 'Nueva categoría'
+            }
+            show={
+              modal?.type === 'create' ||
+              modal?.type === 'edit'
+            }
+            onHide={closeModal}
+            onCancel={closeModal}
+            footer={false}
+            header
+            borderRadius='12px'
+            size={styles.categoryDialog}
+            customHeight='auto'
+            padding={0}
+            zIndex={getGlobalStyle('--z-index-modal')}
+          >
+            <form
+              className={styles.categoryDialogForm}
+              aria-busy={isSaving}
+              onSubmit={event => {
+                void saveCategory(event)
               }}
-            />
-          </div>
+            >
+              <div className={`${styles.categoryForm} ${styles.categoryDialogBody}`}>
+                <div className={styles.modalIntroduction}>
+                  <div
+                    className={styles.modalIcon}
+                    aria-hidden='true'
+                  >
+                    <Icon
+                      icon={
+                        modal?.type === 'edit'
+                          ? 'IconEdit'
+                          : 'IconCategorie'
+                      }
+                      size={25}
+                      color='var(--color-primary-red-dark)'
+                    />
+                  </div>
 
-          <div className={styles.formField}>
-            <div className={styles.fieldHeading}>
-              <label htmlFor={`${uid}-description`}>
-                <Text
-                  size='md'
-                  font='medium'
-                  weight={500}
+                  <div className={styles.modalCopy}>
+                    <Text
+                      size='lg'
+                      font='medium'
+                      weight={500}
+                    >
+                      Información de la categoría
+                    </Text>
+
+                    <Text
+                      as='p'
+                      size='sm'
+                      lineHeight='relaxed'
+                      color='var(--color-text-gray-light)'
+                    >
+                      {modal?.type === 'edit'
+                        ? 'Actualiza los datos de esta categoría.'
+                        : 'Agrupa productos relacionados dentro de tu catálogo.'}
+                    </Text>
+                  </div>
+                </div>
+
+                {modal?.type === 'edit' && (
+                  <div className={styles.categoryMetadata}>
+                    <div className={styles.metadataItem}>
+                      <Text
+                        size='xs'
+                        color='var(--color-text-gray-light)'
+                      >
+                        Estado actual
+                      </Text>
+
+                      <CategoryStatus
+                        state={modal.category.pState}
+                      />
+                    </div>
+
+                    <div className={styles.metadataItem}>
+                      <Text
+                        size='xs'
+                        color='var(--color-text-gray-light)'
+                      >
+                        Fecha de creación
+                      </Text>
+
+                      <Text size='sm'>
+                        {formatDate(modal.category.createdAt)}
+                      </Text>
+                    </div>
+
+                    <div className={styles.metadataItem}>
+                      <Text
+                        size='xs'
+                        color='var(--color-text-gray-light)'
+                      >
+                        Última modificación
+                      </Text>
+
+                      <Text size='sm'>
+                        {formatDate(modal.category.updatedAt)}
+                      </Text>
+                    </div>
+                  </div>
+                )}
+
+                {/* Creación: las imágenes se suben al crear. Edición: se aplican al momento. */}
+                <CatalogGallery
+                  ref={galleryRef}
+                  key={modal?.type === 'edit' ? modal.category.carProId : 'new-category'}
+                  entityType='CATEGORY'
+                  entityId={modal?.type === 'edit' ? modal.category.carProId : null}
+                  itemName={form.catName}
+                  title='Imágenes de la categoría'
+                  disabled={isSaving}
+                  onChange={() => { void apolloClient.refetchQueries({ include: CATEGORY_REFETCH_QUERIES }).catch(() => undefined) }}
+                />
+
+                <InputHooks
+                  id={`${uid}-name`}
+                  name='catName'
+                  title='Nombre de la categoría*'
+                  placeholder='Ej. Bebidas'
+                  value={form.catName}
+                  required
+                  autoFocus
+                  maxLength={120}
+                  range={{ min: 0, max: 120 }}
+                  disabled={isSaving}
+                  width='100%'
+                  marginBottom='0'
+                  onChange={(event: { target: { value: string } }) => {
+                    setForm(current => ({ ...current, catName: event.target.value }))
+                    setFormError('')
+                  }}
+                />
+
+                <InputHooks
+                  id={`${uid}-description`}
+                  name='catDescription'
+                  as='textarea'
+                  title='Descripción'
+                  info='Opcional'
+                  placeholder='Describe brevemente esta categoría...'
+                  value={form.catDescription}
+                  maxLength={1000}
+                  range={{ min: 0, max: 1000 }}
+                  disabled={isSaving}
+                  width='100%'
+                  marginBottom='0'
+                  onChange={(event: { target: { value: string } }) => {
+                    setForm(current => ({ ...current, catDescription: event.target.value }))
+                    setFormError('')
+                  }}
+                />
+
+                {formError && (
+                  <div
+                    className={styles.formError}
+                    role='alert'
+                  >
+                    <span aria-hidden='true'>
+                      <Icon
+                        icon='IconWarning'
+                        size={19}
+                        color='var(--color-text-error)'
+                      />
+                    </span>
+
+                    <Text
+                      size='sm'
+                      breakWord
+                      color='var(--color-primary-red-dark)'
+                    >
+                      {formError}
+                    </Text>
+                  </div>
+                )}
+
+              </div>
+
+              <div className={`${styles.modalActions} ${styles.categoryDialogFooter}`}>
+                <button
+                  type='button'
+                  className={styles.secondaryButton}
+                  onClick={closeModal}
+                  disabled={isSaving}
                 >
-                  Descripción
-                </Text>
-              </label>
+                  Cancelar
+                </button>
 
-              <Text
-                size='xs'
-                color='var(--color-text-gray-light)'
-              >
-                Opcional
-              </Text>
-            </div>
+                <div className={styles.submitAction}>
+                  <RippleButton
+                    type='submit'
+                    loading={isSaving}
+                    widthButton='auto'
+                  >
+                    {modal?.type === 'edit'
+                      ? 'Guardar cambios'
+                      : 'Crear categoría'}
+                  </RippleButton>
+                </div>
+              </div>
+            </form>
+          </AwesomeModal>
 
-            <textarea
-              id={`${uid}-description`}
-              className={styles.textarea}
-              rows={4}
-              maxLength={1000}
-              placeholder='Describe brevemente esta categoría...'
-              value={form.catDescription}
-              disabled={isSaving}
-              onChange={event => {
-                setForm(current => ({
-                  ...current,
-                  catDescription: event.target.value
-                }))
+          {/* Delete category */}
 
-                setFormError('')
-              }}
-            />
+          <AwesomeModal
+            title='Eliminar categoría'
+            show={modal?.type === 'delete'}
+            onHide={closeModal}
+            onCancel={closeModal}
+            footer={false}
+            header
+            size='small'
+            customHeight='min-content'
+            padding='var(--spacing-2xl)'
+            zIndex={getGlobalStyle('--z-index-modal')}
+          >
+            {modal?.type === 'delete' && (
+              <div className={styles.deleteConfirmation}>
+                <div
+                  className={styles.deleteIcon}
+                  aria-hidden='true'
+                >
+                  <Icon
+                    icon='IconDelete'
+                    size={32}
+                    color='var(--color-text-error)'
+                  />
+                </div>
 
-            <div className={styles.fieldCounter}>
-              <Text
-                size='xs'
-                color='var(--color-text-gray-light)'
-              >
-                {form.catDescription.length}/1000
-              </Text>
-            </div>
-          </div>
-
-          {formError && (
-            <div
-              className={styles.formError}
-              role='alert'
-            >
-              <span aria-hidden='true'>
-                <Icon
-                  icon='IconWarning'
-                  size={19}
-                  color='var(--color-text-error)'
-                />
-              </span>
-
-              <Text
-                size='sm'
-                breakWord
-                color='var(--color-primary-red-dark)'
-              >
-                {formError}
-              </Text>
-            </div>
-          )}
-
-          <div className={styles.modalActions}>
-            <button
-              type='button'
-              className={styles.secondaryButton}
-              onClick={closeModal}
-              disabled={isSaving}
-            >
-              Cancelar
-            </button>
-
-            <div className={styles.submitAction}>
-              <RippleButton
-                type='submit'
-                loading={isSaving}
-              >
-                {modal?.type === 'edit'
-                  ? 'Guardar cambios'
-                  : 'Crear categoría'}
-              </RippleButton>
-            </div>
-          </div>
-        </form>
-      </AwesomeModal>
-
-      {/* Delete category */}
-
-      <AwesomeModal
-        title='Eliminar categoría'
-        show={modal?.type === 'delete'}
-        onHide={closeModal}
-        onCancel={closeModal}
-        footer={false}
-        header
-        size='small'
-        customHeight='min-content'
-        padding='var(--spacing-2xl)'
-        zIndex={getGlobalStyle('--z-index-99999')}
-      >
-        {modal?.type === 'delete' && (
-          <div className={styles.deleteConfirmation}>
-            <div
-              className={styles.deleteIcon}
-              aria-hidden='true'
-            >
-              <Icon
-                icon='IconDelete'
-                size={32}
-                color='var(--color-text-error)'
-              />
-            </div>
-
-            <Text
-              as='h3'
-              size='xl'
-              font='bold'
-              weight={700}
-              align='center'
-            >
-              ¿Eliminar esta categoría?
-            </Text>
-
-            <Text
-              as='p'
-              size='md'
-              align='center'
-              lineHeight='relaxed'
-              breakWord
-              color='var(--color-text-gray-light)'
-            >
-              Estás a punto de eliminar la categoría{' '}
-
-              <Text
-                as='strong'
-                font='bold'
-                weight={700}
-                color='var(--color-text-black)'
-              >
-                {modal.category.pName || 'Sin nombre'}
-              </Text>.
-            </Text>
-
-            <div className={styles.warningMessage}>
-              <span aria-hidden='true'>
-                <Icon
-                  icon='IconWarning'
-                  size={21}
-                  color='var(--color-feedback-warning-dark)'
-                />
-              </span>
-
-              <Text
-                size='sm'
-                lineHeight='relaxed'
-                color='var(--color-text-black)'
-              >
-                Dejará de aparecer en el catálogo y en el punto de venta.
-                Sus productos no se modifican y podrás restaurarla
-                desde «Archivadas».
-              </Text>
-            </div>
-
-            {formError && (
-              <div
-                className={styles.formError}
-                role='alert'
-              >
                 <Text
-                  size='sm'
+                  as='h3'
+                  size='xl'
+                  font='bold'
+                  weight={700}
+                  align='center'
+                >
+                  ¿Eliminar esta categoría?
+                </Text>
+
+                <Text
+                  as='p'
+                  size='md'
+                  align='center'
+                  lineHeight='relaxed'
                   breakWord
-                  color='var(--color-text-error)'
+                  color='var(--color-text-gray-light)'
                 >
-                  {formError}
+                  Estás a punto de eliminar la categoría{' '}
+
+                  <Text
+                    as='strong'
+                    font='bold'
+                    weight={700}
+                    color='var(--color-text-black)'
+                  >
+                    {modal.category.pName || 'Sin nombre'}
+                  </Text>.
                 </Text>
+
+                <div className={styles.warningMessage}>
+                  <span aria-hidden='true'>
+                    <Icon
+                      icon='IconWarning'
+                      size={21}
+                      color='var(--color-feedback-warning-dark)'
+                    />
+                  </span>
+
+                  <Text
+                    size='sm'
+                    lineHeight='relaxed'
+                    color='var(--color-text-black)'
+                  >
+                    Dejará de aparecer en el catálogo y en el punto de venta.
+                    Sus productos no se modifican y podrás restaurarla
+                    desde «Archivadas».
+                  </Text>
+                </div>
+
+                {formError && (
+                  <div
+                    className={styles.formError}
+                    role='alert'
+                  >
+                    <Text
+                      size='sm'
+                      breakWord
+                      color='var(--color-text-error)'
+                    >
+                      {formError}
+                    </Text>
+                  </div>
+                )}
+
+                <div className={styles.modalActions}>
+                  <button
+                    type='button'
+                    className={styles.secondaryButton}
+                    onClick={closeModal}
+                    disabled={isSaving}
+                    autoFocus
+                  >
+                    Cancelar
+                  </button>
+
+                  <button
+                    type='button'
+                    className={styles.dangerButton}
+                    disabled={isSaving}
+                    onClick={() => {
+                      void confirmDelete()
+                    }}
+                  >
+                    {isSaving
+                      ? 'Eliminando...'
+                      : 'Eliminar categoría'}
+                  </button>
+                </div>
               </div>
             )}
-
-            <div className={styles.modalActions}>
-              <button
-                type='button'
-                className={styles.secondaryButton}
-                onClick={closeModal}
-                disabled={isSaving}
-                autoFocus
-              >
-                Cancelar
-              </button>
-
-              <button
-                type='button'
-                className={styles.dangerButton}
-                disabled={isSaving}
-                onClick={() => {
-                  void confirmDelete()
-                }}
-              >
-                {isSaving
-                  ? 'Eliminando...'
-                  : 'Eliminar categoría'}
-              </button>
-            </div>
-          </div>
-        )}
-      </AwesomeModal>
-
+          </AwesomeModal>
+        </div>,
+        document.body
+      )}
       {!isDragDisabled && (
         <Text as='p' className={styles.srOnly}>
           El orden de las filas no se modifica mediante

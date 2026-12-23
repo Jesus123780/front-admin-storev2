@@ -6,7 +6,7 @@ import {
  Unmasked
 } from '@apollo/client'
 import { Modifier } from '@apollo/client/cache'
-import jwt, { decode } from 'jsonwebtoken'
+import { decode } from 'jsonwebtoken'
 import { numberFormat as pkgNumberFormat, ROUTES } from 'pkg-components'
 
 // https://codesandbox.io/s/calculadora-de-salario-qi0ft?file=/src/index.js:293-298
@@ -312,12 +312,11 @@ export const updateMultipleCache = async ({
   if (!Array.isArray(queries)) {throw new Error('updateMultipleCache: queries must be an array')}
 
   type CacheField = { data?: Record<string, unknown> }
-  type FieldModifier = Modifier<CacheField | undefined>
 
-  const modifiedFields: Record<string, FieldModifier> = {}
+  const modifiedFields: Record<string, Modifier<CacheField | undefined>> = {}
 
   queries.forEach(({ query, nameFun, dataNew }) => {
-    modifiedFields[nameFun] = (existing = {}) => {
+    modifiedFields[nameFun] = (existing: CacheField = {}) => {
       const merged: CacheField = {
         ...existing,
         data: { ...(existing?.data || {}), ...(dataNew?.data || {}) },
@@ -334,7 +333,7 @@ export const updateMultipleCache = async ({
     }
   })
 
-  cache.modify({ fields: modifiedFields })
+  cache.modify({ fields: modifiedFields as NonNullable<Parameters<typeof cache.modify>[0]>['fields'] })
 }
 
 
@@ -401,7 +400,8 @@ export function getToken({ restaurant }: { restaurant?: string } = {}) {
 
 // obtiene el token del usuario y lo descodifica
 export function decodeToken(token: string) {
-  return decode(token)
+  const payload = decode(token)
+  return typeof payload === 'object' ? payload : null
 }
 
 const now = Date.now().valueOf() / 1000
@@ -411,10 +411,10 @@ export function getTokenState(token: string) {
     if (!token) {
       return { valid: false, needRefresh: true }
     }
-    const decoded = decode(token)
+    const decoded = decodeToken(token)
     if (!decoded) {
       return { valid: false, needRefresh: true }
-    } else if (decoded.exp && jwt.decode(token)?.exp < now) {
+    } else if (decoded.exp && decoded.exp < now) {
       return { valid: true, needRefresh: true }
     } else {
       return { valid: true, needRefresh: false }

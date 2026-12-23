@@ -54,14 +54,12 @@ export const InventoryC = ({ timezone: timezoneProp, currency = getNumberCurrenc
 
   return (
     <div className={styles.parent}>
-      <DashboardHeader
-        activeFilterCount={activeFilterCount}
-        onClearFilters={clearFilters}
-        onRefresh={refresh}
-        periodLabel={periodLabel}
-      />
-
-      <div className={styles.toolbar}>
+      <div className={styles.summary}>
+        <DashboardHeader
+          activeFilterCount={activeFilterCount}
+          onClearFilters={clearFilters}
+          onRefresh={refresh}
+        />
         <DashboardPeriodFilter
           customRange={customRange}
           onApplyCustomRange={applyCustomRange}
@@ -72,9 +70,8 @@ export const InventoryC = ({ timezone: timezoneProp, currency = getNumberCurrenc
           referenceDate={referenceDate}
           timezone={timezone}
         />
+        <DashboardMetricGrid currency={currency} filter={filter} key={`kpi-${refreshKey}`} />
       </div>
-
-      <DashboardMetricGrid currency={currency} filter={filter} key={`kpi-${refreshKey}`} periodLabel={periodLabel} />
 
       <div className={styles.chartsRow}>
         <div className={styles.trend}>

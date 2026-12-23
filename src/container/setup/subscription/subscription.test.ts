@@ -1,4 +1,5 @@
 import {
+  dailyCostCeiling, featuredPlan, needsPlanChoice, readStoredAttempt, storeAttempt,
   canStartCheckout, checkoutOpening, daysLeft, describeSubscription, intervalSuffix, isFinalAttempt, type LicensePlanPrice, type LicenseStatus,
 paymentPhase, pendingRenewalMessage,   sortPlans
 } from './subscription'
@@ -110,5 +111,42 @@ describe('pendingRenewalMessage', () => {
     expect(pendingRenewalMessage({ status: 'APPROVED', licenseRenewed: false, renewalError: ' Licencia bloqueada ' }))
       .toBe('Recibimos tu pago, pero el plan aún no se activa. No pagues de nuevo: reintenta la verificación. Detalle: Licencia bloqueada')
     expect(pendingRenewalMessage({ status: 'APPROVED', licenseRenewed: null })).not.toContain('Detalle')
+  })
+})
+
+describe('página de planes', () => {
+  const monthly: LicensePlanPrice = {
+    priceId: 'm', planCode: 'pos-todo-incluido', planName: 'Todo incluido', label: 'Mensual', intervalUnit: 'MONTH', intervalCount: 1,
+    amountCents: 2_990_000, currency: 'COP', monthlyEquivalentCents: 2_990_000, savingsCents: null
+  }
+  const annual: LicensePlanPrice = { ...monthly, priceId: 'a', label: 'Anual', intervalCount: 12, amountCents: 29_900_000, savingsCents: 5_980_000 }
+
+  it('pide elegir plan solo sin licencia activada', () => {
+    expect(needsPlanChoice({ ...base, enrolled: false })).toBe(true)
+    expect(needsPlanChoice({ ...base, state: 'BLOCKED_NO_LICENSE' })).toBe(true)
+    expect(needsPlanChoice(base)).toBe(false)
+    expect(needsPlanChoice({ ...base, state: 'BLOCKED_TRIAL_EXPIRED' })).toBe(false)
+    expect(needsPlanChoice({ ...base, licensing: 'DISABLED', enrolled: false })).toBe(false)
+  })
+
+  it('el costo diario queda siempre por debajo del valor anunciado', () => {
+    expect(dailyCostCeiling(monthly)).toBe(1000)
+    expect(dailyCostCeiling(annual)).toBe(900)
+    expect(dailyCostCeiling({ ...monthly, intervalUnit: 'DAY' })).toBeNull()
+  })
+
+  it('destaca el precio con mayor ahorro', () => {
+    expect(featuredPlan([monthly, annual])).toBe(annual)
+    expect(featuredPlan([monthly])).toBeNull()
+  })
+
+  it('conserva el pago en curso por comercio y descarta los de más de un día', () => {
+    const attempt = { id: 'x', startedAt: 1_000, url: 'https://pay.test/x' }
+    storeAttempt('s1', attempt)
+    expect(readStoredAttempt('s1', 2_000)).toEqual(attempt)
+    expect(readStoredAttempt('s2', 2_000)).toBeNull()
+    expect(readStoredAttempt('s1', 1_001 + 86_400_000)).toBeNull()
+    storeAttempt('s1', null)
+    expect(readStoredAttempt('s1', 2_000)).toBeNull()
   })
 })

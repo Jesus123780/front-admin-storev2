@@ -16,9 +16,18 @@ import {
 } from 'pkg-components'
 import React, { useContext, useState } from 'react'
 
+import { formatCurrency } from '@/container/inventory/dashboard/utils/format'
 import { Context } from '@/context/Context'
 
-export const Goal = () => {
+import styles from '../styles.module.css'
+
+interface GoalProps {
+    /** `mobile`: the amounts move out of the gauge as readable text. */
+    variant?: 'mobile'
+}
+
+export const Goal = ({ variant }: GoalProps = {}) => {
+    const isMobile = variant === 'mobile'
     const { sendNotification } = useContext(Context)
 
     const [dataStore] = useStore()
@@ -32,22 +41,23 @@ export const Goal = () => {
     const handleOpenEditgoal = () => {
         return setopenModalGoal(!openModalGoal)
     }
-    interface HandleFormEvent {
-        preventDefault: () => void;
-    }
     const [handleChange, handleSubmit, setDataValue, { dataForm }] = useFormTools({ sendNotification })
 
-    const handleForm = (e: HandleFormEvent): void => {
+    const handleForm = (e: React.FormEvent<HTMLFormElement>): void => {
         return handleSubmit({
             event: e,
-            action: () => {
-                upsertGoal({ dailyGoal: Number(dataForm.dailyGoal) })
+            action: async () => {
+                await upsertGoal({ dailyGoal: Number(dataForm.dailyGoal) })
             }
         });
     };
 
     return (
-        <Column style={{ width: '100%', padding: getGlobalStyle('--spacing-md'), height: '100%' }} justifyContent='center' alignItems='center'>
+        <Column
+            className={isMobile ? `${styles.goalContainer} ${styles.goalMobile}` : styles.goalContainer}
+            justifyContent='center'
+            alignItems='center'
+        >
             <AwesomeModal
                 show={openModalGoal}
                 onHide={handleOpenEditgoal}
@@ -65,12 +75,12 @@ export const Goal = () => {
                         disabled={false}
                         label='Monto de meta diaria *'
                         name='dailyGoal'
-                        placeholder={numberFormat(dataForm?.dailyGoal) ?? 0}
+                        placeholder={String(numberFormat(dataForm?.dailyGoal) ?? 0)}
                         onValueChange={(value) => {
                             handleChange({
                                 target: {
                                     name: 'dailyGoal',
-                                    value: value
+                                    value: String(value ?? '')
                                 }
                             })
                         }}
@@ -99,7 +109,10 @@ export const Goal = () => {
                 goal={loading ? 0 : Number(dailyGoal ?? 0)}
                 chartType="semicircle"
                 moneyFormat
+                numberFormat={formatCurrency}
                 variant="card"
+                className={styles.goal}
+                chartClassName={styles.gauge}
                 tone="success"
                 responsive
                 size={280}
@@ -112,7 +125,10 @@ export const Goal = () => {
                 animationDuration={1200}
                 animationEasing="ease-in-out"
                 caption="Objetivo de ventas"
-                description="Progreso del día"
+                description={isMobile
+                    ? `${formatCurrency(loading ? 0 : (data?.total ?? 0))} de ${formatCurrency(Number(dailyGoal ?? 0))}`
+                    : 'Progreso del día'}
+                showValue={!isMobile}
             />
         </Column>
     )
