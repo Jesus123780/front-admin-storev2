@@ -1,4 +1,4 @@
-/* Venty receipt. All palette and typography come from the existing design system. */
+/* Receipt. All palette and typography come from the existing design system. */
 .page, .ticket {
   --receipt-action: var(--color-primary-red-dark, #A21B11);
   --ticket-surface: var(--color-background-white, #fff);

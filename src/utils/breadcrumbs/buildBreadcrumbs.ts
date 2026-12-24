@@ -46,7 +46,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   invitations: 'Invitaciones pendientes',
   links: 'Cuentas vinculadas',
   setup: 'Configuración inicial',
-  planes: 'Planes',
+  plans: 'Plan y pagos',
   configuration: 'Tienda',
   profile: 'Mi perfil',
   general: 'General',

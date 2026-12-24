@@ -19,7 +19,7 @@ const readFlag = (key: string): boolean => {
  * First entry of a store without the basics (schedules, a category, a product):
  * sends whoever can configure it to /setup, judged once per session (first route), until the
  * required steps are done or the merchant chooses "Configurar después". An owner without a
- * license goes to /planes first.
+ * license goes to /plans first.
  */
 export const SetupRedirect = ({ idStore }: { idStore: string }) => {
   const pathname = usePathname() || '/'

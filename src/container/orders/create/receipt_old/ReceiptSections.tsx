@@ -5,6 +5,8 @@ import {
 } from 'pkg-components'
 import { useState } from 'react'
 
+import { BRAND_NAME } from '@/utils/brand'
+
 import styles from '../Prints.module.css'
 import { formatQuantity } from './normalize'
 import type {
@@ -14,7 +16,7 @@ import type {
 export function ReceiptHeader({ store }: { store: ReceiptStore }) {
   const [failed, setFailed] = useState('')
   return <header className={styles.header}>
-    <div className={styles.brandMark} aria-hidden='true'>{process.env.NEXT_PUBLIC_BUSINESS_TITLE} <span>·</span> POS</div>
+    <div className={styles.brandMark} aria-hidden='true'>{BRAND_NAME} <span>·</span> POS</div>
     {store.logo && failed !== store.logo && <div className={styles.logoWrapper} onErrorCapture={() => setFailed(store.logo)}>
       <Image src={store.logo} alt={`Logo de ${store.name}`} className={styles.logo} />
     </div>}

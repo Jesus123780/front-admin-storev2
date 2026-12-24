@@ -1,7 +1,7 @@
 import { minorText,toMinor } from './format'
 import type { AuditRow } from './types'
 export interface ExternalRow {reference:string;amount:string}
-/** Deliberately restricted CSV contract: one captured gross payment per Venty reference.
+/** Deliberately restricted CSV contract: one captured gross payment per sale reference.
  * No fees, chargebacks, partial/split payments or settlement batches inferred. */
 export function parseExternalCsv(text:string):ExternalRow[]{
   const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim());if(lines.shift()?.trim()!=='pCodeRef,amount'){throw new Error('Encabezado requerido: pCodeRef,amount')}

@@ -4,7 +4,7 @@ import {
 import {
  randomBytes, randomUUID, timingSafeEqual 
 } from 'node:crypto'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import {
  type IncomingMessage, request, type ServerResponse 
 } from 'node:http'
@@ -22,6 +22,8 @@ const PATH = '/api/desktop-whatsapp'
 /** Internal session events (backend only, token required). */
 const EVENTS_PATH = `${PATH}/api/v1/sessions/events`
 const HOST = '127.0.0.1'
+/** Entry point of the packaged service, relative to its resources folder. */
+export const SERVICE_ENTRY = join('dist', 'presentation', 'cli', 'commands', 'server.js')
 /**
  * Time the service gets to close every browser and release the profiles
  * before it is killed (each browser has its own 5 s close timeout, in parallel).
@@ -201,18 +203,18 @@ export class DesktopWhatsapp {
   }
 
   private async runChild(onReady: () => void): Promise<void> {
-    const browser = JSON.parse(readFileSync(join(this.resources, 'browser.json'), 'utf8')) as { executable: string }
     mkdirSync(this.dataDir, { recursive: true, mode: 0o700 })
     const bootId = randomUUID()
     const child = spawn(
+      // Its own Node: running on Electron's (ELECTRON_RUN_AS_NODE) works but is not validated with a linked session.
       join(this.resources, process.platform === 'win32' ? 'node.exe' : 'node'),
-      [join(this.resources, 'dist', 'presentation', 'cli', 'commands', 'server.js')],
+      [join(this.resources, SERVICE_ENTRY)],
       {
         cwd: this.dataDir,
         // The worker needs its own config, never the backend's credentials or Node flags.
         env: {
           ...Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-            /^(PATH|HOME|USERPROFILE|SYSTEMROOT|WINDIR|TEMP|TMP|TMPDIR|LOCALAPPDATA|APPDATA|LANG|LC_.*)$/i.test(key)
+            /^(PATH|HOME|USERPROFILE|SYSTEMROOT|WINDIR|TEMP|TMP|TMPDIR|LOCALAPPDATA|APPDATA|PROGRAMFILES|PROGRAMFILES\(X86\)|LANG|LC_.*)$/i.test(key)
           )),
           NODE_ENV: 'production',
           HTTP_PORT: '0',
@@ -221,7 +223,8 @@ export class DesktopWhatsapp {
           // Explicit, absolute data location (credentials, cache, SQLite): never the install folder.
           WHATSAPP_DATA_DIR: this.dataDir,
           INTERNAL_API_KEY: this.token,
-          PUPPETEER_EXECUTABLE_PATH: join(this.resources, browser.executable)
+          // The service uses the Chrome or Edge of this computer; without one it downloads its own here.
+          WHATSAPP_BROWSER_DIR: join(this.dataDir, 'browser')
         },
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true

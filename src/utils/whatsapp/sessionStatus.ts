@@ -42,8 +42,12 @@ export const SESSION_FAILURE_HINT: Record<string, string> = {
   LAUNCH_TIMEOUT: 'WhatsApp Web no terminó de cargar. Revisa la conexión a internet; se reintentará.',
   SYNC_TIMEOUT: 'La sincronización con el teléfono tardó demasiado. Mantén el teléfono con internet.',
   BROWSER_CLOSED: 'El navegador de WhatsApp se cerró; se está abriendo de nuevo.',
+  BROWSER_UNAVAILABLE: 'No se pudo preparar el navegador que usa WhatsApp. Revisa la conexión a internet o instala Google Chrome, y reintenta.',
   BLOCKED: 'WhatsApp no permitió iniciar esta sesión. Revisa el teléfono.'
 }
+
+/** Reported while starting: explains a first start that takes minutes. */
+const DOWNLOADING_HINT = 'Descargando el navegador que usa WhatsApp. Solo ocurre la primera vez y puede tardar unos minutos.'
 
 const OFFLINE_VIEW = { label: 'Sin conexión', tone: 'pending' as StatusTone, hint: 'WhatsApp está abierto pero sin internet; se recupera solo cuando vuelva la conexión.' }
 
@@ -54,6 +58,7 @@ export const sessionStatusView = (
   if (status === 'unavailable') {return { label: SESSION_STATUS_LABEL.unavailable, tone: 'failed', hint: null }}
   const view = session?.phase ? SESSION_PHASE_VIEW[session.phase] : undefined
   if (session?.phase === 'ready' && session.health === 'degraded') {return OFFLINE_VIEW}
+  if (view && session?.phase === 'starting' && session.failureKind === 'BROWSER_DOWNLOADING') {return { ...view, hint: DOWNLOADING_HINT }}
   const cause = session?.failureKind ? SESSION_FAILURE_HINT[session.failureKind] : undefined
   if (view && cause && (session?.phase === 'reconnecting' || session?.phase === 'error')) {return { ...view, hint: cause }}
   if (view) {return view}

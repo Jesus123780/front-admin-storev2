@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next'
 
 import { BRAND_NAME } from '@/utils/brand'
 
-/** Same red as `--color-background-primary`: colors the Android status bar and the splash. */
-const THEME_COLOR = '#ea1d2c'
+/** Logo red: colors the Android status bar and the splash. */
+const THEME_COLOR = '#e51721'
 
 /**
  * Web app manifest (served at /manifest.webmanifest): lets Chrome on Android install the POS
@@ -25,7 +25,7 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/dashboard',
     display: 'standalone',
     orientation: 'any',
-    background_color: '#ffffff',
+    background_color: '#fdf4e9',
     theme_color: THEME_COLOR,
     icons: [
       { src: '/icons/app-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

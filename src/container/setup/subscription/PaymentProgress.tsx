@@ -4,7 +4,7 @@ import type { SubscriptionPayment } from './useSubscription'
 
 /** State of the payment in flight: waiting, failed, active or charged without renewal. */
 export const PaymentProgress = ({ payment }: { payment: SubscriptionPayment }) => {
-  const { attempt, outcome, phase, opening, verifying, check, copyCheckoutUrl } = payment
+  const { attempt, outcome, phase, opening, popupBlocked, verifying, check, copyCheckoutUrl } = payment
   if (!attempt || !outcome) {return null}
   const waiting = phase === 'WAITING'
 
@@ -22,7 +22,7 @@ export const PaymentProgress = ({ payment }: { payment: SubscriptionPayment }) =
       )}
       {waiting && (
         <>
-          <span>Esperando la confirmación del pago…</span>
+          <span>{popupBlocked ? 'Falta pagar tu plan. Abre la página de pago para terminar.' : 'Esperando la confirmación del pago…'}</span>
           {attempt.url && <a className={styles.link} href={attempt.url} rel='noopener noreferrer' target='_blank'>Abrir la página de pago</a>}
           {attempt.url && opening === 'EXTERNAL' && (
             <>

@@ -237,8 +237,8 @@ export const ElectronUpdateModal = () => {
       <dialog
         ref={dialogRef}
         className={styles.dialog}
-        aria-labelledby="venty-updater-title"
-        aria-describedby="venty-updater-description"
+        aria-labelledby="app-updater-title"
+        aria-describedby="app-updater-description"
         onCancel={(cancelEvent) => {
           cancelEvent.preventDefault()
           handleDismiss()
@@ -265,7 +265,7 @@ export const ElectronUpdateModal = () => {
         </div>
 
         <h2
-          id="venty-updater-title"
+          id="app-updater-title"
           className={styles.title}
         >
           {status === 'available' &&
@@ -282,7 +282,7 @@ export const ElectronUpdateModal = () => {
         </h2>
 
         <p
-          id="venty-updater-description"
+          id="app-updater-description"
           className={styles.description}
         >
           {description}

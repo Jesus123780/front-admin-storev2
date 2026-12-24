@@ -12,7 +12,10 @@ import {
 jest.mock('@apollo/client', () => ({ ...jest.requireActual('@apollo/client'), useQuery: jest.fn(), useMutation: jest.fn() }))
 jest.mock('../../utils/images/optimize', () => ({ optimizeImage: jest.fn(), PRODUCT_IMAGE_OPTIONS: {}, THUMB_IMAGE_OPTIONS: {} }))
 
-interface GalleryProps { images: Array<{ id: string }>, onAddFiles: (files: File[]) => void, onSetCover: (id: string) => void }
+const mockAvailability = jest.fn()
+jest.mock('../../container/rewards/FeatureGate', () => ({ useFeatureAvailability: (feature: string) => mockAvailability(feature) }))
+
+interface GalleryProps { sources?: Array<{ id: string, lockedReason?: string }>, images: Array<{ id: string }>, onAddFiles: (files: File[]) => void, onSetCover: (id: string) => void }
 interface CropProps { setCrop: (crop: { x: number, y: number }) => void, setZoom: (zoom: number) => void, onClose: () => void }
 let gallery: GalleryProps
 let cropper: CropProps
@@ -40,6 +43,7 @@ const renderGallery = (): React.RefObject<CatalogGalleryHandle | null> => {
 
 beforeEach(() => {
   urlSeq = 0
+  mockAvailability.mockReturnValue({ available: true, reason: null, grace: null })
   URL.createObjectURL = jest.fn(() => `blob:${++urlSeq}`)
   URL.revokeObjectURL = revoke
   ;(useQuery as jest.Mock).mockReturnValue({ data: undefined, loading: false })
@@ -168,5 +172,20 @@ describe('CatalogGallery cropper', () => {
 
     act(() => { cropper.onClose() })
     expect(revoke).toHaveBeenCalledWith('blob:1')
+  })
+})
+
+describe('CatalogGallery (Instagram)', () => {
+  const connected = { data: { mediaSourceConnection: { status: 'DISCONNECTED' } }, loading: false }
+
+  it('offers Instagram once the store has its first sale and explains the lock before it', () => {
+    jest.mocked(useQuery).mockReturnValue(connected as never)
+    renderGallery()
+    expect(mockAvailability).toHaveBeenCalledWith('media.instagram')
+    expect(gallery.sources).toEqual([expect.objectContaining({ id: 'instagram', lockedReason: undefined })])
+
+    mockAvailability.mockReturnValue({ available: false, reason: 'Se desbloquea con la medalla Primera venta.', grace: null })
+    renderGallery()
+    expect(gallery.sources?.[0].lockedReason).toBe('Se desbloquea con la medalla Primera venta.')
   })
 })

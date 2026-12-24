@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { LOGO_COLOR } from 'pkg-components/assets/icons/logoPath'
 import { ROUTES } from 'pkg-components/utils'
 
 import { BRAND_NAME } from '@/utils/brand'
@@ -12,6 +13,6 @@ interface BrandProps {
 
 export const Brand = ({ className }: BrandProps) => (
   <Link aria-label={`${BRAND_NAME}, ir al inicio`} className={[styles.brand, className].filter(Boolean).join(' ')} href={ROUTES.index}>
-    <LandingIcon icon='IconLogo' size={96} />
+    <LandingIcon color={LOGO_COLOR} icon='IconLogo' size={96} />
   </Link>
 )

@@ -94,7 +94,7 @@ const base = (overrides: Partial<View> = {}): View => ({
 const refund = (overrides: Record<string, unknown> = {}) => ({
   id: 'r-1', amountMinor: '3000000', status: 'PENDING_EXTERNAL', requestedBy: 'cashier', confirmedBy: null, ...overrides
 })
-const STORAGE = 'venty:financial-cancellation:attempt:store-1'
+const STORAGE = 'pos:financial-cancellation:attempt:store-1'
 
 const notify = jest.fn()
 const renderPage = () => render(<Context.Provider value={{ sendNotification: notify } as never}><CancellationsPage /></Context.Provider>)

@@ -1,5 +1,7 @@
 import { MockedProvider } from '@apollo/client/testing'
-import { render, waitFor } from '@testing-library/react'
+import {
+ act, render, waitFor 
+} from '@testing-library/react'
 import React from 'react'
 
 import Auth from '../../apollo/Auth'
@@ -9,6 +11,7 @@ const mockReplace = jest.fn()
 const mockLogout = jest.fn()
 const mockRefresh = jest.fn()
 let mockPathname = '/'
+let mockMerchant: string | undefined
 
 jest.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
@@ -16,7 +19,7 @@ jest.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams()
 }))
 jest.mock('npm-pkg-hook', () => ({
-  Cookies: { get: (name: string) => (name === 'merchant' ? 'store-stale' : undefined) },
+  Cookies: { get: (name: string) => (name === 'merchant' ? mockMerchant : undefined) },
   useLogout: () => ({ onClickLogout: mockLogout })
 }))
 jest.mock('../../apollo/helpers/session-token', () => ({
@@ -36,6 +39,7 @@ const renderAt = (pathname: string) => {
 }
 
 beforeEach(() => {
+  mockMerchant = 'store-stale'
   mockReplace.mockReset()
   mockLogout.mockReset().mockResolvedValue(undefined)
   mockRefresh.mockReset().mockResolvedValue(false)
@@ -57,4 +61,20 @@ it('ruta protegida con cookies obsoletas y refresh fallido: cierra la sesión y 
   renderAt('/dashboard')
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/login?sessionExpired=true'))
   expect(mockLogout).toHaveBeenCalledWith({ redirect: false })
+})
+
+it.each(['/plans', '/sales'])('página privada %s sin rastro de sesión: va a /login sin aviso ni llamar al backend', async pathname => {
+  mockMerchant = undefined
+  renderAt(pathname)
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/login'))
+  expect(mockRefresh).not.toHaveBeenCalled()
+  expect(mockLogout).not.toHaveBeenCalled()
+})
+
+it('página pública sin rastro de sesión: el visitante la conserva', async () => {
+  mockMerchant = undefined
+  renderAt('/register')
+  await act(async () => { await Promise.resolve() })
+  expect(mockReplace).not.toHaveBeenCalled()
+  expect(mockRefresh).not.toHaveBeenCalled()
 })

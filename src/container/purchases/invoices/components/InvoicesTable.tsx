@@ -91,7 +91,7 @@ export const InvoicesTable = ({
       )}
       <div className={`${styles.tableWrap} ${refreshing ? styles.tableRefreshing : ''}`}>
         <Table
-          columnStorageKey='venty.purchases.invoices.table.v2'
+          columnStorageKey='pos.purchases.invoices.table.v2'
           data={rows}
           enableColumnFormatting={false}
           enableColumnResize

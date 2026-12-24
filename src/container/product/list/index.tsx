@@ -146,7 +146,7 @@ interface ListProductsProps {
 /** pState de los productos eliminados (borrado lógico). */
 const DISABLED_STATE = 0
 
-const LAYOUT_KEY = 'venty:products:list-layout'
+const LAYOUT_KEY = 'pos:products:list-layout'
 
 const readLayout = (): ListLayout => {
   try {

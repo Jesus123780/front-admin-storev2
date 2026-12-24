@@ -63,6 +63,7 @@ import { createPortal } from 'react-dom'
 
 import { AppAlert } from '@/components/AlertLayout'
 import { CatalogImagesLoader } from '@/components/CatalogGallery/CatalogImagesLoader'
+import { BRAND_NAME } from '@/utils/brand'
 import { useSessionLogout } from '@/utils/session/useSessionLogout'
 
 import packageJson from '../../../package.json'
@@ -858,7 +859,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // Application title and version
   // --------------------------------------------------
 
-  const title = `(${countOrders}) ${process.env.BUSINESS_TITLE}`
+  const title = `(${countOrders}) ${BRAND_NAME}`
 
   const version = packageJson.version
 
@@ -954,7 +955,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
         <title>
           {countOrders > 0
             ? title
-            : process.env.BUSINESS_TITLE}
+            : BRAND_NAME}
         </title>
       </Head>
 
@@ -1037,7 +1038,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           financialActivity={financialActivity}
           financialActivityLoading={financialActivityLoading}
           onOpenSale={handleOpenSale}
-          activitySeenKey={`venty:financial-activity:seen:${idStore}:${dataUser?.id ?? ''}`}
+          activitySeenKey={`pos:financial-activity:seen:${idStore}:${dataUser?.id ?? ''}`}
           countOrders={countOrders}
           errorPush={errorPush}
           handleOpenMenu={handleOpenMenu}

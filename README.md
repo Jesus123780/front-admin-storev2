@@ -1,10 +1,10 @@
-# Venty — Aplicación de escritorio para punto de venta
+# Aplicación de escritorio para punto de venta
 
 > **Versión documentada:** `1.0.16` (según el `package.json` proporcionado).  
 > **Repositorio:** [Jesus123780/front-admin-storev2](https://github.com/Jesus123780/front-admin-storev2)  
 > **Estado de distribución:** un tag `vX.Y.Z` publica Windows x64, macOS arm64 y macOS x64 en una sola Release (`.github/workflows/release.yml`). Instaladores sin firma de código; en macOS la actualización es manual.
 
-Venty es una aplicación de escritorio desarrollada con **Next.js App Router, React, TypeScript y Electron**, acompañada de un **backend local independiente** para funciones de punto de venta. En producción, Electron arranca el backend empaquetado y sirve la aplicación Next.js desde un servidor local; la ventana carga esa interfaz mediante `localhost`. El proyecto incorpora una interfaz de actualizaciones, conectada con `electron-updater` y GitHub Releases.
+Es una aplicación de escritorio desarrollada con **Next.js App Router, React, TypeScript y Electron**, acompañada de un **backend local independiente** para funciones de punto de venta. En producción, Electron arranca el backend empaquetado y sirve la aplicación Next.js desde un servidor local; la ventana carga esa interfaz mediante `localhost`. El proyecto incorpora una interfaz de actualizaciones, conectada con `electron-updater` y GitHub Releases.
 
 Este documento reemplaza las instrucciones del boilerplate original basadas en `make` y `pnpm`: **los scripts reales del proyecto se ejecutan con `npm`**.
 
@@ -51,7 +51,7 @@ useElectronUpdater (npm-pkg-hook)
        ▼
 ElectronUpdateModal (Next.js / React)
 
-Al iniciar Venty empaquetado:
+Al iniciar la app empaquetada:
 Electron ──► backend local nativo
          └─► servidor Next.js standalone ──► ventana Electron
 ```
@@ -87,7 +87,6 @@ Configura las variables exigidas por el frontend y el backend según el entorno 
 
 - `NEXTAUTH_URL`
 - `NEXTAUTH_SECRET`
-- `NEXT_PUBLIC_BUSINESS_TITLE`
 - `URL_ADMIN_SERVER`
 - `NEXT_PUBLIC_URL_BASE`
 - `NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET` indica la URL del servicio de chat que ofrece la suscripción `newMessage`.
@@ -169,8 +168,8 @@ front-admin-storev2/
 
 El `package.json` define actualmente:
 
-- `appId`: `com.saybackend.nextjs-electronJ`
-- `executableName`: `NextJSElectronJ`
+- `appId`: `com.saybackend.nextjs-electronJ` y `name`: `nextjs_approuter_electron`. No se renombran: identifican la instalación existente, su carpeta de datos y la clave del llavero
+- `productName`: nombre visible de la app y del ejecutable. Al cambiarlo, cambia también `BRAND_NAME` en `pkg-components/utils/brand.ts` (una prueba exige que coincidan)
 - Windows: instalador **NSIS** (`.exe`), con accesos directos y elección de carpeta.
 - `publish`: proveedor GitHub, repositorio `Jesus123780/front-admin-storev2`.
 - Backend empaquetado **por plataforma** (`extraResources`):
@@ -263,12 +262,12 @@ test -x front-back-server/front-back-server-mac-arm64
 ### 3. Empaquetar sin publicar
 
 ```bash
-npx electron-builder --dir --mac                    # carpeta .app: dist/mac-arm64/NextJSElectronJ.app
+npx electron-builder --dir --mac                    # carpeta .app: dist/mac-arm64/<productName>.app
 # o instalables: CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dmg zip --arm64 --publish never
-open dist/mac-arm64/NextJSElectronJ.app
+open dist/mac-arm64/<productName>.app
 ```
 
-Comprobación: en los logs (`.../Contents/MacOS/NextJSElectronJ` lanzado desde una terminal) deben aparecer `service_ready` de `frontend`, `backend` y `print-manager`, y `services_ready` con `backendUrl`. Al salir: `shutdown_completed` y ningún proceso `front-back-server-mac-*` vivo.
+Comprobación: en los logs (`.../Contents/MacOS/<productName>` lanzado desde una terminal) deben aparecer `service_ready` de `frontend`, `backend` y `print-manager`, y `services_ready` con `backendUrl`. Al salir: `shutdown_completed` y ningún proceso `front-back-server-mac-*` vivo.
 
 La app no está firmada con Developer ID: sirve para pruebas locales. Para distribuir a clientes hace falta firma y notarización (no desactives Gatekeeper de forma general).
 
@@ -355,12 +354,13 @@ Para empujar cambios en `.github/workflows/` con `gh`/HTTPS hace falta el scope 
 
 | Archivo | Uso |
 | --- | --- |
-| `Venty-Windows-x64.exe` | Botón de descarga de la landing (`releases/latest/download/…`) |
-| `Venty-Mac-arm64.dmg`, `Venty-Mac-x64.dmg` | Botones de la landing y descarga manual desde la app en macOS |
-| `nextjs_approuter_electron-Setup-X.Y.Z.exe` + `.blockmap` | Actualización automática de Windows (lo referencia `latest.yml`) |
+| `POS-Windows-x64.exe` | Botón de descarga de la landing (`releases/latest/download/…`) |
+| `POS-Mac-arm64.dmg`, `POS-Mac-x64.dmg` | Botones de la landing y descarga manual desde la app en macOS |
+| `<LEGACY_DOWNLOAD_PREFIX>-*` (mismos archivos) | Solo si existe esa variable de repositorio: copias con el prefijo que descargan versiones anteriores |
+| `POS-Setup-X.Y.Z.exe` + `.blockmap` | Actualización automática de Windows (lo referencia `latest.yml`) |
 | `latest.yml` | Manifiesto que consulta `electron-updater` en Windows |
-| `Venty-X.Y.Z-mac-{arm64,x64}.zip` + `.blockmap` | Paquete de actualización de macOS (referenciado en `latest-mac.yml`) |
-| `Venty-X.Y.Z-mac-{arm64,x64}.dmg` + `.blockmap` | Instaladores versionados de macOS |
+| `POS-X.Y.Z-mac-{arm64,x64}.zip` + `.blockmap` | Paquete de actualización de macOS (referenciado en `latest-mac.yml`) |
+| `POS-X.Y.Z-mac-{arm64,x64}.dmg` + `.blockmap` | Instaladores versionados de macOS |
 | `latest-mac.yml` | Manifiesto de macOS con los ZIP de ambas arquitecturas |
 | `SHA512SUMS.txt` | Sumas de verificación de todos los archivos |
 
@@ -374,7 +374,7 @@ npm version patch --no-git-tag-version          # o minor / major
 git add package.json package-lock.json
 git commit -m "chore(release): vX.Y.Z"
 git push origin main
-git tag -a vX.Y.Z -m "Venty vX.Y.Z"
+git tag -a vX.Y.Z -m "vX.Y.Z"
 git push origin vX.Y.Z
 gh run watch -R Jesus123780/front-admin-storev2 "$(gh run list -R Jesus123780/front-admin-storev2 -w Release -L 1 --json databaseId -q '.[0].databaseId')"
 ```
@@ -382,7 +382,7 @@ gh run watch -R Jesus123780/front-admin-storev2 "$(gh run list -R Jesus123780/fr
 Antes del tag conviene ejecutar `npm run check`, `npm test` y `npm run next:build`. Al terminar:
 
 ```bash
-curl -sIL https://github.com/Jesus123780/front-admin-storev2/releases/latest/download/Venty-Windows-x64.exe | grep -E '^HTTP'
+curl -sIL https://github.com/Jesus123780/front-admin-storev2/releases/latest/download/POS-Windows-x64.exe | grep -E '^HTTP'
 curl -sL https://github.com/Jesus123780/front-admin-storev2/releases/latest/download/latest.yml | head -1
 ```
 
@@ -394,7 +394,7 @@ Si el workflow falla **antes** de `publish`, no existe Release: corrige en `main
 
 ```bash
 git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z
-git tag -a vX.Y.Z -m "Venty vX.Y.Z" && git push origin vX.Y.Z
+git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z
 ```
 
 Si falló **dentro** de `publish` y quedó un borrador: `gh release delete vX.Y.Z -R Jesus123780/front-admin-storev2 --yes` y luego **Re-run failed jobs** en Actions (o recrea el tag). Si la Release ya se publicó como *latest*, no la reutilices: publica la versión siguiente.
@@ -404,7 +404,7 @@ Si falló **dentro** de `publish` y quedó un borrador: `gh release delete vX.Y.
 En la app **empaquetada**, `initializeAutoUpdater()` (`electron/src/services/autoUpdater.ts`) consulta GitHub al arrancar con `allowPrerelease = false`, `allowDowngrade = false` y `autoInstallOnAppQuit = false`. Los eventos llegan por `electron/src/preload.ts` al hook `useElectronUpdater` de `npm-pkg-hook` y a `src/components/ElectronUpdateModal/index.tsx`. En desarrollo (`app.isPackaged === false`) no se consulta nada.
 
 - **Windows**: descarga automática y botón **Reiniciar e instalar** (`quitAndInstall`). Funciona sin firma de código; SmartScreen puede advertir en la primera instalación.
-- **macOS**: Squirrel.Mac solo instala actualizaciones de apps firmadas con Developer ID, y los paquetes son sin firma (`CSC_IDENTITY_AUTO_DISCOVERY=false`). Por eso en macOS la app **no descarga**: muestra la versión nueva y el botón **Descargar instalador** abre `Venty-Mac-<arch>.dmg` de la última Release; el usuario reemplaza la app a mano. Las instalaciones anteriores a este cambio no muestran el aviso. Al abrir por primera vez una app sin firma, macOS puede bloquearla: clic derecho → Abrir, o `xattr -cr /Applications/<app>.app`.
+- **macOS**: Squirrel.Mac solo instala actualizaciones de apps firmadas con Developer ID, y los paquetes son sin firma (`CSC_IDENTITY_AUTO_DISCOVERY=false`). Por eso en macOS la app **no descarga**: muestra la versión nueva y el botón **Descargar instalador** abre `POS-Mac-<arch>.dmg` de la última Release; el usuario reemplaza la app a mano. Las instalaciones anteriores a este cambio no muestran el aviso. Al abrir por primera vez una app sin firma, macOS puede bloquearla: clic derecho → Abrir, o `xattr -cr /Applications/<app>.app`.
 
 Pendiente: firma (Developer ID + notarización en macOS, certificado de código en Windows) para habilitar la instalación automática en macOS.
 
@@ -436,7 +436,7 @@ Para ver la arquitectura actual y los errores del actualizador, consulta `electr
 - No incluyas `.env`, credenciales, tokens ni certificados en commits, artefactos o ejecutables distribuidos.
 - Revisa especialmente la configuración `env` de `next.config.mjs` antes de publicar: una variable llamada `NEXTAUTH_SECRET` no debe terminar expuesta en un paquete cliente.
 - No publiques instaladores Mac de prueba sin firma/notarización como distribución general.
-- Prueba upgrades con **datos no productivos** y realiza copias de seguridad; Venty es un sistema de punto de venta.
+- Prueba upgrades con **datos no productivos** y realiza copias de seguridad; es un sistema de punto de venta.
 - Evita reutilizar tags, sobrescribir Releases activas y desplegar una actualización que cierre la caja durante una operación.
 - La compatibilidad del backend empaquetado debe validarse por arquitectura, particularmente si incluye dependencias nativas.
 - Para reproducibilidad, fija el backend con la variable `BACKEND_REF` (tag o commit); por defecto se usa `main`.

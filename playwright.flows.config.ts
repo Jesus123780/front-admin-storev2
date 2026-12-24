@@ -18,7 +18,7 @@ const backendPort = Number(process.env.E2E_BACKEND_PORT ?? 4200)
 const frontPort = Number(process.env.E2E_FRONT_PORT ?? 3200)
 // Fake of ms-whatsapp-notifications (records the messages the backend sends).
 const whatsappPort = Number(process.env.E2E_WHATSAPP_PORT ?? 4300)
-const dbDir = process.env.E2E_DB_DIR ?? path.join(os.tmpdir(), 'venty-e2e-flows-db')
+const dbDir = process.env.E2E_DB_DIR ?? path.join(os.tmpdir(), 'pos-e2e-flows-db')
 
 const backendUrl = `http://localhost:${backendPort}`
 const frontUrl = `http://localhost:${frontPort}`

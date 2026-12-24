@@ -170,7 +170,7 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
   }, [quoteKey, cash, requestable])
   const currentQuote = quote !== null && quote.key === quoteKey ? quote : null
 
-  const storageKey = `venty:financial-cancellation:attempt:${storeId}`
+  const storageKey = `pos:financial-cancellation:attempt:${storeId}`
   useEffect(() => {
     try {
       const raw = window.sessionStorage.getItem(storageKey)

@@ -25,6 +25,7 @@
 const { spawnSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
+const { pruneWhatsappStage } = require('./desktop-cross/prune-whatsapp.cjs')
 
 const root = path.resolve(__dirname, '..')
 const backendRepo = path.resolve(root, process.env.POS_BACKEND_REPO || '../front-back-server')
@@ -118,6 +119,31 @@ const compileWhatsappService = () => {
   run('WhatsApp: compilar', 'npm', ['run', 'build'], whatsappRepo)
 }
 
+/** Node propio del servicio. En macOS sin su tabla de símbolos, que solo sirve para depurar el propio Node. */
+const stageWhatsappNode = (node) => {
+  const runtimeStage = fs.mkdtempSync(path.join(root, 'dist', 'whatsapp-node-'))
+  const runtimePackage = platform === 'win32'
+    ? 'node-win-x64'
+    : arch === 'arm64' ? 'node-bin-darwin-arm64' : 'node-darwin-x64'
+  try {
+    fs.writeFileSync(path.join(runtimeStage, 'package.json'), '{"private":true}')
+    run('WhatsApp: instalar Node para la plataforma', 'npm', [
+      'install', '--no-save', '--package-lock=false', '--ignore-scripts', `${runtimePackage}@${whatsappNodeVersion}`
+    ], runtimeStage)
+    const runtimeDir = path.join(runtimeStage, 'node_modules', runtimePackage)
+    const runtimeManifest = JSON.parse(fs.readFileSync(path.join(runtimeDir, 'package.json'), 'utf8'))
+    fs.copyFileSync(path.resolve(runtimeDir, runtimeManifest.bin.node), node)
+    if (platform !== 'win32') {fs.chmodSync(node, 0o755)}
+    if (platform === 'darwin') {
+      // -x conserva los símbolos globales: los módulos nativos (.node) se enlazan contra ellos.
+      run('WhatsApp: quitar símbolos locales de Node', 'strip', ['-x', node])
+      run('WhatsApp: firmar Node', 'codesign', ['--force', '--sign', '-', node])
+    }
+  } finally {
+    fs.rmSync(runtimeStage, { recursive: true, force: true })
+  }
+}
+
 const packageWhatsapp = () => {
   const npmCli = process.env.npm_execpath
   if (!npmCli) {fail('Ejecuta el empaquetado con npm run package:desktop.')}
@@ -126,71 +152,31 @@ const packageWhatsapp = () => {
   // The stage is regenerated from scratch (no artifacts of a previous version).
   fs.rmSync(whatsappStage, { recursive: true, force: true })
   fs.mkdirSync(whatsappStage, { recursive: true })
-  const runtimeStage = fs.mkdtempSync(path.join(root, 'dist', 'whatsapp-node-'))
-  const nodeName = platform === 'win32' ? 'node.exe' : 'node'
-  const runtimePackage = platform === 'win32'
-    ? 'node-win-x64'
-    : arch === 'arm64' ? 'node-bin-darwin-arm64' : 'node-darwin-x64'
+  const node = path.join(whatsappStage, platform === 'win32' ? 'node.exe' : 'node')
+  stageWhatsappNode(node)
 
-  try {
-    fs.writeFileSync(path.join(runtimeStage, 'package.json'), '{"private":true}')
-    run('WhatsApp: instalar Node para la plataforma', 'npm', [
-      'install', '--no-save', '--package-lock=false', '--ignore-scripts', `${runtimePackage}@${whatsappNodeVersion}`
-    ], runtimeStage)
-    const runtimeDir = path.join(runtimeStage, 'node_modules', runtimePackage)
-    const runtimeManifest = JSON.parse(fs.readFileSync(path.join(runtimeDir, 'package.json'), 'utf8'))
-    const node = path.join(whatsappStage, nodeName)
-    fs.copyFileSync(path.resolve(runtimeDir, runtimeManifest.bin.node), node)
-    if (platform !== 'win32') {fs.chmodSync(node, 0o755)}
-
-    for (const name of ['package.json', 'package-lock.json']) {
-      fs.copyFileSync(path.join(whatsappRepo, name), path.join(whatsappStage, name))
-    }
-    // npm's native-module install scripts must use the exact Node ABI we ship.
-    const pathKey = Object.keys(process.env).find(key => key.toLowerCase() === 'path') || 'PATH'
-    const installEnv = {
-      [pathKey]: `${whatsappStage}${path.delimiter}${process.env[pathKey] ?? ''}`,
-      PUPPETEER_SKIP_DOWNLOAD: 'true'
-    }
-    run('WhatsApp: instalar dependencias de producción', node, [npmCli, 'ci', '--omit=dev'], whatsappStage, installEnv)
-    run('WhatsApp: verificar SQLite nativo', node, [
-      '-e', "const db = new (require('better-sqlite3'))(':memory:'); db.close()"
-    ], whatsappStage)
-
-    // Puppeteer selects the pinned Chrome build for this OS/architecture.
-    // Keep only that browser in extraResources, not the user's browser cache.
-    const chromeEnv = { ...process.env, PUPPETEER_SKIP_DOWNLOAD: 'false' }
-    delete chromeEnv.PUPPETEER_EXECUTABLE_PATH
-    const chrome = spawnSync(node, ['-p', "require('puppeteer').executablePath()"], {
-      cwd: whatsappStage, env: chromeEnv, encoding: 'utf8', windowsHide: true
-    })
-    if (chrome.status !== 0) {throw new Error(chrome.stderr || 'No se pudo determinar el ejecutable de Chrome.')}
-    const executable = chrome.stdout.trim()
-    if (!fs.existsSync(executable)) {
-      run('WhatsApp: descargar Chrome para la plataforma', node, [
-        path.join('node_modules', 'puppeteer', 'lib', 'cjs', 'puppeteer', 'node', 'cli.js'), 'browsers', 'install', 'chrome'
-      ], whatsappStage, {
-        PUPPETEER_SKIP_DOWNLOAD: 'false',
-        PUPPETEER_CHROME_SKIP_DOWNLOAD: 'false',
-        PUPPETEER_EXECUTABLE_PATH: ''
-      })
-    }
-    const browserDir = platform === 'darwin'
-      ? path.dirname(executable.slice(0, executable.lastIndexOf('.app' + path.sep) + 4))
-      : path.dirname(executable)
-    const browserStage = path.join(whatsappStage, 'browser')
-    fs.rmSync(browserStage, { recursive: true, force: true })
-    fs.cpSync(browserDir, browserStage, { recursive: true, verbatimSymlinks: true })
-    fs.writeFileSync(path.join(whatsappStage, 'browser.json'), JSON.stringify({
-      executable: path.join('browser', path.relative(browserDir, executable)).split(path.sep).join('/')
-    }))
-
-    const serviceDist = path.join(whatsappStage, 'dist')
-    fs.rmSync(serviceDist, { recursive: true, force: true })
-    fs.cpSync(path.join(whatsappRepo, 'dist'), serviceDist, { recursive: true })
-  } finally {
-    fs.rmSync(runtimeStage, { recursive: true, force: true })
+  for (const name of ['package.json', 'package-lock.json']) {
+    fs.copyFileSync(path.join(whatsappRepo, name), path.join(whatsappStage, name))
   }
+  // npm's native-module install scripts must use the exact Node ABI we ship.
+  const pathKey = Object.keys(process.env).find(key => key.toLowerCase() === 'path') || 'PATH'
+  run('WhatsApp: instalar dependencias de producción', node, [npmCli, 'ci', '--omit=dev'], whatsappStage, {
+    [pathKey]: `${whatsappStage}${path.delimiter}${process.env[pathKey] ?? ''}`,
+    PUPPETEER_SKIP_DOWNLOAD: 'true'
+  })
+
+  const serviceDist = path.join(whatsappStage, 'dist')
+  fs.rmSync(serviceDist, { recursive: true, force: true })
+  fs.cpSync(path.join(whatsappRepo, 'dist'), serviceDist, { recursive: true })
+
+  pruneWhatsappStage(whatsappStage)
+  // Con el Node que se distribuye: detecta en el empaquetado un recorte que rompa el servicio.
+  // El navegador no se incluye: el servicio usa el del equipo o lo descarga (BrowserProvider).
+  run('WhatsApp: verificar el servicio recortado', node, ['-e', `
+    new (require('better-sqlite3'))(':memory:').close()
+    require('whatsapp-web.js')
+    require('./dist/infrastructure/whatsapp/puppeteerBrowserProvider.js').createBrowserProvider('browser')
+  `], whatsappStage)
 }
 
 try {winZipOnly ? compileWhatsappService() : packageWhatsapp()} catch (error) {fail(error.message)}

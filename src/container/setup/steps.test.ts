@@ -73,7 +73,7 @@ describe('decideSetupRedirect', () => {
   it('sends an owner without a license to the plans, even with the setup complete', () => {
     expect(decideSetupRedirect({ ...base, planChoice: 'yes' })).toBe('plans')
     expect(decideSetupRedirect({ ...base, planChoice: 'yes', status: status({ requiredComplete: true }) })).toBe('plans')
-    expect(decideSetupRedirect({ ...base, planChoice: 'yes', pathname: '/planes' })).toBe('done')
+    expect(decideSetupRedirect({ ...base, planChoice: 'yes', pathname: '/plans' })).toBe('done')
     expect(decideSetupRedirect({ ...base, planChoice: 'yes', alreadyEvaluated: true })).toBe('done')
     expect(decideSetupRedirect({ ...base, planChoice: 'unknown' })).toBe('wait')
   })

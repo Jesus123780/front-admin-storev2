@@ -6,8 +6,9 @@ import {
  Unmasked
 } from '@apollo/client'
 import { Modifier } from '@apollo/client/cache'
-import { decode } from 'jsonwebtoken'
 import { numberFormat as pkgNumberFormat, ROUTES } from 'pkg-components'
+
+import { decodeJwt } from './session/decodeJwt'
 
 // https://codesandbox.io/s/calculadora-de-salario-qi0ft?file=/src/index.js:293-298
 export const REFRESH_TOKEN_COOKIE_OPTIONS = {
@@ -400,8 +401,7 @@ export function getToken({ restaurant }: { restaurant?: string } = {}) {
 
 // obtiene el token del usuario y lo descodifica
 export function decodeToken(token: string) {
-  const payload = decode(token)
-  return typeof payload === 'object' ? payload : null
+  return decodeJwt(token)
 }
 
 const now = Date.now().valueOf() / 1000

@@ -1752,7 +1752,7 @@ export const CreateSales = ({
       variant={variant}
       // F2 buscar, F4 cobrar (pkg-components/pos-shortcuts.ts); solo actúa la variante visible.
       keyboardShortcuts
-      salePanelStorageKey={cashControl.access?.actorId ? `venty:pos-sale-panel:${cashControl.access.actorId}` : undefined}
+      salePanelStorageKey={cashControl.access?.actorId ? `pos:pos-sale-panel:${cashControl.access.actorId}` : undefined}
       tableMode={tableMode === null ? null : {
         tableName: tableMode.tableName,
         kind: tableMode.kind,

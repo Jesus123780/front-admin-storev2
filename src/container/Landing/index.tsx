@@ -12,7 +12,7 @@ import { TeamManagement } from './components/TeamManagement'
 import shared from './shared.module.css'
 import styles from './styles.module.css'
 
-/** Landing pública de Venty. Server Component: solo Header y Reveal se hidratan. */
+/** Landing pública del producto. Server Component: solo Header y Reveal se hidratan. */
 export const Landing = () => (
   <div className={`${styles.landing} ${shared.root}`}>
     <a className={styles.skipLink} href='#contenido'>Saltar al contenido</a>

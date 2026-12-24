@@ -231,7 +231,7 @@ export const InventoryValuationView = () => {
         enableKeyboardNav
         enableColumnResize
         enableColumnDrag
-        columnStorageKey='venty.purchases.valuation.table.v2'
+        columnStorageKey='pos.purchases.valuation.table.v2'
         renderBody={(data: typeof rows, titles: TableTitleColumn[]) => data.map((row, rowIndex) => {
           const cost = (costs[row.id] ?? '').trim()
           const preview = COST_PATTERN.test(cost) ? lineMinor(cost, row.quantity ?? 0) : null

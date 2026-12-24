@@ -137,7 +137,7 @@ function RewardsForStore({ storeId }: { storeId: string }) {
   }
 
   async function withRequestKey<T>(scope: string, operation: (idempotencyKey: string) => Promise<T>): Promise<T> {
-    const key = 'venty:rewards:' + storeId + ':' + scope
+    const key = 'pos:rewards:' + storeId + ':' + scope
     let requestKey = window.sessionStorage.getItem(key)
     if (!requestKey) {
       requestKey = newIdempotencyKey()

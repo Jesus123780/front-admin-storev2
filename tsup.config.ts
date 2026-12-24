@@ -17,6 +17,8 @@ export default defineConfig([
     clean: false,
     cjsInterop: true,
     skipNodeModulesBundle: true,
+    // Es TypeScript sin compilar: fuera del bundle, la app empaquetada no podría cargarlo.
+    noExternal: ['pkg-components/utils/brand'],
     treeshake: true,
     outDir: 'build',
     external: ['electron', 'electron-updater', 'electron-log'],

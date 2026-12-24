@@ -44,7 +44,7 @@ export function downloadReceiptDebug(payload: { cart: unknown; items: readonly R
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = 'VENTY_RECEIPT_V15_DEBUG.json'
+  link.download = 'POS_RECEIPT_V15_DEBUG.json'
   document.body.appendChild(link)
   try { link.click() } finally { link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000) }
 }

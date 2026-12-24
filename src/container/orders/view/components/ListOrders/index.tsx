@@ -121,7 +121,7 @@ export function ListOrders ({ orders, page, totalPages, onPage, columns, columnO
         enableKeyboardNav
         enableColumnResize
         enableColumnDrag
-        columnStorageKey="venty.orders.table.v2"
+        columnStorageKey="pos.orders.table.v2"
         pagination={{ currentPage: page, totalPages: Math.max(1, totalPages), pageSize: rows.length, mode: 'server' }}
         renderBody={(data: Row[], titles: TableTitleColumn[]) => data.map((row, rowIndex) => (
           <Section key={row.code} columnWidth={titles}>

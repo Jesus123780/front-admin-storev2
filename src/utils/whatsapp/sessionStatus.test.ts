@@ -46,4 +46,10 @@ describe('sessionStatusView · causa real', () => {
   it('una causa desconocida conserva el texto de la fase', () => {
     expect(sessionStatusView({ phase: 'error', status: 'disconnected', failureKind: 'TRANSIENT' }).hint).toBe('No se pudo conectar. Reintenta la conexión.')
   })
+
+  it('la descarga del navegador se explica mientras inicia y no queda pegada en otras fases', () => {
+    expect(sessionStatusView({ phase: 'starting', status: 'connecting', failureKind: 'BROWSER_DOWNLOADING' }).hint).toContain('Descargando')
+    expect(sessionStatusView({ phase: 'qr_required', status: 'qr_pending', failureKind: 'BROWSER_DOWNLOADING' }).hint).toContain('Escanea')
+    expect(sessionStatusView({ phase: 'error', status: 'disconnected', failureKind: 'BROWSER_UNAVAILABLE' }).hint).toContain('Google Chrome')
+  })
 })

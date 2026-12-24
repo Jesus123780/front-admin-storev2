@@ -19,7 +19,7 @@ import { extendSessionCookies, writeSessionCookie } from '../../src/utils/sessio
  */
 
 const SESSION_COOKIE = 'session'
-const REFRESH_LOCK = 'venty:session-refresh'
+const REFRESH_LOCK = 'pos:session-refresh'
 
 /** Resolved per call: on the LAN the backend host follows the page host. */
 const refreshEndpoint = (): string =>

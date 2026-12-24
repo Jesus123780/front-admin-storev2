@@ -1,5 +1,5 @@
 {
-  "author": "venty <juvinaojesusd@gmail.com> (https://github.com/Jesus123780/front-admin-storev2)",
+  "author": "pos <juvinaojesusd@gmail.com> (https://github.com/Jesus123780/front-admin-storev2)",
   "bugs": {
     "url": "https://github.com/Jesus123780/front-admin-storev2/issues"
   },
@@ -20,7 +20,7 @@
       "**/*.node",
       "**/*.dll"
     ],
-    "copyright": "Copyright (c) 2025 Venty",
+    "copyright": "Copyright (c) 2025 pos",
     "executableName": "NextJSElectronJ",
     "extraResources": [
       {
@@ -92,7 +92,7 @@
     "typedefs": "^0.0.3",
     "ws": "8.18.2"
   },
-  "description": "venty",
+  "description": "pos",
   "devDependencies": {
     "@babel/core": "7.28.5",
     "@commitlint/cli": "20.1.0",

@@ -21,6 +21,7 @@ import React, {
 import { Context } from '@/context/Context'
 
 import { ACCESS_REVOKED_FLAG } from '../src/utils/access/revokeSession'
+import { isPublicPath } from '../src/utils/publicRoutes'
 import { clearSessionCookies } from '../src/utils/session/sessionCookies'
 import { isLoggedVar } from './helpers/is-logged-var'
 import {
@@ -167,10 +168,12 @@ export default function Auth({ children }: AuthProps) {
           return
         }
 
-        // Rutas públicas sin rastro de sesión (visitante anónimo): no hay
-        // nada que recuperar, no se llama al backend.
+        // Sin rastro de sesión (visitante anónimo) no hay nada que recuperar:
+        // no se llama al backend. Una página privada lleva al ingreso, sin
+        // aviso de expiración porque no había sesión.
         const hadSession = hasSessionTraces(getAccessToken())
         if (!hadSession) {
+          if (!isPublicPath(pathname)) {router.replace(ROUTES.login)}
           return
         }
 
@@ -228,7 +231,7 @@ export default function Auth({ children }: AuthProps) {
     verificationQueueRef.current = nextValidation.catch(() => {
       // Evita que un error deje bloqueada la cola.
     })
-  }, [pathname])
+  }, [pathname, router])
 
   /**
    * Refresh PROACTIVO:

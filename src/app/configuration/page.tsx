@@ -52,7 +52,7 @@ const Configuration = () => {
               title: 'Plan y pagos',
               description: 'Tu prueba gratis, el plan activo y los precios.',
               icon: 'IconSales',
-              href: '/planes',
+              href: '/plans',
               badge: 'Solo propietario'
             }]
           : []),

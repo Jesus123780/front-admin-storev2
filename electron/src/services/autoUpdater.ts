@@ -26,7 +26,7 @@ type GetWindow = () => BrowserWindow | null
  */
 const MANUAL_UPDATE = process.platform === 'darwin'
 const MANUAL_DOWNLOAD_URL =
-  `https://github.com/Jesus123780/front-admin-storev2/releases/latest/download/Venty-Mac-${process.arch === 'arm64' ? 'arm64' : 'x64'}.dmg`
+  `https://github.com/Jesus123780/front-admin-storev2/releases/latest/download/POS-Mac-${process.arch === 'arm64' ? 'arm64' : 'x64'}.dmg`
 
 /** Una app de caja puede quedar abierta días: además del arranque, se consulta cada 4 horas. */
 export const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000

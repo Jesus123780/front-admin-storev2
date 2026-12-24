@@ -41,6 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      product: ${{ steps.version.outputs.product }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -57,6 +58,7 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "product=$(node -p "require('./package.json').build.productName")" >> "$GITHUB_OUTPUT"
 
       - name: Verificar variables
         env:
@@ -206,9 +208,9 @@ jobs:
       # Nombre sin espacios: GitHub reemplaza los espacios al subir y latest.yml dejaría de coincidir.
       - name: Instalador NSIS
         run: |
-          npx electron-builder --win nsis --x64 --publish never '-c.nsis.artifactName=nextjs_approuter_electron-Setup-${version}.${ext}'
+          npx electron-builder --win nsis --x64 --publish never '-c.nsis.artifactName=POS-Setup-${version}.${ext}'
           if ($LASTEXITCODE -ne 0) { throw 'Falló electron-builder' }
-          $exe = "dist/nextjs_approuter_electron-Setup-$env:VERSION.exe"
+          $exe = "dist/POS-Setup-$env:VERSION.exe"
           foreach ($f in @($exe, "$exe.blockmap", 'dist/latest.yml')) {
             if (-not (Test-Path $f -PathType Leaf)) { throw "Falta $f" }
           }
@@ -220,8 +222,8 @@ jobs:
         with:
           name: windows-x64
           path: |
-            dist/nextjs_approuter_electron-Setup-${{ env.VERSION }}.exe
-            dist/nextjs_approuter_electron-Setup-${{ env.VERSION }}.exe.blockmap
+            dist/POS-Setup-${{ env.VERSION }}.exe
+            dist/POS-Setup-${{ env.VERSION }}.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
           retention-days: 14
@@ -327,9 +329,9 @@ jobs:
         run: |
           set -euo pipefail
           npx electron-builder --mac dmg zip "--${MAC_ARCH}" --publish never \
-            '-c.mac.artifactName=Venty-${version}-mac-${arch}.${ext}' \
+            '-c.mac.artifactName=POS-${version}-mac-${arch}.${ext}' \
             -c.mac.category=public.app-category.business
-          base="dist/Venty-${VERSION}-mac-${MAC_ARCH}"
+          base="dist/POS-${VERSION}-mac-${MAC_ARCH}"
           for f in "$base.dmg" "$base.dmg.blockmap" "$base.zip" "$base.zip.blockmap" dist/latest-mac.yml; do
             test -s "$f" || { echo "::error::Falta $f"; exit 1; }
           done
@@ -340,10 +342,10 @@ jobs:
         with:
           name: macos-${{ matrix.arch }}
           path: |
-            dist/Venty-${{ env.VERSION }}-mac-${{ matrix.arch }}.dmg
-            dist/Venty-${{ env.VERSION }}-mac-${{ matrix.arch }}.dmg.blockmap
-            dist/Venty-${{ env.VERSION }}-mac-${{ matrix.arch }}.zip
-            dist/Venty-${{ env.VERSION }}-mac-${{ matrix.arch }}.zip.blockmap
+            dist/POS-${{ env.VERSION }}-mac-${{ matrix.arch }}.dmg
+            dist/POS-${{ env.VERSION }}-mac-${{ matrix.arch }}.dmg.blockmap
+            dist/POS-${{ env.VERSION }}-mac-${{ matrix.arch }}.zip
+            dist/POS-${{ env.VERSION }}-mac-${{ matrix.arch }}.zip.blockmap
             dist/latest-mac-${{ matrix.arch }}.yml
           if-no-files-found: error
           retention-days: 14
@@ -359,6 +361,8 @@ jobs:
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
       GH_TOKEN: ${{ github.token }}
+      PRODUCT_NAME: ${{ needs.preflight.outputs.product }}
+      LEGACY_DOWNLOAD_PREFIX: ${{ vars.LEGACY_DOWNLOAD_PREFIX }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -373,40 +377,47 @@ jobs:
           yq eval-all 'select(fileIndex == 0) as $a | select(fileIndex == 1) as $b | $a | .files = ($a.files + $b.files)' \
             latest-mac-arm64.yml latest-mac-x64.yml > latest-mac.yml
           for arch in arm64 x64; do
-            yq -e ".files[] | select(.url == \"Venty-$VERSION-mac-$arch.zip\")" latest-mac.yml >/dev/null \
+            yq -e ".files[] | select(.url == \"POS-$VERSION-mac-$arch.zip\")" latest-mac.yml >/dev/null \
               || { echo "::error::latest-mac.yml no incluye el ZIP $arch"; exit 1; }
           done
           [ "$(yq '.version' latest-mac.yml)" = "$VERSION" ] || { echo '::error::latest-mac.yml con otra versión'; exit 1; }
 
           # Nombres fijos para la landing; los versionados los usa el actualizador (latest*.yml).
-          cp "nextjs_approuter_electron-Setup-$VERSION.exe" Venty-Windows-x64.exe
-          cp "Venty-$VERSION-mac-arm64.dmg" Venty-Mac-arm64.dmg
-          cp "Venty-$VERSION-mac-x64.dmg" Venty-Mac-x64.dmg
-
+          cp "POS-Setup-$VERSION.exe" POS-Windows-x64.exe
+          cp "POS-$VERSION-mac-arm64.dmg" POS-Mac-arm64.dmg
+          cp "POS-$VERSION-mac-x64.dmg" POS-Mac-x64.dmg
           assets=(
-            Venty-Windows-x64.exe
-            Venty-Mac-arm64.dmg
-            Venty-Mac-x64.dmg
-            "nextjs_approuter_electron-Setup-$VERSION.exe"
-            "nextjs_approuter_electron-Setup-$VERSION.exe.blockmap"
+            POS-Windows-x64.exe
+            POS-Mac-arm64.dmg
+            POS-Mac-x64.dmg
+            "POS-Setup-$VERSION.exe"
+            "POS-Setup-$VERSION.exe.blockmap"
             latest.yml
             latest-mac.yml
           )
           for arch in arm64 x64; do
             assets+=(
-              "Venty-$VERSION-mac-$arch.dmg"
-              "Venty-$VERSION-mac-$arch.dmg.blockmap"
-              "Venty-$VERSION-mac-$arch.zip"
-              "Venty-$VERSION-mac-$arch.zip.blockmap"
+              "POS-$VERSION-mac-$arch.dmg"
+              "POS-$VERSION-mac-$arch.dmg.blockmap"
+              "POS-$VERSION-mac-$arch.zip"
+              "POS-$VERSION-mac-$arch.zip.blockmap"
             )
           done
+          # Versiones anteriores descargan archivos fijos con otro prefijo: se publican también mientras
+          # la variable de repositorio LEGACY_DOWNLOAD_PREFIX exista.
+          if [ -n "${LEGACY_DOWNLOAD_PREFIX:-}" ]; then
+            for file in Windows-x64.exe Mac-arm64.dmg Mac-x64.dmg; do
+              cp "POS-$file" "$LEGACY_DOWNLOAD_PREFIX-$file"
+              assets+=("$LEGACY_DOWNLOAD_PREFIX-$file")
+            done
+          fi
           for asset in "${assets[@]}"; do test -s "$asset" || { echo "::error::Falta $asset"; exit 1; }; done
           sha512sum "${assets[@]}" > SHA512SUMS.txt
           assets+=(SHA512SUMS.txt)
 
           # Borrador primero: latest solo cambia cuando todos los archivos están subidos.
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "Venty $VERSION" \
+            --title "$PRODUCT_NAME $VERSION" \
             --notes "Instaladores sin firma de código. En macOS la actualización es manual. Commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA" \
             "${assets[@]}"
           gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft=false --latest

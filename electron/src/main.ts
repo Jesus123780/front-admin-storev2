@@ -24,6 +24,7 @@ import log from 'electron-log'
 
 import { attachRealtimeHub } from '../../src/server/realtime/realtimeHub'
 import { readRuntimeConfig } from '../../src/server/runtime/runtimeConfig'
+import { BRAND_NAME } from '../../src/utils/brand'
 import { logEvent } from './runtime/log'
 import { type RuntimeEndpoints, ServiceOrchestrator } from './runtime/serviceOrchestrator'
 import { ServiceRegistry } from './runtime/serviceRegistry'
@@ -37,7 +38,7 @@ import { resolveDbLock } from './services/dbLockRecovery'
 import {
   findProtocolUrl, HANDOFF_PROTOCOL, handoffPageUrl, parseHandoffUrl
 } from './services/desktopHandoff'
-import { DesktopWhatsapp } from './services/desktopWhatsapp'
+import { DesktopWhatsapp, SERVICE_ENTRY } from './services/desktopWhatsapp'
 import { DeviceIdentity } from './services/deviceIdentity'
 import { appOrigins, windowOpenDecision } from './services/externalNavigation'
 import { ensureLanCertificate } from './services/lanCertificate'
@@ -126,6 +127,7 @@ export const createWindow = async (): Promise<number | undefined> => {
   const window = new BrowserWindow({
     width: 900,
     height: 670,
+    title: BRAND_NAME,
     // Light by default (matches the app's default theme): no dark flash
     // while the renderer loads, whatever the OS appearance is.
     backgroundColor: '#ffffff',
@@ -180,7 +182,7 @@ const startServices = async (): Promise<void> => {
   const persistentInstallationId = installationId(dataDir)
   const persistentInstallationSecret = installationSecret(dataDir)
   process.env.POS_INSTALLATION_ID = persistentInstallationId
-  if (process.env.POS_WHATSAPP_ENABLED !== '0' && existsSync(join(resources, 'browser.json'))) {
+  if (process.env.POS_WHATSAPP_ENABLED !== '0' && existsSync(join(resources, SERVICE_ENTRY))) {
     whatsapp = new DesktopWhatsapp(resources, join(dataDir, 'whatsapp-service'))
   }
   lanSettingsFile = join(dataDir, 'lan-settings.json')
@@ -280,7 +282,7 @@ const installLanMenu = (): void => {
         }
       },
       {
-        label: 'Ver dirección de Venty',
+        label: 'Ver dirección en la red local',
         click: () => {
           const url = orchestrator?.endpoints().lanUrl
           void dialog.showMessageBox({
@@ -297,6 +299,11 @@ const installLanMenu = (): void => {
 
 // One instance per machine: two copies would compete for the database,
 // printers and ports. A second launch focuses the running window.
+// The data folder never follows the product name: it holds the device
+// identity, sessions and local installation of machines already in use. For the same reason `name` in
+// package.json stays: macOS uses it as the keychain entry that encrypts the session secrets.
+app.setPath('userData', join(app.getPath('appData'), 'nextjs_approuter_electron'))
+
 const primaryInstance = process.env.NODE_ENV === 'test' || app.requestSingleInstanceLock()
 
 // `pos-app://open?code=…` (opened from the signed-in browser): redeemed by the running
@@ -373,7 +380,7 @@ if (!primaryInstance) {
       throw new Error('Solicitud IPC no autorizada')
     }
     return await requestQuit({
-      appName: app.getName(),
+      appName: BRAND_NAME,
       ask: async (prompt) => (await dialog.showMessageBox(window, prompt)).response,
       quit: () => app.quit()
     })

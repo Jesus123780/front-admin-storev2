@@ -1,4 +1,4 @@
-/* Venty delivery settings — tokens are scoped; no global overrides. */
+/* Delivery settings — tokens are scoped; no global overrides. */
 .page {
   --dm-bg: var(--color-background-white, #fff);
   --dm-ink: var(--color-text-black, #282828);

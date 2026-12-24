@@ -1,5 +1,5 @@
 /**
- * Product name shown to users. Comes from NEXT_PUBLIC_BUSINESS_TITLE so the
- * program can be renamed without touching the code.
+ * Product name shown to users. Defined once, in pkg-components: no environment variable can
+ * override it, so every build (web, desktop, CI) shows the same name.
  */
-export const BRAND_NAME = process.env.NEXT_PUBLIC_BUSINESS_TITLE?.trim() || 'Venty'
+export { BRAND_NAME } from 'pkg-components/utils/brand'

@@ -148,7 +148,6 @@ const nextConfig = {
   // del .env versionado viajaba en el paquete). NEXTAUTH_URL y URL_ADMIN_SERVER (que pkg-hook lee) se dejan sin
   // definir a propósito: el cliente usa /api/auth relativo al origen y NEXT_PUBLIC_URL_BACK_SERVER.
   env: {
-    NEXT_PUBLIC_BUSINESS_TITLE: process.env.NEXT_PUBLIC_BUSINESS_TITLE,
     NEXT_PUBLIC_URL_BASE: process.env.NEXT_PUBLIC_URL_BASE,
     NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET: process.env.NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET,
     NEXT_LOCAL_SALES_STORE: process.env.NEXT_LOCAL_SALES_STORE,

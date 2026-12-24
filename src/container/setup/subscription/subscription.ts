@@ -69,6 +69,17 @@ export const describeSubscription = (status: LicenseStatus, now: Date): Subscrip
     }
   }
   const left = daysLeft(status.entitledUntil, now)
+  // Paid during the trial: billing keeps TRIALING until it ends, but there is nothing left to pay.
+  if (status.state === 'TRIALING' && status.coverageEndsAt && Date.parse(status.coverageEndsAt) > now.getTime()) {
+    return {
+      tone: 'success',
+      eyebrow: 'Plan activo',
+      title: 'Tu plan está al día',
+      body: `Pagado hasta el ${formatDate(status.coverageEndsAt)}. Conservas los días de prueba que te quedan.`,
+      canActivate: false,
+      showPlans: false
+    }
+  }
   switch (status.state) {
     case 'TRIALING':
       return {
@@ -164,6 +175,9 @@ export const paymentPhase = (outcome: AttemptOutcome | null): PaymentPhase => {
   return isFinalAttempt(outcome.status) ? 'FAILED' : 'WAITING'
 }
 
+/** Billing does not know the attempt for this store (another environment or a re-linked store): nothing to wait for. */
+export const isUnknownAttempt = (status: string | null | undefined): boolean => status === 'NOT_FOUND'
+
 /** A new checkout is never offered while a payment is in flight or already charged without renewal. */
 export const canStartCheckout = (phase: PaymentPhase): boolean => phase !== 'WAITING' && phase !== 'PENDING_RENEWAL'
 
@@ -172,7 +186,7 @@ export const pendingRenewalMessage = (outcome: AttemptOutcome | null): string =>
   return `Recibimos tu pago, pero el plan aún no se activa. No pagues de nuevo: reintenta la verificación.${detail ? ` Detalle: ${detail}` : ''}`
 }
 
-/** The store never activated its license: nothing chosen yet (first visit to /planes). */
+/** The store never activated its license: nothing chosen yet (first visit to /plans). */
 export const needsPlanChoice = (status: Pick<LicenseStatus, 'licensing' | 'enrolled' | 'state'> | null | undefined): boolean =>
   status?.licensing === 'ENABLED' && (!status.enrolled || status.state === 'BLOCKED_NO_LICENSE')
 

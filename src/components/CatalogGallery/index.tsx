@@ -14,6 +14,7 @@ import React, {
   useState
 } from 'react'
 
+import { useFeatureAvailability } from '../../container/rewards/FeatureGate'
 import { Context } from '../../context/Context'
 import {
   type CropArea,
@@ -153,6 +154,8 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
   const { data: mediaSource } = useQuery<{ mediaSourceConnection: MediaConnection }>(MEDIA_SOURCE_CONNECTION, {
     variables: { provider: 'INSTAGRAM' }, fetchPolicy: 'cache-first'
   })
+  // Same rule as WhatsApp and invitations: it is unlocked with the first sale (the backend enforces it).
+  const instagram = useFeatureAvailability('media.instagram')
   const [mediaOpen, setMediaOpen] = useState<'never' | 'open' | 'closed'>('never')
   /** Image of this gallery → external photo it came from, to point out repeated ones. */
   const [origins, setOrigins] = useState<Readonly<Record<string, string>>>({})
@@ -426,7 +429,13 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
         error={error}
         disabled={disabled}
         sources={mediaSource?.mediaSourceConnection
-          ? [{ id: 'instagram', label: 'Elegir de Instagram', icon: <InstagramIcon />, onSelect: () => { setMediaOpen('open') } }]
+          ? [{
+            id: 'instagram',
+            label: 'Elegir de Instagram',
+            icon: <InstagramIcon />,
+            lockedReason: instagram.reason ?? undefined,
+            onSelect: () => { setMediaOpen('open') }
+          }]
           : undefined}
         onAddFiles={files => { handleAddFiles(files) }}
         onRemove={handleRemove}

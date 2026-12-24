@@ -1,5 +1,5 @@
 import { PlansPage } from '@/container/plans/PlansPage'
 
-export default function PlanesPage() {
+export default function PlansRoute() {
   return <PlansPage />
 }

@@ -37,7 +37,7 @@ export const PlansPage = () => {
   const [dataStore] = useStore()
   const idStore = String(dataStore?.idStore ?? '')
   const {
-    status, statusError, view, plans, plansLoading, plansError, activating, activate, payingPrice, pay, canPay, payment
+    status, statusError, view, plans, plansLoading, plansError, activating, activate, payingPrice, pay, activateAndPay, canPay, payment
   } = useSubscription({ idStore, isOwner: Boolean(isOwner), alwaysLoadPlans: true })
   const { data: setupData } = useQuery<{ storeSetupStatus: StoreSetupStatus }>(STORE_SETUP_STATUS, { fetchPolicy: 'cache-and-network' })
 
@@ -64,6 +64,8 @@ export const PlansPage = () => {
   }
 
   const firstTime = view.canActivate
+  // Paid (or unverified) plan: there is nothing to choose, so prices without a button are not shown.
+  const showPrices = firstTime || view.showPlans
   const tone = TONE_ICON[view.tone] ?? TONE_ICON.info
   const featured = featuredPlan(plans)
   const others = plans.filter(plan => plan !== featured)
@@ -92,8 +94,8 @@ export const PlansPage = () => {
           {plan.savingsCents ? <p className={styles.saving}>Ahorras {formatPrice(plan.savingsCents)} frente al pago mensual</p> : null}
         </div>
         {isOwner && firstTime && (
-          <Button className={styles.cta} disabled={activating} type='button' onClick={() => { void activate() }}>
-            {activating ? 'Esperando confirmación…' : 'Activar y luego pagar'}
+          <Button className={styles.cta} disabled={activating || payingPrice !== null} type='button' onClick={() => { void activateAndPay(plan) }}>
+            {payingPrice === plan.priceId ? (activating ? 'Esperando confirmación…' : 'Abriendo pago…') : 'Elegir y pagar'}
           </Button>
         )}
         {isOwner && view.showPlans && (
@@ -131,7 +133,7 @@ export const PlansPage = () => {
 
       {isOwner && (
         <>
-          <ul aria-label='Planes disponibles' className={styles.plans}>
+          {showPrices && <ul aria-label='Planes disponibles' className={styles.plans}>
             {firstTime && (
               <li className={styles.plan}>
                 <h2 className={styles.plan_name}>Prueba gratis</h2>
@@ -143,15 +145,15 @@ export const PlansPage = () => {
                   <p>Todas las funciones, sin tarjeta</p>
                   <p>No se cobra nada al terminar: tú decides si continúas</p>
                 </div>
-                <Button className={styles.cta} disabled={activating} primary type='button' onClick={() => { void startTrial() }}>
-                  {activating ? 'Esperando confirmación…' : 'Empezar gratis'}
+                <Button className={styles.cta} disabled={activating || payingPrice !== null} primary type='button' onClick={() => { void startTrial() }}>
+                  {activating && payingPrice === null ? 'Esperando confirmación…' : 'Empezar gratis'}
                 </Button>
               </li>
             )}
             {ordered.map(renderPlan)}
-          </ul>
+          </ul>}
 
-          {plans.length === 0 && (
+          {showPrices && plans.length === 0 && (
             <p className={styles.note} role='status'>
               {plansLoading ? 'Cargando precios…' : plansError ? 'No pudimos cargar los precios. Inténtalo más tarde.' : 'Aún no hay planes publicados.'}
             </p>
@@ -169,10 +171,10 @@ export const PlansPage = () => {
             </ul>
           </section>
 
-          <p className={styles.note}>
+          {showPrices && <p className={styles.note}>
             {firstTime && 'Confirmas con tu cuenta de Google. Una sola prueba por comercio. Si pagas durante la prueba, no pierdes los días gratis. '}
             Pagas en la página segura de la pasarela. Precios en pesos colombianos.
-          </p>
+          </p>}
         </>
       )}
 

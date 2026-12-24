@@ -200,13 +200,13 @@ export const isSetupFlowPath = (pathname: string): boolean =>
 
 export type SetupRedirectDecision = 'wait' | 'done' | 'redirect' | 'plans'
 
-export const PLANS_PATH = '/planes'
+export const PLANS_PATH = '/plans'
 
 /**
  * Only the first route of the session with the status loaded is evaluated: once
  * decided ('done' or 'redirect') the caller stores the flag, so later navigation
  * (e.g. /orders with a stale cache) never sends the merchant away mid-operation.
- * An owner whose store has no license yet sees the plans first; /planes continues to /setup.
+ * An owner whose store has no license yet sees the plans first; /plans continues to /setup.
  */
 export const decideSetupRedirect = ({
   pathname, accessReady, canConfigure, status, alreadyEvaluated, planChoice = 'no'

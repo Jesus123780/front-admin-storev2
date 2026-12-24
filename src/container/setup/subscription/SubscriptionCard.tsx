@@ -93,7 +93,7 @@ export const SubscriptionCard = ({ idStore, isOwner }: Props) => {
         </div>
       )}
 
-      <Link className={styles.link} href='/planes'>{view.canActivate ? 'Ver planes y precios' : 'Ver mi plan'}</Link>
+      <Link className={styles.link} href='/plans'>{view.canActivate ? 'Ver planes y precios' : 'Ver mi plan'}</Link>
 
       <PaymentProgress payment={payment} />
     </section>

@@ -18,6 +18,7 @@ const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 const { PE_MACHINE, peMachine, findForeignBinaries, describeMachine } = require('./binaries.cjs')
+const { pruneWhatsappStage } = require('./prune-whatsapp.cjs')
 
 const WIN_ENV = { npm_config_platform: 'win32', npm_config_arch: 'x64' }
 const WIN_FLAGS = ['--os=win32', '--cpu=x64', '--no-audit', '--no-fund']
@@ -89,7 +90,7 @@ function packageWindowsZip (ctx) {
     for (const entry of fs.readdirSync(backendStage)) {
       if (entry !== 'node_modules') {fs.rmSync(path.join(backendStage, entry), { recursive: true, force: true })}
     }
-    for (const entry of ['build', 'public', 'config', 'vendor', 'package.json', 'package-lock.json', 'src/api/lib/types']) {
+    for (const entry of ['build', 'scripts/desktop-pkg-config.cjs', 'public', 'config', 'vendor', 'package.json', 'package-lock.json', 'src/api/lib/types']) {
       const from = path.join(ctx.backendRepo, entry)
       if (fs.existsSync(from)) {fs.cpSync(from, path.join(backendStage, entry), { recursive: true })}
     }
@@ -116,7 +117,7 @@ function packageWindowsZip (ctx) {
   }
   assertExe(backendExe, 'front-back-server.exe')
 
-  // ── 2. WhatsApp: Node win-x64 + dependencias + Chrome win64 ──────────────────────────────────────
+  // ── 2. WhatsApp: Node win-x64 + dependencias ──────────────────────────────────────
   const whatsappStage = path.join(stage, 'whatsapp-service')
   fs.mkdirSync(whatsappStage, { recursive: true })
   for (const name of ['package.json', 'package-lock.json']) {
@@ -132,23 +133,11 @@ function packageWindowsZip (ctx) {
     ], betterSqlite)
   })
 
-  const revision = require(path.join(whatsappStage, 'node_modules', 'puppeteer-core', 'lib', 'cjs', 'puppeteer', 'revisions.js')).PUPPETEER_REVISIONS.chrome
-  const browserDir = path.join(whatsappStage, 'browser')
-  const browserMarker = path.join(whatsappStage, 'browser.revision')
-  if (!fs.existsSync(path.join(browserDir, 'chrome.exe')) || !fs.existsSync(browserMarker) || fs.readFileSync(browserMarker, 'utf8') !== revision) {
-    const cache = path.join(stage, 'chrome-cache')
-    fs.rmSync(cache, { recursive: true, force: true })
-    run(`WhatsApp: Chrome ${revision} win64`, 'npx', ['--yes', '@puppeteer/browsers', 'install', `chrome@${revision}`, '--platform', 'win64', '--path', cache], stage)
-    const executable = capture('find', [cache, '-name', 'chrome.exe']).split('\n')[0]
-    if (!executable) {fail('No se descargó chrome.exe')}
-    fs.rmSync(browserDir, { recursive: true, force: true })
-    fs.renameSync(path.dirname(executable), browserDir)
-    fs.rmSync(cache, { recursive: true, force: true })
-    fs.writeFileSync(browserMarker, revision)
-  }
-  fs.writeFileSync(path.join(whatsappStage, 'browser.json'), JSON.stringify({ executable: 'browser/chrome.exe' }))
+  // El navegador ya no se incluye; el staging se reutiliza y podía traerlo de una versión anterior.
+  for (const name of ['browser', 'browser.json', 'browser.revision']) {fs.rmSync(path.join(whatsappStage, name), { recursive: true, force: true })}
   fs.rmSync(path.join(whatsappStage, 'dist'), { recursive: true, force: true })
   fs.cpSync(path.join(ctx.whatsappRepo, 'dist'), path.join(whatsappStage, 'dist'), { recursive: true })
+  pruneWhatsappStage(whatsappStage)
   assertExe(path.join(whatsappStage, 'node.exe'), 'node.exe de WhatsApp')
   assertWindowsBinaries(whatsappStage, 'WhatsApp')
 
@@ -213,7 +202,6 @@ function packageWindowsZip (ctx) {
   assertExe(path.join(unpacked, exe), exe)
   assertExe(path.join(resources, 'front-back-server.exe'), 'resources/front-back-server.exe')
   assertExe(path.join(resources, 'whatsapp-service', 'node.exe'), 'resources/whatsapp-service/node.exe')
-  assertExe(path.join(resources, 'whatsapp-service', 'browser', 'chrome.exe'), 'resources/whatsapp-service/browser/chrome.exe')
   // Contenido del asar: un .node que no esté desempaquetado no se puede cargar, y un @img de otra
   // plataforma indica que el filtro del standalone no se aplicó.
   const asarFile = path.join(resources, 'app.asar')

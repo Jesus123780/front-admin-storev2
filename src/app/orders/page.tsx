@@ -12,12 +12,7 @@ const orders = () => {
 
 export const metadata: Metadata = {
   title: 'Ordenes de compra',
-  description: 'Ordenes de compra',
-  icons: {
-    icon: '/favicon.ico',
-    shortcut: '/favicon.ico',
-    apple: '/favicon.ico'
-  },
+  description: 'Ordenes de compra'
 }
 
 export default orders
