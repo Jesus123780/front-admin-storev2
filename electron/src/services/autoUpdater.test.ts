@@ -25,6 +25,11 @@ jest.mock('electron-updater', () => ({
 const flush = async (): Promise<void> => { await Promise.resolve(); await Promise.resolve() }
 
 describe('initializeAutoUpdater: consulta periódica', () => {
+  // Solo Windows y macOS se actualizan: sin fijarla, la prueba falla en el Linux de CI.
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  beforeAll(() => { Object.defineProperty(process, 'platform', { ...platform, value: 'win32' }) })
+  afterAll(() => { Object.defineProperty(process, 'platform', platform) })
+
   beforeEach(() => {
     jest.useFakeTimers()
     jest.resetModules()
