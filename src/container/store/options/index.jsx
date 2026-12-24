@@ -8,6 +8,7 @@ import { MENU_OPTIONS } from '@/context/helpers'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { canOfferOwnershipTransfer } from '../transferOwnership/availability'
 import styles from './styles.module.css'
 
 /**
@@ -37,7 +38,9 @@ export const ButtonsAction = ({
   ].filter(action => canOperation(action.operation))
 
   const sensitive = [
-    { label: 'Transferir propiedad', operation: 'transferStoreOwnership', icon: 'IconTransferStore', onClick: onTransferOwnership, danger: false },
+    ...(canOfferOwnershipTransfer()
+      ? [{ label: 'Transferir propiedad', operation: 'transferStoreOwnership', icon: 'IconTransferStore', onClick: onTransferOwnership, danger: false }]
+      : []),
     { label: 'Eliminar comercio', operation: 'deleteStore', icon: 'IconDelete', onClick: onDeleteStore, danger: true }
   ].filter(action => canOperation(action.operation))
 

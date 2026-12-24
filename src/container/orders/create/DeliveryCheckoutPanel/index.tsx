@@ -88,7 +88,7 @@ export function DeliveryCheckoutPanel({ checkout: c, disabled = false, compact =
 
   return (
     <section
-      className={styles.panel}
+      className={compact ? `${styles.panel} ${styles.flat}` : styles.panel}
       aria-label={compact ? 'Modalidad de entrega' : undefined}
       aria-labelledby={compact ? undefined : `${uid}-title`}
       aria-busy={c.loading || c.pending}
@@ -196,7 +196,7 @@ export function DeliveryCheckoutPanel({ checkout: c, disabled = false, compact =
           {!compact && cashRounding !== null && (
             <>
               <SummaryRow icon='IconInvoice' label='Total de la venta' help='Valor con el que queda registrada la venta, antes del redondeo de efectivo.' value={money(t.checkoutTotal)} />
-              <SummaryRow icon='IconRounding' label='Redondeo de efectivo' help='Ajuste porque no hay moneda para cobrar el valor exacto. Solo cambia el efectivo que recibes, no el valor de la venta.' value={`− ${cash(cashRounding.rounding)}`} />
+              <SummaryRow icon='IconRounding' label='Redondeo de efectivo' help='Ajuste porque no hay moneda para cobrar el valor exacto. Solo cambia el efectivo que recibes, no el valor de la venta.' value={`${cashRounding.rounding < 0 ? '−' : '+'} ${cash(cashRounding.rounding)}`} />
               <SummaryRow total icon='IconCashRegister' label='A cobrar en efectivo' help='Lo que el cliente te entrega en efectivo después del redondeo.' value={cash(cashRounding.payable)} />
             </>
           )}

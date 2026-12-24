@@ -33,6 +33,8 @@ export interface StoreSettings {
   requireClientOnSale: boolean
   maxDiscountPercent: number
   suggestedTipPercent: number
+  /** Sentido que la caja propone al redondear efectivo: DOWN a favor del cliente, UP a favor del comercio. */
+  cashRoundingDirection: 'DOWN' | 'UP'
   autoAcceptOrders: boolean
   defaultPrepTimeMinutes: number
   orderCancelWindowMinutes: number

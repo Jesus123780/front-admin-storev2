@@ -124,6 +124,10 @@ jest.mock('npm-pkg-hook', () => ({
   useUser: () => [userId ? { id: userId } : null]
 }))
 jest.mock('../../../../../context/AccessContext', () => ({ useAccess: () => ({ storeId }) }))
+const mockSendNotification = jest.fn()
+jest.mock('../../../../../context/Context', () => ({
+  Context: jest.requireActual('react').createContext({ sendNotification: (...args: unknown[]) => mockSendNotification(...args) })
+}))
 jest.mock('../../utils/format', () => ({
   formatCurrency: (value: number) => `$${value}`,
   formatNumber: (value: number) => String(value),
@@ -284,6 +288,7 @@ describe('selección de métricas', () => {
     fireEvent.click(chip('Costo de la mercancía'))
     fireEvent.click(chip('Compras netas'))
     expect(screen.getByRole('alert')).toHaveTextContent(/Máximo 4 métricas en la gráfica de dinero/)
+    expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({ description: expect.stringContaining('Máximo 4 métricas') }))
     expect(chip('Compras netas')).toHaveAttribute('aria-pressed', 'false')
     expect(lastTrendOptions().metrics).toEqual(['net_sales', 'gross_sales', 'revenue_ex_tax', 'cogs'])
   })

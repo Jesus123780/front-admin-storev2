@@ -1,7 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   type FloorTable,
   tableSessionTaxes,
@@ -71,15 +71,14 @@ export const TablesFloor = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const router = useRouter()
   const pathname = usePathname()
+  const linkedTableId = useSearchParams().get('table')
   // Deep link "/tables?table=<id>" (p. ej. desde "N en pedidos" del POS): abre esa mesa una vez.
-  // Se lee de window (no useSearchParams) para no exigir un Suspense en la página estática, y se
-  // quita de la URL para que recargar o volver atrás no reabra una mesa que el usuario ya cerró.
+  // Se quita de la URL para que recargar o volver atrás no reabra la mesa.
   useEffect(() => {
-    const tableId = new URLSearchParams(window.location.search).get('table')
-    if (tableId === null) {return}
-    if (/^[\w-]{1,64}$/.test(tableId)) {setSelectedId(tableId)}
+    if (linkedTableId === null) {return}
+    if (/^[\w-]{1,64}$/.test(linkedTableId)) {setSelectedId(linkedTableId)}
     router.replace(pathname, { scroll: false })
-  }, [router, pathname])
+  }, [linkedTableId, pathname, router])
   const { save: saveLayout, pending: savingLayout } = useSaveFloorLayout({ sendNotification })
   const [view, setView] = useState<'2d' | '3d'>('2d')
   // Gestión de mesas (crear, crear varias, editar) en el mismo modal que usa Tienda.

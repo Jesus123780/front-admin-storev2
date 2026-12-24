@@ -1124,6 +1124,29 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                 </div>
 
                 <div className={styles.product_stock}>
+                    <CollapsibleSection
+                        className={styles.collapsible_card}
+                        title="Imágenes"
+                        icon="IconFileUpload"
+                        summary={coverPreview ? 'Con portada' : 'Sin imágenes'}
+                        density="compact"
+                        open={imagesOpen}
+                        onOpenChange={setImagesOpen}
+                    >
+                        <CatalogGallery
+                            ref={galleryRef}
+                            key={productId ? `product-${productId}` : `new-product-${formEpoch}`}
+                            entityType="PRODUCT"
+                            entityId={productId ? String(productId) : null}
+                            itemName={names}
+                            title="Imágenes del producto"
+                            hideTitle
+                            density="compact"
+                            aspect={10 / 9}
+                            onCoverChange={setCoverPreview}
+                        />
+                    </CollapsibleSection>
+
                     {asksUnits && (
                         <OptionCards<InitialUnits>
                             disabled={isSaving}
@@ -1186,90 +1209,40 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                             El inventario ya quedó registrado. Para cambiarlo usa el módulo de inventario o la edición del producto.
                         </p>
                     )}
-
-                    <CollapsibleSection
-                        className={styles.collapsible_card}
-                        title="Códigos"
-                        subtitle="Opcionales: se generan si quedan vacíos"
-                        icon="IconBarcode"
-                        summary={[values?.ProBarCode, values?.pCode].filter(Boolean).join(' · ') || 'Automáticos'}
-                        density="compact"
-                        // Un error en los códigos abre la sección para que se vea.
-                        open={codesOpen || Boolean(visibleDetailsErrors.ProBarCode || visibleDetailsErrors.pCode)}
-                        onOpenChange={setCodesOpen}
-                    >
-                        <div className={styles.card_body}>
-                        <div className={styles.codes_grid}>
-                            <div className={styles.code_field}>
-                                <InputHooks
-                                    density="compact"
-                                    tabIndex={6}
-                                    errorMessage={visibleDetailsErrors.ProBarCode ?? ''}
-                                    maxLength={BARCODE_MAX_LENGTH}
-                                    name="ProBarCode"
-                                    onChange={handleChange}
-                                    required={false}
-                                    title="Código de barras"
-                                    type="text"
-                                    value={values?.ProBarCode ?? ''}
-                                />
-                            </div>
-                            <div className={styles.code_field}>
-                                <InputHooks
-                                    density="compact"
-                                    tabIndex={7}
-                                    errorMessage={visibleDetailsErrors.pCode ?? ''}
-                                    // El SKU se asigna al crear; después no se modifica desde este flujo.
-                                    disabled={isProductCreated}
-                                    maxLength={SKU_MAX_LENGTH}
-                                    name="pCode"
-                                    onChange={handleChange}
-                                    required={false}
-                                    title="SKU"
-                                    type="text"
-                                    value={values?.pCode ?? ''}
-                                />
-                            </div>
-                        </div>
-                        <Text size="sm" color="gray-dark">
-                            Barras: EAN-13, EAN-8, UPC, CODE128 o CODE39 · SKU: p. ej. HAM-000123
-                        </Text>
-                        {Boolean(values?.ProBarCode) && !detailsErrors.ProBarCode && (
-                            <div className={styles.barcode_preview}>
-                                <BarCodes value={`${values?.ProBarCode ?? ''}`} />
-                            </div>
-                        )}
-
-                        </div>
-                    </CollapsibleSection>
                 </div>
+
+                <aside className={styles.product_side}>
+                    <div className={styles.product_preview}>
+                        <MemoCardProductSimple
+                            del={false}
+                            edit={false}
+                            onTargetClick={() => {
+                                // Plegada, la galería es `inert`: se abre antes de lanzar el selector.
+                                setImagesOpen(true);
+                                requestAnimationFrame(() => galleryRef.current?.openPicker());
+                            }}
+                            sum={Boolean(checkStock) && (!usesEntry || countsUnits)}
+                            handleDecrement={usesEntry ? () => { changeShownStock?.(shownStock - 1); } : handleDecreaseStock}
+                            handleIncrement={usesEntry ? () => { changeShownStock?.(shownStock + 1); } : handleIncreaseStock}
+                            ProQuantity={shownStock}
+                            pId=""
+                            tag={tags}
+                            ProImage={coverPreview ?? '/images/dish-image-placeholder.png'}
+                            pName={names}
+                            // Precio final al consumidor: con el impuesto sumado, base + impuesto.
+                            ProPrice={detailsErrors.ProPrice ? 0 : (pricing.finalPrice ?? values.ProPrice)}
+                            // La vista previa refleja lo que se guardará: sin precio anterior
+                            // inválido y con domicilio gratis si se marcó «Envío gratis».
+                            ProDescuento={detailsErrors.ProDescuento ? 0 : values?.ProDescuento}
+                            ProDescription={values.ProDescription}
+                            ValueDelivery={freeShipping ? 0 : Number(toAmount(values.ValueDelivery) ?? 0)}
+                        />
+                    </div>
+                </aside>
 
                 <div className={styles.product_extras}>
                     <CollapsibleSection
-                        className={`${styles.collapsible_card} ${styles.images_card}`}
-                        title="Imágenes"
-                        icon="IconFileUpload"
-                        summary={coverPreview ? 'Con portada' : 'Sin imágenes'}
-                        density="compact"
-                        open={imagesOpen}
-                        onOpenChange={setImagesOpen}
-                    >
-                        <CatalogGallery
-                            ref={galleryRef}
-                            key={productId ? `product-${productId}` : `new-product-${formEpoch}`}
-                            entityType="PRODUCT"
-                            entityId={productId ? String(productId) : null}
-                            itemName={names}
-                            title="Imágenes del producto"
-                            hideTitle
-                            density="compact"
-                            aspect={10 / 9}
-                            onCoverChange={setCoverPreview}
-                        />
-                    </CollapsibleSection>
-
-                    <CollapsibleSection
-                        className={`${styles.collapsible_card} ${styles.tag_card}`}
+                        className={styles.collapsible_card}
                         title="Tag"
                         subtitle="Enter crea uno · toca uno guardado para asignarlo"
                         icon="IconTag"
@@ -1335,36 +1308,63 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                         )}
                         </div>
                     </CollapsibleSection>
-                </div>
 
-                <aside className={styles.product_side}>
-                    <div className={styles.product_preview}>
-                        <MemoCardProductSimple
-                            del={false}
-                            edit={false}
-                            onTargetClick={() => {
-                                // Plegada, la galería es `inert`: se abre antes de lanzar el selector.
-                                setImagesOpen(true);
-                                requestAnimationFrame(() => galleryRef.current?.openPicker());
-                            }}
-                            sum={Boolean(checkStock) && (!usesEntry || countsUnits)}
-                            handleDecrement={usesEntry ? () => { changeShownStock?.(shownStock - 1); } : handleDecreaseStock}
-                            handleIncrement={usesEntry ? () => { changeShownStock?.(shownStock + 1); } : handleIncreaseStock}
-                            ProQuantity={shownStock}
-                            pId=""
-                            tag={tags}
-                            ProImage={coverPreview ?? '/images/dish-image-placeholder.png'}
-                            pName={names}
-                            // Precio final al consumidor: con el impuesto sumado, base + impuesto.
-                            ProPrice={detailsErrors.ProPrice ? 0 : (pricing.finalPrice ?? values.ProPrice)}
-                            // La vista previa refleja lo que se guardará: sin precio anterior
-                            // inválido y con domicilio gratis si se marcó «Envío gratis».
-                            ProDescuento={detailsErrors.ProDescuento ? 0 : values?.ProDescuento}
-                            ProDescription={values.ProDescription}
-                            ValueDelivery={freeShipping ? 0 : Number(toAmount(values.ValueDelivery) ?? 0)}
-                        />
-                    </div>
-                </aside>
+                    <CollapsibleSection
+                        className={styles.collapsible_card}
+                        title="Códigos"
+                        subtitle="Opcionales: se generan si quedan vacíos"
+                        icon="IconBarcode"
+                        summary={[values?.ProBarCode, values?.pCode].filter(Boolean).join(' · ') || 'Automáticos'}
+                        density="compact"
+                        // Un error en los códigos abre la sección para que se vea.
+                        open={codesOpen || Boolean(visibleDetailsErrors.ProBarCode || visibleDetailsErrors.pCode)}
+                        onOpenChange={setCodesOpen}
+                    >
+                        <div className={styles.card_body}>
+                        <div className={styles.codes_grid}>
+                            <div className={styles.code_field}>
+                                <InputHooks
+                                    density="compact"
+                                    tabIndex={6}
+                                    errorMessage={visibleDetailsErrors.ProBarCode ?? ''}
+                                    maxLength={BARCODE_MAX_LENGTH}
+                                    name="ProBarCode"
+                                    onChange={handleChange}
+                                    required={false}
+                                    title="Código de barras"
+                                    type="text"
+                                    value={values?.ProBarCode ?? ''}
+                                />
+                            </div>
+                            <div className={styles.code_field}>
+                                <InputHooks
+                                    density="compact"
+                                    tabIndex={7}
+                                    errorMessage={visibleDetailsErrors.pCode ?? ''}
+                                    // El SKU se asigna al crear; después no se modifica desde este flujo.
+                                    disabled={isProductCreated}
+                                    maxLength={SKU_MAX_LENGTH}
+                                    name="pCode"
+                                    onChange={handleChange}
+                                    required={false}
+                                    title="SKU"
+                                    type="text"
+                                    value={values?.pCode ?? ''}
+                                />
+                            </div>
+                        </div>
+                        <Text size="sm" color="gray-dark">
+                            Barras: EAN-13, EAN-8, UPC, CODE128 o CODE39 · SKU: p. ej. HAM-000123
+                        </Text>
+                        {Boolean(values?.ProBarCode) && !detailsErrors.ProBarCode && (
+                            <div className={styles.barcode_preview}>
+                                <BarCodes value={`${values?.ProBarCode ?? ''}`} />
+                            </div>
+                        )}
+
+                        </div>
+                    </CollapsibleSection>
+                </div>
             </div>
         ),
 

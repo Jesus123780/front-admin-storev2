@@ -14,7 +14,8 @@ import styles from './StoreInfoPanel.module.css'
 export interface StoreInfo {
   storeName?: string | null
   description?: string | null
-  cateStore?: { cName?: string | null } | null
+  catStore?: string | null
+  cateStore?: { catStore?: string | null, cName?: string | null } | null
   addressStore?: string | null
   neighborhoodStore?: string | null
   cId?: string | null

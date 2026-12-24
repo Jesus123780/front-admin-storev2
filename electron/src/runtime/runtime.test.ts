@@ -378,6 +378,56 @@ describe('ServiceOrchestrator', () => {
     expect(startBackend).toHaveBeenCalledTimes(2)
   })
 
+  it('offers the https side of the LAN gateway with a certificate per address, and survives without one', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'pos-orch-')), 'services.json')
+    let address: string | null = '192.168.1.40'
+    let reportChange = () => {}
+    let failing = false
+    const lanCertificate = jest.fn((host: string) => {
+      if (failing) {throw new Error('disk full')}
+      return { key: `key-${host}`, cert: `cert-${host}` }
+    })
+    const startLan = jest.fn(async ({ address: host, tls }: Parameters<NonNullable<OrchestratorDeps['startLan']>>[0]) => ({
+      port: 45678, url: `http://${host}:45678`,
+      securePort: tls ? 45679 : null, secureUrl: tls ? `https://${host}:45679` : null,
+      close: async () => undefined
+    }))
+    const orchestrator = makeOrchestrator(file, env({}), {
+      baseEnv: env({ POS_LAN_ENABLED: '1' }),
+      lanAddress: () => address,
+      watchLan: (onChange) => {
+        reportChange = () => onChange(address, null)
+        return () => undefined
+      },
+      startNext: stubNext,
+      startBackend: jest.fn(async () => fakeHandle(4112).handle),
+      startLan,
+      lanCertificate
+    })
+    const initial = await orchestrator.start()
+    expect(initial.lanSecureUrl).toBe('https://192.168.1.40:45679')
+    expect(startLan.mock.calls[0][0].tls).toEqual({ key: 'key-192.168.1.40', cert: 'cert-192.168.1.40' })
+
+    // New address: new certificate (it must cover that IP), same https port when possible.
+    address = '10.0.0.9'
+    reportChange()
+    await waitFor(() => orchestrator.endpoints().lanSecureUrl === 'https://10.0.0.9:45679')
+    expect(startLan.mock.calls[1][0].tls).toEqual({ key: 'key-10.0.0.9', cert: 'cert-10.0.0.9' })
+    expect(startLan.mock.calls[1][0].securePreferred).toBe(45679)
+
+    // A certificate failure costs only https: the LAN address keeps working over http.
+    failing = true
+    address = '10.0.0.10'
+    reportChange()
+    await waitFor(() => orchestrator.endpoints().lanUrl === 'http://10.0.0.10:45678')
+    expect(orchestrator.endpoints().lanSecureUrl).toBeNull()
+    expect(startLan.mock.calls[2][0].tls).toBeNull()
+
+    await orchestrator.setLanEnabled(false)
+    expect(orchestrator.endpoints().lanSecureUrl).toBeNull()
+    await orchestrator.stop()
+  })
+
   it('rebinds LAN without restarting the backend or print manager', async () => {
     const file = join(mkdtempSync(join(tmpdir(), 'pos-orch-')), 'services.json')
     const startBackend = jest.fn(async () => fakeHandle(4111).handle)

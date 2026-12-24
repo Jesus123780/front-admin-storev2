@@ -16,6 +16,7 @@ export const ROUTES_WITHOUT_LAYOUT = new Set([
   '/login/qr',
   '/handoff',
   '/pair',
+  '/integrations/media/callback',
 ])
 
 /** Public pages rendered without the admin layout (no session required). */

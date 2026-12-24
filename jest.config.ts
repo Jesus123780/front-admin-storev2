@@ -23,7 +23,6 @@ const config: Config = {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^exact-cart-totals$': cartTotals,
     '\\.(css|scss|sass)$': 'identity-obj-proxy',
-    '^swiper/css.*$': 'identity-obj-proxy',
     '^gridstackcore/styles$': 'identity-obj-proxy',
 
     // 👇 assets
@@ -45,11 +44,6 @@ const config: Config = {
     '^react/jsx-dev-runtime$': path.resolve(__dirname, 'node_modules/react/jsx-dev-runtime'),
     '^react-dom$': path.resolve(__dirname, 'node_modules/react-dom'),
     '^react-dom/(.*)$': path.resolve(__dirname, 'node_modules/react-dom/$1'),
-
-    // 👇 MOCKS de swiper
-    '^swiper$': '<rootDir>/__mocks__/swiper/swiper.js',
-    '^swiper/react$': '<rootDir>/__mocks__/swiper/react.js',
-    '^swiper/modules$': '<rootDir>/__mocks__/swiper/modules.js',
 
     // 👇 MOCK de gridstack
     '^gridstack$': '<rootDir>/__mocks__/gridstack.js',

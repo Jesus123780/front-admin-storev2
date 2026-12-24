@@ -325,6 +325,7 @@ export const useExtraImages = ({ pId, lines = [] }: UseExtraImagesOptions) => {
       <ExtraImageSlot
         name={extra?.extraName ?? ''}
         src={storeImageUrl(imageById.get(exPid)) ?? null}
+        extraId={exPid}
         busy={busyId === exPid}
         disabled={busyId !== null && busyId !== exPid}
         readOnly={readOnly}

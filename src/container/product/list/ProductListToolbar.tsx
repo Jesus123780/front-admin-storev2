@@ -5,6 +5,7 @@ import {
   FilterBar,
   FilterToggle,
   InputQuery,
+  LayoutSwitcher,
   NewSelect,
   SegmentedControl
 } from 'pkg-components'
@@ -49,6 +50,11 @@ const STATUS_LABEL: Record<Exclude<StockFilterValue, ''>, string> = {
   UNMANAGED: 'Sin control'
 }
 
+const LAYOUT_OPTIONS: Array<{ value: ListLayout, label: string, icon: string }> = [
+  { value: 'table', label: 'Tabla', icon: 'IconListBullet' },
+  { value: 'cards', label: 'Tarjetas', icon: 'IconGrid' }
+]
+
 /**
  * Filtros del listado de productos sobre `FilterBar`: estado como vista con conteos del servidor,
  * búsqueda, categoría, «Sin categoría fiscal» como criterio independiente y la vista Tabla/Tarjetas.
@@ -74,43 +80,51 @@ export const ProductListToolbar = forwardRef<HTMLDivElement, ProductListToolbarP
     <div className={styles.toolbar} ref={ref}>
       <FilterBar
         actions={(
-          <SegmentedControl<ListLayout>
+          <LayoutSwitcher<ListLayout>
+            appearance='segmented'
             ariaLabel='Vista del listado'
-            onChange={onLayout}
-            options={[
-              { value: 'table', label: 'Tabla', icon: 'IconMenu', hint: 'Ver como tabla' },
-              { value: 'cards', label: 'Tarjetas', icon: 'IconGrid', hint: 'Ver como tarjetas' }
-            ]}
+            layout={layout}
+            options={LAYOUT_OPTIONS}
+            setLayout={onLayout}
             size='sm'
-            value={layout}
           />
         )}
         activeFilters={chips}
         ariaLabel='Filtros de productos'
         fields={(
-          <div className={styles.category_field}>
-            <NewSelect<CategoryOption>
-              ariaLabel='Categoría'
-              autoSelectDefault={false}
-              clearable
-              density='compact'
-              emptyMessage='No hay categorías con ese nombre.'
-              getOptionLabel={option => option.label}
-              getOptionValue={option => option.id}
-              name='products-category'
-              onValueChange={value => onCategory(value ? String(value) : '')}
-              options={categories}
-              placeholder='Todas las categorías'
-              selectedOption={selectedCategory}
-              // null y no '': con '' el selector cree tener valor y muestra la X sin selección.
-              value={category || null}
+          <>
+            <div className={styles.category_field}>
+              <NewSelect<CategoryOption>
+                ariaLabel='Categoría'
+                autoSelectDefault={false}
+                clearable
+                density='compact'
+                emptyMessage='No hay categorías con ese nombre.'
+                getOptionLabel={option => option.label}
+                getOptionValue={option => option.id}
+                name='products-category'
+                onValueChange={value => onCategory(value ? String(value) : '')}
+                options={categories}
+                placeholder='Todas las categorías'
+                selectedOption={selectedCategory}
+                // null y no '': con '' el selector cree tener valor y muestra la X sin selección.
+                value={category || null}
+              />
+            </div>
+            <FilterToggle
+              checked={taxUnclassified}
+              label='Sin categoría fiscal'
+              onChange={onTaxUnclassified}
+              tone='neutral'
             />
-          </div>
+          </>
         )}
+        layout='stacked'
         loading={loading}
         onClearAll={onClear}
         resultCount={total}
         resultLabel={value => value === 1 ? 'producto' : 'productos'}
+        searchFirstWhenNarrow
         search={(
           <InputQuery
             aria-label='Buscar productos por nombre, código de barras o SKU'
@@ -122,14 +136,6 @@ export const ProductListToolbar = forwardRef<HTMLDivElement, ProductListToolbarP
             name='products-search'
             onKeyDown={event => { if (event.key === 'Escape' && searchDraft) {onSearch('')} }}
             placeholder='Buscar por nombre o código…'
-          />
-        )}
-        toggles={(
-          <FilterToggle
-            checked={taxUnclassified}
-            label='Sin categoría fiscal'
-            onChange={onTaxUnclassified}
-            tone='info'
           />
         )}
         views={showStatus
@@ -146,7 +152,7 @@ export const ProductListToolbar = forwardRef<HTMLDivElement, ProductListToolbarP
                 { value: 'UNMANAGED', label: STATUS_LABEL.UNMANAGED, count: count(summary?.unmanaged), hint: 'No llevan inventario' }
               ]}
               value={status}
-              variant='chips'
+              variant='underline'
             />
             )
           : undefined}

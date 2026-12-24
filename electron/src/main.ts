@@ -25,9 +25,9 @@ import log from 'electron-log'
 import { attachRealtimeHub } from '../../src/server/realtime/realtimeHub'
 import { readRuntimeConfig } from '../../src/server/runtime/runtimeConfig'
 import { logEvent } from './runtime/log'
-import { sessionSecrets } from './runtime/sessionSecrets'
 import { type RuntimeEndpoints, ServiceOrchestrator } from './runtime/serviceOrchestrator'
 import { ServiceRegistry } from './runtime/serviceRegistry'
+import { sessionSecrets } from './runtime/sessionSecrets'
 import {
  createWindowReloader, isAbortedNavigation, type WindowReloader 
 } from './runtime/windowReloader'
@@ -40,6 +40,8 @@ import {
 import { DesktopWhatsapp } from './services/desktopWhatsapp'
 import { DeviceIdentity } from './services/deviceIdentity'
 import { appOrigins, windowOpenDecision } from './services/externalNavigation'
+import { ensureLanCertificate } from './services/lanCertificate'
+import { QUIT_CHANNEL, requestQuit } from './services/quitRequest'
 import { backendExecutable, DB_LOCKED_CODE } from './services/startBackend'
 
 // Main-process console (runtime/log events, orchestrator, services) also goes to main.log:
@@ -205,6 +207,8 @@ const startServices = async (): Promise<void> => {
       POS_LAN_ENABLED: process.env.POS_LAN_ENABLED ?? (storedLanEnabled ? '1' : '0')
     },
     runtimeEnv: process.env,
+    // https side of the LAN gateway: phones need a secure context for the live camera.
+    lanCertificate: address => ensureLanCertificate(join(dataDir, 'lan-https'), address),
     whatsapp,
     attachRealtime: server => attachRealtimeHub(server, whatsapp?.handleUpgrade),
     onEndpointsChanged: (next) => {
@@ -328,7 +332,7 @@ if (!primaryInstance) {
   // App origins are read on each call: endpoints change when services restart.
   app.on('web-contents-created', (_event, contents) => {
     contents.setWindowOpenHandler(({ url }) => {
-      const origins = appOrigins([endpoints?.frontendUrl, endpoints?.lanUrl, is.dev ? devUrl() : null])
+      const origins = appOrigins([endpoints?.frontendUrl, endpoints?.lanUrl, endpoints?.lanSecureUrl, is.dev ? devUrl() : null])
       const decision = windowOpenDecision(url, origins)
       if (decision.action === 'navigate') {
         void contents.loadURL(decision.url).catch(() => logEvent('window', 'internal_navigation_failed'))
@@ -361,6 +365,19 @@ if (!primaryInstance) {
   const deviceIdentity = new DeviceIdentity(app.getPath('userData'))
   ipcMain.handle('device:get-id', () => deviceIdentity.get())
   ipcMain.handle('device:adopt-id', (_event, candidate: unknown) => deviceIdentity.adopt(candidate))
+
+  // Botón de apagado del menú: solo la ventana principal puede pedirlo y siempre con confirmación.
+  ipcMain.handle(QUIT_CHANNEL, async (event) => {
+    const window = mainWindow
+    if (!window || window.isDestroyed() || event.sender !== window.webContents) {
+      throw new Error('Solicitud IPC no autorizada')
+    }
+    return await requestQuit({
+      appName: app.getName(),
+      ask: async (prompt) => (await dialog.showMessageBox(window, prompt)).response,
+      quit: () => app.quit()
+    })
+  })
 
   app.whenReady().then(async () => {
     try {

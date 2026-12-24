@@ -38,8 +38,29 @@ export const ISSUE_NAMES: Readonly<Record<string, string>> = {
   CANCELLATION_OPERATION_RECOVERY_REQUIRED: 'La operación se interrumpió y necesita recuperación.',
   CANCELLATION_OPERATION_NEEDS_REVIEW: 'La operación está en revisión manual.',
   CANCELLATION_OPERATION_PREPARED: 'La operación quedó preparada sin terminar.',
-  CANCELLATION_OPERATION_LINK_FAILED: 'La devolución se registró pero no se pudo enlazar a la operación.'
+  CANCELLATION_OPERATION_LINK_FAILED: 'La devolución se registró pero no se pudo enlazar a la operación.',
+  REFUND_AMOUNT_INVALID: 'El importe de la devolución no es válido.',
+  REFUND_AMOUNT_MISMATCH: 'El importe de la devolución no coincide con el del pago.',
+  REFUND_CASH_MOVEMENT_COUNT: 'La devolución en efectivo no tiene un único movimiento de caja.',
+  REFUND_CASH_MOVEMENT_MISMATCH: 'El movimiento de caja no coincide con la devolución.',
+  REFUND_CASH_TENDERED_MISMATCH: 'El efectivo entregado no coincide con la devolución.',
+  REFUND_CASH_ZERO_MOVEMENT: 'Hay un movimiento de caja donde no se entregó efectivo.',
+  REFUND_DUPLICATE_HEADER: 'La devolución aparece repetida.',
+  REFUND_METHOD_MISMATCH: 'El medio de la devolución no coincide con el del cobro.',
+  REFUND_MOVEMENT_DUPLICATE: 'El movimiento de caja está repetido.',
+  REFUND_NONCASH_CHANGE_INVALID: 'Un pago sin efectivo registra cambio o efectivo recibido.',
+  REFUND_NONCASH_HAS_CASH_MOVEMENT: 'Un pago sin efectivo registra un movimiento de caja.',
+  REFUND_NOT_COMPLETED: 'La devolución no está completada.',
+  REFUND_ORIGINAL_COLLECTION_INVALID: 'El cobro original no es válido.',
+  REFUND_PAYMENT_LINK_INVALID: 'La devolución no está bien enlazada con su pago.',
+  REFUND_PAYMENT_MISSING_OR_INVALID: 'Falta el pago de la devolución o no es válido.',
+  REFUND_SETTLEMENT_ARITHMETIC: 'Las cifras de la liquidación no cuadran.',
+  REFUND_TENANT_MISMATCH: 'Hay registros que no pertenecen a esta tienda.'
 }
+export const PAYMENT_LABELS: Readonly<Record<string, string>> = {
+  CASH: 'Efectivo', CARD: 'Tarjeta', BANK_TRANSFER: 'Transferencia', DIGITAL_WALLET: 'Billetera digital', OTHER: 'Otro medio', UNKNOWN: 'Sin clasificar'
+}
+
 export const issueText = (issue: string): string => ISSUE_NAMES[issue.split(':')[0]] ?? issue
 
 type Blocker = SaleCancellationView['blockers'][number]

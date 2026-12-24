@@ -21,7 +21,7 @@ export const VALUATION_PATH = '/purchases/valuation'
  * @param props.products Productos de la compra con existencias sin costo.
  * @param props.checking Consulta de valoración en curso.
  * @param props.onRecheck Vuelve a consultar la valoración tras registrarla en la otra pestaña.
- * @returns Aviso con el campo del costo o, sin permiso, a quién pedírselo.
+ * @returns Aviso con el campo del costo o, sin permiso, un enlace a valoración del inventario.
  */
 export const ValuationRequiredNotice = ({ products, checking, onRecheck }: { products: readonly UnvaluedProduct[], checking: boolean, onRecheck: () => void }) => {
   const { canOperation } = useAccess()
@@ -55,7 +55,7 @@ export const ValuationRequiredNotice = ({ products, checking, onRecheck }: { pro
         <>
           <p className={styles.taxNoticeText}>
             Tu usuario no puede registrar costos. Pídele a un administrador que lo haga
-            {listed.length > 0 && <> en <Link className={styles.inlineLink} href={href} target='_blank'>Compras › Valoración del inventario</Link></>}
+            {listed.length > 0 && <> en <Link className={styles.inlineLink} href={href}>Compras › Valoración del inventario</Link></>}
             {hasExtras && `${listed.length > 0 ? '; el de los complementos,' : ''} al editar el complemento, donde se suben sus existencias`}.
             {' '}Lo que llevas de esta compra se conserva.
           </p>

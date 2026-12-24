@@ -26,6 +26,8 @@ export interface RuntimeEndpoints {
   backendUrl: string
   /** URL other LAN devices open, when LAN access is enabled. */
   lanUrl: string | null
+  /** https address of the same LAN gateway (live camera on phones); null when unavailable. */
+  lanSecureUrl: string | null
   printManagerPort: number | null
 }
 
@@ -38,6 +40,8 @@ export interface OrchestratorDeps {
   /** Environment of the in-process Next.js server (receives POS_BACKEND_URL). */
   runtimeEnv: NodeJS.ProcessEnv
   startLan?: typeof startLanGateway
+  /** Certificate for the https side of the LAN gateway; absent or null = http only. */
+  lanCertificate?: (address: string) => { key: string, cert: string } | null
   whatsapp?: {
     handleRequest: StartNextOptions['handleLocalRequest']
     backendEnv: (frontendPort: number) => Record<string, string>
@@ -76,6 +80,7 @@ export class ServiceOrchestrator {
   private readonly lanProxyKey = randomBytes(32).toString('hex')
   private lan?: Awaited<ReturnType<typeof startLanGateway>>
   private lanPort?: number
+  private lanSecurePort?: number
   private lanAddressActive?: string
   private lanUpdate = Promise.resolve()
   private readonly readLan: () => string | null
@@ -179,6 +184,7 @@ export class ServiceOrchestrator {
       frontendUrl: `http://localhost:${frontendPort}`,
       backendUrl: this.backend ? `http://localhost:${this.backend.port}` : '',
       lanUrl: this.lan?.url ?? null,
+      lanSecureUrl: this.lan?.secureUrl ?? null,
       printManagerPort: this.backend?.printManagerPort ?? null
     }
   }
@@ -250,7 +256,8 @@ export class ServiceOrchestrator {
         try {
           const gateway = await (this.deps.startLan ?? startLanGateway)({
             address, preferred: this.lanPort, frontendPort: this.next.port,
-            backendPort: () => this.backend?.port, proxyKey: this.lanProxyKey
+            backendPort: () => this.backend?.port, proxyKey: this.lanProxyKey,
+            tls: this.lanTls(address), securePreferred: this.lanSecurePort
           })
           if (this.stopping || !this.lanEnabled) {
             await gateway.close()
@@ -259,6 +266,8 @@ export class ServiceOrchestrator {
           this.lan = gateway
           this.lanAddressActive = address
           this.lanPort = this.lan.port
+          this.lanSecurePort = this.lan.securePort ?? this.lanSecurePort
+          logEvent('network', 'lan_https', { available: Boolean(this.lan.secureUrl) })
           this.deps.registry.upsert({
             id: 'lan', protocol: 'http', host: address, port: this.lan.port,
             internalUrl: this.lan.url, status: 'ready', pid: process.pid
@@ -272,6 +281,15 @@ export class ServiceOrchestrator {
       this.deps.onEndpointsChanged?.(this.endpoints())
     })
     return this.lanUpdate
+  }
+
+  /** A certificate failure only costs the https side: the LAN gateway still starts on http. */
+  private lanTls(address: string): { key: string, cert: string } | null {
+    try {
+      return this.deps.lanCertificate?.(address) ?? null
+    } catch {
+      return null
+    }
   }
 
   private backendEnv(port: number | undefined, printPort: number | undefined | null): NodeJS.ProcessEnv {

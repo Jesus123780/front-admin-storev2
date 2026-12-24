@@ -1,5 +1,6 @@
 'use client'
 
+import { HoverGallery, useHoverGallery } from 'pkg-components/stories/molecules/HoverGallery'
 import React, { useEffect, useState } from 'react'
 
 import styles from './ExtraImageSlot.module.css'
@@ -7,6 +8,8 @@ import styles from './ExtraImageSlot.module.css'
 interface ExtraImageSlotProps {
   name: string
   src: string | null
+  /** Saved complement: in read-only slots, hovering goes through its other images. */
+  extraId?: string | null
   /** Image chosen for a row not saved yet: it uploads when the form is saved. */
   pending?: boolean
   busy?: boolean
@@ -37,6 +40,7 @@ const CloseIcon = () => (
 export const ExtraImageSlot: React.FC<ExtraImageSlotProps> = ({
   name,
   src,
+  extraId = null,
   pending = false,
   busy = false,
   disabled = false,
@@ -48,12 +52,27 @@ export const ExtraImageSlot: React.FC<ExtraImageSlotProps> = ({
   useEffect(() => { setBroken(false) }, [src])
 
   const showImage = Boolean(src) && !broken
+  // While editing, hovering offers «change image»: the gallery is only for viewing.
+  const gallery = useHoverGallery({ entityType: 'EXTRA', entityId: readOnly && showImage ? extraId : null, cover: src })
   const label = name.trim() || 'complemento'
   const locked = busy || disabled || readOnly
 
   const title = readOnly
     ? `Imagen de ${label}`
     : showImage ? `Cambiar imagen de ${label}` : `Añadir imagen a ${label}`
+
+  if (readOnly && showImage && src) {
+    return (
+      <div className={styles.root} {...gallery.hostProps}>
+        <div className={styles.slot} data-readonly title={title}>
+          <HoverGallery alt={title} controls='mini' gallery={gallery}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt={title} className={styles.image} onError={() => { setBroken(true) }} />
+          </HoverGallery>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className={styles.root}>

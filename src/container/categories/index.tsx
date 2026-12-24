@@ -11,6 +11,7 @@ import {
 import {
  AwesomeModal, EmptyData, formatNumber,getGlobalStyle, HeaderSteps, Icon, InputHooks, SearchBar, Pagination, RippleButton, StatusTag, type StatusTone, Table, TableCell, Text 
 } from 'pkg-components'
+import { HoverGallery, type HoverGalleryState, useHoverGallery } from 'pkg-components/stories/molecules/HoverGallery'
 import React, {
   useCallback,
   useContext,
@@ -579,9 +580,13 @@ const CategoryStatus = ({
 // ============================================
 
 const CategoryAvatar = ({
-  image
+  gallery,
+  image,
+  name
 }: {
+  gallery: HoverGalleryState
   image?: string | null
+  name: string
 }) => {
   const src = categoryImageSrc(image)
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
@@ -591,19 +596,21 @@ const CategoryAvatar = ({
     <div
       className={styles.categoryAvatar}
       data-has-image={showImage || undefined}
-      aria-hidden='true'
+      aria-hidden={!showImage || undefined}
     >
       {showImage && src
         ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={src}
-            alt=''
-            loading='lazy'
-            decoding='async'
-            className={styles.categoryAvatarImage}
-            onError={() => { setFailedSrc(src) }}
-          />
+          <HoverGallery alt={name} controls='mini' gallery={gallery}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={src}
+              alt=''
+              loading='lazy'
+              decoding='async'
+              className={styles.categoryAvatarImage}
+              onError={() => { setFailedSrc(src) }}
+            />
+          </HoverGallery>
         )
         : (
           <Icon
@@ -617,14 +624,18 @@ const CategoryAvatar = ({
   )
 }
 
-const CategoryIdentity = ({
+export const CategoryIdentity = ({
   category
 }: {
   category: Category
 }) => {
+  const cover = categoryImageSrc(category.ProImage)
+  // Al pasar por la categoría se recorren sus demás imágenes; sin portada no hay nada que pedir.
+  const gallery = useHoverGallery({ entityType: 'CATEGORY', entityId: cover === null ? null : category.carProId, cover })
+
   return (
-    <div className={styles.categoryIdentity}>
-      <CategoryAvatar image={category.ProImage} />
+    <div className={styles.categoryIdentity} {...gallery.hostProps}>
+      <CategoryAvatar gallery={gallery} image={category.ProImage} name={category.pName || 'Categoría'} />
 
       <div className={styles.categoryCopy}>
         <Text

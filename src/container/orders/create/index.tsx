@@ -58,6 +58,7 @@ import { TOTAL_VOICE_SETTLE_MS, useCheckoutVoice } from '../../../hooks/useCheck
 import { SALE_PRINTER_DESTINATION } from '../../configuration/printers/queries'
 import { ModalScanner } from '../../ModalScanner'
 import { looksLikeUrl, parseProductLink, type ProductLink } from './productLink'
+import { type ScannedProduct, ScannedProductResult, type ScanResult } from './ScannedProductResult'
 import { useExtraImageMap, withExtraImages } from '../../product/extras/useExtraImageMap'
 import { type SaleOriginLine, SaleOriginPicker } from '../../product/origins/SaleOriginPicker'
 import { checkoutFiscalNotes, checkoutTaxLine } from '../tax/taxDisplay'
@@ -275,6 +276,9 @@ export const CreateSales = ({
   // Código detectado por el escáner que NO existe como producto: dispara el
   // diálogo de creación. null = diálogo cerrado.
   const [notFoundBarcode, setNotFoundBarcode] = useState<string | null>(null)
+  // Última lectura mostrada dentro del escáner de cámara (producto y cantidad, o «crear producto»).
+  const [scanResult, setScanResult] = useState<ScanResult | null>(null)
+  const scanSequenceRef = useRef(0)
   // Código para el drawer de creación embebido (AC-10). null = drawer cerrado.
   const [createDrawerBarcode, setCreateDrawerBarcode] = useState<string | null>(null)
   // Guard anti-doble: pId ya agregados al carrito desde la creación.
@@ -364,6 +368,7 @@ export const CreateSales = ({
     handleSubmit: submitSale,
     loading,
     loadingProduct,
+    updatingProducts,
     modalItem,
     oneProductToComment,
     openCommentModal,
@@ -469,6 +474,8 @@ export const CreateSales = ({
     cashPollingEnabled: false,
     productsPageSize: 40,
     discountPolicy,
+    // Sentido propuesto al redondear efectivo (Configuración → Caja); el cajero puede cambiarlo en la venta.
+    cashRoundingDirection: loadingStoreSettings ? null : storeSettings.cashRoundingDirection,
     disabled: false,
     router,
     sendNotification,
@@ -538,7 +545,7 @@ export const CreateSales = ({
   const checkoutAmounts = cashCheckout?.amountsValid && cashCheckout.hasItems ? cashCheckout : null
   saleSnapshotRef.current = {
     total: checkoutAmounts ? checkoutAmounts.total : Number(totalProductPrice) || null,
-    collected: checkoutAmounts && checkoutAmounts.kind === 'cash' && (checkoutAmounts.rounding ?? 0) < 0 ? checkoutAmounts.payable : null,
+    collected: checkoutAmounts && checkoutAmounts.kind === 'cash' && (checkoutAmounts.rounding ?? 0) !== 0 ? checkoutAmounts.payable : null,
     clientName: [client?.clientName, client?.clientLastName].filter(Boolean).join(' ').trim() || null,
     clientPhone: client?.clientNumber ? String(client.clientNumber) : null
   }
@@ -613,7 +620,7 @@ export const CreateSales = ({
    * producto por su id dentro del comercio activo y lo agrega por el mismo camino que un
    * clic en el catálogo. Un QR de otro comercio nunca se agrega.
    */
-  const handleScannedProductLink = async (link: ProductLink) => {
+  const handleScannedProductLink = async (link: ProductLink): Promise<ScannedProduct | null> => {
     if (!dataStore?.idStore || link.storeId !== String(dataStore.idStore)) {
       playError()
       sendNotification({
@@ -621,7 +628,7 @@ export const CreateSales = ({
         description: 'Este código pertenece a otro comercio y no se puede agregar aquí.',
         backgroundColor: 'warning'
       })
-      return
+      return null
     }
     type LinkedProduct = SaleLine & { pId?: string | null, pName?: string | null, pState?: number | string | null }
     let product: LinkedProduct | null
@@ -631,7 +638,7 @@ export const CreateSales = ({
     } catch {
       playError()
       sendNotification({ title: 'Error', description: 'No pudimos consultar el producto. Inténtalo de nuevo.', backgroundColor: 'error' })
-      return
+      return null
     }
     if (!product || (product.pState !== undefined && product.pState !== null && Number(product.pState) !== 1)) {
       playError()
@@ -640,39 +647,78 @@ export const CreateSales = ({
         description: 'El producto de este QR no existe o está inactivo.',
         backgroundColor: 'warning'
       })
-      return
+      return null
     }
     if (typeof handleAddProduct === 'function') { handleAddProduct(asSaleLine(product)) }
     announceScannedProduct(product)
+    return product as ScannedProduct
+  }
+
+  /**
+   * Con el escáner de cámara abierto, la última lectura se muestra dentro del propio escáner
+   * (producto y cantidad, o «crear producto») y la cámara sigue encendida. Una lectura que
+   * llega mientras otra se consulta gana: solo la más reciente cambia la tarjeta.
+   */
+  const showScanResult = (sequence: number, next: ScanResult | null) => {
+    if (scanSequenceRef.current === sequence) { setScanResult(next) }
   }
 
   const handleScannedCode = async (rawCode: string) => {
     if (submitLockRef.current || cashOperationLocked || isOpeningCash || saleSuccess || print) { return }
-    const link = parseProductLink(String(rawCode))
-    if (link) { await handleScannedProductLink(link); return }
-    if (looksLikeUrl(String(rawCode))) {
-      // Una dirección web no es un código de producto: no se consulta ni se abre.
-      playError()
-      sendNotification({
-        title: 'QR no reconocido',
-        description: 'Este QR no corresponde a un producto del comercio.',
-        backgroundColor: 'warning'
-      })
-      return
+    const inScanner = showScanner
+    const code = String(rawCode)
+    const previous = scanResult
+    const sequence = ++scanSequenceRef.current
+    // «Buscando…» solo si la consulta tarda y es otro código: la misma tarjeta no parpadea al sumar unidades.
+    const searching = inScanner && previous?.code !== code
+      ? setTimeout(() => { showScanResult(sequence, { status: 'loading', code }) }, 300)
+      : undefined
+    const settle = (next: ScanResult | null) => {
+      clearTimeout(searching)
+      if (inScanner) { showScanResult(sequence, next) }
     }
-    if (typeof handleAddProductByBarcode !== 'function') { return }
-    const outcome = await handleAddProductByBarcode(rawCode)
-    if (!outcome || typeof outcome !== 'object') { return }
+    try {
+      const link = parseProductLink(code)
+      if (link) {
+        const linked = await handleScannedProductLink(link)
+        settle(linked ? { status: 'found', code, product: linked } : previous)
+        return
+      }
+      if (looksLikeUrl(code)) {
+        // Una dirección web no es un código de producto: no se consulta ni se abre.
+        playError()
+        sendNotification({
+          title: 'QR no reconocido',
+          description: 'Este QR no corresponde a un producto del comercio.',
+          backgroundColor: 'warning'
+        })
+        settle(previous)
+        return
+      }
+      if (typeof handleAddProductByBarcode !== 'function') { settle(previous); return }
+      const outcome = await handleAddProductByBarcode(rawCode)
+      if (!outcome || typeof outcome !== 'object') { settle(previous); return }
 
-    if (outcome.status === 'FOUND') {
-      announceScannedProduct(outcome.product)
-    } else if (outcome.status === 'NOT_FOUND') {
-      playError()
-      setNotFoundBarcode(outcome.barcode || String(rawCode))
-    } else if (outcome.status === 'INVALID' || outcome.status === 'ERROR') {
-      playError()
+      if (outcome.status === 'FOUND') {
+        announceScannedProduct(outcome.product)
+        settle(outcome.product
+          ? { status: 'found', code: outcome.barcode || code, product: outcome.product as ScannedProduct }
+          : previous)
+      } else if (outcome.status === 'NOT_FOUND') {
+        playError()
+        // Dentro del escáner se ofrece crear el producto sin tapar la cámara con un diálogo.
+        if (inScanner) { settle({ status: 'not_found', code: outcome.barcode || code }) }
+        else { setNotFoundBarcode(outcome.barcode || code) }
+      } else {
+        // Código inválido, error o rebote de la misma lectura: la tarjeta anterior sigue vigente.
+        if (outcome.status === 'INVALID' || outcome.status === 'ERROR') { playError() }
+        settle(previous)
+      }
+      return outcome
+    } catch (error) {
+      settle(previous)
+      throw error
     }
-    return outcome
   }
 
   /**
@@ -682,6 +728,7 @@ export const CreateSales = ({
    */
   const handleCreateProductFromBarcode = (barcode: string) => {
     setNotFoundBarcode(null)
+    setScanResult(null)
     setShowScanner(false)
     setCreateDrawerBarcode(barcode)
   }
@@ -1171,7 +1218,7 @@ export const CreateSales = ({
   const cashSectionSummary = !cashControl.known ? 'Consultando…'
     : ownCashSessionOpen ? 'Tu caja está abierta' : 'Requiere revisión'
   // Redondeo de efectivo aceptado: el modal de entrega muestra el mismo "a cobrar" que el panel.
-  const deliveryCashRounding = checkoutAmounts && checkoutAmounts.kind === 'cash' && (checkoutAmounts.rounding ?? 0) < 0 && typeof checkoutAmounts.payable === 'number'
+  const deliveryCashRounding = checkoutAmounts && checkoutAmounts.kind === 'cash' && (checkoutAmounts.rounding ?? 0) !== 0 && typeof checkoutAmounts.payable === 'number'
     ? { rounding: checkoutAmounts.rounding as number, payable: checkoutAmounts.payable }
     : null
   const deliverySection = <DeliveryCheckoutPanel checkout={deliveryCheckout} disabled={paymentBusy || pendingRecovery || isOpeningCash} cashRounding={deliveryCashRounding} />
@@ -1386,6 +1433,10 @@ export const CreateSales = ({
     }
   }, [pendingRecovery, show, print, saleSuccess, paymentBusy, isOpeningCash])
 
+  const deliverySectionSummary = deliveryCheckout.ready && deliveryCheckout.quote
+    ? [deliveryCheckout.quote.methodName, Number(deliveryCheckout.quote.customerFee) > 0 ? String(numberFormat(Number(deliveryCheckout.quote.customerFee), { style: 'currency', minimumFractionDigits: 0, maximumFractionDigits: 2 })) : null].filter(Boolean).join(' · ') || 'Configurada'
+    : deliveryCheckout.ready ? 'Configurada' : deliveryCheckout.blockingMessage || 'Configurar'
+  const deliverySectionRequired = Boolean(data?.PRODUCT?.length) && !deliveryCheckout.ready
   const restPropsSalesModal = {
     receiptPrintOption: { automatic: printPlan.automatic, storeDefault: storeAutoPrint, onChange: setPrintOverride },
     code: null, // Sale reference is generated by useSales on submission. Never reuse the previous sale's code.
@@ -1396,6 +1447,10 @@ export const CreateSales = ({
     cashCheckout,
     previewInput: { ...previewInput, paymentMethod: paymentMethods.find(method => method.id === data?.payId)?.name ?? 'Sin seleccionar' },
     deliverySection: <DeliveryCheckoutPanel checkout={deliveryCheckout} disabled={paymentBusy || pendingRecovery || isOpeningCash} compact />,
+    deliverySectionSummary,
+    deliverySectionRequired,
+    tip: tip ?? 0,
+    consumption: cashCheckout?.subtotal,
     // TIP-1: propina voluntaria (Ley 1935), aparte del total de la venta y fuera de la base.
     tipSection: cashCheckout?.hasItems ? (
       <TipField tip={tip ?? 0} consumption={cashCheckout.subtotal} configuredPercent={storeSettings.suggestedTipPercent}
@@ -1754,6 +1809,7 @@ export const CreateSales = ({
         clientLoading={Boolean(values?.cliId) && loadingClients && !client?.clientName}
         paymentMethodsLoading={Boolean(dataStore?.idStore) && !cashControl.error && (!cashControl.known || cashSessionPaymentPolicy.loading) && paymentMethods.length === 0}
         loadingProduct={loadingProduct}
+        updatingProducts={updatingProducts}
         numberFormat={value => numberFormat(value) ?? ''}
         onClick={(producto) => {
           return selectProduct(asSaleLine(producto))
@@ -1777,10 +1833,8 @@ export const CreateSales = ({
         }
         paymentKind={paymentKind}
         deliverySection={deliverySection}
-        deliverySectionSummary={deliveryCheckout.ready && deliveryCheckout.quote
-          ? [deliveryCheckout.quote.methodName, Number(deliveryCheckout.quote.customerFee) > 0 ? String(numberFormat(Number(deliveryCheckout.quote.customerFee), { style: 'currency', minimumFractionDigits: 0, maximumFractionDigits: 2 })) : null].filter(Boolean).join(' · ') || 'Configurada'
-          : deliveryCheckout.ready ? 'Configurada' : deliveryCheckout.blockingMessage || 'Configurar'}
-        deliverySectionRequired={Boolean(data?.PRODUCT?.length) && !deliveryCheckout.ready}
+        deliverySectionSummary={deliverySectionSummary}
+        deliverySectionRequired={deliverySectionRequired}
         cashSection={cashSection}
         cashSectionSummary={cashSectionSummary}
         saleOverview={saleOverview}
@@ -1867,12 +1921,25 @@ export const CreateSales = ({
       <ModalScanner
         show={showScanner}
         mode={scannerMode}
-        onHide={() => setShowScanner(false)}
+        onHide={() => { setShowScanner(false); setScanResult(null) }}
         soundEnabled={soundEnabled}
         onToggleSound={toggleSound}
         onScan={(code) => {
           Promise.resolve(handleScannedCode(code)).catch(() => { })
         }}
+        result={scanResult === null
+          ? undefined
+          : (
+            <ScannedProductResult
+              result={scanResult}
+              cart={data.PRODUCT}
+              formatMoney={value => String(numberFormat(value, { style: 'currency', minimumFractionDigits: 0, maximumFractionDigits: 2 }))}
+              onIncrement={(scanned) => { if (typeof handleAddProduct === 'function') { handleAddProduct(asSaleLine(scanned)) } }}
+              onDecrement={(scanned) => { if (scanned.pId != null) { handleDecrementClick({ pId: String(scanned.pId) }) } }}
+              onCreate={can('products', 'create') ? handleCreateProductFromBarcode : undefined}
+              onDismiss={() => setScanResult(null)}
+            />
+            )}
       />
       <ProductNotFoundDialog
         show={Boolean(notFoundBarcode)}

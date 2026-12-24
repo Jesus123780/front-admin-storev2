@@ -2,6 +2,7 @@
 
 import { useApolloClient } from '@apollo/client'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   ConfigurationScope,
   useGetConfigurationEvents,
@@ -68,6 +69,7 @@ const fieldLabel = (sections: ReadonlyArray<{ fields: ReadonlyArray<{ key: strin
   sections.flatMap(section => section.fields).find(field => field.key === key)?.label ?? key
 
 export default function GeneralSettings () {
+  const router = useRouter()
   const { isOwner, ready, loading: accessLoading } = useAccess()
   const { values, status, loading, onChange, customizedKeys, resetting, resetKeys, failures, dismissFailure } = useScopedSettings({
     scope: ConfigurationScope.STORE,
@@ -90,6 +92,11 @@ export default function GeneralSettings () {
   // R4.01 (PRD-19): productos que heredan la categoría por defecto sin haberla elegido.
   const { unclassified } = useUnclassifiedProducts({ skip: !isOwner })
   const unclassifiedNotice = unclassifiedProductsNotice(unclassified?.total, unclassified?.inheritedTaxCode, categories)
+  const openUnclassifiedProducts = (event: React.MouseEvent<HTMLAnchorElement>): void => {
+    if (event.defaultPrevented || (event.type === 'auxclick' && event.button !== 1)) {return}
+    event.preventDefault()
+    router.push(UNCLASSIFIED_PRODUCTS_HREF)
+  }
 
   // La sección fiscal depende del catálogo, la actividad elegida y el régimen legal.
   const activity = typeof values.taxActivity === 'string' ? values.taxActivity : null
@@ -248,7 +255,14 @@ export default function GeneralSettings () {
       {unclassifiedNotice && (
         <Text role='status'>
           {unclassifiedNotice}{' '}
-          <Link href={UNCLASSIFIED_PRODUCTS_HREF}>Ver productos sin categoría fiscal</Link>
+          <Link
+            href={UNCLASSIFIED_PRODUCTS_HREF}
+            target='_self'
+            onClick={openUnclassifiedProducts}
+            onAuxClick={openUnclassifiedProducts}
+          >
+            Ver productos sin categoría fiscal
+          </Link>
         </Text>
       )}
       {rateNotices.map(notice => <Text key={notice} role='status'>{notice}</Text>)}

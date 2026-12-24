@@ -53,6 +53,7 @@ import { ButtonsAction } from './options/index'
 import { type ProductCategory, StickyBoundaryCategories } from './StickyBoundaryCategories'
 import styles from './styles.module.css'
 import { TransferOwnership } from './transferOwnership'
+import { canOfferOwnershipTransfer } from './transferOwnership/availability'
 
 type ModalKey = 1 | 2 | 3 | 4 | 5
 
@@ -1438,26 +1439,28 @@ const handleUpdateImageProduct = useCallback(
         />
       </AwesomeModal>
 
-      <AwesomeModal
-        customHeight='auto'
-        footer={false}
-        header={true}
-        height='auto'
-        onCancel={() => { setShowTransferOwnership(false) }}
-        onHide={() => { setShowTransferOwnership(false) }}
-        padding={getGlobalStyle('--spacing-2xl')}
-        show={showTransferOwnership}
-        size='min(560px, calc(100vw - 24px))'
-        title='Transferir la propiedad del comercio'
-        zIndex={getGlobalStyle('--z-index-modal')}
-      >
-        {showTransferOwnership && (
-          <TransferOwnership
-            storeName={String(nameStore ?? storeName ?? '')}
-            onCancel={() => { setShowTransferOwnership(false) }}
-          />
-        )}
-      </AwesomeModal>
+      {canOfferOwnershipTransfer() && (
+        <AwesomeModal
+          customHeight='auto'
+          footer={false}
+          header={true}
+          height='auto'
+          onCancel={() => { setShowTransferOwnership(false) }}
+          onHide={() => { setShowTransferOwnership(false) }}
+          padding={getGlobalStyle('--spacing-2xl')}
+          show={showTransferOwnership}
+          size='min(560px, calc(100vw - 24px))'
+          title='Transferir la propiedad del comercio'
+          zIndex={getGlobalStyle('--z-index-modal')}
+        >
+          {showTransferOwnership && (
+            <TransferOwnership
+              storeName={String(nameStore ?? storeName ?? '')}
+              onCancel={() => { setShowTransferOwnership(false) }}
+            />
+          )}
+        </AwesomeModal>
+      )}
 
       <AwesomeModal
         {...modalProps}

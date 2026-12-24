@@ -5,10 +5,11 @@ import {
   useUser
 } from 'npm-pkg-hook'
 import {
-  useCallback, useEffect, useMemo, useRef, useState
+  useCallback, useContext, useEffect, useMemo, useRef, useState
 } from 'react'
 
 import { useAccess } from '../../../../../context/AccessContext'
+import { Context } from '../../../../../context/Context'
 import {
   FINANCIAL_DEFAULT_SELECTION,
   FINANCIAL_MAX_SELECTED,
@@ -28,6 +29,7 @@ import {
  */
 export const useFinancialSelection = (catalog: readonly DashboardMetricDefinition[]) => {
   const { storeId } = useAccess()
+  const { sendNotification } = useContext(Context)
   const [sessionUser] = useUser('')
   const userId = (sessionUser as { id?: string | null } | null | undefined)?.id
   const storageKey = storeId && userId ? financialStorageKey(storeId, userId) : null
@@ -64,7 +66,9 @@ export const useFinancialSelection = (catalog: readonly DashboardMetricDefinitio
     }
     const sameUnit = selected.filter((item) => catalog.find((candidate) => candidate.id === item)?.unit === definition.unit)
     if (sameUnit.length >= MAX_SERIES_PER_CHART) {
-      setWarning(`Máximo ${MAX_SERIES_PER_CHART} métricas en la gráfica de ${FINANCIAL_UNIT_LABEL[definition.unit].toLowerCase()}: quita una para agregar «${definition.label}».`)
+      const message = `Máximo ${MAX_SERIES_PER_CHART} métricas en la gráfica de ${FINANCIAL_UNIT_LABEL[definition.unit].toLowerCase()}: quita una para agregar «${definition.label}».`
+      setWarning(message)
+      sendNotification({ title: 'Límite de métricas', description: message, backgroundColor: 'warning' })
       return
     }
     if (selected.length >= FINANCIAL_MAX_SELECTED) {
@@ -75,7 +79,7 @@ export const useFinancialSelection = (catalog: readonly DashboardMetricDefinitio
     setChosen(next)
     setWarning(null)
     writeStoredSelection(storageKey, next)
-  }, [catalog, selected, storageKey])
+  }, [catalog, selected, sendNotification, storageKey])
 
   return { selected, toggle, warning }
 }

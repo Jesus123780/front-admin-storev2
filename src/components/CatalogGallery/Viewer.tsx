@@ -9,6 +9,7 @@ import { storeImageUrl } from '../../utils/images/storeImageUrl'
 import {
  CATALOG_IMAGES, type CatalogImage, type CatalogImageEntity 
 } from './queries'
+import { sortCatalogImages } from './sortImages'
 import styles from './Viewer.module.css'
 
 interface CatalogImageViewerProps {
@@ -31,10 +32,7 @@ export const CatalogImageViewer: React.FC<CatalogImageViewerProps> = ({ entityTy
   })
 
   const images = useMemo(() => {
-    const list = [...(data?.catalogImages ?? [])]
-    // Cover first, then the saved order.
-    list.sort((a, b) => Number(b.isCover) - Number(a.isCover) || a.position - b.position)
-    return list.map(image => ({ id: image.imageId, src: storeImageUrl(image.fileName) ?? fallbackSrc }))
+    return sortCatalogImages(data?.catalogImages ?? []).map(image => ({ id: image.imageId, src: storeImageUrl(image.fileName) ?? fallbackSrc }))
   }, [data, fallbackSrc])
 
   const [index, setIndex] = useState(0)

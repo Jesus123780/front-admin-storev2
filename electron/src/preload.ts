@@ -69,6 +69,7 @@ contextBridge.exposeInMainWorld('posRuntime', {
     frontendUrl: string
     backendUrl: string
     lanUrl: string | null
+    lanSecureUrl: string | null
     printManagerPort: number | null
   } | null>
 })
@@ -77,4 +78,9 @@ contextBridge.exposeInMainWorld('posRuntime', {
 contextBridge.exposeInMainWorld('posDevice', {
   getId: () => ipcRenderer.invoke('device:get-id') as Promise<string | null>,
   adoptId: (candidate: string) => ipcRenderer.invoke('device:adopt-id', candidate) as Promise<string | null>
+})
+
+/** Salida de la aplicación; el proceso principal pide confirmación antes de cerrar. */
+contextBridge.exposeInMainWorld('posApp', {
+  quit: () => ipcRenderer.invoke('app:quit') as Promise<boolean>
 })

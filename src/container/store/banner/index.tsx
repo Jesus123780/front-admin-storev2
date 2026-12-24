@@ -21,6 +21,7 @@ import React, {
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { resolveStoreBanner } from '../../../utils/images/storeCategoryBanner'
 import { storeImageUrl } from '../../../utils/images/storeImageUrl'
 import { type StoreInfo, StoreInfoPanel } from './StoreInfoPanel'
 
@@ -55,6 +56,7 @@ export const Banner = ({
     handleUpdateBanner,
     handleDeleteLogo,
     hasLogo,
+    initialState,
     isUpdatingBanner,
     onTargetClick,
     onTargetClickLogo,
@@ -202,9 +204,14 @@ export const Banner = ({
     onTargetClick,
     onTargetClickLogo,
 
-    // El hook mantiene la imagen actual o la vista previa.
-    // Inicialmente se establece desde store.banner.
-    src,
+    // Vista previa o banner propio; si el comercio no tiene, el de su categoría.
+    src: resolveStoreBanner({
+      categoryName: store?.cateStore?.cName,
+      current: src,
+      isStoreReady: Boolean(store?.idStore),
+      placeholder: initialState.src,
+      uploadedUrl: getImageUrl(store?.banner)
+    }),
 
     // El logo se mantiene completamente independiente.
     srcLogo,

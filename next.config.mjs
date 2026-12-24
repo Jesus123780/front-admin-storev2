@@ -160,7 +160,6 @@ const nextConfig = {
 
   compiler: {
     reactRemoveProperties: true,
-    styledComponents: true,
   },
 
   webpack: (config, { dev }) => {

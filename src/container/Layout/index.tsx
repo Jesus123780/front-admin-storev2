@@ -62,6 +62,7 @@ import React, {
 import { createPortal } from 'react-dom'
 
 import { AppAlert } from '@/components/AlertLayout'
+import { CatalogImagesLoader } from '@/components/CatalogGallery/CatalogImagesLoader'
 import { useSessionLogout } from '@/utils/session/useSessionLogout'
 
 import packageJson from '../../../package.json'
@@ -142,6 +143,12 @@ const Product = dynamic(() => import('../product').then(module => module.Product
 const ScheduleTimings = dynamic(() => import('../schedule').then(module => module.ScheduleTimings))
 
 /** Temporary QR sessions are store-bound. This claim is only used for display. */
+/** Pide al proceso principal de la app de escritorio que cierre; allí se confirma. */
+const requestAppQuit = (): void => {
+  const posApp = (window as Window & { posApp?: { quit: () => Promise<boolean> } }).posApp
+  void posApp?.quit().catch(() => undefined)
+}
+
 const isTemporaryStoreSession = (idStore: string): boolean => {
   const payload = idStore ? Cookies.get('session')?.split('.')[1] : undefined
   if (!payload) {return false}
@@ -940,6 +947,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   return (
     // Whole shell (header, side menu, lateral modals, pages) shares the access.
     <AccessProvider storeId={idStore}>
+      <CatalogImagesLoader>
       {/* Store regional settings (date pattern, timezone) for every date in the app. */}
       <StoreDateFormatProvider skip={!idStore}>
       <Head>
@@ -1084,6 +1092,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           handleOpenGoal={handleOpenGoal}
           isElectron={isElectron}
           connected={connected}
+          onQuitApp={isElectron ? requestAppQuit : undefined}
           isMobile={isTablet}
           loading={false}
           logicalVersion={logicalVersion}
@@ -1180,6 +1189,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
         </LateralModal>
       </main>
       </StoreDateFormatProvider>
+      </CatalogImagesLoader>
     </AccessProvider>
   )
 }

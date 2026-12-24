@@ -6,7 +6,12 @@ import React from 'react'
 import { TablesFloor } from './index'
 
 const replace = jest.fn()
-jest.mock('next/navigation', () => ({ useRouter: () => ({ replace }), usePathname: () => '/tables' }))
+const router = { replace }
+jest.mock('next/navigation', () => ({
+  useRouter: () => router,
+  usePathname: () => '/tables',
+  useSearchParams: () => new URLSearchParams(window.location.search)
+}))
 jest.mock('next/dynamic', () => () => () => null)
 
 const floor = { tables: [] as Array<Record<string, unknown> & { tableId: string, tableName: string, status: string }> }
@@ -104,6 +109,18 @@ describe('TablesFloor deep link ?table=', () => {
     window.history.replaceState(null, '', '/tables')
     render(<TablesFloor />)
     expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('abre la mesa al navegar desde el salón sin cambiar de ruta', () => {
+    window.history.replaceState(null, '', '/tables?saleOpen=true')
+    const { rerender } = render(<TablesFloor />)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    window.history.pushState(null, '', '/tables?table=t1')
+    rerender(<TablesFloor />)
+
+    expect(screen.getByRole('dialog').textContent).toBe('Mesa 1')
+    expect(replace).toHaveBeenCalledWith('/tables', { scroll: false })
   })
 
   it('una mesa que atiende otro empleado (restricted) no abre el panel ni por enlace directo', () => {

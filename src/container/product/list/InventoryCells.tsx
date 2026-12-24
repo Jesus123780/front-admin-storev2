@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import { type ModalOrigin, StatusTag, StockLevel, Text } from 'pkg-components'
+import { HoverGallery, useHoverGallery } from 'pkg-components/stories/molecules/HoverGallery'
 import { type ReactNode } from 'react'
 
 import { CommitmentsLocatorButton } from '@/components/CommitmentsLocatorButton'
@@ -25,35 +26,46 @@ interface ProductCellProps {
   badges?: ReactNode
   /** Reemplaza la descripción secundaria (p. ej. el producto dueño de un complemento). */
   subtitle?: ReactNode
+  /** Dueño de las imágenes: producto (por defecto) o complemento. */
+  unitType?: InventoryUnitKind
 }
 
-/** Miniatura, nombre, etiquetas y descripción secundaria. */
-export const ProductCell = ({ product, badges, subtitle }: ProductCellProps) => (
-  <div className={styles.product}>
-    <Image
-      alt=''
-      className={styles.thumb}
-      height={44}
-      src={resolveImage(product.ProImage)}
-      unoptimized={resolveImage(product.ProImage) !== FALLBACK_IMAGE}
-      width={44}
-      onError={event => {
-        if (!event.currentTarget.src.endsWith(FALLBACK_IMAGE)) {event.currentTarget.src = FALLBACK_IMAGE}
-      }}
-    />
-    <span className={styles.product_text}>
-      <span className={styles.name_row}>
-        <Text customSize='0.875rem' title={product.pName} truncate weight={600}>{product.pName}</Text>
-        {badges}
-        {Number(product.ProOutstanding) > 0 && <span className={styles.badge_star} title='Producto destacado'>★ Destacado</span>}
-        {product.getOneTags?.nameTag && <span className={styles.badge}>{product.getOneTags.nameTag}</span>}
+/** Miniatura, nombre, etiquetas y descripción secundaria. Al pasar por la celda se recorren sus demás imágenes. */
+export const ProductCell = ({ product, badges, subtitle, unitType = 'PRODUCT' }: ProductCellProps) => {
+  const image = resolveImage(product.ProImage)
+  const hasImage = image !== FALLBACK_IMAGE
+  const gallery = useHoverGallery({ entityType: unitType, entityId: hasImage ? product.pId : null, cover: hasImage ? image : null })
+  return (
+    <div className={styles.product} {...gallery.hostProps}>
+      <div className={styles.thumb_box}>
+        <HoverGallery alt={product.pName} controls='mini' gallery={gallery}>
+          <Image
+            alt=''
+            className={styles.thumb}
+            height={44}
+            src={image}
+            unoptimized={hasImage}
+            width={44}
+            onError={event => {
+              if (!event.currentTarget.src.endsWith(FALLBACK_IMAGE)) {event.currentTarget.src = FALLBACK_IMAGE}
+            }}
+          />
+        </HoverGallery>
+      </div>
+      <span className={styles.product_text}>
+        <span className={styles.name_row}>
+          <Text customSize='0.875rem' title={product.pName} truncate weight={600}>{product.pName}</Text>
+          {badges}
+          {Number(product.ProOutstanding) > 0 && <span className={styles.badge_star} title='Producto destacado'>★ Destacado</span>}
+          {product.getOneTags?.nameTag && <span className={styles.badge}>{product.getOneTags.nameTag}</span>}
+        </span>
+        {subtitle ?? (product.ProDescription
+          ? <Text color='gray-dark' customSize='0.75rem' title={product.ProDescription} truncate>{product.ProDescription}</Text>
+          : <Text color='gray-dark' customSize='0.75rem'>Sin descripción</Text>)}
       </span>
-      {subtitle ?? (product.ProDescription
-        ? <Text color='gray-dark' customSize='0.75rem' title={product.ProDescription} truncate>{product.ProDescription}</Text>
-        : <Text color='gray-dark' customSize='0.75rem'>Sin descripción</Text>)}
-    </span>
-  </div>
-)
+    </div>
+  )
+}
 
 export const CategoryCell = ({ product, categoryNames }: { product: InventoryProduct, categoryNames: ReadonlyMap<string, string> }) => {
   if (product.carProId === undefined) {return NOT_APPLICABLE}

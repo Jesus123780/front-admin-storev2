@@ -52,59 +52,28 @@
 .food_component_embedded .product_details {
     grid-template-areas:
         'form stock'
-        'extras side';
+        'form side'
+        'form extras';
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto 1fr;
 }
 
 /* En el modal manda el ancho del contenedor: se anula la distribución por viewport. */
-.food_component_embedded .product_extras {
-    display: flex;
-}
-
-.food_component_embedded .images_card,
-.food_component_embedded .tag_card {
-    grid-area: auto;
-}
-
-/* Tres columnas: imágenes y tag aprovechan el espacio bajo la vista previa. */
-@container (min-width: 1080px) and (max-width: 1479px) {
+@container (min-width: 1080px) {
     .food_component_embedded .product_details {
         grid-template-areas:
-            'form   stock  side'
-            'form   stock  tag'
-            'images images tag';
-        grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(240px, 300px);
+            'form stock side'
+            'form stock extras';
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) clamp(240px, 22%, 320px);
+        grid-template-rows: auto 1fr;
     }
-
-    .food_component_embedded .product_extras {
-        display: contents;
-    }
-
-    .food_component_embedded .images_card { grid-area: images; }
-    .food_component_embedded .tag_card { grid-area: tag; }
-
-    .food_component_embedded .product_side {
-        position: static;
-    }
-}
-
-/* Cuatro columnas de alto parecido: datos | inventario + códigos | imágenes + tag | vista previa. */
-@container (min-width: 1480px) {
-    .food_component_embedded .product_details {
-        grid-template-areas: 'form stock extras side';
-        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr) minmax(220px, 280px);
-    }
-
 }
 
 @container (max-width: 640px) {
     .food_component_embedded .product_details {
         grid-template-areas: 'form' 'stock' 'side' 'extras';
         grid-template-columns: minmax(0, 1fr);
-    }
-
-    .food_component_embedded .product_side {
-        position: static;
+        grid-template-rows: none;
     }
 }
 
@@ -211,18 +180,17 @@
 
 /* =========================================================
    PRODUCT DETAILS
-   4 columnas de alto parecido: datos | inventario + códigos | imágenes + tag | vista previa.
-   Cada columna es una pila propia (sin filas compartidas que estiren tarjetas vecinas).
+   3 columnas: datos | imágenes + inventario | vista previa, tag y códigos.
+   La segunda fila absorbe el alto sobrante para que el tag quede pegado a la vista previa.
    ========================================================= */
 
 .product_details {
     display: grid;
-    grid-template-areas: 'form stock extras side';
-    grid-template-columns:
-        minmax(0, 1.25fr)
-        minmax(0, 1fr)
-        minmax(0, 1fr)
-        minmax(220px, 280px);
+    grid-template-areas:
+        'form stock side'
+        'form stock extras';
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) clamp(240px, 22%, 320px);
+    grid-template-rows: auto 1fr;
     align-items: start;
     gap: var(--spacing-md, 0.75rem) var(--spacing-lg, 1rem);
     width: 100%;
@@ -253,12 +221,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--spacing-md, 0.75rem);
-}
-
-/* Vista previa + tag acompañan el scroll en pantallas anchas */
-.product_side {
-    position: sticky;
-    top: 0;
 }
 
 .collapsible_card {
@@ -395,33 +357,6 @@
 
 /* ---------- Breakpoints ---------- */
 
-/* <1700px (≈1480px útiles junto al menú): tres columnas; imágenes y tag bajo la vista previa. */
-@media (min-width: 1025px) and (max-width: 1699px) {
-    .product_details {
-        grid-template-areas:
-            'form   stock  side'
-            'form   stock  tag'
-            'images images tag';
-        grid-template-columns:
-            minmax(0, 1.2fr)
-            minmax(0, 1fr)
-            minmax(240px, 300px);
-    }
-
-    /* Las tarjetas de imágenes y tag se ubican por separado: el tag bajo la vista previa
-       y las imágenes a lo ancho bajo datos e inventario. */
-    .product_extras {
-        display: contents;
-    }
-
-    .images_card { grid-area: images; }
-    .tag_card { grid-area: tag; }
-
-    .product_side {
-        position: static;
-    }
-}
-
 /* <1024px: dos columnas */
 @media (max-width: 1024px) {
     .product_details {
@@ -429,6 +364,7 @@
             'form side'
             'stock extras';
         grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+        grid-template-rows: none;
     }
 }
 
@@ -438,10 +374,6 @@
         grid-template-areas: 'side' 'form' 'stock' 'extras';
         grid-template-columns: minmax(0, 1fr);
         padding: var(--spacing-sm, 0.5rem);
-    }
-
-    .product_side {
-        position: static;
     }
 }
 

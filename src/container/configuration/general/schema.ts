@@ -2,6 +2,15 @@ import type { SettingsSectionSchema, SettingsValues } from 'pkg-components'
 
 import { buildTaxSection } from './taxSettings'
 
+/**
+ * Sentidos del redondeo de efectivo y a quién favorece cada uno. Mismo texto que el aviso de la caja
+ * (CASH_ROUNDING_BENEFICIARY de pkg-components); literal aquí para que el esquema no cargue componentes.
+ */
+export const CASH_ROUNDING_OPTIONS = [
+  { label: 'Hacia abajo · a favor del cliente', value: 'DOWN' },
+  { label: 'Hacia arriba · a favor del comercio', value: 'UP' }
+]
+
 /** Business-wide settings, ConfigurationScope.STORE (owner only). */
 export const STORE_SETTINGS_COMPONENT = 'StoreSettings'
 
@@ -36,7 +45,9 @@ export const STORE_SETTINGS_DEFAULTS: SettingsValues = {
   receiptFooter: '¡Gracias por tu compra!',
   cashRequireOpening: true,
   cashBlindClose: false,
-  cashMaxDifference: 0
+  cashMaxDifference: 0,
+  // Mismo default que el back (ausente = DOWN): el redondeo de efectivo favorece al cliente.
+  cashRoundingDirection: 'DOWN'
 }
 
 export const STORE_SETTINGS_SECTIONS: SettingsSectionSchema[] = [
@@ -166,7 +177,14 @@ export const STORE_SETTINGS_SECTIONS: SettingsSectionSchema[] = [
     fields: [
       { key: 'cashRequireOpening', label: 'Exigir apertura de caja para vender', type: 'toggle' },
       { key: 'cashBlindClose', label: 'Cierre ciego', description: 'El cajero cuenta sin ver el total esperado.', type: 'toggle' },
-      { key: 'cashMaxDifference', label: 'Diferencia tolerada al cerrar', type: 'number', min: 0, step: 100 }
+      { key: 'cashMaxDifference', label: 'Diferencia tolerada al cerrar', type: 'number', min: 0, step: 100 },
+      {
+        key: 'cashRoundingDirection',
+        label: 'Redondeo de efectivo',
+        description: 'Cuando el total no se puede pagar exacto con la moneda mínima, la caja propone este redondeo. Hacia abajo, el comercio asume la diferencia; hacia arriba, la paga el cliente. El cajero lo confirma en cada venta y puede cambiarlo; la venta se registra siempre por su total.',
+        type: 'segmented',
+        options: CASH_ROUNDING_OPTIONS
+      }
     ]
   }
 ]

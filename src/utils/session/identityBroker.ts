@@ -1,6 +1,9 @@
 import { getDeviceId } from '../../../apollo/getDeviceId'
 import { getAccessToken } from '../../../apollo/helpers/session-token'
 import { backendBaseUrl } from '../network/backendUrl'
+import {
+ awaitDesktopResult, awaitWindowResult, type DesktopReturn, electronIpc, prepareDesktopReturn 
+} from './brokerResult'
 
 interface BrokerStartResponse {
   success?: boolean
@@ -11,17 +14,6 @@ interface BrokerStartResponse {
 interface BrokerResult {
   transactionId: string
   assertion: string
-}
-
-interface ElectronIpc {
-  invoke: (channel: string, ...args: unknown[]) => Promise<unknown>
-  on: (channel: string, listener: (event: unknown, payload?: unknown) => void) => void
-  removeListener: (channel: string, listener: (event: unknown, payload?: unknown) => void) => void
-}
-
-const electronIpc = (): ElectronIpc | undefined => {
-  if (typeof window === 'undefined') {return undefined}
-  return (window as unknown as { electron?: { ipcRenderer?: ElectronIpc } }).electron?.ipcRenderer
 }
 
 /**
@@ -35,8 +27,7 @@ const requestIdentityBroker = (
   targetUserId?: string,
   idStore?: string
 ): Promise<BrokerResult> => {
-  const ipc = electronIpc()
-  const isElectron = Boolean(ipc)
+  const isElectron = Boolean(electronIpc())
   const authWindow = isElectron ? null : window.open('about:blank', '_blank')
   if (!isElectron && !authWindow) {
     return Promise.reject(new Error('Permite las ventanas emergentes para confirmar tu cuenta.'))
@@ -51,13 +42,7 @@ const requestIdentityBroker = (
     const deviceId = await getDeviceId()
     if (!backend || !token || !deviceId) {throw new Error('La sesión venció. Inicia sesión nuevamente.')}
 
-    let desktopCallback: { callbackUrl?: string, callbackSecret?: string } = {}
-    if (isElectron) {
-      if (!ipc || typeof ipc.invoke !== 'function' || typeof ipc.on !== 'function' || typeof ipc.removeListener !== 'function') {
-        throw new Error('No se pudo preparar el retorno seguro al escritorio.')
-      }
-      desktopCallback = await ipc.invoke('auth-broker:prepare') as typeof desktopCallback
-    }
+    const desktopCallback: Partial<DesktopReturn> = isElectron ? await prepareDesktopReturn() : {}
 
     const startResponse = await fetch(`${backend}/api/auth/identity/start`, {
       method: 'POST',
@@ -80,53 +65,10 @@ const requestIdentityBroker = (
       throw new Error(start.error || 'No fue posible iniciar la confirmación segura.')
     }
 
-    let result: BrokerResult | null
-    if (isElectron) {
-      result = await new Promise<BrokerResult | null>((resolve, reject) => {
-        if (!ipc) { resolve(null); return }
-        const timeout = setTimeout(() => { cleanup(); resolve(null) }, 540_000)
-        const cleanup = () => { clearTimeout(timeout); ipc.removeListener('auth-broker:result', listener) }
-        const listener = (_event: unknown, payload?: unknown) => {
-          const value = payload as { transactionId?: unknown, assertion?: unknown, status?: unknown } | undefined
-          if (value?.transactionId !== transactionId) {return}
-          cleanup()
-          resolve(value.status === 'success' && typeof value.assertion === 'string'
-            ? { transactionId, assertion: value.assertion }
-            : null)
-        }
-        ipc.on('auth-broker:result', listener)
-        void ipc.invoke('auth-broker:open', authorizationUrl).catch(error => { cleanup(); reject(error) })
-      })
-    } else {
-      result = await new Promise<BrokerResult | null>(resolve => {
-        if (!authWindow) { resolve(null); return }
-        const brokerOrigin = new URL(authorizationUrl).origin
-        const timeout = setTimeout(() => { cleanup(); resolve(null) }, 540_000)
-        const closedPoll = setInterval(() => {
-          if (authWindow.closed) {
-            cleanup()
-            resolve(null)
-          }
-        }, 500)
-        const cleanup = () => {
-          clearTimeout(timeout)
-          clearInterval(closedPoll)
-          window.removeEventListener('message', listener)
-          authWindow.close()
-        }
-        const listener = (event: MessageEvent<unknown>) => {
-          if (event.origin !== brokerOrigin || event.source !== authWindow) {return}
-          const value = event.data as { type?: unknown, transactionId?: unknown, assertion?: unknown, status?: unknown }
-          if (value?.type !== 'auth-broker-result' || value.transactionId !== transactionId) {return}
-          cleanup()
-          resolve(value.status === 'success' && typeof value.assertion === 'string'
-            ? { transactionId, assertion: value.assertion }
-            : null)
-        }
-        window.addEventListener('message', listener)
-        authWindow.location.replace(authorizationUrl)
-      })
-    }
+    const outcome = authWindow
+      ? await awaitWindowResult(authWindow, authorizationUrl, transactionId)
+      : await awaitDesktopResult(authorizationUrl, transactionId)
+    const result: BrokerResult | null = outcome.status === 'success' ? { transactionId, assertion: outcome.assertion } : null
     if (!result) {throw new Error('La confirmación fue cancelada o venció. Inténtalo nuevamente.')}
     return result
   })().catch(error => {

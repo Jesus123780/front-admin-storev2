@@ -1,6 +1,6 @@
 /**
  * Visual preferences of the signed-in user applied to the whole app through
- * attributes on <html>; globals.css turns them into token overrides.
+ * attributes on <html>; user-preferences.css turns them into token overrides.
  *
  *  - fontScale → root font size. Every rem-based token (font sizes AND
  *    spacing) scales proportionally, so the whole UI grows/shrinks.

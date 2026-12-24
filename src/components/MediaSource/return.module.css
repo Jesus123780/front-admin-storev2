@@ -1,0 +1,11 @@
+.page {
+  display: grid;
+  gap: 8px;
+  place-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 24px;
+  background: var(--color-background-white, #fff);
+  color: var(--color-text-black, #282828);
+  text-align: center;
+}

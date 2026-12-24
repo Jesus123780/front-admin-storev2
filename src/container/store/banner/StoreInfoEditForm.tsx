@@ -2,10 +2,12 @@
 
 import { gql, useMutation } from '@apollo/client'
 import {
+  useCategoryStore,
   useCities,
   useCountries,
   useDepartments
 } from 'npm-pkg-hook'
+import { NewSelect } from 'pkg-components'
 import React, {
   useContext,
   useEffect,
@@ -29,7 +31,7 @@ export const UPDATE_STORE_INFO = gql`
 
 type FieldName =
   | 'storeName' | 'description' | 'storePhone' | 'emailStore' | 'siteWeb'
-  | 'addressStore' | 'neighborhoodStore' | 'cId' | 'dId' | 'ctId' | 'deliveryTimeMinutes'
+  | 'addressStore' | 'neighborhoodStore' | 'cId' | 'dId' | 'ctId' | 'deliveryTimeMinutes' | 'catStore'
 
 type FormValues = Record<FieldName, string>
 
@@ -41,6 +43,7 @@ const clean = (value: unknown): string => {
 const initialValues = (store: StoreInfo): FormValues => ({
   storeName: clean(store.storeName),
   description: clean(store.description),
+  catStore: clean(store.catStore ?? store.cateStore?.catStore),
   storePhone: clean(store.storePhone),
   emailStore: clean(store.emailStore),
   siteWeb: clean(store.siteWeb),
@@ -57,6 +60,7 @@ const initialValues = (store: StoreInfo): FormValues => ({
 const validate = (values: FormValues): Partial<Record<FieldName, string>> => {
   const errors: Partial<Record<FieldName, string>> = {}
   if (values.storeName.length < 2) {errors.storeName = 'Escribe el nombre de la tienda.'}
+  if (!values.catStore) {errors.catStore = 'Selecciona la categoría de la tienda.'}
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(values.emailStore)) {errors.emailStore = 'Ingresa un correo válido.'}
   if (!/^\+?[\d\s()-]{7,20}$/.test(values.storePhone)) {errors.storePhone = 'Ingresa un teléfono válido.'}
   const minutes = values.deliveryTimeMinutes
@@ -96,6 +100,16 @@ export const StoreInfoEditForm = ({ store, onCancel, onSaved }: StoreInfoEditFor
   // Stores and cities reference departments by their code (code_dId), not their id.
   const departments: Option[] = (departmentsResult?.data ?? []).map(d => ({ id: String(d.code_dId ?? d.dId ?? ''), name: String(d.dName ?? '') }))
   const cities: Option[] = (citiesResult?.data ?? []).map(c => ({ id: String(c.ctId ?? ''), name: String(c.cName ?? '') }))
+
+  const [categoriesData, { loading: loadingCategories }] = useCategoryStore() as [
+    { getAllCatStore?: Array<{ catStore?: string, cName?: string, cState?: number }> } | undefined,
+    { loading: boolean }
+  ]
+  // The current category stays listed even if it is no longer active.
+  const categories: Option[] = (categoriesData?.getAllCatStore ?? [])
+    .filter(c => Number(c.cState) === 1 || c.catStore === original.catStore)
+    .map(c => ({ id: String(c.catStore ?? ''), name: String(c.cName ?? '') }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'))
 
   // Load the lists of the current location once.
   useEffect(() => {
@@ -211,6 +225,23 @@ export const StoreInfoEditForm = ({ store, onCancel, onSaved }: StoreInfoEditFor
       <section className={styles.section}>
         <h4 className={styles.sectionTitle}>Identidad</h4>
         {field('storeName', 'Nombre de la tienda *', { maxLength: 80, autoComplete: 'organization' })}
+        <NewSelect<Option>
+          autoSelectDefault={false}
+          density='compact'
+          emptyMessage='Sin coincidencias.'
+          error={Boolean(errors.catStore)}
+          errorMessage={errors.catStore}
+          getOptionLabel={option => option.name}
+          getOptionValue={option => option.id}
+          id='store-category'
+          loading={loadingCategories}
+          name='catStore'
+          onValueChange={value => set('catStore', String(value ?? ''))}
+          options={categories}
+          placeholder='Busca la categoría'
+          title='Categoría *'
+          value={values.catStore || null}
+        />
         <label className={styles.field}>
           <span className={styles.fieldLabel}>Descripción</span>
           <textarea

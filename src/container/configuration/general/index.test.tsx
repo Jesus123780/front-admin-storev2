@@ -1,5 +1,5 @@
 import {
-  fireEvent, render, screen, waitFor
+  act, createEvent, fireEvent, render, screen, waitFor
 } from '@testing-library/react'
 import React from 'react'
 
@@ -18,6 +18,9 @@ const settings = {
 }
 const impactQuery = jest.fn(async (options: { variables: { change: Record<string, unknown> } }) => ({ options,
   data: { taxProfileImpact: { total: 5, changed: 3, before: [{ code: 'IVA_19', count: 3 }, { code: 'INC_8', count: 2 }], after: [{ code: 'SIN_IMPUESTO', count: 5 }] } } }))
+const push = jest.fn()
+const unclassifiedProducts = jest.fn((): { unclassified: { total: number, inheritedTaxCode: string } | null } => ({ unclassified: null }))
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 jest.mock('@apollo/client', () => ({ ...jest.requireActual('@apollo/client'), useApolloClient: () => ({ query: impactQuery }) }))
 jest.mock('../hooks/useScopedSettings', () => ({ useScopedSettings: () => settings }))
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ isOwner: true, ready: true, loading: false }) }))
@@ -32,7 +35,7 @@ jest.mock('npm-pkg-hook', () => ({
   useGetConfigurationEvents: () => ({ events: [], loading: false, refetch: jest.fn() }),
   useStoreTaxProfile: () => ({ profile: null, refetch: jest.fn() }),
   useTaxCategories: () => ({ categories: [{ code: 'IVA_19', label: 'IVA 19%' }] }),
-  useUnclassifiedProducts: () => ({ unclassified: null })
+  useUnclassifiedProducts: () => unclassifiedProducts()
 }))
 jest.mock('pkg-components/stories/organisms/AwesomeModal/constanst', () => ({ MODAL_SIZES: { small: 'small' } }))
 // Dobles mínimos: el panel expone onChange/onReset; el modal muestra el mensaje y sus botones.
@@ -55,6 +58,25 @@ jest.mock('pkg-components', () => ({
     ? <div><button onClick={onCancel}>Cancelar</button><button onClick={onConfirm}>Continuar</button>{children}</div>
     : null
 }))
+
+describe('GeneralSettings: enlace a productos sin categoría fiscal', () => {
+  it('abre el listado filtrado en la misma ventana con clic normal, modificado o central', async () => {
+    unclassifiedProducts.mockReturnValueOnce({ unclassified: { total: 2, inheritedTaxCode: 'IVA_19' } })
+    render(<GeneralSettings />)
+    const link = screen.getByRole('link', { name: 'Ver productos sin categoría fiscal' })
+    const href = '/products/view?all=true&taxUnclassified=1'
+    expect(link.getAttribute('href')).toBe(href)
+    expect(link.getAttribute('target')).toBe('_self')
+
+    const middleClick = createEvent('auxclick', link, { button: 1, bubbles: true, cancelable: true }, { EventType: 'MouseEvent' })
+    await act(async () => {
+      expect(fireEvent.click(link)).toBe(false)
+      expect(fireEvent.click(link, { metaKey: true })).toBe(false)
+      expect(fireEvent(link, middleClick)).toBe(false)
+    })
+    expect(push.mock.calls).toEqual([[href], [href], [href]])
+  })
+})
 
 describe('GeneralSettings: aviso de tarifas por renovar (C6)', () => {
   afterEach(() => { settings.values.taxEnabled = true })

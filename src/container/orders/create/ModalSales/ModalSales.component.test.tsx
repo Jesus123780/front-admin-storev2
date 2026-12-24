@@ -12,6 +12,8 @@ jest.mock('pkg-components', () => ({
   InputHooks: ({ name, title, value, onChange }: { name?: string, title?: string, value?: string, onChange?: React.ChangeEventHandler<HTMLInputElement> }) => name === 'authorizationReference'
     ? <input aria-label={title} value={value} onChange={onChange} /> : null,
   Icon: () => null,
+  Options: ({ active, label, children, handleClick }: { active?: boolean, label: React.ReactNode, children?: React.ReactNode, handleClick: () => void }) =>
+    <div><button type='button' aria-expanded={active === true} onClick={handleClick}>{label}</button><div role='group'>{children}</div></div>,
   ToggleSwitch: ({ checked, disabled, label, onChange }: { checked: boolean, disabled?: boolean, label: string, onChange: (value: boolean) => void }) =>
     <input aria-label={label} checked={checked} disabled={disabled} role='switch' type='checkbox' onChange={event => onChange(event.target.checked)} />,
   numberFormat: (value: number) => new Intl.NumberFormat('es-CO', {
@@ -153,12 +155,31 @@ test('sin sección de redondeo el bloqueo del total sigue visible', () => {
 test('redondeo de efectivo aceptado: el pie muestra lo que se cobra y la venta registrada', () => {
   render(<Component {...fixture({ cashCheckout: { kind: 'cash', total: 100.5, payable: 100, rounding: -0.5, amountsValid: true, hasItems: true, canSubmit: true, received: 100, missing: 0 } })} />)
   expect(screen.getByText('A cobrar en efectivo')).toBeInTheDocument()
-  expect(screen.getByText(/Venta registrada por .*100,50/)).toBeInTheDocument()
+  expect(screen.getByText('Importe de la venta').nextSibling?.textContent).toMatch(/100,50/)
+  expect(screen.getByText('Redondeo de efectivo').nextSibling?.textContent).toMatch(/−.*0,50/)
   expect(screen.queryByText('Total a cobrar en POS')).toBeNull()
 })
 
 test('sin redondeo: el pie sigue mostrando el total a cobrar en POS', () => {
   render(<Component {...fixture({ cashCheckout: { kind: 'cash', total: 100.5, payable: 100.5, rounding: 0, amountsValid: true, hasItems: true, canSubmit: true, received: 100.5, missing: 0 } })} />)
   expect(screen.getByText('Total a cobrar en POS')).toBeInTheDocument()
-  expect(screen.queryByText(/Venta registrada por/)).toBeNull()
+  expect(screen.queryByText('Importe de la venta')).toBeNull()
+})
+
+test('redondeo a favor del comercio: el pie muestra el efectivo redondeado hacia arriba', () => {
+  render(<Component {...fixture({ cashCheckout: { kind: 'cash', total: 100.4, payable: 150, rounding: 49.6, amountsValid: true, hasItems: true, canSubmit: true, received: 150, missing: 0 } })} />)
+  expect(screen.getByText('A cobrar en efectivo').nextSibling?.textContent).toMatch(/150,00/)
+  expect(screen.getByText('Redondeo de efectivo').nextSibling?.textContent).toMatch(/\+.*49,60/)
+})
+
+test('secciones: plegadas si no requieren acción; las pendientes quedan abiertas y no se pueden cerrar', () => {
+  render(<Component {...fixture({ deliverySectionSummary: 'Configurar', deliverySectionRequired: true })} />)
+  const delivery = screen.getByRole('button', { name: /^Entrega/ })
+  expect(delivery).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(delivery)
+  expect(delivery).toHaveAttribute('aria-expanded', 'true')
+  const payment = screen.getByRole('button', { name: /^Medio de pago/ })
+  expect(payment).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(payment)
+  expect(payment).toHaveAttribute('aria-expanded', 'true')
 })

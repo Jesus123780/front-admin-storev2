@@ -28,6 +28,12 @@ export interface PosRuntimeConfig {
    * session cookies must then stay writable from both schemes. See cookieSecurity.
    */
   cookieSecure?: boolean
+  /**
+   * Published by the https side of the desktop LAN gateway: the http address of this same
+   * app. Links meant for other devices (QR codes, pairing) keep using it, so they never
+   * depend on a self-signed certificate.
+   */
+  plainOrigin?: string
 }
 
 const parseFlag = (raw: string | undefined): boolean | null =>

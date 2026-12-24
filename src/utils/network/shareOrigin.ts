@@ -29,14 +29,24 @@ const normalizeOrigin = (value: unknown): string | null => {
  * @param input.origin - `window.location.origin`.
  * @param input.hostname - `window.location.hostname`.
  * @param input.lanOrigin - Dirección de red informada por el escritorio o por el servidor.
+ * @param input.plainOrigin - Dirección http de esta misma app cuando la página se abrió por su https de red local.
  * @returns El origen actual si ya es alcanzable desde la red; si es localhost, la dirección de red (o el mismo localhost si no se conoce).
  */
-export const resolveShareOrigin = ({ origin, hostname, lanOrigin }: {
+export const resolveShareOrigin = ({ origin, hostname, lanOrigin, plainOrigin }: {
   origin: string
   hostname: string
   lanOrigin?: string | null
+  plainOrigin?: string | null
 }): { origin: string, reachable: boolean } => {
-  if (!isLoopbackHost(hostname)) {return { origin, reachable: true }}
+  if (!isLoopbackHost(hostname)) {
+    // El https de la red local usa un certificado propio: quien abra un enlace compartido vería
+    // un aviso de seguridad. Se comparte la dirección http del mismo equipo.
+    const plain = normalizeOrigin(plainOrigin)
+    if (plain && origin.startsWith('https://') && plain.startsWith('http://') && new URL(plain).hostname === hostname) {
+      return { origin: plain, reachable: true }
+    }
+    return { origin, reachable: true }
+  }
   const lan = normalizeOrigin(lanOrigin)
   return lan ? { origin: lan, reachable: true } : { origin, reachable: false }
 }
@@ -83,7 +93,8 @@ export const useShareOrigin = (): ShareOriginState => {
 
   useEffect(() => {
     const { origin, hostname } = window.location
-    const initial = resolveShareOrigin({ origin, hostname })
+    const plainOrigin = (window as Window & { __POS_RUNTIME__?: { plainOrigin?: string } }).__POS_RUNTIME__?.plainOrigin
+    const initial = resolveShareOrigin({ origin, hostname, plainOrigin })
     if (initial.reachable) {
       setState({ ...initial, status: 'ready' })
       return undefined

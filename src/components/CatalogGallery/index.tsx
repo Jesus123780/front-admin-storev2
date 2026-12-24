@@ -1,6 +1,7 @@
 'use client'
 
 import { useMutation, useQuery } from '@apollo/client'
+import dynamic from 'next/dynamic'
 import { ImageCropModal, ImageGallery } from 'pkg-components'
 import React, {
   forwardRef,
@@ -22,6 +23,8 @@ import {
   THUMB_IMAGE_OPTIONS
 } from '../../utils/images/optimize'
 import { storeImageUrl } from '../../utils/images/storeImageUrl'
+import { InstagramIcon } from '../MediaSource/InstagramIcon'
+import { MEDIA_SOURCE_CONNECTION, type MediaConnection } from '../MediaSource/queries'
 import {
   ADD_CATALOG_IMAGES,
   CATALOG_IMAGES,
@@ -33,6 +36,11 @@ import {
   SET_CATALOG_IMAGE_COVER
 } from './queries'
 import { uploadInBatches } from './uploadInBatches'
+
+// Loaded the first time it is opened: the form does not pay for it.
+const MediaSourceDialog = dynamic(
+  async () => (await import('../MediaSource/MediaSourceDialog')).MediaSourceDialog, { ssr: false }
+)
 
 /** Same limits the backend enforces. */
 export const CATALOG_IMAGE_LIMITS: Record<CatalogImageEntity, number> = { PRODUCT: 8, EXTRA: 4, CATEGORY: 4 }
@@ -50,6 +58,8 @@ interface CropState {
   zoom: number
   rotation: number
   area: CropArea | null
+  /** Photo of an external gallery this file comes from. */
+  sourceId?: string
 }
 
 /** Image chosen before the item exists (optimized, not uploaded yet). */
@@ -121,7 +131,7 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
   const saved = Boolean(entityId)
   const variables = useMemo(() => ({ entityType, entityId }), [entityType, entityId])
 
-  const { data, loading } = useQuery<{ catalogImages: CatalogImage[] }>(CATALOG_IMAGES, {
+  const { data, loading, updateQuery } = useQuery<{ catalogImages: CatalogImage[] }>(CATALOG_IMAGES, {
     variables,
     skip: !saved,
     fetchPolicy: 'network-only'
@@ -137,6 +147,15 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [cropping, setCropping] = useState<CropState | null>(null)
+
+  // Read from the local backend, never from Instagram. A backend without this feature, or a user
+  // without permission, answers with an error and the option is simply not offered.
+  const { data: mediaSource } = useQuery<{ mediaSourceConnection: MediaConnection }>(MEDIA_SOURCE_CONNECTION, {
+    variables: { provider: 'INSTAGRAM' }, fetchPolicy: 'cache-first'
+  })
+  const [mediaOpen, setMediaOpen] = useState<'never' | 'open' | 'closed'>('never')
+  /** Image of this gallery → external photo it came from, to point out repeated ones. */
+  const [origins, setOrigins] = useState<Readonly<Record<string, string>>>({})
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const pendingRef = useRef(pending)
@@ -167,8 +186,11 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
       return false
     }
     if (Array.isArray(response.data)) {
-      setImages(response.data)
-      onChange?.(response.data)
+      const next = response.data
+      setImages(next)
+      // The cards that go through these images read them from the cache: keep it as saved.
+      if (saved) {updateQuery?.(() => ({ catalogImages: next }))}
+      onChange?.(next)
     }
     if (!response.success) {
       setError(response.message || fallback)
@@ -176,7 +198,7 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
     }
     setError(response.errors?.length ? response.errors.join(' ') : null)
     return true
-  }, [onChange])
+  }, [onChange, saved, updateQuery])
 
   const run = useCallback(async (label: string, task: () => Promise<boolean>) => {
     setBusy(label)
@@ -192,7 +214,7 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
   }, [])
 
   /** Optimizes and then uploads (saved item) or keeps the files (pending mode). */
-  const addOptimized = useCallback(async (files: File[], crop?: { area: CropArea, rotation: number }, notice?: string) => {
+  const addOptimized = useCallback(async (files: File[], crop?: { area: CropArea, rotation: number }, notice?: string, sourceId?: string) => {
     const task = run(saved ? 'Optimizando y subiendo…' : 'Optimizando…', async () => {
       const optimized = await Promise.all(files.map(async file => await optimizeImage(file, OPTIMIZE[entityType], crop)))
       const before = optimized.reduce((sum, item) => sum + item.originalBytes, 0)
@@ -203,6 +225,7 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
         // Ref updated right away so a `commit` waiting on this task sees the new images.
         pendingRef.current = [...pendingRef.current, ...items]
         setPending(current => [...current, ...items])
+        if (sourceId) {setOrigins(current => ({ ...current, [items[0].id]: sourceId }))}
         if (notice) {setError(notice)}
         return true
       }
@@ -213,6 +236,8 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
         'No se pudieron subir las imágenes.'
       )
       const added = result.createdImageIds.filter(Boolean).length
+      const createdId = result.createdImageIds[0]
+      if (sourceId && createdId) {setOrigins(current => ({ ...current, [createdId]: sourceId }))}
       const ok = apply({ ...result, message: result.message || result.errors.join(' ') }, 'No se pudieron subir las imágenes.')
       if (ok && notice) {setError(notice)}
       if (added > 0) {
@@ -232,7 +257,7 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
     }
   }, [addImages, apply, entityType, run, saved, sendNotification, variables])
 
-  const handleAddFiles = (files: File[]): void => {
+  const handleAddFiles = (files: File[], sourceId?: string): void => {
     const remaining = limit - count
     if (remaining <= 0) {
       setError(`Máximo ${limit} imágenes.`)
@@ -244,7 +269,7 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
       : undefined
     // One image (not animated): crop first. Several: process them as they are.
     if (accepted.length === 1 && accepted[0].type !== 'image/gif') {
-      setCropping({ file: accepted[0], src: URL.createObjectURL(accepted[0]), crop: { x: 0, y: 0 }, zoom: 1, rotation: 0, area: null })
+      setCropping({ file: accepted[0], src: URL.createObjectURL(accepted[0]), crop: { x: 0, y: 0 }, zoom: 1, rotation: 0, area: null, sourceId })
       return
     }
     void addOptimized(accepted, undefined, notice)
@@ -253,7 +278,7 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
   const confirmCrop = (): void => {
     const current = cropping
     if (!current) {return}
-    void addOptimized([current.file], current.area ? { area: current.area, rotation: current.rotation } : undefined)
+    void addOptimized([current.file], current.area ? { area: current.area, rotation: current.rotation } : undefined, undefined, current.sourceId)
   }
 
   // ---------- Pending mode (item not created yet) ----------
@@ -376,6 +401,8 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
     ? images.map(image => ({ id: image.imageId, src: storeImageUrl(image.fileName) ?? '', isCover: image.isCover }))
     : pending.map(item => ({ id: item.id, src: item.previewUrl, isCover: item.id === pendingCover?.id })), [images, pending, pendingCover, saved])
 
+  const addedAssetIds = useMemo(() => new Set(galleryImages.flatMap(image => origins[image.id] ?? [])), [galleryImages, origins])
+
   const coverSrc = galleryImages.find(image => image.isCover)?.src ?? null
   const onCoverChangeRef = useRef(onCoverChange)
   onCoverChangeRef.current = onCoverChange
@@ -398,11 +425,26 @@ export const CatalogGallery = forwardRef<CatalogGalleryHandle, CatalogGalleryPro
         busyLabel={busy ?? 'Cargando…'}
         error={error}
         disabled={disabled}
-        onAddFiles={handleAddFiles}
+        sources={mediaSource?.mediaSourceConnection
+          ? [{ id: 'instagram', label: 'Elegir de Instagram', icon: <InstagramIcon />, onSelect: () => { setMediaOpen('open') } }]
+          : undefined}
+        onAddFiles={files => { handleAddFiles(files) }}
         onRemove={handleRemove}
         onSetCover={handleSetCover}
         onReorder={handleReorder}
       />
+      {mediaOpen !== 'never' && (
+        <MediaSourceDialog
+          addedAssetIds={addedAssetIds}
+          onHide={() => { setMediaOpen('closed') }}
+          onPick={(file, assetId) => {
+            setMediaOpen('closed')
+            handleAddFiles([file], assetId)
+          }}
+          provider='INSTAGRAM'
+          show={mediaOpen === 'open'}
+        />
+      )}
       <ImageCropModal
         show={cropping !== null}
         imageSrc={cropping?.src ?? null}

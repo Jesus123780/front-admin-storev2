@@ -22,6 +22,8 @@ interface ModalScannerProps {
     onToggleSound?: () => void
     /** Scanner mode: 'barcode' (default) or 'qr'. */
     mode?: 'barcode' | 'qr'
+    /** Resultado de la última lectura (producto y cantidad); se muestra sobre el visor con la cámara encendida. */
+    result?: React.ReactNode
 }
 
 export const ModalScanner = ({
@@ -31,7 +33,8 @@ export const ModalScanner = ({
     continuous = true,
     soundEnabled = true,
     onToggleSound,
-    mode = 'barcode'
+    mode = 'barcode',
+    result
 }: ModalScannerProps) => {
     const title = mode === 'qr'
         ? 'Escanear QR'
@@ -85,6 +88,7 @@ export const ModalScanner = ({
                         onScan={onScan}
                         mode={mode}
                         onOpenSecure={secureUrl ? () => { window.location.assign(secureUrl) } : undefined}
+                        result={result}
                     />
             )}
         </AwesomeModal>

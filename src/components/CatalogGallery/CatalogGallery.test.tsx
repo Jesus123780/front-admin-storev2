@@ -47,6 +47,19 @@ beforeEach(() => {
   ;(optimizeImage as jest.Mock).mockImplementation(async (file: File) => ({ file, width: 1, height: 1, originalBytes: 1 }))
 })
 
+describe('CatalogGallery (saved item)', () => {
+  it('leaves the saved list in the cache the product and category cards read', async () => {
+    const updateQuery = jest.fn()
+    ;(useQuery as jest.Mock).mockReturnValue({ data: undefined, loading: false, updateQuery })
+    const value = { sendNotification: jest.fn() } as unknown as React.ContextType<typeof Context>
+    render(<Context.Provider value={value}><CatalogGallery entityType='CATEGORY' entityId='c1' /></Context.Provider>)
+    const saved = [{ imageId: 'i1', fileName: 'i1.png', position: 0, isCover: true }]
+    setCover.mockResolvedValue({ data: { setCatalogImageCover: { success: true, message: 'ok', errors: [], data: saved } } })
+    await act(async () => { gallery.onSetCover('i1') })
+    expect(updateQuery.mock.calls[0][0]()).toEqual({ catalogImages: saved })
+  })
+})
+
 describe('CatalogGallery commit (pending mode)', () => {
   it('uploads in batches of 5 and sets the cover by the id created for the chosen file', async () => {
     const ref = renderGallery()

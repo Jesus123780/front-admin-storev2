@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { CatalogImagesProvider } from 'pkg-components/stories/molecules/HoverGallery'
 import type { ReactNode } from 'react'
 
 import type { InventoryProduct } from './inventory'
-import { inventoryCells } from './InventoryCells'
+import { inventoryCells, ProductCell } from './InventoryCells'
 
 jest.mock('next/image', () => ({ __esModule: true, default: () => null }))
 jest.mock('@/components/CommitmentsLocatorButton', () => ({
@@ -17,7 +18,7 @@ jest.mock('./ProductActions', () => ({
   formatMoney: (value: unknown) => `$${String(value)}`,
   formatPercent: (value: unknown) => `${String(value)}%`,
   formatSold: (value: unknown) => (value === null || value === undefined ? null : String(value)),
-  resolveImage: () => '/fallback.webp'
+  resolveImage: (image?: string | null) => (image ? `/api/images/${image}` : '/fallback.webp')
 }))
 jest.mock('pkg-components', () => ({
   StatusTag: ({ label }: { label: string }) => <span>status:{label}</span>,
@@ -71,5 +72,34 @@ describe('inventoryCells', () => {
     })
     render(<>{typed.stock?.({ ...extra, reservedStock: 2, availableStock: 2 })}</>)
     expect(screen.getByText('2 en pedidos').getAttribute('data-unit-type')).toBe('EXTRA')
+  })
+})
+
+describe('ProductCell: demás imágenes', () => {
+  beforeEach(() => { jest.useFakeTimers() })
+  afterEach(() => { jest.useRealTimers() })
+
+  const hover = async (row: InventoryProduct, unitType?: 'PRODUCT' | 'EXTRA') => {
+    const loader = jest.fn(async () => ['/api/images/a.png', '/api/images/b.png'])
+    const { container } = render(
+      <CatalogImagesProvider loader={loader}><ProductCell product={row} unitType={unitType} /></CatalogImagesProvider>
+    )
+    fireEvent.pointerEnter(container.firstElementChild!)
+    await act(async () => { await jest.advanceTimersByTimeAsync(200) })
+    return loader
+  }
+
+  it('al pasar por el producto se pueden recorrer', async () => {
+    const loader = await hover({ ...product, ProImage: 'a.png' })
+    expect(loader).toHaveBeenCalledWith('PRODUCT', 'p1')
+    expect(screen.getByAltText('Agua, imagen 2')).toBeTruthy()
+  })
+
+  it('un complemento pide las suyas', async () => {
+    expect(await hover({ ...extra, ProImage: 'a.png' }, 'EXTRA')).toHaveBeenCalledWith('EXTRA', 'ex1')
+  })
+
+  it('sin portada no pide nada', async () => {
+    expect(await hover(product)).not.toHaveBeenCalled()
   })
 })

@@ -140,6 +140,7 @@ export const InventoryUnits = () => {
             </Text>
             )
           : undefined}
+        unitType={row.kind}
       />
     ),
     actions: (row: UnitInventoryRow) => {

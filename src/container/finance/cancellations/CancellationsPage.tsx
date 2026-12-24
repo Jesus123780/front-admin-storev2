@@ -26,6 +26,7 @@ import { useFitScrollParent } from '../refunds/useFitScrollParent'
 import { useRefundCashOptions } from '../refunds/useRefundCashOptions'
 import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard'
 import {
+  PAYMENT_LABELS,
   attemptFingerprint, type CancellationAttempt, isStoredAttempt, needsReconciliation, observations, retainedCharges, statusOf
 } from './cancellationFlow'
 import { CancellationFollowUpPanel } from './CancellationFollowUpPanel'
@@ -51,9 +52,6 @@ const CONDITIONS: Array<{ value: CancellationDisposition, label: string }> = [
   { value: 'NO_STOCK', label: 'Sin inventario gestionado' }
 ]
 const isDisposition = (value: string): value is CancellationDisposition => DISPOSITIONS.some(option => option.value === value)
-const PAYMENT_LABELS: Readonly<Record<string, string>> = {
-  CASH: 'Efectivo', CARD: 'Tarjeta', BANK_TRANSFER: 'Transferencia', DIGITAL_WALLET: 'Billetera digital', OTHER: 'Otro medio'
-}
 /** Medio real del cobro: se distingue «sin cobro» y «varios cobros» de un medio desconocido. */
 const paymentLabel = (kind: string | null, confirmed: number | null): string => {
   if (kind !== null) {return PAYMENT_LABELS[kind] ?? kind}
