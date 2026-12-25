@@ -11,6 +11,7 @@ import {
 } from 'pkg-components'
 import React, { useMemo } from 'react'
 
+import { NoticeBadge, useOrderNoticesContext } from '../../../notifications'
 import type { OrderRecord } from '../../../types'
 import { formatCOP, formatOrderDate } from '../../../utils/orders'
 import { useCompactWidth } from '../../hooks/useCompactWidth'
@@ -41,6 +42,7 @@ interface Props {
 type Row = {
   code: string
   createdAt: string
+  columnId: string | null
   column: string
   columnColor: string | null
   finance: string
@@ -67,6 +69,7 @@ const TITLES: TableTitleColumn[] = [
 export function ListOrders ({ orders, page, totalPages, onPage, columns, columnOf, onOpen, onHistory, onCopy, onPrint, onPdf, downloadingCode, paymentNames }: Props) {
   // A seven-column table does not fit a phone: there each order is a card (same data and actions).
   const [rootRef, compact] = useCompactWidth<HTMLDivElement>()
+  const { openSend } = useOrderNoticesContext()
   const byId = useMemo(() => new Map(columns.map(c => [c.id, c])), [columns])
 
   const rows = useMemo((): Row[] => orders.map(order => {
@@ -79,6 +82,7 @@ export function ListOrders ({ orders, page, totalPages, onPage, columns, columnO
     return {
       code: order.pCodeRef,
       createdAt: order.createdAt ?? '',
+      columnId,
       column: operational ? column.title : column ? 'Sin etapa' : 'Etapa no válida',
       columnColor: operational ? column.backgroundColor ?? null : null,
       finance: money ? `${money.label}${money.refundPending ? ' · reembolso pendiente' : ''}` : '—',
@@ -132,7 +136,7 @@ export function ListOrders ({ orders, page, totalPages, onPage, columns, columnO
               <span className={styles.muted}>{formatOrderDate(row.createdAt)}</span>
             </TableCell>
             <TableCell row={rowIndex} col={2}>
-              <span className={styles.status}><i aria-hidden="true" style={{ background: row.columnColor ?? 'var(--color-neutral-gray-silver)' }} />{row.column}</span>
+              <span className={styles.status}><i aria-hidden="true" style={{ background: row.columnColor ?? 'var(--color-neutral-gray-silver)' }} />{row.column}<NoticeBadge code={row.code} columnId={row.columnId} /></span>
             </TableCell>
             <TableCell row={rowIndex} col={3}>
               <span className={styles.finance} data-tone={row.financeTone}>{row.finance}</span>
@@ -149,6 +153,7 @@ export function ListOrders ({ orders, page, totalPages, onPage, columns, columnO
                 <button type="button" onClick={() => onPrint(row.code)} aria-label={`Imprimir ${row.code}`} title="Imprimir"><Icon icon="IconPrint" size={16} color="currentColor" /></button>
                 <button type="button" onClick={() => onPdf(row.code)} disabled={downloadingCode === row.code} aria-label={`Descargar PDF de ${row.code}`} title="Descargar PDF"><Icon icon="IconDownload" size={16} color="currentColor" /></button>
                 {onHistory && <button type="button" onClick={() => onHistory(row.code)} aria-label={`Historial de estados de ${row.code}`} title="Historial de estados"><Icon icon="IconHistory" size={16} color="currentColor" /></button>}
+                {openSend && <button type="button" onClick={() => openSend(row.code)} aria-label={`Enviar estado de ${row.code} por WhatsApp`} title="Enviar estado por WhatsApp"><Icon icon="IconWhatsApp" size={16} color="currentColor" /></button>}
                 <button type="button" onClick={() => onOpen(row.code)} aria-label={`Abrir ${row.code}`} title="Abrir detalle"><Icon icon="IconArrowRight" size={16} color="currentColor" /></button>
               </span>
             </TableCell>

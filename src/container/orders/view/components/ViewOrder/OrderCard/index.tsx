@@ -7,6 +7,7 @@ import {
  type ReactNode, useRef, useState 
 } from 'react'
 
+import { NoticeBadge, useOrderNoticesContext } from '@/container/orders/notifications'
 import type { OrderRecord } from '@/container/orders/types'
 
 import {
@@ -90,6 +91,7 @@ export function OrderCard ({
     positive(order.tip) ? { key: 'tip', label: 'Propina', value: order.tip } : null
   ].filter((detail): detail is { key: string, label: string, value: number } => detail !== null)
   const code = order.pCodeRef
+  const { openSend } = useOrderNoticesContext()
 
   const openMenu = () => {
     const rect = menuButton.current?.getBoundingClientRect()
@@ -105,6 +107,7 @@ export function OrderCard ({
     { optionName: 'Copiar código', icon: 'IconCopy', action: () => onCopy(code) },
     { optionName: 'Imprimir', icon: 'IconPrint', action: () => onPrint(code) },
     { optionName: busyPdf ? 'Generando PDF…' : 'Descargar PDF', icon: 'IconDownload', action: () => onPdf(code), disabled: busyPdf },
+    ...(openSend ? [{ optionName: 'Enviar estado por WhatsApp', icon: 'IconWhatsApp', action: () => openSend(code) }] : []),
     ...moveTargets.map((target, index) => ({
       optionName: `Mover a ${target.title}${target.financial ? ' · financiero' : ''}`,
       icon: 'IconArrowRight',
@@ -146,6 +149,7 @@ export function OrderCard ({
         <button className={styles.code} type="button" onClick={() => onOpen(code)} aria-label={`Ver detalle de la orden ${code}`}>
           #{code}
         </button>
+        <NoticeBadge code={code} columnId={order.boardColumnId} />
         <time className={styles.time} dateTime={order.createdAt ?? undefined} title={order.createdAt ?? ''}>
           {elapsedLabel(order.createdAt, now)}
         </time>

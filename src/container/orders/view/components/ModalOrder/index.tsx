@@ -2,6 +2,7 @@ import type { OrderBoardColumnRule } from 'npm-pkg-hook'
 import { getGlobalStyle, LateralModal } from 'pkg-components'
 import React, { useEffect, useRef } from 'react'
 
+import { OrderNoticesSection } from '@/container/orders/notifications'
 import type { OrderDetailsState } from '@/container/orders/types'
 import OrderDetail from '@/container/orders/view/components/ViewOrder'
 
@@ -103,6 +104,9 @@ export const ModalOrder: React.FC<IModalOrder> = ({
               modalView
               handlePrint={() => onPrint(code)}
             />
+            {order && (
+              <div className={styles.notices}><OrderNoticesSection key={code} code={code} /></div>
+            )}
             {order && (
               <section ref={historyRef} className={styles.history} aria-label="Movimientos en el tablero">
                 <OrderBoardHistory

@@ -41,6 +41,8 @@ export class CashOperationError extends Error {
 }
 const BUSINESS_MESSAGES: Record<string, string> = {
     REGISTER_IN_USE: 'Esta caja física ya tiene un turno operativo. Selecciona otra caja o espera el cierre.',
+    REGISTER_CHANGED: 'Alguien cambió esta caja mientras la editabas. Carga los datos actuales y repite tu cambio.',
+    INVALID_REGISTER: 'La base mínima no puede ser mayor que la base sugerida.',
     SOURCE_REQUIRED: 'Indica la referencia del fondo. Por ejemplo, el número del recibo o el comprobante de tesorería.',
     PAYMENT_METHODS_REQUIRED: 'Selecciona al menos un medio de pago para este turno.',
     INVALID_PAYMENT_SELECTION: 'Hay medios de pago inválidos o repetidos. Revísalos antes de continuar.',
@@ -81,9 +83,8 @@ export function describeCashError(input: unknown): CashFailure {
     const graphQLError = firstGraphQLError(source);
     const code = graphQLError?.extensions?.code ??
         (typeof source.code === 'string' ? source.code : undefined);
-    const rawMessage = graphQLError?.message ??
-        (input instanceof Error ? input.message : undefined) ??
-        'No pudimos confirmar esta operación. Consulta el estado de la caja antes de reintentar.';
+    // Sin respuesta del servidor, el texto del navegador («Failed to fetch») no le dice nada a quien opera la caja.
+    const rawMessage = graphQLError?.message ?? 'No llegó la respuesta del servidor: no se sabe si la operación quedó registrada.';
     // GraphQL application errors prove that the mutation was rejected.
     // Network failures / unknown server outcomes do NOT.
     const knownRejection = Boolean(!networkError && code &&
@@ -126,3 +127,15 @@ export function assertCashMutationResult(operation: CashOperationName, response:
     return payload;
 }
 
+
+/** Texto para una consulta fallida: sin conexión no se muestra el error técnico del navegador. */
+export function describeQueryError(input: unknown): string {
+    const source = isRecord(input) ? input : {};
+    if (source.networkError && !firstGraphQLError(source)) {
+        return 'No hay conexión con el servidor de la tienda. Lo que ves puede estar desactualizado.';
+    }
+    return (input instanceof Error && input.message) || 'No se pudo actualizar la información.';
+}
+
+/** El servidor reserva saldo y movimientos a quien todavía debe contar a ciegas. */
+export const isBlindError = (input: unknown): boolean => firstGraphQLError(input)?.extensions?.code === 'BLIND_COUNT';

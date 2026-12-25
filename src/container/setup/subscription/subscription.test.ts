@@ -1,7 +1,7 @@
 import {
-  dailyCostCeiling, featuredPlan, needsPlanChoice, readStoredAttempt, storeAttempt,
-  canStartCheckout, checkoutOpening, daysLeft, describeSubscription, intervalSuffix, isFinalAttempt, type LicensePlanPrice, type LicenseStatus,
-paymentPhase, pendingRenewalMessage,   sortPlans
+  attemptTracking, canStartCheckout, checkoutOpening, dailyCostCeiling, daysLeft, describeSubscription, dropStoredAttempt, failedPaymentMessage, featuredPlan, intervalSuffix, isFinalAttempt, isStaleAnswer,
+  type LicensePlanPrice, type LicenseStatus, needsPlanChoice, paymentPhase, pendingRenewalMessage, pollDelay, readStoredAttempt, sortPlans, storeAttempt,
+  waitingStep
 } from './subscription'
 
 const NOW = new Date('2027-03-01T14:00:00.000Z')
@@ -141,12 +141,78 @@ describe('página de planes', () => {
   })
 
   it('conserva el pago en curso por comercio y descarta los de más de un día', () => {
-    const attempt = { id: 'x', startedAt: 1_000, url: 'https://pay.test/x' }
+    const attempt = { id: 'x', startedAt: 1_000, url: 'https://pay.test/x', expiresAt: '2027-03-01T10:00:00.000Z' }
     storeAttempt('s1', attempt)
     expect(readStoredAttempt('s1', 2_000)).toEqual(attempt)
     expect(readStoredAttempt('s2', 2_000)).toBeNull()
     expect(readStoredAttempt('s1', 1_001 + 86_400_000)).toBeNull()
-    storeAttempt('s1', null)
-    expect(readStoredAttempt('s1', 2_000)).toBeNull()
+    window.localStorage.clear()
+  })
+
+  it('entre pestañas gana el pago más nuevo y cada una borra solo el suyo', () => {
+    const older = { id: 'x', startedAt: Date.now() - 60_000, url: null, expiresAt: null }
+    const newer = { ...older, id: 'y', startedAt: Date.now() }
+    storeAttempt('s1', older)
+    storeAttempt('s1', newer)
+    storeAttempt('s1', older)
+    expect(readStoredAttempt('s1')).toEqual(newer)
+    dropStoredAttempt('s1', 'x')
+    expect(readStoredAttempt('s1')).toEqual(newer)
+    dropStoredAttempt('s1', 'y')
+    expect(readStoredAttempt('s1')).toBeNull()
+  })
+})
+
+describe('seguimiento del pago', () => {
+  it('distingue pagar, banco, enlace vencido y revisión', () => {
+    const expiresAt = new Date(10_000).toISOString()
+    expect(waitingStep({ status: 'CREATED', expiresAt }, 9_999)).toBe('PAY')
+    expect(waitingStep({ status: 'CREATED', expiresAt }, 10_000)).toBe('LINK_ENDED')
+    expect(waitingStep({ status: 'CREATED' }, 10_000)).toBe('PAY')
+    expect(waitingStep({ status: 'PENDING', expiresAt }, 20_000)).toBe('BANK')
+    expect(waitingStep({ status: 'UNKNOWN', expiresAt }, 20_000)).toBe('REVIEW')
+  })
+
+  it('explica cada cierre sin pago', () => {
+    expect(failedPaymentMessage('EXPIRED')).toContain('venció')
+    expect(failedPaymentMessage('DECLINED')).toContain('rechazado')
+    expect(failedPaymentMessage('ERROR')).toContain('no se completó')
+  })
+
+  it('consulta más despacio con el tiempo, sin detenerse', () => {
+    expect(pollDelay(0)).toBe(5_000)
+    expect(pollDelay(16 * 60_000)).toBe(30_000)
+    expect(pollDelay(60 * 60_000)).toBe(180_000)
+    expect(pollDelay(20 * 3_600_000)).toBe(180_000)
+  })
+
+  it('un rechazado se sigue despacio hasta 2 min después de vencer el enlace', () => {
+    const expiresAt = new Date(1_000_000).toISOString()
+    for (const status of ['DECLINED', 'ERROR']) {
+      expect(attemptTracking({ status, expiresAt }, 1_119_999)).toBe('SLOW')
+      expect(attemptTracking({ status, expiresAt }, 1_120_000)).toBe('NONE')
+      expect(attemptTracking({ status })).toBe('NONE')
+    }
+    expect(attemptTracking({ status: 'VOIDED', expiresAt }, 0)).toBe('NONE')
+  })
+
+  it('una respuesta atrasada no deshace el estado; un reintento sí lo cambia', () => {
+    expect(isStaleAnswer('APPROVED', 'DECLINED')).toBe(true)
+    expect(isStaleAnswer('APPROVED', 'VOIDED')).toBe(false)
+    expect(isStaleAnswer('DECLINED', 'CREATED')).toBe(true)
+    expect(isStaleAnswer('DECLINED', 'PENDING')).toBe(false)
+    expect(isStaleAnswer('ERROR', 'APPROVED')).toBe(false)
+    expect(isStaleAnswer('EXPIRED', 'PENDING')).toBe(true)
+    expect(isStaleAnswer('PENDING', 'CREATED')).toBe(true)
+    expect(isStaleAnswer('CREATED', 'PENDING')).toBe(false)
+    expect(isStaleAnswer('PENDING', 'DECLINED')).toBe(false)
+  })
+
+  it('un pago sin confirmar no se consulta por tiempo', () => {
+    expect(attemptTracking(null)).toBe('NONE')
+    expect(attemptTracking({ status: 'CREATED' })).toBe('TIMED')
+    expect(attemptTracking({ status: 'PENDING' })).toBe('TIMED')
+    expect(attemptTracking({ status: 'UNKNOWN' })).toBe('ON_RETURN')
+    expect(attemptTracking({ status: 'APPROVED' })).toBe('NONE')
   })
 })

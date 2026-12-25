@@ -15,10 +15,12 @@ import React, {
 import { Context } from '@/context/Context'
 
 import { useAccess } from '../../../../../context/AccessContext'
+import { NoticesPanel, useOrderNoticesContext } from '../../../notifications'
 import { WorkflowPanel } from './flow/WorkflowPanel'
 import styles from './styles.module.css'
 
-type Tab = 'statuses' | 'workflow'
+export type EditorTab = 'statuses' | 'workflow' | 'notices'
+type Tab = EditorTab
 
 /**
  * Store statuses and their internal workflow (Jira-style).
@@ -27,8 +29,9 @@ type Tab = 'statuses' | 'workflow'
  *  - FINANCIAL statuses (CONCLUIDA, RECHAZADA, and the derived DEVUELTAS) move money
  *    and accounting: read-only here, governed by sales, refunds and cancellations.
  */
-export function OrderWorkflowEditor () {
-  const [tab, setTab] = useState<Tab>('statuses')
+export function OrderWorkflowEditor ({ initialTab = 'statuses' }: { initialTab?: EditorTab }) {
+  const [tab, setTab] = useState<Tab>(initialTab)
+  const { available: noticesAvailable } = useOrderNoticesContext()
   const { workflow, loading, error, refetch } = useOrderWorkflow()
   const baseId = useId()
 
@@ -52,7 +55,7 @@ export function OrderWorkflowEditor () {
   }
   if (!workflow) {return <div className={styles.root} aria-busy="true"><p className={styles.muted}>{loading ? 'Cargando estados…' : 'Sin datos.'}</p></div>}
 
-  const tabs: Array<{ id: Tab; label: string }> = [{ id: 'statuses', label: 'Estados' }, { id: 'workflow', label: 'Flujo' }]
+  const tabs: Array<{ id: Tab; label: string }> = [{ id: 'statuses', label: 'Estados' }, { id: 'workflow', label: 'Flujo' }, ...(noticesAvailable ? [{ id: 'notices' as const, label: 'Avisos' }] : [])]
 
   return (
     <div className={styles.root}>
@@ -69,7 +72,11 @@ export function OrderWorkflowEditor () {
             className={styles.tab}
             onClick={() => setTab(t.id)}
             onKeyDown={event => {
-              if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {setTab(tab === 'statuses' ? 'workflow' : 'statuses')}
+              const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+              if (step === 0) { return }
+              const next = tabs[(tabs.findIndex(item => item.id === tab) + step + tabs.length) % tabs.length].id
+              setTab(next)
+              document.getElementById(`${baseId}-tab-${next}`)?.focus()
             }}
           >
             {t.label}
@@ -77,9 +84,10 @@ export function OrderWorkflowEditor () {
         ))}
       </div>
       <div id={`${baseId}-panel-${tab}`} role="tabpanel" aria-labelledby={`${baseId}-tab-${tab}`}>
-        {tab === 'statuses'
+        {tab === 'notices' && <NoticesPanel />}
+        {tab !== 'notices' && (tab === 'statuses'
           ? <StatusesPanel internal={internal} financial={financial} workflowEnabled={workflow.enabled} inFlow={inFlow} />
-          : <WorkflowPanel key={workflow.version} internal={internal} workflow={workflow} onReload={() => { void refetch() }} onEditStages={() => setTab('statuses')} />}
+          : <WorkflowPanel key={workflow.version} internal={internal} workflow={workflow} onReload={() => { void refetch() }} onEditStages={() => setTab('statuses')} />)}
       </div>
     </div>
   )

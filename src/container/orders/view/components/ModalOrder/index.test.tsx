@@ -9,6 +9,7 @@ jest.mock('pkg-components', () => ({
   getGlobalStyle: () => '',
   LateralModal: ({ children }: { children: React.ReactNode }) => <div>{children}</div>
 }))
+jest.mock('@/container/orders/notifications', () => ({ OrderNoticesSection: () => null }))
 jest.mock('@/container/orders/view/components/ViewOrder', () => ({ __esModule: true, default: () => null }))
 jest.mock('../OrderBoardHistory', () => ({ OrderBoardHistory: () => null }))
 jest.mock('../../model/orderBoard', () => ({ financeOf: () => ({ label: null, tone: null }) }))

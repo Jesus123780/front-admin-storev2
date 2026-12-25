@@ -149,15 +149,51 @@
 }
 
 .attempt {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: center;
-  padding: 12px 16px;
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 16px;
   border-radius: 12px;
-  background: var(--tone-bg);
+  background: var(--tone-bg, color-mix(in srgb, var(--color-primary-red) 8%, transparent));
   color: var(--color-text-black);
   font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* Empty status region: stays in the accessibility tree without taking a grid row. */
+.attempt_idle { position: absolute; }
+
+.attempt_copy {
+  display: grid;
+  gap: 4px;
+  max-width: 65ch;
+}
+
+.attempt_copy strong { font-size: 1rem; }
+.attempt_answer { font-weight: 700; }
+
+.attempt_actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+}
+
+.pay_link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 8px;
+  background: var(--color-primary-red);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.pay_link:focus-visible {
+  outline: 2px solid var(--color-primary-red);
+  outline-offset: 2px;
 }
 
 .link,
@@ -182,15 +218,9 @@
 @media (max-width: 640px) {
   .card { padding: 16px; }
   .cta { width: 100%; }
+  .pay_link { justify-content: center; width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .plan { transition: none; }
-}
-
-.checkout_url {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  user-select: all;
-  font-size: 0.75rem;
 }

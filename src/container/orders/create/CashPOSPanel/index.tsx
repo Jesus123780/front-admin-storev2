@@ -20,6 +20,7 @@ import {
 
 import { newIdempotencyKey } from '@/utils/session/idempotencyKey'
 
+import { openingReferenceRequired } from '../../../finance/cash/cash-opening-validation'
 import { assertCashMutationResult, describeCashError } from '../../../finance/cash/cash-operation-result'
 import { registerAvailabilityLabel, suggestedRegister } from '../../../finance/cash/cash-register-availability'
 import { CashPaymentSetup } from '../../../finance/cash/CashPaymentSetup'
@@ -207,7 +208,7 @@ function OpeningForm({
   const meetsMinimum = BigInt(counted) >= BigInt(register.minimumFloatMinor ?? '0')
   const sourceValid = actualSource === 'PREVIOUS_SESSION'
     ? Boolean(last && (last.retainedMinor === counted || notes.trim()))
-    : Boolean(reference.trim())
+    : !openingReferenceRequired(actualSource, counted) || Boolean(reference.trim())
   const execute = async () => {
     if (running.current || disabled || !control.known || (!attempt && (!ready || !meetsMinimum || !sourceValid || !paymentSelectionValid))) {return}
 
@@ -268,10 +269,8 @@ function OpeningForm({
       methods={available}
       selectedIds={selectedPaymentMethodIds}
       onSelectedChange={setSelectedPaymentMethodIds}
-      mode='opening'
       disabled={disabled || frozen || catalog.loading || Boolean(catalog.error)}
       canClassify={false}
-      onClassify={() => { /* La clasificación financiera se realiza en Finanzas. */ }}
     />
     {catalog.error && <p role='alert' className={styles.notice}>
       No se pudo consultar el catálogo financiero. Actualiza la caja antes de abrirla.
@@ -286,7 +285,7 @@ function OpeningForm({
     </label>
     {actualSource === 'PREVIOUS_SESSION' && last && <p>Base anterior: {formatCashMinor(last.retainedMinor)}. Si difiere, justifica el conteo.</p>}
     <label className={styles.field}>
-      Referencia del fondo
+      {openingReferenceRequired(actualSource, counted) ? 'Referencia del fondo*' : 'Referencia del fondo (opcional)'}
       <input maxLength={200} value={reference} disabled={disabled || frozen} onChange={e => setReference(e.target.value)} placeholder='Recibo / origen'/>
     </label>
     <label className={styles.field}>

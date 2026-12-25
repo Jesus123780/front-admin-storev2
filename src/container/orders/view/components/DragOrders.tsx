@@ -16,6 +16,7 @@ import {
  useCallback, useEffect, useMemo, useState
 } from 'react'
 
+import { StageNoticeMark } from '../../notifications'
 import type { OrderRecord } from '../../types'
 import type { BoardPosition } from '../hooks/useBoardMoves'
 import {
@@ -64,6 +65,8 @@ export interface DragOrdersProps {
   onPage?: (columnId: string, page: number) => void
   /** Opens the stages/workflow editor; absent when the role cannot configure them. */
   onManageStatuses?: () => void
+  /** Opens the WhatsApp notices of the stages; absent when the role cannot configure them. */
+  onManageNotices?: () => void
   /** Changes a stage's card order (absent: read only, the header only shows it). */
   onColumnSort?: (columnId: string, mode: OrderBoardSortMode) => void
   /** Stage whose order is being saved. */
@@ -179,6 +182,7 @@ export function DragOrders ({
   pageInfo,
   onPage,
   onManageStatuses,
+  onManageNotices,
   onColumnSort,
   savingSortColumnId = null
 }: DragOrdersProps) {
@@ -229,7 +233,12 @@ export function DragOrders ({
         dropDisabled: !rule.acceptsDrop,
         badge: <ColumnBadge rule={rule} />,
         headerActions: rule.kind === 'STATUS'
-          ? <ColumnSortMenu columnTitle={rule.title} mode={sortModeOf(rule)} saving={savingSortColumnId === rule.id} onChange={onColumnSort ? mode => onColumnSort(rule.id, mode) : undefined} />
+          ? (
+            <>
+              <StageNoticeMark statusId={rule.id} title={rule.title} onOpen={onManageNotices} />
+              <ColumnSortMenu columnTitle={rule.title} mode={sortModeOf(rule)} saving={savingSortColumnId === rule.id} onChange={onColumnSort ? mode => onColumnSort(rule.id, mode) : undefined} />
+            </>
+            )
           : undefined,
         items: group.map(order => ({ id: order.pCodeRef, order, columnId: rule.id })),
         emptyLabel: emptyLabelOf(rule),
@@ -254,7 +263,7 @@ export function DragOrders ({
     }
 
     return result
-  }, [model, byId, pageInfo, onPage, onColumnSort, savingSortColumnId])
+  }, [model, byId, pageInfo, onPage, onColumnSort, savingSortColumnId, onManageNotices])
 
   /**
    * Two regions, never one sequence: the store's operational stages (main, scrolls) and the

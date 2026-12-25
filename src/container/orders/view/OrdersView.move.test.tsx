@@ -40,6 +40,10 @@ jest.mock('npm-pkg-hook', () => {
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: () => true, storeId: 's1' }) }))
 jest.mock('../../../hooks/useRefreshOnSales', () => ({ useRefreshOnSales: () => undefined }))
 jest.mock('../report/useOrderReceiptPdf', () => ({ useOrderReceiptPdf: () => ({ download: jest.fn(), downloading: false }) }))
+jest.mock('../notifications', () => ({
+  OrderNoticesProvider: ({ children }: { children: React.ReactNode }) => children,
+  SendNoticeModal: () => null, UndoNoticeBar: () => null, useOrderNotices: () => ({ trackMove: () => undefined })
+}))
 jest.mock('./hooks/useSaleDetail', () => {
   const sale = { detail: { code: null, status: 'idle' }, historyOpen: false, historyRequest: 0, openSale: jest.fn(), openHistory: jest.fn(), changeHistoryOpen: jest.fn(), hideSale: jest.fn(), closeSale: jest.fn() }
   return { useSaleDetail: () => sale }

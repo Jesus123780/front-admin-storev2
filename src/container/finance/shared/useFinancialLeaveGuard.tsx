@@ -92,10 +92,13 @@ export function useFinancialLeaveGuard ({ busy, dirty }: { busy: boolean, dirty:
       title={DIRTY_LEAVE_TITLE}
       size='small'
       footer={false}
+      customHeight='auto'
+      padding={20}
+      borderRadius='14px'
       onHide={() => setPending(null)}
       onCancel={() => setPending(null)}
     >
-      <Text as='p' color='gray'>{DIRTY_LEAVE_MESSAGE}</Text>
+      <Text as='p'>{DIRTY_LEAVE_MESSAGE}</Text>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
         <Button title='Seguir aquí' primary={false} type='button' onClick={() => setPending(null)}>Seguir aquí</Button>
         <Button

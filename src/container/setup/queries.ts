@@ -79,6 +79,7 @@ export const START_LICENSE_CHECKOUT = gql`
       currency
       label
       status
+      expiresAt
       url
       instructions
     }
@@ -90,6 +91,7 @@ export const LICENSE_CHECKOUT_ATTEMPT = gql`
     licenseCheckoutAttempt(attemptId: $attemptId) {
       attemptId
       status
+      expiresAt
       coverageEndsAt
       licenseRenewed
       renewalError

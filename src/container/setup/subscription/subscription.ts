@@ -158,10 +158,14 @@ export const checkoutOpening = (host: { electron?: { ipcRenderer?: unknown } | n
 /** Last known state of a checkout attempt (billing via backend). */
 export interface AttemptOutcome {
   status: string
+  /** When the payment page stops accepting the payment. */
+  expiresAt?: string | null
   /** null unless APPROVED; true once the store may sell again; false when the license refresh failed. */
   licenseRenewed?: boolean | null
   renewalError?: string | null
 }
+
+export type RefusedStatus = 'DECLINED' | 'ERROR'
 
 export type PaymentPhase = 'NONE' | 'WAITING' | 'ACTIVE' | 'PENDING_RENEWAL' | 'FAILED'
 
@@ -177,6 +181,77 @@ export const paymentPhase = (outcome: AttemptOutcome | null): PaymentPhase => {
 
 /** Billing does not know the attempt for this store (another environment or a re-linked store): nothing to wait for. */
 export const isUnknownAttempt = (status: string | null | undefined): boolean => status === 'NOT_FOUND'
+
+/** What the owner sees while the result is not known. */
+export type WaitingStep = 'PAY' | 'BANK' | 'LINK_ENDED' | 'REVIEW'
+
+export const waitingStep = (outcome: AttemptOutcome, now: number = Date.now()): WaitingStep => {
+  if (outcome.status === 'PENDING') {return 'BANK'}
+  if (outcome.status === 'UNKNOWN') {return 'REVIEW'}
+  const end = outcome.expiresAt ? Date.parse(outcome.expiresAt) : NaN
+  return Number.isFinite(end) && now >= end ? 'LINK_ENDED' : 'PAY'
+}
+
+/** Billing closes an unpaid link this long after its end (payments sent in the last second). */
+const LINK_GRACE_MS = 2 * 60_000
+/** After this, an ended link still without a result means the provider gives none: the owner may ask for another. */
+const LINK_WAIT_MS = 5 * 60_000
+
+const linkEnd = (outcome: AttemptOutcome): number => outcome.expiresAt ? Date.parse(outcome.expiresAt) : NaN
+
+/** The attempt may be left to choose another plan; with a payment at the bank it may not. Billing has the last word. */
+export const canLeaveAttempt = (outcome: AttemptOutcome, now: number = Date.now()): boolean => {
+  if (outcome.status === 'UNKNOWN') {return true}
+  if (outcome.status !== 'CREATED') {return false}
+  return waitingStep(outcome, now) === 'PAY' || now >= linkEnd(outcome) + LINK_WAIT_MS
+}
+
+/** Refused, but the payment page lets the buyer try again on the same link. */
+export const isRefusedAttempt = (status: string | null | undefined): status is RefusedStatus => status === 'DECLINED' || status === 'ERROR'
+
+/** A refused attempt can still end up paid while its link lives. */
+export const isRetryable = (outcome: AttemptOutcome, now: number = Date.now()): boolean =>
+  isRefusedAttempt(outcome.status) && now < linkEnd(outcome) + LINK_GRACE_MS
+
+/** Next moment the screen changes by the clock alone. Null when there is none ahead. */
+export const nextLinkChange = (outcome: AttemptOutcome, now: number = Date.now()): number | null =>
+  [0, LINK_GRACE_MS, LINK_WAIT_MS].map(ms => linkEnd(outcome) + ms).find(at => at > now) ?? null
+
+/** An answer asked before the one already on screen (they may take 75 s) must not undo it. */
+export const isStaleAnswer = (current: string, next: string): boolean => {
+  // Billing knows a transaction: the link never goes back to "not paid yet".
+  if (next === 'CREATED') {return current !== 'CREATED'}
+  if (current === 'APPROVED') {return next !== 'APPROVED' && next !== 'VOIDED'}
+  if (isRefusedAttempt(current)) {return false}
+  return isFinalAttempt(current) && !isFinalAttempt(next)
+}
+
+export const failedPaymentMessage = (status: string): string => {
+  switch (status) {
+    case 'EXPIRED': return 'El enlace de pago venció sin registrar un pago. Elige tu plan de nuevo.'
+    case 'DECLINED': return 'El pago fue rechazado. Inténtalo de nuevo o usa otro medio de pago.'
+    case 'VOIDED': return 'El pago fue anulado. Puedes intentarlo de nuevo.'
+    default: return 'El pago no se completó. Puedes intentarlo de nuevo.'
+  }
+}
+
+/** Fast while the buyer is likely paying, then slower; it never stops while the bank may still answer. */
+export const pollDelay = (waitedMs: number): number => waitedMs < 15 * 60_000 ? 5_000 : waitedMs < 60 * 60_000 ? 30_000 : 180_000
+
+/**
+ * How the attempt is followed. UNKNOWN: billing closed it and only support can settle it, so no timer;
+ * it is asked again when the owner comes back or presses the button.
+ */
+export type AttemptTracking = 'NONE' | 'TIMED' | 'SLOW' | 'ON_RETURN'
+
+/** SLOW: refused, waiting for a possible retry on the same link. */
+export const SLOW_POLL_MS = 30_000
+
+export const attemptTracking = (outcome: AttemptOutcome | null, now: number = Date.now()): AttemptTracking => {
+  if (outcome && isRetryable(outcome, now)) {return 'SLOW'}
+  if (!outcome || isFinalAttempt(outcome.status)) {return 'NONE'}
+  return outcome.status === 'UNKNOWN' ? 'ON_RETURN' : 'TIMED'
+}
 
 /** A new checkout is never offered while a payment is in flight or already charged without renewal. */
 export const canStartCheckout = (phase: PaymentPhase): boolean => phase !== 'WAITING' && phase !== 'PENDING_RENEWAL'
@@ -209,7 +284,16 @@ export interface StoredAttempt {
   id: string
   startedAt: number
   url: string | null
+  expiresAt?: string | null
+  /** Last known result, so a reload never offers to pay a link the bank already has. A refused one does not block the plans. */
+  status?: KnownStatus
 }
+
+export type KnownStatus = RefusedStatus | 'PENDING' | 'APPROVED' | 'UNKNOWN'
+
+/** Undefined for CREATED (nothing known yet) and for the states that are not kept. */
+export const knownStatus = (status: string | null | undefined): KnownStatus | undefined =>
+  isRefusedAttempt(status) || status === 'PENDING' || status === 'APPROVED' || status === 'UNKNOWN' ? status : undefined
 
 const ATTEMPT_MAX_AGE_MS = DAY_MS
 const attemptKey = (idStore: string): string => `pos:license-attempt:${idStore}`
@@ -220,15 +304,26 @@ export const readStoredAttempt = (idStore: string, now: number = Date.now()): St
     if (!value || typeof value.id !== 'string' || typeof value.startedAt !== 'number') {return null}
     if (now - value.startedAt > ATTEMPT_MAX_AGE_MS) {return null}
     const url = typeof value.url === 'string' && /^https?:\/\//.test(value.url) ? value.url : null
-    return { id: value.id, startedAt: value.startedAt, url }
+    const expiresAt = typeof value.expiresAt === 'string' ? value.expiresAt : null
+    return { id: value.id, startedAt: value.startedAt, url, expiresAt, status: knownStatus(value.status) }
   } catch {
     return null
   }
 }
 
-export const storeAttempt = (idStore: string, attempt: StoredAttempt | null): void => {
+/** Shared by every tab of the store: a newer attempt of another tab is never overwritten. */
+export const storeAttempt = (idStore: string, attempt: StoredAttempt): void => {
+  const saved = readStoredAttempt(idStore)
+  if (saved && saved.id !== attempt.id && saved.startedAt > attempt.startedAt) {return}
   try {
-    if (attempt) {window.localStorage.setItem(attemptKey(idStore), JSON.stringify(attempt))}
-    else {window.localStorage.removeItem(attemptKey(idStore))}
+    window.localStorage.setItem(attemptKey(idStore), JSON.stringify(attempt))
+  } catch { /* storage unavailable: the attempt lives only in memory */ }
+}
+
+/** Removes only that attempt, never the one another tab started meanwhile. */
+export const dropStoredAttempt = (idStore: string, attemptId: string): void => {
+  if (readStoredAttempt(idStore)?.id !== attemptId) {return}
+  try {
+    window.localStorage.removeItem(attemptKey(idStore))
   } catch { /* storage unavailable: the attempt lives only in memory */ }
 }

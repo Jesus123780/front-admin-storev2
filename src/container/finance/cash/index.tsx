@@ -1,383 +1,584 @@
-'use client';
+'use client'
 
-import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation'
 import {
-    type CashRegister, type CashSession, type FinancialKind, useApproveCashClose, useBeginCashClose, useCashContext, useCashCount, useCashMovements, useCashRealtime, useCashReconciliation, useCashRegisters, useCashSessions, useCashUnlinkedSales, useCloseCashSession, useCurrentCashSession, useFinancialPaymentMethods, useOpenCashSession, usePreviousCashFloat, useRecordCashMovement, useRecordDeliveryCashPayout, useRecountCashClose, useReverseCashMovement, useSaveCashRegister, useSetPaymentFinancialKind, useStore
-} from 'npm-pkg-hook';
+  type CashRegister, useApproveCashClose, useBeginCashClose, useCashContext, useCashCount, useCashMovements, useCashRealtime, useCashReconciliation, useCashRegisters, useCashSessions, useCashUnlinkedSales, useCloseCashSession, useCurrentCashSession, useFinancialPaymentMethods, useOpenCashSession, usePreviousCashFloat, useRecordCashMovement, useRecordDeliveryCashPayout, useRecountCashClose, useReverseCashMovement, useSaveCashRegister, useSetPaymentFinancialKind, useStore
+} from 'npm-pkg-hook'
 import {
-    AlertInfo, AmountInput, Button, CashDenominationCounter, CashVarianceSummary, CheckboxCube, countCashMinor, emptyCashCount, formatCashMinor, getCurrencySymbol, Icon, InputHooks, NewSelect, Section, StatusTag, type StatusTone, Stepper, Table, TableCell, type TableTitleColumn, Text,
-Tooltip
-} from 'pkg-components';
-import React, {
-    useContext, useEffect, useRef, useState
-} from 'react';
-
-import { newIdempotencyKey } from '@/utils/session/idempotencyKey'
-
-import { Context } from '../../../context/Context';
-import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard';
-import styles from './cash-management.layout.module.css';
-import type { OpeningSource } from './cash-opening-validation';
+ AlertInfo, Button, ContextualEmptyState, countCashMinor, emptyCashCount, formatCashMinor, Icon, SegmentedControl 
+} from 'pkg-components'
 import {
-    assertCashMutationResult, type CashOperationName, describeCashError
-} from './cash-operation-result';
-import { registerAvailabilityLabel } from './cash-register-availability';
-import { canReverseMovement, documentPlaceOf } from './movement-document';
-import { CashOpeningWizard } from './CashOpeningWizard';
-import { CashPaymentSetup } from './CashPaymentSetup';
-import { ReverseMovementPanel } from './ReverseMovementPanel';
-const money = (minor: string | null | undefined) => {
-    if (minor == null) {
-        return '';
-    }
-    const s = minor.padStart(3, '0');
-    return `${s.slice(0, -2)}.${s.slice(-2)}`;
-};
-const CLEAN_FORM = JSON.stringify(['0', '', '', '', '', '']);
-const kindName: Record<FinancialKind, string> = { CASH: 'Efectivo', CARD: 'Tarjeta', BANK_TRANSFER: 'Transferencia', DIGITAL_WALLET: 'Billetera digital', OTHER: 'Otro', UNKNOWN: 'Sin clasificar' };
-const statusName: Record<string, string> = { OPEN: 'Abierta', CLOSING: 'En cierre', PENDING_APPROVAL: 'Pendiente de aprobación', CLOSED: 'Cerrada' };
-const statusTone: Record<string, StatusTone> = { OPEN: 'progress', CLOSING: 'review', PENDING_APPROVAL: 'pending', CLOSED: 'expired' };
-const SessionStatus = ({ status }: { status: string }) => <StatusTag label={statusName[status] ?? status} size='sm' tone={statusTone[status] ?? 'expired'} />;
-/** R7.02: conceptos permitidos para un pago a proveedor (back: SUPPLIER_PAYMENT_CONCEPTS). */
-const supplierPaymentClass: Record<string, string> = { OPERATING_EXPENSES: 'Gasto (5195 Gastos operativos)', SUPPLIER_ADVANCES: 'Anticipo a proveedor (1330)' };
-const moveName: Record<string, string> = { MANUAL_IN: 'Entrada adicional', MANUAL_OUT: 'Retiro', EXPENSE: 'Gasto menor', SUPPLIER_PAYMENT: 'Pago a proveedor', TIP_PAYOUT: 'Pago de propinas', CASH_DROP: 'Traslado a custodia', DELIVERY_PAYOUT: 'Liquidación de domiciliario', SALE_CASH: 'Cobro de venta', CLOSING_TRANSFER: 'Traslado al cierre', REVERSAL: 'Contramovimiento' };
-type Tab = 'operation' | 'registers' | 'history' | 'methods';
+ useEffect, useMemo, useRef, useState 
+} from 'react'
 
-// La secuencia de caja se conserva: no se ordena ni pagina localmente.
-const movementColumns: TableTitleColumn[] = [
-    { id: 'sequence', name: 'Secuencia', key: 'sequence', width: '100px', sortable: false, arrow: false },
-    { id: 'movement', name: 'Movimiento', key: 'type', width: '2fr', minWidth: 190, sortable: false, arrow: false },
-    { id: 'amount', name: 'Importe', key: 'amountMinor', width: '150px', justify: 'flex-end', sortable: false, arrow: false },
-    { id: 'reference', name: 'Referencia', key: 'reference', width: '1fr', minWidth: 130, sortable: false, arrow: false },
-    { id: 'correction', name: 'Corrección', width: '120px', sortable: false, arrow: false }
-];
-export default function CashManagementPage() { const [store] = useStore(); return store?.idStore ? <CashManagementContent key={store.idStore} storeId={store.idStore} /> : <main className={styles.page}>Selecciona un comercio.</main>; }
-function CashManagementContent({ storeId }: {
-    storeId: string;
-}) {
-    const { sendNotification } = useContext(Context);
-    const searchParams = useSearchParams();
-    const linkedSessionId = searchParams?.get('sessionId');
-    const linkedTab = searchParams?.get('tab');
-    const ctx = useCashContext(), response = ctx.data?.cashManagementContext, access = response?.storeId === storeId ? response : undefined;
-    const enabled = access?.enabled === true && access.canRead;
-    const registers = useCashRegisters(enabled), history = useCashSessions(enabled && access?.canAudit === true), methods = useFinancialPaymentMethods(enabled, false);
-    const [tab, setTab] = useState<Tab>('operation'), [selectedPaymentIds, setSelectedPaymentIds] = useState<string[]>([]), [registerId, setRegisterId] = useState(''), [historyId, setHistoryId] = useState(''), [after, setAfter] = useState(0), [reversingId, setReversingId] = useState('');
-    const selected = registers.data?.getCashRegisters.find(x => x.id === registerId);
-    const [live, setLive] = useState(false);
-    const sessionQuery = useCurrentCashSession(registerId, enabled), s = sessionQuery.data?.getCurrentCashSession?.registerId === registerId ? sessionQuery.data.getCurrentCashSession : null;
-    const previousFloat = usePreviousCashFloat(registerId, enabled && selected?.availability === 'AVAILABLE' && !s);
-    const prevFloat = previousFloat.data?.getPreviousCashFloat;
-    const reportId = tab === 'history' ? historyId : s?.id ?? '';
-    const auditAllowed = enabled && access?.canAudit === true && !!reportId && !(s?.id === reportId && s.openedBy === access.actorId && s.blindCountRequired && !s.closingCountId);
-    const report = useCashReconciliation(reportId, auditAllowed), moves = useCashMovements(reportId, auditAllowed, after), unlinked = useCashUnlinkedSales(reportId, auditAllowed);
-    useCashRealtime(storeId, enabled, event => {
-        if (event.actorId !== access?.actorId) { return; }
-        if (event.kind === 'READY') { setLive(true); }
-        if (event.kind === 'READY' || event.topics.includes('SESSION') || event.topics.includes('CATALOG')) {
-            void Promise.allSettled([
-                registers.refetch(),
-                ...(registerId ? [sessionQuery.refetch()] : []),
-                ...(access.canAudit ? [history.refetch()] : [])
-            ]);
-        }
-        if (event.topics.includes('CATALOG')) { void methods.refetch().catch(() => undefined); }
-    }, () => setLive(false));
-    const [saveRegister] = useSaveCashRegister(), [open] = useOpenCashSession(), [record] = useRecordCashMovement(), [payout] = useRecordDeliveryCashPayout(), [reverse] = useReverseCashMovement(), [begin] = useBeginCashClose(), [submitCount] = useCashCount(), [recount] = useRecountCashClose(), [approve] = useApproveCashClose(), [close] = useCloseCashSession(), [setKind] = useSetPaymentFinancialKind();
-    useEffect(() => {
-        if (access?.canManage && (linkedTab === 'methods' || linkedTab === 'registers')) { setTab(linkedTab); }
-        if (access?.canAudit && linkedTab === 'history') {
-            setTab('history');
-            setHistoryId(linkedSessionId ?? '');
-            setAfter(0);
-        }
-    }, [access?.canManage, access?.canAudit, linkedTab, linkedSessionId]);
-    const [editing, setEditing] = useState<CashRegister | null>(null), [form, setForm] = useState({ code: '', name: '', defaultFloat: '150000.00', minimumFloat: '0.00', closingTolerance: '1000.00', blindCountRequired: true, active: true });
-    const [counts, setCounts] = useState(emptyCashCount), [source, setSource] = useState<OpeningSource>('TREASURY'), [previous, setPrevious] = useState(''), [reference, setReference] = useState(''), [notes, setNotes] = useState(''), [amount, setAmount] = useState(''), [deliveryReference, setDeliveryReference] = useState(''), [payoutConfirmed, setPayoutConfirmed] = useState(false), [movementType, setMovementType] = useState('MANUAL_IN'), [supplierClass, setSupplierClass] = useState(''), [retain, setRetain] = useState('150000.00'), [destination, setDestination] = useState(''), [transferConfirmed, setTransferConfirmed] = useState(false), [action, setAction] = useState<'move' | 'count' | 'recount' | ''>(''), [zeroConfirmed, setZeroConfirmed] = useState(false), [selfConfirmed, setSelfConfirmed] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''),
-        [notice, setNotice] = useState('');
-    // Unsaved = differs from the last saved state (fields are not cleared after a success).
-    const formSignature = JSON.stringify([countCashMinor(counts), notes.trim(), amount.trim(), reference.trim(), destination.trim(), deliveryReference.trim()]);
-    const [savedSignature, setSavedSignature] = useState(formSignature);
-    // Suggest a retained float from counted cash, never more than the physical count.
-    useEffect(() => {
-        if (!s?.closingCountId || s.countAtCloseMinor == null || !selected) {
-            return;
-        }
-        const counted = BigInt(s.countAtCloseMinor), suggested = BigInt(selected.defaultFloatMinor);
-        setRetain(money((suggested < counted ? suggested : counted).toString()));
-        setTransferConfirmed(false);
-    }, [s?.closingCountId, selected?.id]);
-    const distribution = (() => {
-        try {
-            if (s?.countAtCloseMinor == null || !/^\d+(?:\.\d{1,2})?$/.test(retain)) {
-                return null;
-            }
-            const [w, f = ''] = retain.split('.'), keep = BigInt(w) * BigInt(100) + BigInt(f.padEnd(2, '0')), counted = BigInt(s.countAtCloseMinor);
-            if (keep > counted || keep % BigInt(s.roundingUnitMinor) !== BigInt(0)) {
-                return null;
-            }
-            return { transfer: (counted - keep).toString() };
-        }
-        catch {
-            return null;
-        }
-    })();
-    const running = useRef(false);
-    const attempt = useRef<{
-        operation: string;
-        signature: string;
-        id: string;
-    } | null>(null);
-    /**
-     * Apollo puede resolver una mutación con data:null y errors cuando
-     * errorPolicy='all'. Una promesa resuelta NO garantiza confirmación.
-     */
-    const run = async (operation: CashOperationName, variables: Record<string, unknown>, fn: (requestKey: string) => Promise<unknown>): Promise<boolean> => {
-        if (running.current) { return false; }
-        const signature = JSON.stringify(variables);
-        if (attempt.current &&
-            (attempt.current.operation !== operation || attempt.current.signature !== signature)) {
-            const message = 'Hay una operación con resultado incierto. Verifica el turno o reintenta exactamente los mismos datos.';
-            setError(message);
-            sendNotification({ title: 'Verifica la operación', description: message, backgroundColor: 'warning' });
-            return false;
-        }
-        const previousAttempt = attempt.current ?? { operation, signature, id: newIdempotencyKey() };
-        attempt.current = previousAttempt;
-        running.current = true;
-        setBusy(true);
-        setError('');
-        setNotice('');
-        try {
-            const response = await fn(previousAttempt.id);
-            // Importante: no afirmar éxito si Apollo retornó data:null con errors.
-            assertCashMutationResult(operation, response);
-            attempt.current = null;
-            setSavedSignature(formSignature);
-            const successMessage = operation === 'open'
-                ? 'La caja se abrió correctamente y los medios de pago quedaron guardados para este turno.'
-                : operation === 'method'
-                    ? 'La clasificación del medio de pago se actualizó correctamente.'
-                    : 'La operación se registró correctamente.';
-            setNotice(successMessage);
-            sendNotification({
-                title: operation === 'open' ? 'Caja abierta' : 'Operación confirmada',
-                description: successMessage,
-                backgroundColor: 'success'
-            });
-            // Una consulta secundaria fallida NO convierte la mutación exitosa en fallo.
-            const settled = await Promise.allSettled([
-                registers.refetch(),
-                ...(registerId ? [sessionQuery.refetch()] : []),
-                ...(access?.canAudit ? [
-                    history.refetch(),
-                    ...(auditAllowed ? [report.refetch(), moves.refetch(), unlinked.refetch()] : [])
-                ] : []),
-                methods.refetch()
-            ]);
-            if (settled.some(item => item.status === 'rejected')) {
-                sendNotification({
-                    title: 'Actualización pendiente',
-                    description: 'Se guardó la operación, pero no se pudo actualizar toda la información. Usa Actualizar para sincronizar la pantalla.',
-                    backgroundColor: 'warning'
-                });
-            }
-            return true;
-        }
-        catch (cause) {
-            const failure = describeCashError(cause);
-            setError(failure.message);
-            setNotice('');
-            sendNotification({
-                title: failure.knownRejection ? 'No se pudo completar' : 'Resultado por verificar',
-                description: failure.message,
-                backgroundColor: failure.knownRejection ? 'error' : 'warning'
-            });
-            // Rechazos de negocio confirmados permiten corregir el formulario.
-            // Si la red se interrumpe y el resultado es incierto, conservamos
-            // la clave idempotente para evitar dobles aperturas o movimientos.
-            if (failure.knownRejection) { attempt.current = null; }
-            if (failure.code === 'REGISTER_IN_USE') {
-                void Promise.allSettled([registers.refetch(), sessionQuery.refetch()]);
-            }
-            return false;
-        }
-        finally {
-            running.current = false;
-            setBusy(false);
-        }
-    };
-    const openingValidationError = (message: string) => {
-        setError(message);
-        setNotice('');
-        sendNotification({ title: 'Revisa la apertura', description: message, backgroundColor: 'warning' });
-    };
-    const submitRegister = async () => {
-        const input = { ...form, id: editing?.id, expectedRevision: editing?.revision };
-        const wasNew = !editing;
-        const out: { saved: CashRegister | null } = { saved: null };
-        const ok = await run('register', input, async () => {
-            const result = await saveRegister({ variables: { input } });
-            out.saved = (result.data as { saveCashRegister?: CashRegister } | null | undefined)?.saveCashRegister ?? null;
-            return result;
-        });
-        // Caja nueva: queda cargada en el formulario y, si se puede abrir, pasa al asistente de apertura.
-        if (ok && wasNew && out.saved) {
-            loadRegister(out.saved);
-            if (out.saved.active && access?.canOpen) {
-                choose(out.saved.id);
-                setTab('operation');
-                setNotice(`Caja ${out.saved.name} creada. Completa la apertura: base inicial y medios de pago.`);
-            } else {
-                setNotice(`Caja ${out.saved.name} creada. Revisa su configuración: montos, tolerancia y estado.`);
-            }
-        }
-    };
-    const loadRegister = (r: CashRegister | null) => { setEditing(r); setForm(r ? { code: r.code, name: r.name, defaultFloat: money(r.defaultFloatMinor), minimumFloat: money(r.minimumFloatMinor), closingTolerance: money(r.closingToleranceMinor), blindCountRequired: r.blindCountRequired, active: r.active } : { code: '', name: '', defaultFloat: '150000.00', minimumFloat: '0.00', closingTolerance: '1000.00', blindCountRequired: true, active: true }); };
-    const choose = (id: string) => { setError(''); setNotice(''); setSelectedPaymentIds([]); setRegisterId(id); setCounts(emptyCashCount()); setZeroConfirmed(false); setSelfConfirmed(false); setAction(''); setAfter(0); setNotes(''); setReference(''); setPrevious(''); setSource('TREASURY'); setTransferConfirmed(false); setDestination(''); setAmount(''); setDeliveryReference(''); setSavedSignature(CLEAN_FORM); };
-    const previousRequired = Boolean(prevFloat && BigInt(prevFloat.retainedMinor) > BigInt(0));
-    const effectiveSource: OpeningSource = previousRequired ? 'PREVIOUS_SESSION' : source;
-    const openingInput = {
-        registerId,
-        selectedPaymentMethodIds: selectedPaymentIds,
-        details: counts,
-        source: effectiveSource,
-        previousSessionId: effectiveSource === 'PREVIOUS_SESSION' ? (prevFloat?.id ?? previous) : null,
-        reference: reference.trim() || null,
-        notes: notes.trim() || null
-    };
-    const pending = report.data?.getCashSessionReconciliation?.session.id === reportId
-        ? report.data.getCashSessionReconciliation : undefined;
-    const actorOwn = !!s && s.openedBy === access?.actorId;
-    const canOpenSelected = selected?.active && selected.availability === 'AVAILABLE' && !s &&
-        access?.canOpen;
-    const otherOperator = s ? !actorOwn : selected?.availability === 'OCCUPIED';
-    const otherAvailable = registers.data?.getCashRegisters.some(register =>
-        register.active && register.id !== registerId && (register.availability === 'AVAILABLE' || register.availability === 'OWN_SHIFT')
-    );
-    const accountable = tab === 'history' ? pending?.session : s;
-    const movementRows = [...(moves.data?.getCashMovements ?? [])];
-    const reversing = movementRows.find(row => row.id === reversingId);
-    const countForm = (phase: 'INTERMEDIATE' | 'CLOSING', session: CashSession, isRecount = false) => {
-        const zero = String(countCashMinor(counts)) === '0';
-        return <div className={styles.card}><h2>{isRecount ? 'Nuevo conteo de cierre' : phase === 'CLOSING' ? 'Arqueo de cierre' : 'Arqueo intermedio'}</h2><p>{isRecount ? 'El arqueo anterior se conserva. Cuenta físicamente de nuevo; no se ajustan ventas ni movimientos.' : session.blindCountRequired ? 'Conteo ciego: registra las cantidades físicas.' : 'Cuenta el dinero físicamente e indica cualquier novedad.'}</p><CashDenominationCounter value={counts} onChange={v => { setCounts(v); setZeroConfirmed(false); }} disabled={busy} />{zero && <div className={styles.check}><CheckboxCube id={'cash-zeroConfirmed'} size='sm' checked={zeroConfirmed} disabled={busy} onChange={e => setZeroConfirmed(e.target.checked)} label='Confirmo que conté la caja y no hay efectivo físico.' /></div>}<InputHooks title={isRecount ? 'Motivo del reconteo' : 'Observaciones*'} {...{ 'aria-label': isRecount ? 'Motivo del reconteo' : 'Observaciones*' }} name='notes' disabled={busy} value={notes} onChange={e => setNotes(e.target.value)} as='textarea' type='textarea' /><Tooltip portal position='top' text={(zero && !zeroConfirmed) ? 'Confirma que la caja está vacía para continuar.' : (isRecount && !notes.trim()) ? 'Escribe el motivo del reconteo para continuar.' : (isRecount ? 'Guarda el nuevo conteo de cierre.' : 'Guarda el conteo con las denominaciones ingresadas.')}><Button title={isRecount ? 'Confirmar reconteo' : 'Confirmar conteo'} primary type='button' className={styles.primary} disabled={busy || (zero && !zeroConfirmed) || (isRecount && !notes.trim())} onClick={() => {
-            if (isRecount) {
-                const input = { sessionId: session.id, version: session.version, details: counts, reason: notes, confirmedZero: zeroConfirmed };
-                void run('recount', input, key => recount({ variables: { input: { ...input, idempotencyKey: key } } })).then(ok => {
-                    if (ok) {
-                        setAction('');
-                        setZeroConfirmed(false);
-                    }
-                });
-            }
-            else {
-                const input = { sessionId: session.id, phase, version: session.version, details: counts, notes, confirmedZero: zeroConfirmed };
-                void run('count', input, key => submitCount({ variables: { input: { ...input, idempotencyKey: key } } }));
-            }
-        }}>Confirmar {isRecount ? 'reconteo' : 'conteo'}</Button></Tooltip>{isRecount && <Button title='Cancelar reconteo' primary={false} type='button' className={styles.secondary} disabled={busy} onClick={() => requestLeave(() => { setAction(''); setCounts(emptyCashCount()); setNotes(''); })}>Cancelar reconteo</Button>}</div>;
-    };
-    // preventClose/onBeforeClose for these inline flows: block while a mutation runs,
-    // confirm when a count or form is unsaved or a result is still uncertain.
-    const { requestLeave, leaveDialog } = useFinancialLeaveGuard({ busy, dirty: formSignature !== savedSignature || attempt.current !== null });
-    if (ctx.loading && !access) {
-        return <main className={styles.page} aria-busy='true'>Consultando caja…</main>;
+import { useHideBreadcrumbs } from '../../../context/BreadcrumbContext'
+import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard'
+import {
+ doubtHint, type OperationTarget, resolveDoubt 
+} from './cash-doubt'
+import { cashGuide, closeSteps } from './cash-guide'
+import styles from './cash-management.layout.module.css'
+import type { OpeningSource } from './cash-opening-validation'
+import { describeQueryError, isBlindError } from './cash-operation-result'
+import { suggestedRegister } from './cash-register-availability'
+import { CashHeader } from './CashHeader'
+import { CashOpeningWizard } from './CashOpeningWizard'
+import {
+ CashPageSkeleton, PanelSkeleton, RegisterListSkeleton 
+} from './CashSkeleton'
+import { ClosePanel } from './ClosePanel'
+import { CountForm, type CountMode } from './CountForm'
+import { GuideCard, type GuideCardAction } from './GuideCard'
+import { MovementForm } from './MovementForm'
+import { PaymentCatalog } from './PaymentCatalog'
+import { ReconciliationPanel } from './ReconciliationPanel'
+import { type OpenShift, RegisterPicker } from './RegisterPicker'
+import {
+ type RegisterInput, RegisterSettings, type SettingsTarget 
+} from './RegisterSettings'
+import {
+ EMPTY_HISTORY_FILTERS, type HistoryFilters, SessionHistory 
+} from './SessionHistory'
+import { ShiftActions, ShiftSummary } from './ShiftPanel'
+import { type CashRun, useCashOperations } from './useCashOperations'
+import { useKeptAnswer } from './useKeptAnswer'
+import { usePanelFocus } from './usePanelFocus'
+
+type Tab = 'operation' | 'registers' | 'history' | 'methods'
+type Panel = 'open' | 'move' | 'count' | 'recount' | null
+const TABS: ReadonlyArray<{ value: Tab, label: string, icon: string }> = [
+  { value: 'operation', label: 'Caja actual', icon: 'IconCashRegister' },
+  { value: 'registers', label: 'Configuración', icon: 'IconConfig' },
+  { value: 'history', label: 'Historial y conciliación', icon: 'IconHistory' },
+  { value: 'methods', label: 'Medios de pago', icon: 'IconWallet' }
+]
+/** Filas por página que devuelve el servidor en turnos y movimientos. */
+const SERVER_PAGE = 100
+const EMPTY_OPENING = { source: 'TREASURY' as OpeningSource, reference: '', notes: '', methodIds: [] as string[] }
+
+export default function CashManagementPage() {
+  const [store] = useStore()
+  // El encabezado de la página ya trae la ruta: el global repetiría el título.
+  useHideBreadcrumbs()
+  return store?.idStore ? <CashManagementContent key={store.idStore} storeId={store.idStore} /> : <CashPageSkeleton />
+}
+
+function CashManagementContent({ storeId }: { storeId: string }) {
+  const searchParams = useSearchParams()
+  const linkedSessionId = searchParams?.get('sessionId')
+  const linkedTab = searchParams?.get('tab')
+
+  const ctx = useCashContext(), response = ctx.data?.cashManagementContext
+  const access = response?.storeId === storeId ? response : undefined
+  const enabled = access?.enabled === true && access.canRead
+  const canAudit = enabled && access?.canAudit === true
+
+  const [tab, setTab] = useState<Tab>('operation')
+  const [registerId, setRegisterId] = useState('')
+  const [openPanel, setPanel] = useState<Panel>(null)
+  const [picking, setPicking] = useState(false)
+  const [target, setTarget] = useState<SettingsTarget>(null)
+  const [historyId, setHistoryId] = useState('')
+  const [filters, setFilters] = useState<HistoryFilters>(EMPTY_HISTORY_FILTERS)
+  /** Cursores de las páginas anteriores del historial: el último es el de la página visible. */
+  const [cursors, setCursors] = useState<string[]>([])
+  /** La página de movimientos pertenece a un turno: el siguiente empieza de nuevo por la primera. */
+  const [movementPage, setMovementPage] = useState({ reportId: '', after: 0 })
+  const [reversingId, setReversingId] = useState('')
+  const [closedId, setClosedId] = useState('')
+  const [counts, setCounts] = useState(emptyCashCount)
+  const [opening, setOpening] = useState(EMPTY_OPENING)
+  const [panelDirty, setPanelDirty] = useState(false)
+  const [live, setLive] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const registers = useCashRegisters(enabled)
+  const registersData = useKeptAnswer(registers.data?.getCashRegisters ? registers.data : undefined, storeId, Boolean(registers.error))
+  const allRegisters = useMemo(() => registersData?.getCashRegisters ?? [], [registersData])
+  const activeRegisters = useMemo(() => allRegisters.filter(register => register.active), [allRegisters])
+  const history = useCashSessions(canAudit)
+  const cursor = cursors[cursors.length - 1]
+  const older = useCashSessions(canAudit && tab === 'history' && Boolean(cursor), cursor)
+  const selected = activeRegisters.find(register => register.id === registerId)
+  const sessionQuery = useCurrentCashSession(registerId, enabled)
+  const sessionData = useKeptAnswer(sessionQuery.data, `${storeId}|${registerId}`, Boolean(sessionQuery.error))
+  const current = sessionData?.getCurrentCashSession
+  const session = selected && current?.registerId === registerId ? current : null
+  /** Si el turno ya existe, el asistente de apertura no tiene nada que hacer. */
+  const panel = openPanel === 'open' && session ? null : openPanel
+  const previousFloat = usePreviousCashFloat(registerId, enabled && selected?.availability === 'AVAILABLE' && !session)
+  const float = previousFloat.data?.getPreviousCashFloat
+  const needsMethods = tab === 'methods' || panel === 'open'
+  const methods = useFinancialPaymentMethods(enabled && needsMethods, false)
+
+  const own = Boolean(session && session.openedBy === access?.actorId)
+  const reportId = tab === 'history' ? historyId : tab === 'operation' ? session?.id ?? '' : ''
+  const after = movementPage.reportId === reportId ? movementPage.after : 0
+  const setAfter = (next: number) => setMovementPage({ reportId, after: next })
+  /** El turno consultado puede ser de una caja distinta de la elegida: se busca también en el historial. */
+  const reportSession = session?.id === reportId ? session : [...(older.data?.getCashSessions ?? []), ...(history.data?.getCashSessions ?? [])].find(row => row.id === reportId)
+  /** Turno propio con arqueo ciego y sin contar: ni se consulta (el servidor también lo rechaza). */
+  const blind = Boolean(reportSession && reportSession.status !== 'CLOSED' && reportSession.openedBy === access?.actorId && reportSession.blindCountRequired && !reportSession.closingCountId)
+  const auditAllowed = canAudit && reportId !== '' && !blind
+  const report = useCashReconciliation(reportId, auditAllowed)
+  const movements = useCashMovements(reportId, auditAllowed, after)
+  const unlinked = useCashUnlinkedSales(reportId, auditAllowed)
+  const reportData = report.data?.getCashSessionReconciliation?.session.id === reportId ? report.data.getCashSessionReconciliation : undefined
+
+  // Al pasar de página se conservan las filas anteriores del mismo turno: la lista no se vacía mientras carga.
+  const movementRows = (movements.data ?? (movements.loading ? movements.previousData : undefined))?.getCashMovements.filter(row => row.sessionId === reportId) ?? []
+
+  /** Hubo un aviso de cambio mientras se guardaba: puede ser ajeno y posterior a la consulta de la operación. */
+  const missedSignal = useRef(false)
+  const shiftQueries = () => [
+    registers.refetch(),
+    ...(registerId ? [sessionQuery.refetch()] : []),
+    ...(canAudit ? [history.refetch()] : []),
+    ...(canAudit && tab === 'history' && cursor ? [older.refetch()] : [])
+  ]
+  const refresh = () => {
+    missedSignal.current = false
+    return Promise.allSettled([
+      ...shiftQueries(),
+      ...(auditAllowed ? [report.refetch(), movements.refetch(), unlinked.refetch()] : []),
+      ...(needsMethods ? [methods.refetch()] : []),
+      ...(selected?.availability === 'AVAILABLE' && !session ? [previousFloat.refetch()] : [])
+    ])
+  }
+  const ops = useCashOperations({ refresh })
+  const { busy, run } = ops
+
+  useCashRealtime(storeId, enabled, event => {
+    if (event.actorId !== access?.actorId) {return}
+    if (event.kind === 'READY') {setLive(true)}
+    const relevant = event.kind === 'READY' || event.topics.includes('SESSION') || event.topics.includes('CATALOG')
+    // Mientras se guarda no se consulta a la vez: queda anotado y se consulta una vez al terminar.
+    if (ops.isRunning()) {
+      if (relevant) {missedSignal.current = true}
+      return
     }
-    if (ctx.error || !enabled) {
-        return <main className={styles.page}><h1>Gestión de cajas</h1><p>{ctx.error?.message ?? (response && response.storeId !== storeId ? 'El comercio de la sesión no coincide con el seleccionado.' : 'Módulo no habilitado o sin permisos.')}</p><Button title='Actualizar' type='button' className={styles.secondary} onClick={() => void ctx.refetch()}>Actualizar</Button></main>;
+    if (relevant) {void Promise.allSettled(shiftQueries())}
+    if (event.topics.includes('CATALOG') && needsMethods) {void methods.refetch().catch(() => undefined)}
+  }, () => setLive(false))
+  useEffect(() => { if (!busy && missedSignal.current) {void refresh()} })
+
+  const [saveRegister] = useSaveCashRegister(), [open] = useOpenCashSession(), [record] = useRecordCashMovement(), [payout] = useRecordDeliveryCashPayout(), [reverse] = useReverseCashMovement()
+  const [begin] = useBeginCashClose(), [submitCount] = useCashCount(), [recount] = useRecountCashClose(), [approve] = useApproveCashClose(), [close] = useCloseCashSession(), [setKind] = useSetPaymentFinancialKind()
+
+  useEffect(() => {
+    if (access?.canManage && (linkedTab === 'methods' || linkedTab === 'registers')) {setTab(linkedTab)}
+    if (access?.canAudit && linkedTab === 'history') {
+      setTab('history')
+      setHistoryId(linkedSessionId ?? '')
     }
-    const visibleTabs: Array<[Tab, string]> = ([
-        ['operation', 'Caja actual'], ['registers', 'Configuración'],
-        ['history', 'Historial y conciliación'], ['methods', 'Medios de pago']
-    ] as Array<[Tab, string]>).filter(([key]) => key !== 'history' || access.canAudit)
-        .filter(([key]) => (key !== 'registers' && key !== 'methods') || access.canManage);
-    return <main className={styles.page}>
-        {leaveDialog}
-        <header className={styles.heading}>
-            <div className={styles.headingCopy}>
-                <Text as='h1' font='bold' className={styles.title}>Gestión de cajas</Text>
-                <Text as='p' color='gray-dark'>
-                    Control de efectivo, arqueos y turnos de operación.
-                </Text>
-                <small className={styles.connection} data-live={live} role='status'>{!live ? 'Sin conexión en tiempo real' : registers.error || sessionQuery.error ? 'Conexión activa · datos pendientes de actualizar' : 'Sincronización en tiempo real activa'}</small>
-            </div>
-            <div className={styles.headingActions}>
-                <Button title='Actualizar cajas' primary={false} type='button' className={styles.secondary} disabled={busy}
-                    onClick={() => { void Promise.allSettled([registers.refetch(), methods.refetch(), ...(registerId ? [sessionQuery.refetch()] : []), ...(access.canAudit ? [history.refetch()] : []), ...(selected?.availability === 'AVAILABLE' && !s ? [previousFloat.refetch()] : [])]); }}>
-                    Actualizar cajas
-                </Button>
-                <Link className={styles.reconciliationLink} href='/orders/reconciliation'>
-                    Conciliación de ventas <Icon icon='IconArrowUpRight' size={20} />
-                </Link>
-            </div>
-        </header>
-        <div className={styles.tabs}>
-            <Stepper mode='line' active={Math.max(0, visibleTabs.findIndex(([key]) => key === tab))}
-                steps={visibleTabs.map(([, label]) => label)} ariaLabel='Administración financiera'
-                onClick={index => {
-                    const key = visibleTabs[index]?.[0];
-                    if (key === tab) { setAfter(0); } else if (key) { requestLeave(() => { setTab(key); setAfter(0); }); }
-                }} />
+  }, [access?.canManage, access?.canAudit, linkedTab, linkedSessionId])
+
+  const openingDirty = panel === 'open' && (countCashMinor(counts) !== '0' || opening.reference.trim() !== '' || opening.notes.trim() !== '')
+  // Bloquea la salida mientras se guarda y pide confirmar si hay datos sin guardar o un resultado incierto.
+  const { requestLeave, leaveDialog } = useFinancialLeaveGuard({ busy, dirty: panelDirty || openingDirty || ops.uncertain !== null })
+  const focus = usePanelFocus<HTMLDivElement>(`${tab}|${panel ?? ''}|${historyId}|${session?.status ?? ''}|${session?.closingCountId ?? ''}|${target ? target.mode === 'edit' ? target.id : 'new' : ''}`)
+
+  const resetPanel = (next: Panel = null) => {
+    setPanel(next)
+    setCounts(emptyCashCount())
+    setOpening(EMPTY_OPENING)
+  }
+  const choose = (id: string) => {
+    ops.clear()
+    resetPanel()
+    setRegisterId(id)
+    setPicking(false)
+    setClosedId('')
+    setAfter(0)
+    setReversingId('')
+  }
+  // Una sola vez al entrar y solo si no hay duda: el turno propio, la única caja libre o la única caja.
+  const autoPicked = useRef(false)
+  useEffect(() => {
+    if (autoPicked.current || !activeRegisters.length) {return}
+    autoPicked.current = true
+    const suggestion = activeRegisters.length === 1 ? activeRegisters[0] : suggestedRegister(activeRegisters)
+    if (suggestion) {setRegisterId(suggestion.id)}
+  }, [activeRegisters])
+
+  // Se perdió la respuesta: solo se libera si el servidor responde por esa misma caja y ese mismo turno.
+  const { doubt, settle } = ops
+  const shiftKnown = sessionQuery.data !== undefined && !sessionQuery.loading && !sessionQuery.error && (!current || current.registerId === registerId)
+  useEffect(() => {
+    if (!doubt || busy) {return}
+    const outcome = resolveDoubt(doubt, { registerId, shiftKnown, session: current ?? null, actorId: access?.actorId ?? null, registers: allRegisters })
+    if (!outcome) {return}
+    settle(outcome.message, outcome.confirmed)
+    if (!outcome.confirmed) {return}
+    if (doubt.operation === 'register') {
+      // Solo si sigue a la vista la ficha que se guardó: otra abierta después puede tener datos sin guardar.
+      const showing = doubt.target.registerId ? target?.mode === 'edit' && target.id === doubt.target.registerId : target?.mode === 'create'
+      if (outcome.registerId && tab === 'registers' && showing) {setTarget({ mode: 'edit', id: outcome.registerId })}
+      return
+    }
+    // Lo escrito ya se guardó: dejarlo en pantalla invitaría a enviarlo otra vez.
+    setPanel(null)
+    setCounts(emptyCashCount())
+    setOpening(EMPTY_OPENING)
+    if (doubt.operation === 'finalize') {setClosedId(doubt.target.sessionId ?? '')}
+  }, [access?.actorId, allRegisters, busy, current, doubt, registerId, settle, shiftKnown, tab, target])
+
+  // Apareció un turno en la caja que se iba a abrir: ese conteo ya no vale y no debe volver cuando el turno se cierre.
+  const staleOpening = openPanel === 'open' && Boolean(session) && !busy && doubt?.operation !== 'open'
+  useEffect(() => {
+    if (!staleOpening) {return}
+    setPanel(null)
+    setCounts(emptyCashCount())
+    setOpening(EMPTY_OPENING)
+  }, [staleOpening])
+
+  // El resultado de guardar y el cambio de vista se ven desde arriba: tras un formulario largo quedarían fuera de pantalla.
+  const feedback = useRef<HTMLDivElement>(null)
+  const view = `${tab}|${panel ?? ''}|${historyId}|${session?.status ?? ''}|${ops.error}|${ops.notice}|${ops.advice}`
+  const shownView = useRef(view)
+  useEffect(() => {
+    if (shownView.current === view) {return}
+    shownView.current = view
+    const element = feedback.current
+    if (element && element.getBoundingClientRect().top < 0) {element.scrollIntoView({ block: 'start' })}
+  }, [view])
+
+  const shifts = useMemo(() => {
+    const map = new Map<string, OpenShift>()
+    for (const row of history.data?.getCashSessions ?? []) {
+      if (row.status !== 'CLOSED') {map.set(row.registerId, row)}
+    }
+    if (session && session.status !== 'CLOSED') {map.set(session.registerId, session)}
+    return map
+  }, [history.data, session])
+
+  if (ctx.loading && !access) {return <CashPageSkeleton />}
+  if (ctx.error || !access || !enabled) {
+    const failed = Boolean(ctx.error)
+    return (
+      <div className={styles.page}>
+        <CashHeader live={null} />
+        <div className={styles.card}>
+          <ContextualEmptyState
+            appearance='plain' layout='stacked' icon={failed ? 'IconWarning' : 'IconLock'} tone={failed ? 'error' : 'neutral'}
+            title={failed ? 'No se pudo consultar la caja' : 'No tienes acceso a las cajas'}
+            description={failed ? describeQueryError(ctx.error) : response && response.storeId !== storeId ? 'El comercio de la sesión no coincide con el seleccionado.' : 'El módulo no está habilitado o tu rol no puede consultarlo.'}
+            actions={[{ id: 'retry', label: 'Volver a consultar', variant: failed ? 'primary' : 'secondary', onClick: () => { void ctx.refetch() } }]}
+          />
         </div>
-        {error && <AlertInfo type='error' message={error} />}{notice && <div className={styles.notice} role='status'>{notice}</div>}
-        {(registers.error || methods.error || sessionQuery.error || history.error || report.error || moves.error || previousFloat.error) && <AlertInfo type='error' message={(registers.error ?? methods.error ?? sessionQuery.error ?? history.error ?? report.error ?? moves.error ?? previousFloat.error)?.message ?? 'No se pudo actualizar la información.'} />}
-        {registers.loading && <p role='status'>Consultando cajas del establecimiento…</p>}
-        {tab === 'registers' && <div className={styles.split}><section className={styles.card}><h2>Cajas físicas</h2><p className={styles.mutedText}>Selecciona una caja para editar su configuración.</p>{registers.data?.getCashRegisters.map(r => <Button key={r.id} type='button' title={`Editar ${r.name}`} primary={false} className={styles.listButton} aria-pressed={editing?.id === r.id} styles={{ color: 'var(--cash-ink)', justifyContent: 'space-between' }} onClick={() => loadRegister(r)}><span>{r.name}<small>{r.code} · {r.active ? 'Activa' : 'Inactiva'}</small></span><strong>{formatCashMinor(r.defaultFloatMinor)}</strong><span aria-hidden='true' className={styles.cashOutline} /></Button>)}<Button title='Nueva caja' primary={false} type='button' className={styles.secondary} onClick={() => loadRegister(null)}>Nueva caja</Button></section><form noValidate className={`${styles.card} ${styles.registerCard}`} onSubmit={e => { e.preventDefault(); if (!busy && form.code.trim() && form.name.trim()) {void submitRegister();} }}><h2>{editing ? 'Editar caja' : 'Crear caja'}</h2>{!form.code.trim() || !form.name.trim() ? <p className={styles.stateHint} role='status'>Paso 1: escribe código y nombre de la caja para poder guardarla.</p> : <p className={styles.stateHint} role='status'>Revisa los montos y pulsa Guardar configuración (o Enter).</p>}{(['code', 'name'] as const).map(k => <InputHooks key={k} name={k} title={({ code: 'Código', name: 'Nombre' })[k]} value={form[k]} disabled={busy} onChange={e => { const value = e.target.value; setForm(current => ({ ...current, [k]: value })); }} {...{ inputMode: 'text', autoComplete: 'off', 'aria-label': ({ code: 'Código', name: 'Nombre' })[k] }} />)}{(['defaultFloat', 'minimumFloat', 'closingTolerance'] as const).map(k => {const help = ({ defaultFloat: 'Monto que se propone dejar en la caja al abrir el turno. Escríbelo con el formato local, por ejemplo 150.000 (la coma separa los decimales).', minimumFloat: 'Base mínima: no se puede abrir el turno con menos de este monto. Déjalo en 0 si no hay mínimo.', closingTolerance: 'Diferencia permitida entre lo contado y lo esperado al cerrar. Toda diferencia requiere justificación; si supera la tolerancia, además aprobación.' })[k];const label = ({ defaultFloat: 'Base sugerida (COP)', minimumFloat: 'Base mínima (COP)', closingTolerance: 'Tolerancia (COP)' })[k];return (<div className={styles.amountField} key={k}><div className={styles.amountControl}><AmountInput key={`${editing?.id ?? 'new'}-${editing?.revision ?? ''}-${k}`} name={k} label={label} aria-label={label} value={form[k]} disabled={busy} prefix={getCurrencySymbol()} allowNegativeValue={false} allowDecimals decimalsLimit={2} decimalScale={2} onValueChange={(value) => setForm(current => ({ ...current, [k]: value === undefined || value === null ? '' : String(value) }))} /><span aria-hidden='true' className={styles.cashOutline} /></div><Tooltip portal position='left' text={help}><button aria-label={`Ayuda: ${label}`} className={styles.tooltipTrigger} type='button'><Icon color='currentColor' icon='IconInfo' size={16} /></button></Tooltip></div>);})}<div className={styles.check}><CheckboxCube id={'cash-form-blindCountRequired'} size='sm' checked={form.blindCountRequired} onChange={e => { const checked = e.target.checked; setForm(current => ({ ...current, blindCountRequired: checked })); }} disabled={busy} label='Arqueo ciego obligatorio' /></div><div className={styles.check}><CheckboxCube id={'cash-form-active'} size='sm' checked={form.active} onChange={e => { const checked = e.target.checked; setForm(current => ({ ...current, active: checked })); }} disabled={busy} label='Caja activa' /></div><Tooltip portal position='top' text={!form.code.trim() || !form.name.trim() ? 'Falta código o nombre de la caja.' : 'Guarda la configuración de esta caja.'}><Button title='Guardar configuración' primary type='submit' className={styles.primary} disabled={busy || !form.code.trim() || !form.name.trim()}>Guardar configuración</Button></Tooltip></form></div>}
-        {tab === 'methods' && <CashPaymentSetup methods={methods.data?.getFinancialPaymentMethods ?? []} selectedIds={[]} onSelectedChange={() => { }} disabled={busy || !access?.canManage} mode='catalog' canClassify={Boolean(access?.canManage)} onClassify={(payId, financialKind) => {
-            const v = { payId, financialKind };
-            void run('method', v, () => setKind({ variables: v }));
-        }} />}
-        {tab === 'operation' && <><section className={styles.card}><h2>Caja física y turno</h2><NewSelect title='Selecciona una caja física' ariaLabel='Selecciona una caja física' name='registerId' value={registerId} autoSelectDefault={false} clearable disabled={busy} placeholder='Selecciona…' options={(registers.data?.getCashRegisters ?? []).filter(r => r.active).map(r => ({ id: r.id, name: `${r.name} · ${r.code} · ${registerAvailabilityLabel(r)}` }))} getOptionValue={option => option.id} getOptionLabel={option => option.name} onValueChange={value => { const id = String(value ?? ''); if (id !== registerId) { requestLeave(() => choose(id)); } }} />{!registerId && !registers.loading && <p className={styles.empty}>Selecciona una caja para consultar o iniciar un turno.</p>}{s && <div className={styles.statusLine}><SessionStatus status={s.status} /><span>Turno {s.businessDate} · {s.id.slice(0, 8)}</span><span>{actorOwn ? 'Tu sesión' : 'Sesión de otro operador'}</span></div>}{otherOperator && <p role='status'>
-              Esta caja física tiene un turno de otro operador.
-              {' '}{otherAvailable ? 'Selecciona una caja libre o tu propio turno.' : 'No hay otra caja activa libre.'}
-              {!otherAvailable && access?.canManage && <> <Button title='Configurar otra caja' primary={false} type='button' className={styles.secondary} disabled={busy}
-                onClick={() => requestLeave(() => { loadRegister(null); setTab('registers'); })}>Configurar otra caja</Button></>}
-            </p>}</section>
-            {selected && canOpenSelected && access && (<CashOpeningWizard key={selected.id} register={selected} counts={counts} onCountsChange={setCounts} methods={methods.data?.getFinancialPaymentMethods ?? []} selectedPaymentIds={selectedPaymentIds} onSelectedPaymentChange={setSelectedPaymentIds} canClassify={Boolean(access.canManage)} onClassify={(payId, financialKind) => {
-                const variables = { payId, financialKind };
-                void run('method', variables, () => setKind({ variables }));
-            }} onManageMethods={() => { setTab('methods'); setError(''); setNotice(''); }} methodsReady={!methods.loading && !methods.error && Boolean(methods.data)} source={effectiveSource} onSourceChange={setSource} previousSessionId={prevFloat?.id ?? (previous || null)} previousRetainedMinor={prevFloat?.retainedMinor ?? null} previousReady={!previousFloat.loading && !previousFloat.error && previousFloat.data !== undefined} forcePrevious={previousRequired} reference={reference} onReferenceChange={setReference} notes={notes} onNotesChange={setNotes} disabled={!access.canOpen || registers.loading || Boolean(registers.error) || sessionQuery.loading || Boolean(sessionQuery.error) || Boolean(methods.error) || Boolean(previousFloat.error)} submitting={busy} serverError={error} onValidationError={openingValidationError} onSubmit={() => run('open', openingInput, requestKey => open({
-                variables: {
-                    input: { ...openingInput, idempotencyKey: requestKey }
-                }
-            }))} />)}
-            {s && s.status === 'OPEN' && actorOwn && <><div className={styles.actions}>{access?.canMove && <Tooltip portal position='top' text='Registra entradas o salidas de efectivo durante el turno, por ejemplo un retiro o un depósito.'><Button title='Entradas y salidas' primary={false} type='button' className={styles.secondary} onClick={() => setAction(action === 'move' ? '' : 'move')}>Entradas y salidas</Button></Tooltip>}{access?.canClose && <><Tooltip portal position='top' text='Cuenta el efectivo a mitad del turno. No cierra la caja.'><Button title='Arqueo intermedio' primary={false} type='button' className={styles.secondary} onClick={() => { setCounts(emptyCashCount()); setZeroConfirmed(false); setSelfConfirmed(false); setAction('count'); }}>Arqueo intermedio</Button></Tooltip><Tooltip portal position='top' text={'Empieza el arqueo final del turno. Después cuentas el efectivo y confirmas el cierre.'}><Button title='Iniciar cierre' primary type='button' className={styles.primary} disabled={busy} onClick={() => {
-                if (!window.confirm('El cierre bloqueará nuevos cobros en esta caja. ¿Continuar?')) {
-                    return;
-                }
-                setCounts(emptyCashCount());
-                setZeroConfirmed(false);
-                setSelfConfirmed(false);
-                const v = { sessionId: s.id, version: s.version };
-                void run('begin', v, () => begin({ variables: v }));
-            }}>Iniciar cierre</Button></Tooltip></>}</div>{action === 'move' && <section className={styles.card}><h2>Registrar movimiento real</h2><NewSelect title='Tipo de movimiento' name='movementType' value={movementType} autoSelectDefault={false} clearable={false} disabled={busy} options={Object.entries(moveName).filter(([k]) => ['MANUAL_IN', 'MANUAL_OUT', 'EXPENSE', 'SUPPLIER_PAYMENT', 'TIP_PAYOUT', 'CASH_DROP', 'DELIVERY_PAYOUT'].includes(k)).map(([id, name]) => ({ id, name }))} getOptionValue={option => option.id} getOptionLabel={option => option.name} onValueChange={value => { if (value != null) {setMovementType(String(value));} }} />{movementType === 'DELIVERY_PAYOUT' && <><InputHooks title='Referencia de venta' {...{ 'aria-label': 'Referencia de venta' }} name='deliveryReference' disabled={busy} value={deliveryReference} onChange={e => setDeliveryReference(e.target.value)} /><div className={styles.check}><CheckboxCube id={'cash-payoutConfirmed'} size='sm' checked={payoutConfirmed} onChange={e => setPayoutConfirmed(e.target.checked)} disabled={busy} label='Confirmo que entregué el efectivo al proveedor.' /></div></>}{movementType === 'TIP_PAYOUT' && <p className={styles.mutedText}>Entrega a los trabajadores propinas ya cobradas. Sale de caja y reduce Propinas por pagar (2380); no es un gasto. No puede superar las propinas pendientes de pago. Indica en soporte la planilla o los trabajadores.</p>}{movementType === 'SUPPLIER_PAYMENT' && <NewSelect title='Clasificación contable' name='supplierClass' value={supplierClass} autoSelectDefault={false} clearable disabled={busy} placeholder='Selecciona…' options={Object.entries(supplierPaymentClass).map(([id, name]) => ({ id, name }))} getOptionValue={option => option.id} getOptionLabel={option => option.name} onValueChange={value => setSupplierClass(String(value ?? ''))} />}<AmountInput key={`amount-${registerId}-${action}`} name='amount' label='Importe COP' aria-label='Importe COP' value={amount} disabled={busy} prefix={getCurrencySymbol()} allowNegativeValue={false} allowDecimals decimalsLimit={2} decimalScale={2} onValueChange={(value) => setAmount(value === undefined || value === null ? '' : String(value))} /><InputHooks title='Motivo' {...{ 'aria-label': 'Motivo' }} name='notes' disabled={busy} value={notes} onChange={e => setNotes(e.target.value)} as='textarea' type='textarea' /><InputHooks title='Destino / soporte' {...{ 'aria-label': 'Destino / soporte' }} name='reference' disabled={busy} value={reference} onChange={e => setReference(e.target.value)} /><Tooltip portal position='top' text={'Guarda el movimiento en el turno. Revisa tipo, importe y motivo antes de registrarlo.'}><Button title='Registrar movimiento' primary type='button' className={styles.primary} disabled={busy} onClick={() => {
-                if (movementType === 'DELIVERY_PAYOUT') {
-                    const v = { sessionId: s.id, saleReference: deliveryReference, amount, reason: notes, reference, confirmed: payoutConfirmed };
-                    void run('payout', v, id => payout({ variables: { input: { ...v, idempotencyKey: id } } }));
-                }
-                else {
-                    // R7.02: sin módulo de compras, el pago a proveedor exige clasificación (gasto o anticipo).
-                    if (movementType === 'SUPPLIER_PAYMENT' && !supplierClass) { setError('Clasifica el pago a proveedor como gasto o anticipo.'); return; }
-                    const v = { sessionId: s.id, type: movementType, amount, reason: notes, reference, ...(movementType === 'SUPPLIER_PAYMENT' ? { accountingConcept: supplierClass } : {}) };
-                    void run('movement', v, id => record({ variables: { input: { ...v, idempotencyKey: id } } }));
-                }
-            }}>Registrar movimiento</Button></Tooltip></section>}{action === 'count' && countForm('INTERMEDIATE', s)}</>}
-            {s?.status === 'CLOSING' && !s.closingCountId && actorOwn && access?.canClose && countForm('CLOSING', s)}
-            {s?.closingCountId && s.status !== 'CLOSED' && action === 'recount' && actorOwn && countForm('CLOSING', s, true)}
-            {s?.closingCountId && s.status !== 'CLOSED' && action !== 'recount' && <section className={styles.card}><h2>Verificación y cierre</h2>{actorOwn && access?.canClose && !s.approvedBy && <Tooltip portal position='top' text={'Vuelve al conteo para corregir el efectivo. El arqueo anterior se conserva.'}><Button title='Volver a contar efectivo' primary={false} type='button' className={styles.secondary} disabled={busy} onClick={() => { setCounts(emptyCashCount()); setZeroConfirmed(false); setNotes(''); setAction('recount'); }}>Volver a contar efectivo</Button></Tooltip>}<CashVarianceSummary expected={s.expectedAtCountMinor} counted={s.countAtCloseMinor} variance={s.varianceMinor} />{s.status === 'PENDING_APPROVAL' ? <><p>{actorOwn && access?.isSuperAdmin ? 'Como dueño puedes aprobar tu propio arqueo: justifica la diferencia.' : actorOwn && access?.allowSelfApproval ? 'Modo local de operador único: aprueba únicamente una diferencia real y documentada.' : 'La diferencia supera la tolerancia. Requiere un supervisor distinto del operador.'}</p>{access?.canApprove && (!actorOwn || access.allowSelfApproval || access.isSuperAdmin) && <>{actorOwn && !access.isSuperAdmin && <div className={styles.check}><CheckboxCube id={'cash-selfConfirmed'} size='sm' checked={selfConfirmed} onChange={e => setSelfConfirmed(e.target.checked)} disabled={busy} label='Confirmo que apruebo mi propio arqueo en modo local de operador único.' /></div>}<InputHooks title='Justificación' {...{ 'aria-label': 'Justificación' }} name='notes' disabled={busy} value={notes} onChange={e => setNotes(e.target.value)} as='textarea' type='textarea' /><Tooltip portal position='top' text={!notes.trim() ? 'Escribe la justificación de la diferencia para poder aprobarla.' : (actorOwn && !access.isSuperAdmin && !selfConfirmed) ? 'Confirma que apruebas una diferencia de tu propio turno.' : 'Aprueba la diferencia del arqueo para poder cerrar.'}><Button title='Aprobar diferencia' primary type='button' className={styles.primary} disabled={busy || !notes.trim() || (actorOwn && !access.isSuperAdmin && !selfConfirmed)} onClick={() => { const v = { sessionId: s.id, version: s.version, reason: notes, confirmSelfApproval: actorOwn && selfConfirmed }; void run('approve', v, () => approve({ variables: { input: v } })); }}>Aprobar diferencia</Button></Tooltip></>}</> : actorOwn && access?.canClose && <><AmountInput key={`retain-${registerId}-${s?.closingCountId ?? ''}`} name='retain' label='Base retenida (COP)' aria-label='Base retenida (COP)' value={retain} disabled={busy} prefix={getCurrencySymbol()} allowNegativeValue={false} allowDecimals decimalsLimit={2} decimalScale={2} onValueChange={(value) => setRetain(value === undefined || value === null ? '' : String(value))} /><p>Excedente físico a trasladar: <strong>{distribution ? formatCashMinor(distribution.transfer) : 'Base inválida'}</strong></p><InputHooks title='Destino de excedente' {...{ 'aria-label': 'Destino de excedente' }} name='destination' disabled={busy} value={destination} onChange={e => setDestination(e.target.value)} /><InputHooks title='Justificación' {...{ 'aria-label': 'Justificación' }} name='notes' disabled={busy} value={notes} onChange={e => setNotes(e.target.value)} as='textarea' type='textarea' /><div className={styles.check}><CheckboxCube id={'cash-transferConfirmed'} size='sm' checked={transferConfirmed} onChange={e => setTransferConfirmed(e.target.checked)} disabled={busy} label='Confirmo el traslado físico del excedente (si existe).' /></div><Tooltip portal position='top' text={!distribution ? 'Revisa la base retenida: el valor no es válido.' : (distribution.transfer !== '0' && !destination.trim()) ? 'Indica el destino del excedente para cerrar.' : (distribution.transfer !== '0' && !transferConfirmed) ? 'Confirma el traslado del excedente para cerrar.' : (s.varianceMinor !== '0' && !notes.trim() && !s.reason) ? 'La diferencia requiere justificación antes de cerrar.' : 'Cierra el turno con los montos confirmados.'}><Button title='Cerrar caja definitivamente' primary type='button' className={styles.primary} disabled={busy || !distribution || (distribution.transfer !== '0' && (!destination.trim() || !transferConfirmed)) || (s.varianceMinor !== '0' && !notes.trim() && !s.reason)} onClick={() => { const v = { sessionId: s.id, version: s.version, retained: retain, destination, reason: notes, confirmedTransfer: transferConfirmed }; void run('finalize', v, id => close({ variables: { input: { ...v, idempotencyKey: id } } })); }}>Cerrar caja definitivamente</Button></Tooltip></>}</section>}
-        </>}
-        {tab === 'history' && <section className={styles.card}><h2>Sesiones registradas</h2><p className={styles.mutedText}>Selecciona un turno para consultar su conciliación.</p>{!history.loading && !history.error && history.data?.getCashSessions.length === 0 && <p className={styles.empty}>No hay sesiones registradas.</p>}<div className={styles.history}>{history.data?.getCashSessions.map(row => <Button type='button' title={`Consultar turno ${row.businessDate} · ${row.id}`} primary={false} className={styles.listButton} key={row.id} aria-pressed={historyId === row.id} styles={{ color: 'var(--cash-ink)', justifyContent: 'space-between' }} onClick={() => { setHistoryId(row.id); setAfter(0); }}><span>{row.businessDate} <SessionStatus status={row.status} /><small>{row.id}</small></span><strong>{formatCashMinor(row.countAtCloseMinor)}</strong></Button>)}</div></section>}
-        {access?.canAudit && accountable && pending && <section className={styles.card}><h2>Conciliación del turno</h2><div className={styles.metrics}><div><small>Saldo esperado reconstruido</small><strong>{formatCashMinor(pending.reconstructedMinor)}</strong></div><div><small>Diferencia de proyección</small><strong>{formatCashMinor(pending.projectionDriftMinor)}</strong></div><div><small>Base inicial</small><strong>{formatCashMinor(accountable.openingMinor)}</strong></div></div>{accountable.closingCountId && <CashVarianceSummary expected={accountable.expectedAtCountMinor} counted={accountable.countAtCloseMinor} variance={accountable.varianceMinor} />}<p>{pending.issues.length ? pending.issues.join(' · ') : 'Proyección y secuencia verificadas.'}</p>{pending.physicalRetainedMinor != null && <p>Efectivo retenido real: {formatCashMinor(pending.physicalRetainedMinor)}. El saldo reconstruido es teórico; no sustituye el efectivo contado.</p>}<h3 className={styles.subheading}>Historial de arqueos</h3>{pending.countsHistory?.map(c => <div key={c.id} className={styles.method}><span>{c.phase} · intento {c.attemptNumber} · {c.superseded ? 'Sustituido por reconteo' : c.selected ? 'Seleccionado' : 'Histórico'}<small>{c.notes}</small></span><strong>{formatCashMinor(c.countedMinor)}</strong></div>)}<h3 className={styles.subheading}>Ventas sin evidencia de pago en el intervalo del turno</h3>{unlinked.loading && !unlinked.data ? <p>Consultando evidencia…</p> : unlinked.error ? <p role='alert'>{unlinked.error.message}</p> : unlinked.data?.getCashUnlinkedSales?.sessionId === reportId && <><p>{unlinked.data.getCashUnlinkedSales.count} candidatas · {formatCashMinor(unlinked.data.getCashUnlinkedSales.knownPayableMinor)} de importe conocido. La fecha no prueba pertenencia a esta caja ni recepción de dinero.</p>{unlinked.data.getCashUnlinkedSales.candidates.map(row => <div className={styles.method} key={row.saleId}><a href={`/orders/${encodeURIComponent(row.reference)}`}>{row.reference} · {row.paymentName ?? 'Sin medio'}</a><strong>{formatCashMinor(row.payableMinor)}</strong></div>)}</>}<h3 className={styles.subheading}>Cobros registrados por medio</h3><p>{pending.confirmedPayments} pagos confirmados por operador · Registro en caja: {pending.paymentPostingVerification}</p>{pending.byPayment.map(p => <div className={styles.method} key={p.kind}><span>{kindName[p.kind]} · {p.count}</span><strong>{formatCashMinor(p.settledMinor)}</strong></div>)}{pending.roundingMinor != null && pending.roundingMinor !== '0' && <div className={styles.method}><span>Redondeo de efectivo neto (cuenta 5395)<small>Absorbido al cobrar (negativo) menos lo revertido en devoluciones del turno. Las ventas quedan por su total.</small></span><strong>{formatCashMinor(pending.roundingMinor)}</strong></div>}<h3 className={styles.subheading}>Movimientos por naturaleza</h3>{pending.byType.map(r => <div className={styles.method} key={r.type}><span>{moveName[r.type] ?? r.type}</span><strong>{formatCashMinor(r.amountMinor)}</strong></div>)}<h3 className={styles.subheading}>Últimos movimientos (página de 100)</h3><div className={styles.tableWrap} aria-label='Movimientos de caja'>
-            <Table titles={movementColumns} data={movementRows} loading={moves.loading}
-                enableColumnDrag={false} enableColumnResize={false} enableColumnFormatting={false}
-                autoDetectColumnTypes={false}
-                renderBody={(rows: typeof movementRows, titles) => rows.map((m, index) => (
-                    <Section key={m.id} columnWidth={titles} className={styles.movementRow} padding='12px 8px'><TableCell row={index} col={0}>{m.sequence}</TableCell><TableCell row={index} col={1}>{moveName[m.type] ?? m.type}{m.accountingConcept && <small>{supplierPaymentClass[m.accountingConcept] ?? m.accountingConcept}</small>}<small>{m.reason}</small></TableCell><TableCell row={index} col={2} className={styles.amountCell}>{m.direction === 'OUT' ? '− ' : ''}{formatCashMinor(m.amountMinor)}</TableCell><TableCell row={index} col={3}>{m.reference ?? '—'}</TableCell><TableCell row={index} col={4}>{canReverseMovement(m) && access.canMove && (tab === 'operation' ? s?.status === 'OPEN' && actorOwn : access.canManage) && <Button title='Revertir' primary={false} type='button' className={styles.secondary} disabled={busy} onClick={() => setReversingId(m.id)}>Revertir</Button>}{documentPlaceOf(m) && <small>{documentPlaceOf(m)}</small>}</TableCell></Section>
-                ))} />
-            {reversing && <ReverseMovementPanel key={reversing.id} movement={reversing} movementLabel={moveName[reversing.type] ?? reversing.type} busy={busy} onCancel={() => setReversingId('')} onConfirm={input => {
-                void run('reverse', input, id => reverse({ variables: { input: { ...input, idempotencyKey: id } } })).then(done => { if (done) { setReversingId(''); } });
-            }} />}
-            {!moves.loading && !moves.error && movementRows.length === 0 && <p className={styles.empty}>No hay movimientos en esta página.</p>}
-        </div><div className={styles.actions}><Button title='Primera página' primary={false} type='button' className={styles.secondary} onClick={() => setAfter(0)}>Primera página</Button><Button title='Siguiente' primary={false} type='button' className={styles.secondary} disabled={(moves.data?.getCashMovements.length ?? 0) < 100} onClick={() => setAfter(moves.data?.getCashMovements.slice(-1)[0]?.sequence ?? after)}>Siguiente</Button></div></section>}
-    </main>;
+      </div>
+    )
+  }
+
+  const tabs = TABS.filter(({ value }) => value === 'operation' || (value === 'history' ? access.canAudit : access.canManage))
+  const guide = cashGuide({ access, registers: allRegisters, selected, session, shiftFailed: Boolean(sessionQuery.error) })
+  const goTo = (next: Tab) => {
+    setTab(next)
+    setAfter(0)
+    setReversingId('')
+    setHistoryId('')
+    resetPanel()
+    ops.clear()
+  }
+  const openingAway = tab === 'methods' && panel === 'open'
+  const backToOpening = () => { ops.clear(); focus.request(); setTab('operation') }
+  const onRefresh = () => { setRefreshing(true); void refresh().finally(() => setRefreshing(false)) }
+  const queryError = registers.error ?? sessionQuery.error ?? history.error ?? older.error ?? methods.error ?? previousFloat.error ?? (auditAllowed ? report.error : undefined)
+
+  const shiftTarget: OperationTarget = { registerId, sessionId: session?.id, version: session?.version, closingCountId: session?.closingCountId }
+  /** Como `run`, sobre el turno visible y llevando el foco al panel que resulte. */
+  const act: CashRun = async (operation, variables, request, options) => {
+    focus.request()
+    const ok = await run(operation, variables, request, { target: shiftTarget, ...options })
+    // Un reverso no abre otro panel: la petición quedaría viva y movería el foco con el próximo cambio ajeno.
+    if (!ok || operation === 'reverse') {focus.cancel()}
+    return ok
+  }
+  const showPanel = (next: Panel = null) => { focus.request(true); resetPanel(next) }
+  const closePanel = () => requestLeave(() => { ops.clear(); showPanel() })
+
+  const save = async (input: RegisterInput): Promise<CashRegister | null> => {
+    const out: { saved: CashRegister | null } = { saved: null }
+    const creating = !input.id
+    const ok = await run('register', { ...input }, async () => {
+      const result = await saveRegister({ variables: { input } })
+      out.saved = (result.data as { saveCashRegister?: CashRegister } | null | undefined)?.saveCashRegister ?? null
+      return result
+    }, { success: creating ? `«${input.name.trim()}» ya está lista.` : `Se guardó la configuración de «${input.name.trim()}».`, target: { registerId: input.id, revision: input.expectedRevision, form: input } })
+    if (!ok || !out.saved) {return null}
+    if (creating) {
+      const { id, active } = out.saved
+      // Siguiente acción válida: abrir el primer turno. Si no se puede, queda su ficha.
+      if (active && access.canOpen) {
+        focus.request()
+        choose(id)
+        setTab('operation')
+        setTarget(null)
+        setPanel('open')
+        ops.setNotice(`Caja «${out.saved.name}» creada. Abre su primer turno.`)
+      } else {setTarget({ mode: 'edit', id })}
+    }
+    return out.saved
+  }
+
+  const previousRequired = Boolean(float && BigInt(float.retainedMinor) > BigInt(0))
+  const source: OpeningSource = previousRequired ? 'PREVIOUS_SESSION' : opening.source
+  const openingInput = {
+    registerId,
+    selectedPaymentMethodIds: opening.methodIds,
+    details: counts,
+    source,
+    previousSessionId: source === 'PREVIOUS_SESSION' ? float?.id ?? null : null,
+    reference: opening.reference.trim() || null,
+    notes: opening.notes.trim() || null
+  }
+  const submitOpening = async () => {
+    const ok = await act('open', openingInput, key => open({ variables: { input: { ...openingInput, idempotencyKey: key } } }), {
+      success: 'La caja se abrió y los medios de pago quedaron guardados para este turno.'
+    })
+    if (ok) {showPanel()}
+  }
+
+  /** Recién cerrado: la guía lo dice y ofrece consultar el cierre o empezar otro turno. */
+  const justClosed = closedId !== '' && !session && guide.stage === 'READY_TO_OPEN'
+  const shownGuide = justClosed
+    ? { ...guide, icon: 'IconSuccess', title: 'Turno cerrado', description: 'El conteo, la base y el traslado quedaron en el historial. Puedes abrir otro turno cuando lo necesites.' }
+    : guide
+  const guideActions: GuideCardAction[] = [
+    ...(justClosed && access.canAudit ? [{ id: 'review', label: 'Ver el cierre', onClick: () => { focus.request(); goTo('history'); setHistoryId(closedId) } }] : []),
+    ...(guide.action === 'CREATE' ? [{ id: 'create', label: 'Crear caja', primary: true, onClick: () => { focus.request(); goTo('registers'); setTarget({ mode: 'create' }) } }] : []),
+    ...(guide.action === 'OPEN' ? [{ id: 'open', label: 'Abrir turno', primary: true, disabled: busy, onClick: () => { ops.clear(); setClosedId(''); showPanel('open') } }] : []),
+    ...(guide.action === 'RETRY' ? [{ id: 'retry', label: guide.stage === 'SHIFT_UNKNOWN' ? 'Reintentar' : 'Actualizar', disabled: refreshing || busy, onClick: onRefresh }] : []),
+    ...(guide.action === 'MANAGE' ? [{ id: 'manage', label: guide.stage === 'ALL_INACTIVE' ? 'Ir a configuración' : 'Configurar otra caja', onClick: () => { focus.request(); goTo('registers'); setTarget(guide.stage === 'ALL_INACTIVE' ? null : { mode: 'create' }) } }] : [])
+  ]
+  const reconciliation = reportData && (
+    <ReconciliationPanel
+      report={reportData}
+      unlinked={{ data: unlinked.data?.getCashUnlinkedSales?.sessionId === reportId ? unlinked.data.getCashUnlinkedSales : undefined, loading: unlinked.loading, error: unlinked.error }}
+      movements={{
+        rows: movementRows, loading: movements.loading, error: movements.error, first: after === 0,
+        last: movementRows.length < SERVER_PAGE,
+        onRetry: () => { void movements.refetch().catch(() => undefined) },
+        onFirst: () => setAfter(0), onNext: () => setAfter(movementRows[movementRows.length - 1]?.sequence ?? after)
+      }}
+      varianceShown={tab === 'operation' && panel !== 'recount'}
+      busy={busy}
+      canReverse={access.canMove && (tab === 'operation' ? session?.status === 'OPEN' && own : access.canManage && (reportData.session.status === 'CLOSED' || (reportData.session.status === 'OPEN' && reportData.session.openedBy === access.actorId)))}
+      reversingId={reversingId}
+      onReversing={setReversingId}
+      onReverse={input => {
+        void act('reverse', input, key => reverse({ variables: { input: { ...input, idempotencyKey: key } } }), { success: 'El movimiento se revirtió. El original queda en el historial.' })
+          .then(done => { if (done) {setReversingId('')} })
+      }}
+    />
+  )
+
+  const countSession = (mode: CountMode) => session && (
+    <CountForm
+      key={`${session.id}-${mode}`} mode={mode} session={session} busy={busy} onDirty={setPanelDirty}
+      onCancel={mode === 'CLOSING' ? undefined : closePanel}
+      onSubmit={async ({ details, notes, confirmedZero }) => {
+        const common = { sessionId: session.id, version: session.version, details, confirmedZero }
+        const ok = mode === 'RECOUNT'
+          ? await act('recount', { ...common, reason: notes }, key => recount({ variables: { input: { ...common, reason: notes, idempotencyKey: key } } }), { success: 'Reconteo guardado. El conteo anterior se conserva.' })
+          : await act('count', { ...common, phase: mode, notes }, key => submitCount({ variables: { input: { ...common, phase: mode, notes, idempotencyKey: key } } }), { success: mode === 'CLOSING' ? 'Conteo guardado. Revisa el resultado.' : 'Arqueo intermedio guardado. El turno sigue abierto.', target: { ...shiftTarget, phase: mode } })
+        if (ok) {showPanel()}
+        return ok
+      }}
+    />
+  )
+
+  const operationPanel = () => {
+    if (!selected || panel === 'open' || !session) {return null}
+    return (
+      <>
+        <ShiftSummary compact={session.status !== 'OPEN' || Boolean(panel)} own={own} register={selected} session={session} />
+        {session.status === 'OPEN' && own && !panel && (
+          <ShiftActions
+            busy={busy} canClose={access.canClose} canMove={access.canMove} registerName={selected.name}
+            onAction={action => { ops.clear(); showPanel(action) }}
+            onBeginClose={() => {
+              const input = { sessionId: session.id, version: session.version }
+              return act('begin', input, () => begin({ variables: input }), { success: 'La caja dejó de recibir cobros. Cuenta el efectivo.' })
+            }}
+          />
+        )}
+        {session.status === 'OPEN' && own && panel === 'move' && (
+          <MovementForm
+            key={session.id} busy={busy} sessionId={session.id} onDirty={setPanelDirty}
+            onCancel={closePanel}
+            onSubmit={async ({ kind, ...input }) => {
+              const ok = kind === 'payout'
+                ? await act('payout', input, key => payout({ variables: { input: { ...input, idempotencyKey: key } } }), { success: 'Pago al domiciliario registrado.' })
+                : await act('movement', input, key => record({ variables: { input: { ...input, idempotencyKey: key } } }), { success: 'Movimiento registrado en el turno.' })
+              if (ok) {showPanel()}
+              return ok
+            }}
+          />
+        )}
+        {session.status === 'OPEN' && own && panel === 'count' && countSession('INTERMEDIATE')}
+        {guide.stage === 'COUNT' && access.canClose && countSession('CLOSING')}
+        {session.closingCountId && panel === 'recount' && own && countSession('RECOUNT')}
+        {session.closingCountId && panel !== 'recount' && (
+          <ClosePanel
+            access={access} busy={busy} register={selected} session={session} onDirty={setPanelDirty}
+            onRecount={() => requestLeave(() => { ops.clear(); showPanel('recount') })}
+            onApprove={input => {
+              const variables = { sessionId: session.id, version: session.version, ...input }
+              return act('approve', variables, () => approve({ variables: { input: variables } }), { success: 'Diferencia aprobada. Ya se puede cerrar el turno.' })
+            }}
+            onFinalize={async input => {
+              const variables = { sessionId: session.id, version: session.version, ...input }
+              const ok = await act('finalize', variables, key => close({ variables: { input: { ...variables, idempotencyKey: key } } }), { success: 'El turno quedó cerrado.' })
+              // El asistente de apertura vuelve a empezar: el conteo anterior ya no vale.
+              if (ok) {setClosedId(session.id); showPanel()}
+              return ok
+            }}
+          />
+        )}
+        {blind && access.canAudit && (
+          <p className={styles.blindNote}><Icon color='currentColor' icon='IconLock' size={16} /> Arqueo ciego activo: el saldo esperado y los movimientos se muestran después del conteo de cierre.</p>
+        )}
+      </>
+    )
+  }
+
+  const single = activeRegisters.length === 1 && Boolean(selected)
+  const operation = (
+    <div className={styles.workspace} data-single={single || activeRegisters.length === 0 || undefined}>
+      {registers.loading && !registersData
+        ? <RegisterListSkeleton />
+        : !single && activeRegisters.length > 0 && (
+          <aside aria-label='Elegir caja' className={styles.pickerColumn} data-collapsed={(selected && !picking) || undefined}>
+            {selected && (
+              <button aria-expanded={picking} className={styles.pickerToggle} disabled={busy} onClick={() => setPicking(value => !value)} type='button'>
+                <span className={styles.registerText}><strong>{selected.name}</strong></span>
+                <span className={styles.pickerHint}>{picking ? 'Ocultar cajas' : 'Cambiar caja'}</span>
+              </button>
+            )}
+            <RegisterPicker actorId={access.actorId} disabled={busy} onSelect={id => requestLeave(() => choose(id))} registers={activeRegisters} selectedId={selected?.id ?? ''} shifts={shifts} />
+          </aside>
+        )}
+      {(registersData || !registers.loading) && (
+        <div className={styles.stage}>
+          {sessionQuery.loading && !sessionData && registerId
+            ? <PanelSkeleton label='Consultando el turno' />
+            : panel !== 'open' && guide.stage !== 'OPEN' && !(registers.error && !registersData) && (
+              <GuideCard actions={guideActions} guide={shownGuide} steps={session && session.status !== 'OPEN' ? closeSteps(session) : []} />
+            )}
+          {selected && !session && panel !== 'open' && guide.stage === 'READY_TO_OPEN' && (
+            <dl className={`${styles.card} ${styles.facts}`}>
+              <div className={styles.fact}><dt>Base mínima para abrir</dt><dd>{selected.minimumFloatMinor === '0' ? 'Sin mínimo' : formatCashMinor(selected.minimumFloatMinor)}</dd></div>
+              <div className={styles.fact}><dt>Base sugerida</dt><dd>{formatCashMinor(selected.defaultFloatMinor)}</dd></div>
+              <div className={styles.fact}><dt>Dejó el turno anterior</dt><dd>{previousFloat.loading && !previousFloat.data ? 'Consultando…' : previousFloat.error ? 'Sin confirmar' : previousRequired ? formatCashMinor(float?.retainedMinor) : 'Nada'}</dd></div>
+              <div className={styles.fact}><dt>Arqueo</dt><dd>{selected.blindCountRequired ? 'Ciego' : 'Con saldo visible'}</dd></div>
+            </dl>
+          )}
+          {selected && panel === 'open' && !session && (selected.availability === 'AVAILABLE'
+            ? (
+              <CashOpeningWizard
+                key={selected.id} register={selected} counts={counts} onCountsChange={setCounts}
+                methods={methods.data?.getFinancialPaymentMethods ?? []} selectedPaymentIds={opening.methodIds}
+                onSelectedPaymentChange={methodIds => setOpening(value => ({ ...value, methodIds }))}
+                canClassify={access.canManage} onManageMethods={() => { ops.clear(); focus.request(); setTab('methods') }}
+                methodsReady={!methods.loading && !methods.error && Boolean(methods.data)}
+                source={source} onSourceChange={next => setOpening(value => ({ ...value, source: next }))}
+                previousSessionId={float?.id ?? null} previousRetainedMinor={float?.retainedMinor ?? null}
+                previousReady={!previousFloat.loading && !previousFloat.error && previousFloat.data !== undefined} forcePrevious={previousRequired}
+                reference={opening.reference} onReferenceChange={reference => setOpening(value => ({ ...value, reference }))}
+                notes={opening.notes} onNotesChange={notes => setOpening(value => ({ ...value, notes }))}
+                disabled={!access.canOpen || Boolean(registers.error || sessionQuery.error || methods.error || previousFloat.error)}
+                submitting={busy}
+                onSubmit={submitOpening} onCancel={closePanel}
+              />
+            )
+            : <GuideCard actions={[...guideActions, { id: 'cancel', label: 'Cancelar apertura', disabled: busy, onClick: closePanel }]} guide={guide} />)}
+          {operationPanel()}
+          {session && !blind && canAudit && (reconciliation ?? (report.loading && <PanelSkeleton label='Consultando la conciliación' />))}
+        </div>
+      )}
+    </div>
+  )
+
+  const page = cursors.length ? older.data?.getCashSessions ?? [] : history.data?.getCashSessions ?? []
+  const historyView = historyId
+    ? (
+      <div className={styles.stage}>
+        <Button type='button' title='Volver a los turnos' className={styles.linkButton} onClick={() => { focus.request(); setHistoryId(''); setAfter(0); setReversingId('') }}><Icon color='currentColor' icon='IconArrowLeft' size={14} /> Volver a los turnos</Button>
+        {reportData && (() => {
+          const register = allRegisters.find(item => item.id === reportData.session.registerId)
+          return register && <ShiftSummary own={reportData.session.openedBy === access.actorId} register={register} session={reportData.session} />
+        })()}
+        {reconciliation ?? (report.loading
+          ? <PanelSkeleton label='Consultando la conciliación' />
+          : (
+            <div className={styles.card}>
+              <ContextualEmptyState
+                appearance='plain' icon='IconLock' title={blind ? 'El saldo está reservado' : 'No se puede mostrar este turno'}
+                description={blind || isBlindError(report.error) ? 'Es tu turno y tiene arqueo ciego: el saldo y los movimientos se ven después del conteo de cierre.' : report.error ? describeQueryError(report.error) : 'Vuelve a los turnos y elígelo de nuevo.'}
+                actions={report.error && !blind && !isBlindError(report.error) ? [{ id: 'retry', label: 'Reintentar', onClick: () => { void report.refetch().catch(() => undefined) } }] : []}
+              />
+            </div>
+          ))}
+      </div>
+    )
+    : (
+      <SessionHistory
+        actorId={access.actorId} failed={Boolean(cursors.length ? older.error : history.error)} filters={filters} loading={cursors.length ? older.loading : history.loading}
+        onFilters={setFilters} onOpen={id => { focus.request(); setHistoryId(id); setAfter(0) }} registers={allRegisters} sessions={page}
+        page={{
+          index: cursors.length, hasNext: page.length === SERVER_PAGE,
+          onNext: () => { const last = page[page.length - 1]; if (last) {setCursors(value => [...value, last.id])} },
+          onPrevious: () => setCursors(value => value.slice(0, -1))
+        }}
+      />
+    )
+
+  return (
+    <div className={styles.page} ref={focus.root}>
+      {leaveDialog}
+      <CashHeader live={live} onRefresh={onRefresh} refreshing={refreshing || busy} stale={Boolean(queryError ?? (auditAllowed ? movements.error : undefined))} />
+      {tabs.length > 1 && (
+        <SegmentedControl<Tab>
+          ariaLabel='Secciones de caja' className={styles.tabs} disabled={busy} options={tabs} value={tab} variant='underline'
+          onChange={next => {
+            if (next === tab) {return}
+            // Se fue a clasificar medios desde la apertura: al volver, sigue donde estaba.
+            if (openingAway && next === 'operation') {backToOpening(); return}
+            requestLeave(() => { goTo(next); setTarget(null) })
+          }}
+        />
+      )}
+      <div className={styles.feedback} ref={feedback}>
+        {ops.uncertain
+          ? (
+            <AlertInfo
+              type='warning' title='Resultado por verificar' message={[ops.error, doubtHint(ops.uncertain, { registerName: allRegisters.find(register => register.id === ops.doubt?.target.registerId)?.name, phase: ops.doubt?.target.phase })].filter((text, index, all) => index === 0 ? text !== '' : !all[0].includes(text)).join(' ')}
+              actions={<Button type='button' title='Ya lo comprobé' className={styles.secondary} disabled={busy} onClick={() => settle('Puedes seguir. Lo que envíes ahora se registrará como una operación nueva.', false)}>Ya lo comprobé</Button>}
+            />
+          )
+          : ops.error && <AlertInfo type='error' message={ops.error} onClose={() => ops.setError('')} />}
+        {ops.advice && <AlertInfo type='info' message={ops.advice} onClose={ops.clear} />}
+        {!ops.error && ops.notice && <div className={styles.notice} role='status'><Icon color='currentColor' icon='IconSuccess' size={18} /> {ops.notice}</div>}
+      </div>
+      {queryError && !historyId && <AlertInfo type='error' message={describeQueryError(queryError)} actions={<Button type='button' title='Reintentar' className={styles.secondary} disabled={refreshing} onClick={onRefresh}>Reintentar</Button>} />}
+      {tab === 'operation' && operation}
+      {tab === 'registers' && (registers.loading && !registersData
+        ? <RegisterListSkeleton />
+        : registersData && <RegisterSettings busy={busy} onDirty={setPanelDirty} onSave={save} onTarget={next => requestLeave(() => { ops.clear(); focus.request(); setTarget(next) })} registers={allRegisters} target={target} />)}
+      {tab === 'history' && historyView}
+      {openingAway && <Button type='button' title='Volver a la apertura' className={styles.linkButton} disabled={busy} onClick={backToOpening}><Icon color='currentColor' icon='IconArrowLeft' size={14} /> Volver a la apertura de {selected?.name}</Button>}
+      {tab === 'methods' && (methods.loading && !methods.data
+        ? <PanelSkeleton label='Consultando los medios de pago' />
+        : methods.data && (
+          <PaymentCatalog
+            disabled={busy || !access.canManage} methods={methods.data.getFinancialPaymentMethods}
+            onClassify={(payId, financialKind) => {
+              const variables = { payId, financialKind }
+              return run('method', variables, () => setKind({ variables }), { success: 'El tipo del medio de pago se actualizó.' })
+            }}
+          />
+        ))}
+    </div>
+  )
 }

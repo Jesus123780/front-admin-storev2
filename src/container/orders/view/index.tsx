@@ -32,6 +32,9 @@ import { Context } from '@/context/Context'
 
 import { useAccess } from '../../../context/AccessContext'
 import { useRefreshOnSales } from '../../../hooks/useRefreshOnSales'
+import {
+  OrderNoticesProvider, SendNoticeModal, UndoNoticeBar, useOrderNotices
+} from '../notifications'
 import { useOrderReceiptPdf } from '../report/useOrderReceiptPdf'
 import type {
   DateRangeValue,
@@ -59,6 +62,7 @@ import {
 } from './components/OrdersStates'
 import { OrdersSummary } from './components/OrdersSummary'
 import { OrdersToolbar } from './components/OrdersToolbar'
+import type { EditorTab } from './components/OrderWorkflowEditor'
 import { type BoardPosition, useBoardMoves } from './hooks/useBoardMoves'
 import { useSaleDetail } from './hooks/useSaleDetail'
 import { useSaleParamSync } from './hooks/useSaleParamSync'
@@ -99,7 +103,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
   const [range, setRange] = useState<DateRangeValue>(() => presetRange('today'))
   const [manualRefreshing, setManualRefreshing] = useState(false)
 
-  const [openManageStatuses, setOpenManageStatuses] = useState(false)
+  const [manageTab, setManageTab] = useState<EditorTab | null>(null)
   const [downloadingCode, setDownloadingCode] = useState<string | null>(null)
 
   const didInitDeepLink = useRef(false)
@@ -200,6 +204,9 @@ export function OrdersView ({ query }: OrdersViewProps) {
   })
   const serverOrders = queriedOrders as OrderRecord[]
 
+  const noticeCodes = useMemo(() => serverOrders.map(order => order.pCodeRef), [serverOrders])
+  const notices = useOrderNotices(noticeCodes)
+
   const [rejectFlow, setRejectFlow] = useState<RejectFlow>(null)
 
   // New sales, refunds and cancellations (from any session) move cards and counters: reload the
@@ -225,6 +232,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
     notify: (title, description, backgroundColor) => sendNotification({ title, description, backgroundColor }),
     onRequiresCancellation: (kind, saleReference) => setRejectFlow({ kind, saleReference }),
     onMoved: code => {
+      notices.trackMove(code)
       // The card re-mounts in its new column: give keyboard focus back to it.
       window.requestAnimationFrame(() => {
         if (document.activeElement && document.activeElement !== document.body) { return }
@@ -442,6 +450,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
   }))
 
   return (
+    <OrderNoticesProvider value={notices}>
     <main className={styles.page}>
       <div className={styles.container}>
         {/* Wide: period line, then the summary (the wrapper adds no box). Phone: one line, summary first and the sync state as a dot. */}
@@ -478,7 +487,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
           totalCount={totalOrders}
           onRefresh={() => { void refresh() }}
           refreshing={refreshing}
-          onManageStatuses={canManageStatuses ? () => setOpenManageStatuses(true) : undefined}
+          onManageStatuses={canManageStatuses ? () => setManageTab('statuses') : undefined}
         />
 
         {initialLoading
@@ -509,7 +518,8 @@ export function OrdersView ({ query }: OrdersViewProps) {
                         downloadingCode={downloadingCode}
                         pageInfo={pageInfo}
                         onPage={setPage}
-                        onManageStatuses={canManageStatuses ? () => setOpenManageStatuses(true) : undefined}
+                        onManageStatuses={canManageStatuses ? () => setManageTab('statuses') : undefined}
+                        onManageNotices={canManageStatuses ? () => setManageTab('notices') : undefined}
                         onColumnSort={canSortColumns ? (id, mode) => { void changeColumnSort(id, mode) } : undefined}
                         savingSortColumnId={savingSortColumnId}
                       />
@@ -556,9 +566,13 @@ export function OrdersView ({ query }: OrdersViewProps) {
       />
 
       <ModalStatusTypes
-        openModalStatusTypes={openManageStatuses}
-        setOpenModalStatusTypes={() => setOpenManageStatuses(false)}
+        openModalStatusTypes={manageTab !== null}
+        setOpenModalStatusTypes={() => setManageTab(null)}
+        initialTab={manageTab ?? undefined}
       />
+      <SendNoticeModal />
+      <UndoNoticeBar />
     </main>
+    </OrderNoticesProvider>
   )
 }

@@ -1,15 +1,17 @@
 import { AwesomeModal, getGlobalStyle } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 
-import { OrderWorkflowEditor } from '../OrderWorkflowEditor'
+import { type EditorTab, OrderWorkflowEditor } from '../OrderWorkflowEditor'
 
 interface IModalStatusTypes {
     openModalStatusTypes: boolean
     setOpenModalStatusTypes: (open: boolean) => void
+    initialTab?: EditorTab
 }
 export const ModalStatusTypes: React.FC<IModalStatusTypes> = ({
     openModalStatusTypes,
-    setOpenModalStatusTypes
+    setOpenModalStatusTypes,
+    initialTab
 }: IModalStatusTypes) => {
     return (
         <div>
@@ -26,7 +28,7 @@ export const ModalStatusTypes: React.FC<IModalStatusTypes> = ({
                 size={MODAL_SIZES.large}
                 zIndex={getGlobalStyle('--z-index-high')}
             >
-                <OrderWorkflowEditor />
+                <OrderWorkflowEditor key={initialTab} initialTab={initialTab} />
             </AwesomeModal>
         </div>
     )

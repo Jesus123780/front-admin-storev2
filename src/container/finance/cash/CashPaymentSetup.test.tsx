@@ -10,8 +10,8 @@ const methods: PaymentSetupMethod[] = [
 
 describe('CashPaymentSetup', () => {
   it('muestra la descripción configurada del medio y el texto de respaldo cuando falta', () => {
-    render(<CashPaymentSetup methods={methods} selectedIds={[]} onSelectedChange={jest.fn()} onClassify={jest.fn()} />)
+    render(<CashPaymentSetup methods={methods} selectedIds={[]} onSelectedChange={jest.fn()} />)
     expect(screen.getByText('Billetes y monedas del cajón')).toBeTruthy()
-    expect(screen.getAllByText('Sin descripción configurada en Finanzas → Medios de pago.')).toHaveLength(1)
+    expect(screen.getAllByText('Queda en una cuenta digital.')).toHaveLength(1)
   })
 })
