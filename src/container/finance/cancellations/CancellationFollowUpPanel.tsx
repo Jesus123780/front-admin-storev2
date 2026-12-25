@@ -31,7 +31,7 @@ export interface CancellationFollowUpPanelProps {
   onConfirmExternal: (input: { refundId: string, externalReference: string | null }) => void
   onWithdraw: (input: { refundId: string, reason: string }) => void
   onVerifyProvider: (input: { providerReference: string, settledAmountMinor: string, settledAt: string }) => void
-  onRegisterCreditNote: (input: { documentReference: string, issuedAt: string }) => void
+  onRegisterCreditNote: (input: { documentReference: string, issuedAt: string }) => void | Promise<void>
   onRecover: (reason: string) => void
 }
 
@@ -114,7 +114,7 @@ export function CancellationFollowUpPanel (props: CancellationFollowUpPanelProps
       {!canApprove && <p className={styles.note}>Un supervisor con permiso de aprobación debe conciliar el abono.</p>}
     </div>}
 
-    {step === 'ISSUE_CREDIT_NOTE' && <CreditNoteStep saleReference={view.saleReference} refundedMinor={refund?.amountMinor ?? null}
+    {step === 'ISSUE_CREDIT_NOTE' && <CreditNoteStep refundId={refund?.id ?? null} saleReference={view.saleReference} refundedMinor={refund?.amountMinor ?? null}
       canApprove={canApprove} locked={locked} onRegister={props.onRegisterCreditNote} />}
 
     {step === 'RECOVER' && <div className={styles.stack}>

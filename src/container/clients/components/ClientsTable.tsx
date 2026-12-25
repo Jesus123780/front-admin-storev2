@@ -15,6 +15,7 @@ import {
 } from 'pkg-components'
 import { memo } from 'react'
 
+import { isGenericClient } from '../../fiscal/partyForm'
 import { clientFullName, clientInitials } from '../format'
 import styles from '../styles.module.css'
 import { ClientRowActions } from './ClientRowActions'
@@ -22,6 +23,7 @@ import { CopyValue } from './CopyValue'
 
 export interface ClientsTablePermissions {
   canEdit: boolean
+  canEditFiscal?: boolean
   canSetStatus: boolean
   canDelete: boolean
 }
@@ -32,6 +34,7 @@ interface ClientsTableProps {
   isPending: (cliId: string) => boolean
   onView: (client: Client) => void
   onEdit: (client: Client) => void
+  onEditFiscal?: (client: Client) => void
   onToggleStatus: (client: Client) => void
   onDelete: (client: Client) => void
 }
@@ -43,7 +46,7 @@ const CLIENT_COLUMNS = [
   { id: 'status', name: 'Estado', key: 'clState', justify: 'flex-start' as const, width: '120px', minWidth: 110, maxWidth: 160 },
   { id: 'createAt', name: 'Registro', key: 'createAt', justify: 'flex-start' as const, width: '170px', minWidth: 160, maxWidth: 240, resizable: true },
   { id: 'note', name: 'Dirección o nota', key: 'ClientAddress', justify: 'flex-start' as const, width: '1fr', minWidth: 160, maxWidth: 360, resizable: true },
-  { id: 'actions', name: 'Acciones', key: '', justify: 'flex-end' as const, width: '170px', minWidth: 160, maxWidth: 200 }
+  { id: 'actions', name: 'Acciones', key: '', justify: 'flex-end' as const, width: '200px', minWidth: 190, maxWidth: 230 }
 ]
 
 const Missing = () => <span className={styles.missing} aria-label='Sin dato'>—</span>
@@ -52,7 +55,7 @@ const Missing = () => <span className={styles.missing} aria-label='Sin dato'>—
  * Tabla de clientes sobre el componente `Table` de pkg-components (mismo patrón del resto del POS).
  * Ningún clic de fila navega; las acciones viven en la última columna.
  */
-const ClientsTableComponent = ({ clients, permissions, isPending, onView, onEdit, onToggleStatus, onDelete }: ClientsTableProps) => {
+const ClientsTableComponent = ({ clients, permissions, isPending, onView, onEdit, onEditFiscal, onToggleStatus, onDelete }: ClientsTableProps) => {
   const { formatDate } = useDateFormatter()
   const { getCustomColors } = useColorByLetters()
 
@@ -146,11 +149,13 @@ const ClientsTableComponent = ({ clients, permissions, isPending, onView, onEdit
                   busy={pending}
                   canDelete={permissions.canDelete}
                   canEdit={permissions.canEdit}
+                  canEditFiscal={permissions.canEditFiscal && !isGenericClient(client)}
                   canSetStatus={permissions.canSetStatus}
                   clientName={name}
                   isActive={isActive}
                   onDelete={() => onDelete(client)}
                   onEdit={() => onEdit(client)}
+                  onEditFiscal={onEditFiscal && (() => onEditFiscal(client))}
                   onToggleStatus={() => onToggleStatus(client)}
                   onView={() => onView(client)}
                 />

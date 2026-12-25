@@ -2,6 +2,7 @@
 
 import React from 'react'
 
+import { SaleFiscalSection } from '@/container/fiscal/SaleFiscalSection'
 import { SaleOrigins } from '@/container/product/origins/SaleOrigins'
 
 import type { Order } from '../types/order'
@@ -121,6 +122,7 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
                 />
                 <OrderNotes orderCode={orderCode} />
                 <OrderPayments paymentMethod={order?.paymentMethod} financials={order?.financials} change={order?.change} cashRounding={order?.cashRounding} reference={order?.pCodeRef} registeredAt={order?.createdAt} />
+                <SaleFiscalSection key={`fiscal-${orderCode}`} client={order?.client ? { ...order.client, idStore: order.idStore } : null} reference={orderCode} />
                 <OrderActions
                   handlePrint={handlePrint}
                   disabled={loading || !orderCode}

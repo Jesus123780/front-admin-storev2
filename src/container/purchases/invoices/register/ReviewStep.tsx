@@ -4,7 +4,7 @@ import {
   DEDUCT_REASON_LABEL, SUPPLIER_DOC_KIND_LABEL, type SupplierInvoiceTaxPreview, type ThirdParty
 } from 'npm-pkg-hook'
 import {
- Button, Skeleton, Text 
+ Button, CheckboxCube, Skeleton, Text 
 } from 'pkg-components'
 
 import {
@@ -14,6 +14,7 @@ import type {
  DraftHeader, DraftRow, PurchaseFlow 
 } from './invoice-draft'
 import { SUPPLIER_PROFILE_MISSING_MESSAGE } from './invoice-draft'
+import { needsXmlConfirmation, type XmlCheck } from './received-xml'
 import { TaxDifferenceNotice } from './TaxDifferenceNotice'
 import styles from './wizard.module.css'
 
@@ -29,6 +30,10 @@ interface ReviewStepProps {
   onRetryPreview?: () => void
   onEdit: (step: number) => void
   formError: string
+  /** Comparación con el XML del proveedor; null si no se cargó, aún se calcula o todo coincide. */
+  xmlCheck?: XmlCheck | null
+  xmlConfirmed?: boolean
+  onConfirmXml?: (confirmed: boolean) => void
 }
 
 /**
@@ -37,7 +42,7 @@ interface ReviewStepProps {
  * @param props
  * @returns Contenido del paso.
  */
-export const ReviewStep = ({ flow, supplier, header, rows, preview, previewLoading, previewError, onRetryPreview, onEdit, formError }: ReviewStepProps) => {
+export const ReviewStep = ({ flow, supplier, header, rows, preview, previewLoading, previewError, onRetryPreview, onEdit, formError, xmlCheck = null, xmlConfirmed = false, onConfirmXml }: ReviewStepProps) => {
   const due = header.dueDate || (header.issueDate && supplier ? addDays(header.issueDate, supplier.paymentTermDays ?? 0) : '')
   const byKey = new Map(preview?.lines.map(line => [line.key, line]) ?? [])
   const issues = rows.filter(row => byKey.get(row.key)?.issue === 'PURCHASE_TAX_MISMATCH')
@@ -94,6 +99,26 @@ export const ReviewStep = ({ flow, supplier, header, rows, preview, previewLoadi
       )}
       {supplierIssue && <p className={styles.alert} role='alert'>El proveedor no es responsable de IVA según su perfil tributario: no puede cobrarlo. Revisa el impuesto de las líneas o el perfil del proveedor.</p>}
       {profileMissing && <p className={styles.alert} role='alert'>{SUPPLIER_PROFILE_MISSING_MESSAGE}.</p>}
+
+      {xmlCheck && (
+        <section aria-label='Comparación con el XML del proveedor' className={styles.xmlCheck}>
+          {xmlCheck.differences.length > 0 && (
+            <>
+              <Text size='sm' weight='bold'>Lo que vas a registrar no coincide con el XML del proveedor</Text>
+              <ul className={styles.xmlWarnings}>
+                {xmlCheck.differences.map(item => <li key={item.label}><strong>{item.label}</strong>: el XML dice {item.xml} y se registrará {item.registered}.</li>)}
+              </ul>
+              <Text color='gray-dark' size='sm'>Revisa cantidades, precios e impuestos, o si falta mercancía por incluir.</Text>
+            </>
+          )}
+          {xmlCheck.notCompared.length > 0 && <Text size='sm'>No se pudo comparar con el XML: {xmlCheck.notCompared.join(' y ')}. Compáralo tú con la factura del proveedor.</Text>}
+          {xmlCheck.rounding.map(item => <Text color='gray-dark' key={item.label} size='sm'>{item.label}: el XML dice {item.xml} y se registrará {item.registered}. La diferencia es de redondeo.</Text>)}
+          {needsXmlConfirmation(xmlCheck) && <CheckboxCube
+            checked={xmlConfirmed} id='invoice-xml-confirmed' label='Ya lo revisé y quiero registrarla así' name='invoice-xml-confirmed'
+            onChange={() => { onConfirmXml?.(!xmlConfirmed) }} size='sm'
+          />}
+        </section>
+      )}
 
       <section aria-live='polite' className={styles.totals}>
         {previewError

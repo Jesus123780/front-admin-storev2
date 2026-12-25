@@ -3,7 +3,7 @@ import {
 } from 'npm-pkg-hook'
 import { NewSelect } from 'pkg-components'
 import {
- useEffect, useMemo, useState 
+ type CSSProperties, useEffect, useMemo, useState 
 } from 'react'
 
 import { FIELD_SELECT_STYLE } from '../fieldStyles'
@@ -19,6 +19,9 @@ interface MunicipalityFieldProps {
   onBlur: () => void
   /** Nombre resuelto del municipio elegido, para el resumen de la sección. */
   onResolved?: (name: string | null) => void
+  title?: string
+  /** Caja del selector; por defecto, la de los formularios de proveedor. */
+  style?: CSSProperties
 }
 
 /** NewSelect exige registros indexables; el catálogo llega como objetos planos. */
@@ -30,7 +33,7 @@ const label = (option: MunicipalityOption): string => `${option.name}, ${option.
  * Municipio por nombre: el comerciante escribe «Pereira» y elige; internamente se guarda el código DIVIPOLA
  * («66001»), que es lo que valida el backend. Al editar, el código guardado se resuelve a su nombre.
  */
-export const MunicipalityField = ({ id, value, error, describedBy, onChange, onBlur, onResolved }: MunicipalityFieldProps) => {
+export const MunicipalityField = ({ id, value, error, describedBy, onChange, onBlur, onResolved, title = 'Municipio', style = FIELD_SELECT_STYLE }: MunicipalityFieldProps) => {
   const [search, setSearch] = useState('')
   const { municipalities, loading, error: searchFailed } = useMunicipalitySearch(search)
   const { municipality: selected } = useMunicipality(value)
@@ -76,8 +79,8 @@ export const MunicipalityField = ({ id, value, error, describedBy, onChange, onB
           </span>
         )}
         selectedOption={selected as MunicipalityOption | null}
-        style={FIELD_SELECT_STYLE}
-        title='Municipio'
+        style={style}
+        title={title}
         value={value || null}
       />
     </div>

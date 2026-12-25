@@ -108,3 +108,8 @@ it('muestra el ajuste guardado y el estado del envío para esta venta', () => {
   expect(screen.getByRole('button', { name: /Reimprimir comprobante/ })).toBeEnabled()
   expect(screen.queryByRole('link', { name: 'Configurar impresoras' })).not.toBeInTheDocument()
 })
+
+it('muestra el documento electrónico de la venta cuando lo recibe', () => {
+  render(<SuccessSaleModal {...baseProps} fiscalSection={<p>EPOS1</p>} />)
+  expect(screen.getByText('EPOS1')).toBeInTheDocument()
+})

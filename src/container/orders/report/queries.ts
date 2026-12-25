@@ -52,6 +52,19 @@ query getOrderReportNotes($pCodeRef: String!) {
 }
 `
 
+/** Documentos electrónicos de la venta y de sus notas. */
+export const GET_ORDER_REPORT_FISCAL = gql`
+query getOrderReportFiscal($reference: String!) {
+  fiscalSaleState(reference: $reference) { enabled intent { status sourceKind reasons { message } } adjustments { status sourceKind reasons { message } } documents { id docType environment number code status contingency reissuable issuedAt } }
+}
+`
+
+export const GET_ORDER_REPORT_FISCAL_LINK = gql`
+query getOrderReportFiscalLink($id: ID!) {
+  fiscalRepresentation(id: $id) { codeName verificationUrl notice }
+}
+`
+
 /** Quién cobró, en qué caja y con qué importes (evidencia de pago de la venta). */
 export const GET_ORDER_REPORT_PAYMENTS = gql`
 query getOrderReportPayments($saleReference: String!) {

@@ -1,0 +1,122 @@
+/* Documento impreso: colores fijos para que se vea igual en modo oscuro, tirilla, hoja y PDF. */
+.sheet {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 420px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 1rem;
+  box-sizing: border-box;
+  background: #fff;
+  color: #000;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.sheet p,
+.sheet dl,
+.sheet dd,
+.sheet ul {
+  margin: 0;
+  padding: 0;
+}
+
+.center {
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.issuer {
+  font-size: 15px;
+}
+
+.title {
+  margin-top: 0.5rem;
+}
+
+.notice {
+  justify-self: center;
+  margin-top: 0.25rem;
+  padding: 2px 8px;
+  border: 1px solid #000;
+}
+
+.block,
+.lines {
+  display: grid;
+  gap: 4px;
+  padding-top: 0.5rem !important;
+  border-top: 1px dashed #000;
+}
+
+.pair,
+.total {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pair dd,
+.total dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.total {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lines {
+  gap: 6px;
+  list-style: none;
+}
+
+.lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 0.75rem;
+  break-inside: avoid;
+}
+
+.lineName {
+  overflow-wrap: anywhere;
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.lineMeta {
+  grid-column: 1 / -1;
+  font-size: 11px;
+}
+
+.verification {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  text-align: center;
+  break-inside: avoid;
+}
+
+/* Más de 2 cm impreso: el mínimo legible para lectores de teléfono. */
+.qr {
+  width: 150px;
+  height: 150px;
+}
+
+.code {
+  display: block;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}

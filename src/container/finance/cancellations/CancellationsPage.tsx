@@ -447,10 +447,10 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
                 const operationId = view.operationId
                 void runSafe(() => sale.verifyProvider({ operationId, ...input }, reference))
               }}
-              onRegisterCreditNote={input => {
+              onRegisterCreditNote={async input => {
                 if (view.operationId === null) {return}
                 const operationId = view.operationId
-                void runSafe(() => sale.registerCreditNote({ operationId, ...input }, reference))
+                await runSafe(() => sale.registerCreditNote({ operationId, ...input }, reference))
               }}
               onRecover={recoveryReason => {
                 if (view.operationId === null) {return}

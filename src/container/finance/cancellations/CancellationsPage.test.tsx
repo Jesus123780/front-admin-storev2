@@ -26,6 +26,13 @@ let isSuperAdmin = false
 let canAudit = true
 let denied = new Set<string>()
 let followUps: unknown[] = []
+const NOT_BILLED = { enabled: false, intent: null, adjustments: [], documents: [] }
+let fiscalState: unknown = NOT_BILLED
+/** Obligación de la nota de una devolución; por defecto, la de la cancelación en pantalla. */
+const note = (over: Record<string, unknown> = {}) => ({ id: 'i-1', status: 'PENDING', sourceKind: 'REFUND', sourceId: 'r-1', environment: 'PRODUCTION', manualNoteAllowed: false, reasons: [], ...over })
+const bill = (over: Record<string, unknown> = {}) => ({ id: 'd-1', docType: 'INVOICE', environment: 'PRODUCTION', number: 'FE1', status: 'ACCEPTED', contingency: false, reissuable: false, ...over })
+let fiscalError: Error | undefined
+const fiscalRefetch = jest.fn(() => Promise.resolve())
 
 const product = (id: string, name: string, quantity: number) => ({ id, name, quantity, verified: false, choiceGroups: [], extras: [], adjustments: [] })
 const line = (id: string, overrides: Record<string, unknown> = {}) =>
@@ -38,6 +45,8 @@ jest.mock('npm-pkg-hook', () => ({
   ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useFitScrollParent'),
   ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useSaleRefunds/useRefundCashOptions'),
   useStore: () => [{ idStore: 'store-1' }],
+  isFiscalModuleMissing: (error?: Error) => /Cannot query field/.test(error?.message ?? ''),
+  useFiscalSaleState: () => ({ state: fiscalState, loading: false, error: fiscalError, refetch: fiscalRefetch }),
   getDateFormatter: () => ({ toLocalYMD: () => '2026-12-04', formatDateTime: (value: string | null) => value ?? '—' }),
   useCashContext: () => ({ loading: false, error: undefined, data: { cashManagementContext: { storeId: 'store-1', enabled: true, canAudit, canRead: true, actorId, isSuperAdmin } } }),
   useSaleCancellation: (reference: string) => ({
@@ -112,7 +121,7 @@ const ack = () => { fireEvent.click(screen.getByRole('checkbox', { name: /Revis�
 
 describe('CancellationsPage', () => {
   beforeEach(() => {
-    view = base(); actorId = 'supervisor'; isSuperAdmin = false; canAudit = true; denied = new Set(); followUps = []
+    view = base(); actorId = 'supervisor'; isSuperAdmin = false; canAudit = true; denied = new Set(); followUps = []; fiscalState = NOT_BILLED; fiscalError = undefined; fiscalRefetch.mockClear()
     lines = { 'line-1': line('line-1'), 'line-2': line('line-2', { soldQuantity: 1, remainingQuantity: 1, disabledDispositions: ['RESTOCK'] }) }
     window.sessionStorage.clear()
     window.history.replaceState(null, '', '/finance/cancellations')
@@ -283,6 +292,109 @@ describe('CancellationsPage', () => {
     fireEvent.click(guide)
     expect(guide.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByText(/no inventes un número/)).toBeTruthy()
+  })
+
+  it('nota crédito de una venta facturada aquí: se expide sola, sin número que escribir', () => {
+    const document = (overrides: Record<string, unknown>) => ({ id: 'd-1', docType: 'POS', environment: 'PRODUCTION', number: 'EPOS1', status: 'ACCEPTED', contingency: false, reissuable: false, ...overrides })
+    fiscalState = { enabled: true, intent: null, adjustments: [note({ status: 'ISSUED' })],
+      documents: [document({}), document({ id: 'd-2', docType: 'POS_ADJUSTMENT', number: 'NA7', status: 'UNCERTAIN' })] }
+    view = base({ canRequest: false, cancellationStatus: 'FINANCIALLY_CANCELLED', paymentKind: 'CASH', operationId: 'op-1',
+      operationPhase: 'RECORDED_CASH', fiscalStatus: 'CREDIT_NOTE_PENDING', latestCancellationRefund: refund({ status: 'CONFIRMED' }) })
+    renderPage(); search()
+    expect(screen.getByText('NA7')).toBeTruthy()
+    expect(screen.getByText('Consultando a la DIAN')).toBeTruthy()
+    expect(screen.queryByLabelText('Número de la nota crédito')).toBeNull()
+  })
+
+  it('una nota de pruebas no sustituye el registro manual', () => {
+    fiscalState = { enabled: true, intent: null, adjustments: [note({ status: 'ISSUED', environment: 'TEST' })],
+      documents: [{ id: 'd-1', docType: 'POS', environment: 'TEST', number: 'SETP1', status: 'ACCEPTED', contingency: false, reissuable: false }] }
+    view = base({ canRequest: false, cancellationStatus: 'FINANCIALLY_CANCELLED', paymentKind: 'CASH', operationId: 'op-1',
+      operationPhase: 'RECORDED_CASH', fiscalStatus: 'CREDIT_NOTE_PENDING', latestCancellationRefund: refund({ status: 'CONFIRMED' }) })
+    renderPage(); search()
+    expect(screen.getByLabelText('Número de la nota crédito')).toBeTruthy()
+  })
+
+  const awaitingNote = () => base({ canRequest: false, cancellationStatus: 'FINANCIALLY_CANCELLED', paymentKind: 'CASH', operationId: 'op-1',
+    operationPhase: 'RECORDED_CASH', fiscalStatus: 'CREDIT_NOTE_PENDING', latestCancellationRefund: refund({ status: 'CONFIRMED' }) })
+
+  it('sin saber si la venta se facturó aquí no ofrece el formulario ni lo niega: reintenta', async () => {
+    fiscalState = null; fiscalError = new Error('red'); view = awaitingNote()
+    renderPage(); search()
+    expect(screen.getByText('No se pudo consultar si la venta se facturó desde aquí')).toBeTruthy()
+    expect(screen.queryByLabelText('Número de la nota crédito')).toBeNull()
+    expect(screen.queryByText(/no se facturó desde aquí/)).toBeNull()
+    await click('Reintentar')
+    expect(fiscalRefetch).toHaveBeenCalled()
+  })
+
+  it('sin permiso para consultar la facturación pide a alguien con acceso', () => {
+    denied = new Set(['fiscalSaleState']); fiscalState = null; view = awaitingNote()
+    renderPage(); search()
+    expect(screen.getByText(/Pide a alguien con acceso a la facturación electrónica/)).toBeTruthy()
+    expect(screen.queryByLabelText('Número de la nota crédito')).toBeNull()
+    expect(screen.queryByText(/no se facturó desde aquí/)).toBeNull()
+  })
+
+  it('facturada aquí sin nota pendiente: dice la verdad, y tras registrar relee el estado fiscal', async () => {
+    fiscalState = { enabled: true, intent: null, adjustments: [note({ status: 'SKIPPED' })],
+      documents: [{ id: 'd-1', docType: 'INVOICE', environment: 'PRODUCTION', number: 'FE1', status: 'ACCEPTED', contingency: false, reissuable: false }] }
+    view = awaitingNote()
+    registerCreditNote.mockRejectedValue(new Error('CANCELLATION_CREDIT_NOTE_AUTOMATIC'))
+    renderPage(); search()
+    expect(screen.getByText(/sí se facturó desde aquí, pero el sistema no tiene pendiente su nota/)).toBeTruthy()
+    expect(screen.queryByText(/no se facturó desde aquí/)).toBeNull()
+    type('Número de la nota crédito', 'NC-7')
+    fireEvent.change(screen.getByLabelText('Fecha de emisión'), { target: { value: '2026-02-01' } })
+    await click('Registrar nota crédito')
+    expect(fiscalRefetch).toHaveBeenCalled()
+  })
+
+  const NOTE_FIELD = 'Número de la nota crédito'
+  it('una nota en cola, aún sin ningún documento, no ofrece el formulario', () => {
+    fiscalState = { enabled: true, intent: null, adjustments: [note()], documents: [] }; view = awaitingNote()
+    renderPage(); search()
+    expect(screen.getByText(/La nota se expide sola/)).toBeTruthy()
+    expect(screen.getByText('Por expedir')).toBeTruthy()
+    expect(screen.queryByLabelText(NOTE_FIELD)).toBeNull()
+  })
+
+  it('la nota de otra devolución de la venta no decide por esta', () => {
+    fiscalState = { enabled: true, intent: null, adjustments: [note({ sourceId: 'otra', status: 'ISSUED' })], documents: [bill(), bill({ id: 'd-2', docType: 'CREDIT_NOTE', number: 'NC1' })] }
+    view = awaitingNote()
+    renderPage(); search()
+    expect(screen.queryByText(/La nota se expide sola/)).toBeNull()
+    expect(screen.getByLabelText(NOTE_FIELD)).toBeTruthy()
+  })
+
+  it('si el sistema no la va a expedir lo dice, enlaza la venta y permite registrarla', () => {
+    fiscalState = { enabled: true, intent: null, adjustments: [note({ status: 'BLOCKED', manualNoteAllowed: true })], documents: [bill()] }; view = awaitingNote()
+    renderPage(); search()
+    expect(screen.getByText(/El sistema no va a expedir esta nota/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Abrir la venta para corregirla' }).getAttribute('href')).toBe('/orders/T-1')
+    expect(screen.getByLabelText(NOTE_FIELD)).toBeTruthy()
+  })
+
+  it('una factura rechazada no cuenta como facturada aquí', () => {
+    fiscalState = { enabled: true, intent: null, adjustments: [], documents: [bill({ status: 'REJECTED' })] }; view = awaitingNote()
+    renderPage(); search()
+    expect(screen.getByText(/una factura rechazada no es válida ni admite nota/)).toBeTruthy()
+    expect(screen.queryByText(/sí se facturó desde aquí/)).toBeNull()
+  })
+
+  it('sin identificar la devolución, con documentos en la venta, no ofrece el formulario', () => {
+    fiscalState = { enabled: true, intent: null, adjustments: [note()], documents: [bill()] }
+    view = { ...awaitingNote(), latestCancellationRefund: null }
+    renderPage(); search()
+    expect(screen.getByText('No se pudo identificar la devolución')).toBeTruthy()
+    expect(screen.queryByLabelText(NOTE_FIELD)).toBeNull()
+  })
+
+  it('con un servidor sin el módulo conserva el registro manual', () => {
+    fiscalState = null; fiscalError = new Error('Cannot query field "fiscalSaleState" on type "Query".'); view = awaitingNote()
+    renderPage(); search()
+    expect(screen.getByLabelText(NOTE_FIELD)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull()
   })
 
   it('nota crédito sin permiso: se explica, pero no se puede registrar', () => {

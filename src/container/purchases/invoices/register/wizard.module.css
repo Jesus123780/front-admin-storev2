@@ -355,3 +355,34 @@ a.linkButton { text-decoration: none; }
 /* Encabezados de la tabla de mercancía: en dos renglones antes que truncados. */
 .linesTable [role='columnheader'] [title] { line-height: 1.2; overflow: visible; text-overflow: clip; white-space: normal; }
 .linesTable .linesGrid [role='option'] .muted { white-space: normal; }
+
+.xmlHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+/* El reset global da width: 100% a div. */
+.xmlHead > div {
+  display: grid;
+  flex: 1 1 220px;
+  width: auto;
+  min-width: 0;
+}
+
+.xmlWarnings {
+  margin: 0;
+  padding-inline-start: 1.125rem;
+  list-style: disc;
+}
+
+.xmlCheck {
+  display: grid;
+  gap: 0.5rem;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--wz-danger) 7%, transparent);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}

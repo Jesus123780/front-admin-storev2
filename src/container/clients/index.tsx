@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import type { Client } from 'npm-pkg-hook'
+import { type Client, useFiscalEnabled } from 'npm-pkg-hook'
 import { Pagination } from 'pkg-components'
 import {
  useContext, useEffect, useMemo, useRef, useState 
@@ -9,6 +9,7 @@ import {
 
 import { useAccess } from '../../context/AccessContext'
 import { Context } from '../../context/Context'
+import { CustomerFiscalDialog } from '../fiscal/CustomerFiscalDialog'
 import { buildPaginationItems } from '../management/helpers'
 import { type ClientConfirmAction,ClientConfirmDialog } from './components/ClientConfirmDialog'
 import { ClientDialog, type ClientDialogState } from './components/ClientDialog'
@@ -43,18 +44,21 @@ export const ClientsView = ({ status = DEFAULT_CLIENT_STATUS }: { status?: Clien
   const router = useRouter()
   const { sendNotification } = useContext(Context)
   const { canOperation, ready } = useAccess()
+  const fiscalEnabled = useFiscalEnabled({ skip: !canOperation('setFiscalCustomer') })
 
   const permissions = useMemo(() => ({
     canCreate: canOperation('createClients'),
     canEdit: canOperation('editOneClient'),
+    canEditFiscal: fiscalEnabled && canOperation('setFiscalCustomer'),
     canSetStatus: canOperation('setClientStatus'),
     canDelete: canOperation('deleteClient')
-  }), [canOperation])
+  }), [canOperation, fiscalEnabled])
 
   const list = useClientsList({ status, sendNotification })
   const actions = useClientActions(sendNotification)
 
   const [dialog, setDialog] = useState<ClientDialogState | null>(null)
+  const [fiscalClient, setFiscalClient] = useState<Client | null>(null)
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
 
   const { clients, filters, updatedAt } = list
@@ -133,6 +137,7 @@ export const ClientsView = ({ status = DEFAULT_CLIENT_STATUS }: { status?: Clien
         isPending={actions.isPending}
         onDelete={client => setConfirm({ action: 'delete', client })}
         onEdit={openEdit}
+        onEditFiscal={setFiscalClient}
         onToggleStatus={client => setConfirm({
           action: Number(client.clState) > 0 ? 'deactivate' : 'reactivate',
           client
@@ -140,6 +145,7 @@ export const ClientsView = ({ status = DEFAULT_CLIENT_STATUS }: { status?: Clien
         onView={client => setDialog({ mode: 'view', client })}
         permissions={{
           canEdit: permissions.canEdit,
+          canEditFiscal: permissions.canEditFiscal,
           canSetStatus: permissions.canSetStatus,
           canDelete: permissions.canDelete
         }}
@@ -208,6 +214,8 @@ export const ClientsView = ({ status = DEFAULT_CLIENT_STATUS }: { status?: Clien
         state={dialog}
         submitting={actions.busy}
       />
+
+      {fiscalClient?.cliId && <CustomerFiscalDialog client={{ ...fiscalClient, cliId: fiscalClient.cliId }} onClose={() => setFiscalClient(null)} />}
 
       <ClientConfirmDialog
         action={confirm?.action ?? null}

@@ -41,6 +41,9 @@ import {
 import { DesktopWhatsapp, SERVICE_ENTRY } from './services/desktopWhatsapp'
 import { DeviceIdentity } from './services/deviceIdentity'
 import { appOrigins, windowOpenDecision } from './services/externalNavigation'
+import {
+  askSecret, fiscalMasterKey, loadFiscalCredential, registerFiscalChannels
+} from './services/fiscalCredentials'
 import { ensureLanCertificate } from './services/lanCertificate'
 import { QUIT_CHANNEL, requestQuit } from './services/quitRequest'
 import { backendExecutable, DB_LOCKED_CODE } from './services/startBackend'
@@ -56,6 +59,8 @@ declare const __AUTH_BROKER_SIGNING_PUBLIC_KEY__: string
 let mainWindow: BrowserWindow | null = null
 let lanSettingsFile: string | undefined
 let whatsapp: DesktopWhatsapp | undefined
+/** Entorno del backend de esta instalación; lo reutiliza la carga de credenciales fiscales. */
+let backendBaseEnv: NodeJS.ProcessEnv | undefined
 let orchestrator: ServiceOrchestrator | undefined
 let endpoints: RuntimeEndpoints | undefined
 /** Set by before-quit: no reloads or new work once shutdown started. */
@@ -193,21 +198,24 @@ const startServices = async (): Promise<void> => {
     // Fresh installations keep LAN disabled.
   }
   const registry = new ServiceRegistry(join(dataDir, 'runtime', 'services.json'))
+  backendBaseEnv = {
+    ...process.env,
+    AUTH_BROKER_URL: process.env.AUTH_BROKER_URL || 'https://auth-broker-service.vercel.app',
+    AUTH_BROKER_ENABLED: process.env.AUTH_BROKER_ENABLED ?? 'true',
+    AUTH_BROKER_SIGNING_PUBLIC_KEY: process.env.AUTH_BROKER_SIGNING_PUBLIC_KEY || __AUTH_BROKER_SIGNING_PUBLIC_KEY__,
+    POS_INSTALLATION_ID: persistentInstallationId,
+    POS_INSTALLATION_SECRET: persistentInstallationSecret,
+    // Secretos de sesión del backend local por instalación (el binario ya no lleva el .env).
+    ...sessionSecrets(dataDir, persistentInstallationSecret),
+    POS_LAN_ENABLED: process.env.POS_LAN_ENABLED ?? (storedLanEnabled ? '1' : '0'),
+    // Cifra las credenciales de facturación electrónica: solo la recibe el backend, nunca la página ni WhatsApp.
+    POS_FISCAL_MASTER_KEY: fiscalMasterKey(dataDir, safeStorage)
+  }
   orchestrator = new ServiceOrchestrator({
     registry,
     nextDir: join(app.getAppPath(), 'app'),
     backendExecutable: backendExecutable(),
-    baseEnv: {
-      ...process.env,
-      AUTH_BROKER_URL: process.env.AUTH_BROKER_URL || 'https://auth-broker-service.vercel.app',
-      AUTH_BROKER_ENABLED: process.env.AUTH_BROKER_ENABLED ?? 'true',
-      AUTH_BROKER_SIGNING_PUBLIC_KEY: process.env.AUTH_BROKER_SIGNING_PUBLIC_KEY || __AUTH_BROKER_SIGNING_PUBLIC_KEY__,
-      POS_INSTALLATION_ID: persistentInstallationId,
-      POS_INSTALLATION_SECRET: persistentInstallationSecret,
-      // Secretos de sesión del backend local por instalación (el binario ya no lleva el .env).
-      ...sessionSecrets(dataDir, persistentInstallationSecret),
-      POS_LAN_ENABLED: process.env.POS_LAN_ENABLED ?? (storedLanEnabled ? '1' : '0')
-    },
+    baseEnv: backendBaseEnv,
     runtimeEnv: process.env,
     // https side of the LAN gateway: phones need a secure context for the live camera.
     lanCertificate: address => ensureLanCertificate(join(dataDir, 'lan-https'), address),
@@ -384,6 +392,22 @@ if (!primaryInstance) {
       ask: async (prompt) => (await dialog.showMessageBox(window, prompt)).response,
       quit: () => app.quit()
     })
+  })
+
+  registerFiscalChannels(ipcMain, {
+    mainPage: () => mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null,
+    frontendUrl: () => endpoints?.frontendUrl,
+    available: () => Boolean(backendBaseEnv?.POS_FISCAL_MASTER_KEY) && process.platform !== 'linux',
+    load: async request => {
+      const window = mainWindow
+      if (!window || !backendBaseEnv) {throw new Error('Solicitud IPC no autorizada')}
+      return await loadFiscalCredential(request, {
+        executable: backendExecutable(),
+        env: backendBaseEnv,
+        pickFile: async title => (await dialog.showOpenDialog(window, { title, message: title, properties: ['openFile'], filters: [{ name: 'Certificados', extensions: ['pem', 'key', 'crt', 'cer'] }] })).filePaths[0] ?? null,
+        ask: text => askSecret(text, BRAND_NAME)
+      })
+    }
   })
 
   app.whenReady().then(async () => {

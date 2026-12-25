@@ -84,3 +84,10 @@ contextBridge.exposeInMainWorld('posDevice', {
 contextBridge.exposeInMainWorld('posApp', {
   quit: () => ipcRenderer.invoke('app:quit') as Promise<boolean>
 })
+
+/** Carga de credenciales fiscales con diálogos del sistema: la página solo sabe si se cargó. */
+contextBridge.exposeInMainWorld('posFiscal', {
+  isAvailable: () => ipcRenderer.invoke('fiscal:credentials-available') as Promise<boolean>,
+  loadCredential: (request: { kind: string, storeId: string, rangeId?: string, grant: string }) =>
+    ipcRenderer.invoke('fiscal:load-credential', request) as Promise<{ ok: boolean, message: string, cancelled?: boolean }>
+})

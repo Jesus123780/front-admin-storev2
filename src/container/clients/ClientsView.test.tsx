@@ -7,6 +7,8 @@ import React from 'react'
 import { ClientsView } from './index'
 
 const mockPush = jest.fn()
+let mockFiscalEnabled = false
+jest.mock('../fiscal/CustomerFiscalDialog', () => ({ CustomerFiscalDialog: ({ client }: { client: { cliId: string } }) => <div>datos fiscales de {client.cliId}</div> }))
 const mockNotify = jest.fn()
 const mockAllowed = new Set<string>()
 const mockListCalls: Array<Record<string, unknown>> = []
@@ -56,6 +58,7 @@ jest.mock('npm-pkg-hook', () => ({
     ]
   },
   useSetClientStatus: () => [(...args: unknown[]) => mockSetStatus(...args), { loading: false }],
+  useFiscalEnabled: () => mockFiscalEnabled,
   useDeleteClients: () => [(...args: unknown[]) => mockDelete(...args), { loading: false }],
   useEditClient: () => [(...args: unknown[]) => mockEdit(...args), { loading: false }],
   useCreateClient: () => [(...args: unknown[]) => mockCreate(...args), { loading: false }],
@@ -127,6 +130,19 @@ describe('navegación por estado (sincronizada con la ruta)', () => {
 })
 
 describe('acciones por fila y permisos', () => {
+  it('ofrece los datos para factura solo con la facturación electrónica activa y permiso', () => {
+    const { unmount } = renderView('active')
+    expect(screen.queryAllByRole('button', { name: /Datos para factura/ })).toHaveLength(0)
+    unmount()
+    mockFiscalEnabled = true
+    try {
+      mockAllowed.add('setFiscalCustomer')
+      renderView('active')
+      fireEvent.click(screen.getAllByRole('button', { name: /Datos para factura/ })[0])
+      expect(screen.getByText(/datos fiscales de/)).toBeInTheDocument()
+    } finally { mockFiscalEnabled = false }
+  })
+
   it('muestra desactivar a activos y reactivar a inactivos', () => {
     renderView('active')
     expect(screen.getByRole('button', { name: 'Desactivar Ana Gómez' })).toBeInTheDocument()

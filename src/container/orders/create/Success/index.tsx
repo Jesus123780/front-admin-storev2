@@ -41,6 +41,8 @@ interface ISuccessSaleModal {
   printerUnavailable?: boolean
   canViewPrinters?: boolean
   canEditReceiptSettings?: boolean
+  /** Documento electrónico de la venta, si el comercio factura electrónicamente. */
+  fiscalSection?: React.ReactNode
 }
 
 interface SuccessAction {
@@ -77,7 +79,8 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
   printerLabel,
   printerUnavailable,
   canViewPrinters,
-  canEditReceiptSettings
+  canEditReceiptSettings,
+  fiscalSection = null
 }) => {
   const { handleCleanQuery } = useManageQueryParams()
   const zIndex = useModalLayer(Boolean(openCurrentSale))
@@ -240,6 +243,8 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
             </div>}
           </section>
         )}
+
+        {fiscalSection && <div className={styles.fiscal}>{fiscalSection}</div>}
 
         <div aria-label='¿Qué quieres hacer ahora?' className={styles.actions} role='group'>
           {actions.map(action => (

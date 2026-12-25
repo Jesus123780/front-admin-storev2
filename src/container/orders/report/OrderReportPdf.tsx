@@ -1,7 +1,7 @@
 'use client'
 
 import {
-  Document, Page, pdf, StyleSheet, Text, View
+  Document, Link, Page, pdf, StyleSheet, Text, View
 } from '@react-pdf/renderer'
 import React from 'react'
 
@@ -10,6 +10,9 @@ import { BRAND_NAME } from '@/utils/brand'
 import type {
  OrderReport, ReportSection, ReportTable 
 } from './report-model'
+
+/** Un código único no tiene dónde partirse y se saldría de la hoja. */
+const breakable = (value: string): string => value.replace(/\S{40}(?=\S)/g, '$&\n')
 
 const styles = StyleSheet.create({
   page: { padding: 32, paddingBottom: 48, fontFamily: 'Helvetica', fontSize: 9, color: '#242424', lineHeight: 1.35 },
@@ -57,7 +60,7 @@ const Section = ({ section }: { section: ReportSection }): React.ReactElement =>
     {section.rows?.map((item, index) => (
       <View key={`${item.label}-${index}`} style={item.strong ? [styles.row, styles.total] : styles.row} wrap={false}>
         <Text style={[styles.label, item.strong ? styles.strong : {}, item.muted ? styles.muted : {}]}>{item.label}</Text>
-        <Text style={[styles.value, item.strong ? styles.strong : {}]}>{item.value}</Text>
+        <Text style={[styles.value, item.strong ? styles.strong : {}]}>{item.href ? <Link src={item.href}>{breakable(item.value)}</Link> : breakable(item.value)}</Text>
       </View>
     ))}
     {section.items?.map((item, index) => (

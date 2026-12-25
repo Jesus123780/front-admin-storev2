@@ -10,7 +10,7 @@ import {
   useSearchParams
 } from 'next/navigation'
 import {
- ConfigurationScope, Cookies, type Module, newMessageSubscription, newStoreOrderSubscription, StoreDateFormatProvider, useConnection, useCreateDeliveryTime, useDeliveryTime, useFinancialActivity, useFinancialRealtime, useGetResolvedConfiguration, useInventoryAvailability, useManageNewOrder, useMobile, useModules, useMyAccess, usePosition, usePurchaseAttention,usePushNotifications, useStore, useTotalSales, useUpdateModuleOrder, useUpsertConfiguration, useUpsertGoal, useUser, version as logicalVersion 
+ ConfigurationScope, Cookies, type Module, newMessageSubscription, newStoreOrderSubscription, StoreDateFormatProvider, useConnection, useCreateDeliveryTime, useDeliveryTime, useFinancialActivity, useFinancialRealtime, useFiscalAttention, useGetResolvedConfiguration, useInventoryAvailability, useManageNewOrder, useMobile, useModules, useMyAccess, usePosition, usePurchaseAttention,usePushNotifications, useStore, useTotalSales, useUpdateModuleOrder, useUpsertConfiguration, useUpsertGoal, useUser, version as logicalVersion 
 } from 'npm-pkg-hook'
 import {
   Aside,
@@ -547,9 +547,10 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // - compras: órdenes por aprobar/recibir, recepciones por facturar y facturas vencidas o por vencer
   //   (permiso purchases:read, el mismo que exigen esas consultas); se refrescan al navegar en /purchases.
   const purchaseAttention = usePurchaseAttention({ skip: !idStore || !canAccess('purchases', 'read'), pathname })
+  const fiscalAttention = useFiscalAttention({ skip: !idStore || !canAccess('finance', 'read') })
   const asideBadges = useMemo<AsideBadges>(() => buildAsideBadges({
-    canSeeOrders, countOrders, canSeeSales, salesCount: count, canSeeNotifications, pushNotificationSupported, userConsent, purchases: purchaseAttention
-  }), [canSeeOrders, countOrders, canSeeSales, count, canSeeNotifications, pushNotificationSupported, userConsent, purchaseAttention])
+    canSeeOrders, countOrders, canSeeSales, salesCount: count, canSeeNotifications, pushNotificationSupported, userConsent, purchases: purchaseAttention, fiscal: fiscalAttention
+  }), [canSeeOrders, countOrders, canSeeSales, count, canSeeNotifications, pushNotificationSupported, userConsent, purchaseAttention, fiscalAttention])
 
   const client = useApolloClient()
 

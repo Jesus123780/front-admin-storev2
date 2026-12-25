@@ -1,0 +1,226 @@
+/* Facturación electrónica: tokens del sistema de diseño con respaldo; sin reglas globales. */
+.fields {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 0.875rem;
+  align-items: start;
+  min-width: 0;
+}
+
+.field {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.label {
+  padding: 0;
+  color: var(--color-text-black, #282828);
+  font-size: var(--font-size-sm, 0.8125rem);
+  font-weight: 600;
+}
+
+.hint,
+.muted {
+  margin: 0;
+  color: var(--color-text-gray-light, #666);
+  font-size: var(--font-size-sm, 0.8125rem);
+  line-height: 1.5;
+}
+
+.error {
+  margin: 0;
+  color: var(--color-text-error, #b42318);
+  font-size: var(--font-size-sm, 0.8125rem);
+  line-height: 1.5;
+}
+
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 0.5rem 0.875rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.checks legend {
+  margin-bottom: 0.5rem;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+/* AwesomeModal aplica `size` como clase sobre el diálogo. */
+[role='dialog'].dialog {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 48px);
+}
+
+[role='dialog'].dialogWide {
+  width: min(760px, calc(100vw - 24px));
+  max-height: calc(100dvh - 48px);
+}
+
+.dialogBody {
+  position: relative;
+  display: grid;
+  /* Con alto limitado, una fila `auto` aplasta a los hijos con overflow oculto (secciones plegables). */
+  grid-auto-rows: max-content;
+  gap: 0.875rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 1.25rem 1.5rem 1.5rem;
+  overflow-y: auto;
+  color: var(--color-text-black, #282828);
+  font-size: var(--font-size-md, 0.875rem);
+  line-height: 1.55;
+}
+
+.dialogBody p {
+  margin: 0;
+}
+
+@media (max-width: 520px) {
+  .dialogBody {
+    padding: 1rem;
+  }
+}
+
+.reasons {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  padding-inline-start: 1.125rem;
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary-red2, #c00000);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--color-secondary-blue, #0062ff);
+  outline-offset: 2px;
+}
+
+.summary {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.delivery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* El reset global da width: 100% a los botones. */
+.delivery > button {
+  width: auto;
+}
+
+@media (width <= 480px) {
+  .delivery {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.paper {
+  min-width: 0;
+  border: 1px solid var(--color-neutral-gray, #e5e5e5);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.attempts,
+.list {
+  display: grid;
+  gap: 0.625rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attempts li,
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 0.75rem;
+  min-width: 0;
+}
+
+.attempts .muted,
+.item > .itemHelp,
+.item > .reasons,
+.item > .toolbar {
+  flex: 1 1 100%;
+}
+
+.itemMain {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* El reset global da width: 100% a div, ul y p. */
+.attempts li > *,
+.item > *,
+.checkout > * {
+  width: auto;
+}
+
+.itemHelp {
+  margin: 0;
+  color: var(--color-text-gray-light, #666);
+  font-size: var(--font-size-sm, 0.8125rem);
+}
+
+.checkout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.checkout .hint {
+  flex: 1 1 160px;
+}

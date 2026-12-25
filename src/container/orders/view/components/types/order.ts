@@ -82,6 +82,7 @@ export type Store = {
 }
 
 export type Order = {
+  idStore?: string | null
   /** Table snapshot of the sale (name/section when it was registered). */
   table?: { tableId: string, tableName?: string | null, section?: string | null } | null
   change: unknown

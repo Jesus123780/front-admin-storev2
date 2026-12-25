@@ -1,5 +1,9 @@
-import { getDateFormatter } from 'npm-pkg-hook'
+import {
+ type FiscalDocument, type FiscalDocumentType, type FiscalIntent, getDateFormatter 
+} from 'npm-pkg-hook'
 
+import { DOCUMENT_TYPE_LABEL } from '../../fiscal/catalog'
+import { documentStatus, intentStatus } from '../../fiscal/presentation'
 import {
   arr, formatReceiptMoney, paymentRows, rec, receiptRows, str
 } from '../create/receipt/financial-receipt'
@@ -12,7 +16,7 @@ import type { InvoiceSnapshot } from '../create/sale-invoice-snapshot'
  * unidades menores. Si una fuente no se pudo consultar, su sección lo dice en vez de omitirse en silencio.
  */
 
-export interface ReportRow { label: string, value: string, strong?: boolean, muted?: boolean }
+export interface ReportRow { label: string, value: string, strong?: boolean, muted?: boolean, href?: string }
 export interface ReportColumn { key: string, label: string, flex: number, align?: 'right' }
 export interface ReportTable { columns: ReportColumn[], rows: Array<Record<string, string>> }
 export interface ReportItem {
@@ -60,8 +64,9 @@ export interface OrderReportInput {
   notes: unknown
   journal: unknown
   payments: unknown
+  fiscal: unknown
   /** Motivo por el que una fuente no se pudo consultar (permiso, red…). */
-  unavailable: Partial<Record<'sale' | 'activity' | 'statusHistory' | 'notes' | 'journal' | 'payments', string>>
+  unavailable: Partial<Record<'sale' | 'activity' | 'statusHistory' | 'notes' | 'journal' | 'payments' | 'fiscal', string>>
   texts: { header?: string, footer?: string }
 }
 
@@ -394,7 +399,36 @@ export function buildOrderReport (input: OrderReportInput): OrderReport {
     empty: blocks.length ? undefined : unavailable(input, 'journal', 'los asientos contables') ?? 'Esta venta no tiene asientos contables registrados.'
   })
 
-  // 12. Notas --------------------------------------------------------------------------------------------------------
+  // 12. Facturación electrónica: solo si el comercio la usa o la venta ya tiene documentos ------------------------------
+  const fiscal = rec(input.fiscal)
+  const documents = arr(fiscal.documents).map(rec)
+  // Lo ya expedido se ve por su documento; lo pendiente o detenido, por su obligación y sus motivos.
+  const intents = [fiscal.intent, ...arr(fiscal.adjustments)].map(rec).filter(intent => str(intent.status) !== '' && intent.status !== 'ISSUED')
+  if (input.unavailable.fiscal || fiscal.enabled === true || documents.length || intents.length) {
+    sections.push({
+      id: 'fiscal',
+      title: 'Facturación electrónica',
+      rows: [...documents.flatMap(document => compact([
+        row(DOCUMENT_TYPE_LABEL[str(document.docType) as FiscalDocumentType] ?? 'Documento', document.number, { strong: true }),
+        row('Estado', documentStatus(document as unknown as FiscalDocument).label),
+        row('Expedido', dateTime(document.issuedAt)),
+        row(str(document.codeName) || 'Código único', document.code),
+        row('Verificar en la DIAN', document.verificationUrl, { href: str(document.verificationUrl) }),
+        row('Validez', document.notice),
+        row('Verificación', str(document.representationError) && `No se pudo consultar el enlace ni la validez: ${str(document.representationError)}`)
+      ])), ...intents.flatMap(intent => {
+        const status = intentStatus({ ...intent, reasons: arr(intent.reasons) } as unknown as FiscalIntent)
+        return compact([
+          row(intent.sourceKind === 'REFUND' ? 'Nota por devolución' : 'Documento de la venta', status.label, { strong: true }),
+          row('Detalle', status.help),
+          ...arr(intent.reasons).map(reason => row('Motivo', rec(reason).message))
+        ])
+      })],
+      empty: documents.length || intents.length ? undefined : unavailable(input, 'fiscal', 'los documentos electrónicos') ?? 'Esta venta no tiene documentos electrónicos.'
+    })
+  }
+
+  // 13. Notas --------------------------------------------------------------------------------------------------------
   const notes = arr(input.notes).map(rec)
   sections.push({
     id: 'notes',
@@ -403,7 +437,7 @@ export function buildOrderReport (input: OrderReportInput): OrderReport {
     empty: notes.length ? undefined : unavailable(input, 'notes', 'las notas') ?? 'Sin notas.'
   })
 
-  // 13. Verificación y trazabilidad -------------------------------------------------------------------------------
+  // 14. Verificación y trazabilidad -------------------------------------------------------------------------------
   sections.push({
     id: 'traceability',
     title: 'Verificación y trazabilidad',

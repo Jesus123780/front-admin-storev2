@@ -3,7 +3,7 @@ import type { ApolloClient, DocumentNode } from '@apollo/client'
 import { GET_CONFIRMED_RECEIPT } from '../create/receipt/queries'
 import { createInvoiceSnapshot } from '../create/sale-invoice-snapshot'
 import {
-  GET_ORDER_REPORT_ACTIVITY, GET_ORDER_REPORT_JOURNAL, GET_ORDER_REPORT_NOTES, GET_ORDER_REPORT_PAYMENTS, GET_ORDER_REPORT_SALE,
+  GET_ORDER_REPORT_ACTIVITY, GET_ORDER_REPORT_FISCAL, GET_ORDER_REPORT_FISCAL_LINK, GET_ORDER_REPORT_JOURNAL, GET_ORDER_REPORT_NOTES, GET_ORDER_REPORT_PAYMENTS, GET_ORDER_REPORT_SALE,
   GET_ORDER_REPORT_STATUS_HISTORY
 } from './queries'
 import type { OrderReportInput } from './report-model'
@@ -37,14 +37,28 @@ export async function loadOrderReportInput (
     }
   }
 
-  const [receipt, sale, activity, statusHistory, notes, payments, journal] = await Promise.all([
+  const [receipt, sale, activity, statusHistory, notes, payments, journal, fiscal] = await Promise.all([
     settle(null, run<{ getOneSalesStore?: { success?: boolean, message?: string, data?: unknown } }>(GET_CONFIRMED_RECEIPT, { pCodeRef: reference })),
     settle('sale', run<{ getOneSalesStore?: { data?: unknown } }>(GET_ORDER_REPORT_SALE, { pCodeRef: reference })),
     settle('activity', run<{ getFinancialActivity?: unknown[] }>(GET_ORDER_REPORT_ACTIVITY, { saleReference: reference })),
     settle('statusHistory', run<{ getOrderBoardHistory?: { success?: boolean, message?: string, data?: { items?: unknown[] } } }>(GET_ORDER_REPORT_STATUS_HISTORY, { pCodeRef: reference })),
     settle('notes', run<{ getOrderNotes?: { success?: boolean, message?: string, notes?: unknown[] } }>(GET_ORDER_REPORT_NOTES, { pCodeRef: reference })),
     settle('payments', run<{ getSalePaymentEvidence?: unknown[] }>(GET_ORDER_REPORT_PAYMENTS, { saleReference: reference })),
-    settle('journal', run<{ journalEntries?: unknown[] }>(GET_ORDER_REPORT_JOURNAL, { saleReference: reference }))
+    settle('journal', run<{ journalEntries?: unknown[] }>(GET_ORDER_REPORT_JOURNAL, { saleReference: reference })),
+    settle('fiscal', (async () => {
+      // La aplicación usa la política 'all', que devuelve datos vacíos en vez de lanzar: aquí hace falta el motivo.
+      const read = async <T>(query: DocumentNode, variables: Record<string, unknown>): Promise<T> =>
+        (await apollo.query<T>({ query, variables, fetchPolicy: 'no-cache', errorPolicy: 'none' })).data
+      const { fiscalSaleState: state } = await read<{ fiscalSaleState: { documents: Array<{ id: string }> } }>(GET_ORDER_REPORT_FISCAL, { reference })
+      // La falla de un documento no oculta los demás ni su propio estado.
+      const documents = await Promise.all(state.documents.map(async document => {
+        try {
+          const { fiscalRepresentation: representation } = await read<{ fiscalRepresentation: object | null }>(GET_ORDER_REPORT_FISCAL_LINK, { id: document.id })
+          return { ...document, ...(representation ?? { representationError: 'no disponible' }) }
+        } catch (cause) { return { ...document, representationError: messageOf(cause) } }
+      }))
+      return { ...state, documents }
+    })())
   ])
 
   const saleData = sale?.getOneSalesStore?.data ?? null
@@ -77,6 +91,7 @@ export async function loadOrderReportInput (
     notes: noteResponse?.success === false ? null : noteResponse?.notes ?? null,
     journal: journal?.journalEntries ?? null,
     payments: payments?.getSalePaymentEvidence ?? null,
+    fiscal,
     unavailable,
     texts
   }

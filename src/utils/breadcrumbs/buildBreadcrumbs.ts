@@ -73,6 +73,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   tables: 'Salón',
   accounting: 'Contabilidad',
   taxes: 'Impuestos',
+  'electronic-invoicing': 'Facturación electrónica',
   employees: 'Empleados',
   // Módulos: se ven sin menú cuando el rol no los incluye (pantalla «sin acceso»).
   finance: 'Caja y contabilidad',

@@ -11,10 +11,13 @@ export interface ClientRowActionsProps {
   isActive: boolean
   busy: boolean
   canEdit: boolean
+  /** Puede registrar los datos con los que el cliente pide factura. */
+  canEditFiscal?: boolean
   canSetStatus: boolean
   canDelete: boolean
   onView: () => void
   onEdit: () => void
+  onEditFiscal?: () => void
   onToggleStatus: () => void
   onDelete: () => void
   /** Lado en que se abre el tooltip (se dibuja en un portal, la tabla no lo recorta). */
@@ -61,10 +64,12 @@ export const ClientRowActions = ({
   isActive,
   busy,
   canEdit,
+  canEditFiscal = false,
   canSetStatus,
   canDelete,
   onView,
   onEdit,
+  onEditFiscal,
   onToggleStatus,
   onDelete,
   tooltipPosition = 'top'
@@ -73,6 +78,9 @@ export const ClientRowActions = ({
     <ActionButton position={tooltipPosition} label={`Ver detalles de ${clientName}`} tooltip='Ver detalles' iconName='IconShowEye' onClick={onView} disabled={busy} />
     {canEdit && (
       <ActionButton position={tooltipPosition} label={`Editar ${clientName}`} tooltip='Editar' iconName='IconEdit' onClick={onEdit} disabled={busy} />
+    )}
+    {canEditFiscal && onEditFiscal && (
+      <ActionButton position={tooltipPosition} label={`Datos para factura de ${clientName}`} tooltip='Datos para factura electrónica' iconName='IconInvoice' onClick={onEditFiscal} disabled={busy} />
     )}
     {canSetStatus && (
       isActive

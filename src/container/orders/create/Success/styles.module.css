@@ -248,6 +248,16 @@
   .action { transition: none; }
 }
 
+.fiscal {
+  width: 100%;
+  max-width: 46rem;
+}
+
+/* Sin facturación electrónica la sección no dibuja nada: tampoco debe dejar el espacio. */
+.fiscal:empty {
+  display: none;
+}
+
 .print_summary {
   box-sizing: border-box;
   display: grid;

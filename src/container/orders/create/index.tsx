@@ -40,6 +40,8 @@ import { useTableCharge } from '../../../context/TableChargeContext'
 import { useStoreSettings } from '../../../hooks/useAppSettings'
 import { TOTAL_VOICE_SETTLE_MS, useCheckoutVoice } from '../../../hooks/useCheckoutVoice'
 import { SALE_PRINTER_DESTINATION } from '../../configuration/printers/queries'
+import { CheckoutFiscalCustomer } from '../../fiscal/CheckoutFiscalCustomer'
+import { SaleFiscalSection } from '../../fiscal/SaleFiscalSection'
 import { ModalScanner } from '../../ModalScanner'
 import { type SaleOriginLine, SaleOriginPicker } from '../../product/origins/SaleOriginPicker'
 import { checkoutFiscalNotes, checkoutTaxLine } from '../tax/taxDisplay'
@@ -1804,6 +1806,7 @@ export const CreateSales = ({
         openAside={asideVisible}
         pagination={pagination}
         paymentMethods={paymentMethods}
+        customerSection={values?.cliId ? <CheckoutFiscalCustomer client={{ ...client, cliId: String(values.cliId) }} /> : null}
         paymentSettingsSection={
           <PaymentSetupNotice
             cashEnabled={cashControl.enabled}
@@ -1886,6 +1889,7 @@ export const CreateSales = ({
         printerUnavailable={printerOverview?.available === false}
         canViewPrinters={access.can('settings', 'read')}
         canEditReceiptSettings={access.isOwner}
+        fiscalSection={saleSuccess && confirmedCode ? <SaleFiscalSection key={confirmedCode} reference={confirmedCode} /> : null}
         openCurrentSale={saleSuccess}
         router={router}
         setOpenCurrentSale={setSaleSuccess}

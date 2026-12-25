@@ -49,6 +49,12 @@ const Configuration = () => {
               href: '/configuration/legal',
               badge: 'Solo propietario'
             }, {
+              title: 'Facturación electrónica',
+              description: 'Conexión con la DIAN: datos fiscales, numeración y activación.',
+              icon: 'IconInvoice',
+              href: '/configuration/electronic-invoicing',
+              badge: 'Solo propietario'
+            }, {
               title: 'Plan y pagos',
               description: 'Tu prueba gratis, el plan activo y los precios.',
               icon: 'IconSales',

@@ -27,6 +27,7 @@ const base = (over: Partial<OrderReportInput> = {}): OrderReportInput => ({
     lines: [{ accountCode: '1105', accountName: 'Caja', debit: '75000.00', credit: '0.00' }, { accountCode: '4135', accountName: 'Ventas', debit: '0.00', credit: '75000.00' }]
   }],
   payments: [],
+  fiscal: null,
   unavailable: {},
   texts: {},
   ...over
@@ -68,6 +69,27 @@ describe('report-model', () => {
     expect(section(report, 'accounting').empty).toBe('No se pudo consultar los asientos contables: permiso')
     expect(section(report, 'status-history').empty).toContain('página inválida')
     expect(report.warnings[0]).toContain('sin permiso')
+  })
+
+  it('los documentos electrónicos salen con su código y su enlace; sin facturación no hay sección', () => {
+    expect(section(buildOrderReport(base()), 'fiscal')).toBeUndefined()
+    const document = { id: 'd', docType: 'INVOICE', environment: 'PRODUCTION', number: 'SETP1', code: 'a'.repeat(96), status: 'ACCEPTED', issuedAt: '2026-12-07T21:55:00Z', codeName: 'CUFE', verificationUrl: 'https://example.test/x', notice: 'Validado por la DIAN' }
+    const rows = section(buildOrderReport(base({ fiscal: { enabled: false, documents: [document] } })), 'fiscal').rows!
+    expect(rows).toEqual(expect.arrayContaining([
+      { label: 'Factura electrónica', value: 'SETP1', strong: true }, { label: 'CUFE', value: document.code }, { label: 'Verificar en la DIAN', value: document.verificationUrl, href: document.verificationUrl }
+    ]))
+    expect(section(buildOrderReport(base({ fiscal: { enabled: true, documents: [] } })), 'fiscal').empty).toBe('Esta venta no tiene documentos electrónicos.')
+    expect(section(buildOrderReport(base({ unavailable: { fiscal: 'sin permiso' } })), 'fiscal').empty).toContain('sin permiso')
+  })
+
+  it('lo pendiente o detenido sale con su estado y motivos, no como si no hubiera nada', () => {
+    const intent = { status: 'BLOCKED', sourceKind: 'SALE', reasons: [{ message: 'Falta el rango' }] }
+    const fiscal = section(buildOrderReport(base({ fiscal: { enabled: true, intent, adjustments: [{ status: 'PENDING', sourceKind: 'REFUND', reasons: [] }, { status: 'ISSUED', sourceKind: 'REFUND', reasons: [] }], documents: [] } })), 'fiscal')
+    expect(fiscal.empty).toBeUndefined()
+    expect(fiscal.rows).toEqual(expect.arrayContaining([
+      { label: 'Documento de la venta', value: 'Necesita corrección', strong: true }, { label: 'Motivo', value: 'Falta el rango' }, { label: 'Nota por devolución', value: 'Por expedir', strong: true }
+    ]))
+    expect(fiscal.rows!.filter(item => item.label === 'Nota por devolución')).toHaveLength(1)
   })
 
   it('sin devoluciones ni asientos lo dice en vez de omitir', () => {

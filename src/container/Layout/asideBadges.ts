@@ -1,4 +1,4 @@
-import type { PurchaseAttention } from 'npm-pkg-hook'
+import type { FiscalAttention, PurchaseAttention } from 'npm-pkg-hook'
 import type { AsideBadge, AsideBadges } from 'pkg-components'
 
 
@@ -14,6 +14,8 @@ interface AsideBadgesInput {
   userConsent: NotificationPermission | undefined
   /** Pendientes de compras; null sin permiso de leer compras. */
   purchases?: PurchaseAttention | null
+  /** Facturación electrónica por atender; null sin permiso, sin respuesta o sin el módulo. */
+  fiscal?: FiscalAttention | null
 }
 
 const plural = (count: number, one: string, many: string): string => count === 1 ? one : many
@@ -38,6 +40,13 @@ const purchaseBadges = (purchases: PurchaseAttention): Record<string, AsideBadge
   }
 }
 
+/** Documentos por atender o, sin ellos, el aviso del rango o del certificado. El detalle está en la bandeja. */
+const fiscalBadge = (fiscal: FiscalAttention): AsideBadge | undefined => {
+  const count = fiscal.blocked + fiscal.rejected + fiscal.unsent + fiscal.deliveryFailed
+  if (count > 0) {return { count, tone: 'brand', label: plural(count, 'documento electrónico por atender', 'documentos electrónicos por atender') }}
+  return fiscal.alerts.length > 0 ? { dot: true, tone: 'warning', label: fiscal.alerts[0].message } : undefined
+}
+
 const NOTIFICATION_BADGE_LABEL: Partial<Record<NotificationPermission, string>> = {
   default: 'Notificaciones del dispositivo desactivadas',
   denied: 'Notificaciones bloqueadas en el navegador'
@@ -47,7 +56,7 @@ const NOTIFICATION_BADGE_LABEL: Partial<Record<NotificationPermission, string>> 
  * Contadores del menú lateral. Claves = rutas del menú (mPath/smPath).
  * Solo arma los badges; la frescura depende de cada fuente (ver Layout): pedidos en
  * vivo por suscripción; ventas de hoy solo con la señal financiera (si canSeeFinance);
- * notificaciones según el permiso del navegador; compras al navegar dentro de /purchases.
+ * notificaciones según el permiso del navegador; compras al navegar dentro de /purchases; facturación electrónica cada pocos minutos.
  * El aviso de notificaciones solo aparece con un permiso conocido y no concedido:
  * mientras se inicializa (`undefined`) no se muestra, para que no parpadee.
  */
@@ -59,7 +68,8 @@ export const buildAsideBadges = ({
   canSeeNotifications,
   pushNotificationSupported,
   userConsent,
-  purchases = null
+  purchases = null,
+  fiscal = null
 }: AsideBadgesInput): AsideBadges => {
   const notificationLabel = userConsent ? NOTIFICATION_BADGE_LABEL[userConsent] : undefined
   return {
@@ -72,6 +82,7 @@ export const buildAsideBadges = ({
     'configuration/notifications': canSeeNotifications && pushNotificationSupported && notificationLabel
       ? { dot: true, tone: 'warning', label: notificationLabel }
       : undefined,
+    'finance/electronic-invoicing': fiscal ? fiscalBadge(fiscal) : undefined,
     ...(purchases ? purchaseBadges(purchases) : {})
   }
 }

@@ -43,6 +43,20 @@ describe('contadores del menú lateral', () => {
     expect(buildAsideBadges({ ...base, salesCount: 2 })['sales/daily']).toEqual({ count: 2, tone: 'neutral', label: 'ventas hoy' })
     expect(buildAsideBadges({ ...base, salesCount: 0 })['sales/daily']).toBeUndefined()
   })
+  describe('facturación electrónica', () => {
+    const key = 'finance/electronic-invoicing'
+    const none = { blocked: 0, rejected: 0, unsent: 0, unsentSince: null, unsentReason: null, deliveryFailed: 0, alerts: [] }
+
+    it('sin módulo, sin permiso o todo en cero no pinta nada', () => {
+      for (const fiscal of [undefined, null, none]) {expect(buildAsideBadges({ ...base, fiscal })[key]).toBeUndefined()}
+    })
+    it('suma lo que alguien debe atender y, sin eso, avisa del rango o del certificado', () => {
+      const alerts = [{ code: 'RANGE_EXPIRING', message: 'El rango vence pronto', rule: null }]
+      expect(buildAsideBadges({ ...base, fiscal: { ...none, blocked: 1, rejected: 1, unsent: 2, deliveryFailed: 1, alerts } })[key]).toEqual({ count: 5, tone: 'brand', label: 'documentos electrónicos por atender' })
+      expect(buildAsideBadges({ ...base, fiscal: { ...none, alerts } })[key]).toEqual({ dot: true, tone: 'warning', label: 'El rango vence pronto' })
+    })
+  })
+
   describe('compras', () => {
     const none = { ordersToApprove: 0, ordersToReceive: 0, receiptsToInvoice: 0, invoicesOverdue: 0, invoicesDueSoon: 0 }
 

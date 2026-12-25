@@ -28,6 +28,9 @@ let keyCount = 0
 let query = ''
 let deniedOperations: string[] = []
 let previewIssue: string | null = null
+/** Lo que el servidor lee del XML elegido. */
+let mockXml: Record<string, unknown> | null = null
+const mockReadXml = jest.fn<Promise<Record<string, unknown> | null>, [string]>(() => Promise.resolve(mockXml))
 /** Unidades (unitId → existencias) sin costo registrado. */
 let unvaluedStock: Record<string, number> = {}
 const openValuation = jest.fn()
@@ -67,6 +70,7 @@ const mockRefetchQueries = jest.fn(async () => [])
 jest.mock('@apollo/client', () => ({ ...jest.requireActual('@apollo/client'), useApolloClient: () => ({ refetchQueries: mockRefetchQueries }) }))
 
 jest.mock('npm-pkg-hook', () => ({
+  useReceivedFiscalDocument: () => ({ document: null, error: null, loading: false, read: (xml: string) => mockReadXml(xml), clear: jest.fn() }),
   newPurchaseRequestKey: () => `direct-purchase-${++keyCount}`,
   DEDUCT_REASON_LABEL: { DEDUCTIBLE: 'IVA descontable' },
   useUser: () => [{ id: 'user-1' }],
@@ -116,12 +120,17 @@ interface SelectProps { ariaLabel?: string, title?: string, name?: string, optio
 type InputProps = Record<string, unknown> & { title?: string, value?: string, onChange: (event: React.ChangeEvent<HTMLInputElement>) => void, disabled?: boolean, errorMessage?: string }
 
 jest.mock('pkg-components', () => ({
+  CheckboxCube: jest.requireActual('pkg-components/stories/atoms/Checkbox').CheckboxCube,
   AmountInput: ({ value, onValueChange, disabled, name, ...props }: Record<string, unknown> & { value?: string, name?: string, disabled?: boolean, onValueChange?: (value: string | undefined) => void }) => (
     <input aria-label={props['aria-label'] as string} disabled={disabled} name={name} onChange={event => onValueChange?.(event.target.value || undefined)} value={value ?? ''} />
   ),
   getCurrencySymbol: () => '$',
-  AwesomeModal: ({ children, show, title }: { children: ReactNode, show: boolean, title?: string }) => (show ? <div aria-label={title} role='dialog'>{children}</div> : null),
+  AwesomeModal: ({ children, show, title }: { children: ReactNode, show: boolean, title?: string }) => (
+    // Como el real: al cerrarse queda oculto, no se desmonta.
+    <div aria-label={title} hidden={!show} role='dialog'>{children}</div>
+  ),
   Button: ({ children, onClick, disabled, type, 'aria-disabled': ariaDisabled }: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button aria-disabled={ariaDisabled} disabled={disabled} onClick={onClick} type={type === 'submit' ? 'submit' : 'button'}>{children}</button>,
+  CollapsibleSection: ({ children, title }: { children: ReactNode, title: string }) => <section aria-label={title}>{children}</section>,
   ContextualGuide: ({ children }: { children?: ReactNode }) => <>{children}</>,
   Checkbox: ({ checked, onChange, label, disabled }: { checked: boolean, onChange: (event: React.ChangeEvent<HTMLInputElement>) => void, label: ReactNode, disabled?: boolean }) => <label><input checked={checked} disabled={disabled} onChange={onChange} type='checkbox' />{label}</label>,
   FinancialMetricCard: ({ label, value }: { label: string, value: string }) => <article aria-label={label}>{value}</article>,
@@ -596,5 +605,115 @@ describe('Facturas: llegada desde el catálogo del proveedor', () => {
     expect(screen.getByText('Aún no hay facturas de proveedor')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Registrar la primera factura' }))
     expect(screen.getByRole('navigation', { name: 'Pasos del registro' })).toBeInTheDocument()
+  })
+})
+
+describe('Asistente de registro: XML del proveedor', () => {
+  beforeEach(() => {
+    jest.useFakeTimers()
+    mockXml = {
+      kind: 'INVOICE', typeCode: '01', number: 'FE1024', prefix: 'FE', code: 'c'.repeat(96), issueDate: '2026-12-01', dueDate: null, currency: 'COP',
+      supplier: { documentNumber: '900', name: 'Proveedor de prueba' }, customer: { documentNumber: '1', name: 'Comercio' },
+      lines: [{ code: 'A1', description: 'Arroz x 500', quantity: '1.000000', unit: '94', unitPrice: '2000.00', net: '2000.00', taxes: [] }],
+      subtotal: '2000.00', taxTotal: '0.00', total: '2000.00', declaredValidated: true, warnings: []
+    }
+  })
+  afterEach(() => { jest.useRealTimers() })
+  const open = () => render(<InvoiceForm onClose={jest.fn()} prefill={{ thirdPartyId: 'supplier-1', unitIds: ['product-1'] }} show />)
+  const register = () => screen.getByRole('button', { name: 'Registrar factura' })
+  const choose = async (name = 'fe.xml') => {
+    const file = Object.assign(new File(['<Invoice/>'], name), { text: () => Promise.resolve('<Invoice/>') })
+    await act(async () => { fireEvent.change(screen.getByLabelText('Archivo XML de la factura'), { target: { files: [file] } }) })
+  }
+
+  it('llena el documento, muestra los productos y avisa si el total no coincide', async () => {
+    open()
+    await choose()
+    expect(mockReadXml).toHaveBeenCalledWith('<Invoice/>')
+    expect(screen.getByLabelText('Prefijo')).toHaveValue('FE')
+    expect(screen.getByLabelText('Número')).toHaveValue('1024')
+    expect(screen.getByLabelText('CUFE / CUDE')).toHaveValue('c'.repeat(96))
+    // Lo que declara el archivo no se presenta como validación de la DIAN.
+    expect(screen.getByText(/sin comprobar/)).toBeInTheDocument()
+    next()
+    expect(screen.getByText('Arroz x 500')).toBeInTheDocument()
+    expect(screen.getByLabelText('Costo unitario de Arroz')).toHaveValue('')
+    fillLine(); await flushPreview(); next()
+    expect(currentStep()).toBe('Revisión')
+    expect(screen.getByText('Total').closest('li')).toHaveTextContent(/2.?000.*se registrará.*1.?250/)
+    expect(register()).toBeDisabled()
+    fireEvent.click(screen.getByRole('checkbox', { name: /Ya lo revisé/ }))
+    expect(register()).toBeEnabled()
+    // Otro dato cambiado es otra diferencia: la confirmación anterior no vale.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Editar' })[1])
+    fireEvent.change(screen.getByLabelText('Número'), { target: { value: '1025' } })
+    await flushPreview(); next(); next()
+    expect(currentStep()).toBe('Revisión')
+    expect(screen.getByText('Número').closest('li')).toHaveTextContent(/FE1024.*FE1025/)
+    expect(register()).toBeDisabled()
+  })
+
+  it('sin permiso para la vista previa dice qué no se comparó y también exige confirmar', async () => {
+    deniedOperations = ['supplierInvoiceTaxPreview']
+    open()
+    await choose()
+    next(); fillLine(); await flushPreview(); next()
+    expect(screen.getByText(/No se pudo comparar con el XML: impuesto y total/)).toBeInTheDocument()
+    expect(register()).toBeDisabled()
+    fireEvent.click(screen.getByRole('checkbox', { name: /Ya lo revisé/ }))
+    expect(register()).toBeEnabled()
+    // Sin vista previa el cambio de una línea no altera la comparación, pero sí lo que se registra.
+    goToStep('Mercancía')
+    fireEvent.change(screen.getByLabelText('Costo unitario de Arroz'), { target: { value: '9999' } })
+    await flushPreview(); next()
+    expect(register()).toBeDisabled()
+  })
+
+  it('una diferencia de redondeo se informa sin exigir confirmar', async () => {
+    mockXml = { ...mockXml, total: '1250.60', subtotal: '1250.60' }
+    open()
+    await choose()
+    next(); fillLine(); await flushPreview(); next()
+    expect(screen.getByText(/La diferencia es de redondeo/)).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /Ya lo revisé/ })).toBeNull()
+    expect(register()).toBeEnabled()
+  })
+
+  it.each(['cambiar de proveedor', 'cerrar y reabrir'])('una lectura en curso no llena otra factura al %s', async way => {
+    let release: (value: Record<string, unknown> | null) => void = () => undefined
+    mockReadXml.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+    const view = open()
+    await choose()
+    // El otro proveedor tiene el mismo documento en esta prueba: solo la invalidación lo protege.
+    if (way === 'cerrar y reabrir') {
+      view.rerender(<InvoiceForm onClose={jest.fn()} prefill={{ thirdPartyId: 'supplier-1', unitIds: ['product-1'] }} show={false} />)
+      view.rerender(<InvoiceForm onClose={jest.fn()} prefill={{ thirdPartyId: 'supplier-1', unitIds: ['product-1'] }} show />)
+    } else {view.rerender(<InvoiceForm onClose={jest.fn()} prefill={{ thirdPartyId: 'supplier-far', unitIds: ['product-1'] }} show />)}
+    await act(async () => { release(mockXml); await Promise.resolve() })
+    expect(screen.getByLabelText('Número')).toHaveValue('')
+    expect(screen.getByText('¿Tienes el XML de la factura?')).toBeInTheDocument()
+  })
+
+  it('no toca el formulario si el archivo es de otro proveedor o no es un XML', async () => {
+    mockXml = { ...mockXml, supplier: { documentNumber: '777', name: 'Otro' } }
+    open()
+    await choose()
+    expect(screen.getByRole('alert')).toHaveTextContent(/no coincide con el proveedor elegido/)
+    expect(screen.getByLabelText('Número')).toHaveValue('')
+    mockReadXml.mockClear()
+    await choose('fe.zip')
+    expect(mockReadXml).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent(/descomprímelo/)
+  })
+
+  it('quitar el archivo vacía lo que trajo; sin permiso no se ofrece', async () => {
+    const view = open()
+    await choose()
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar' }))
+    expect(screen.getByLabelText('Número')).toHaveValue('')
+    view.unmount()
+    deniedOperations = ['readReceivedFiscalDocument']
+    open()
+    expect(screen.queryByLabelText('Archivo XML de la factura')).toBeNull()
   })
 })

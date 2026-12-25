@@ -2,7 +2,7 @@
 
 import { useApolloClient } from '@apollo/client'
 import {
-  newPurchaseRequestKey,   type SupplierInvoiceTaxPreviewInput, useInventoryValuations, usePendingReceiptLines, useProductsFood, useSupplierInvoiceMutations, useSupplierInvoiceTaxPreview, useSupplierProducts,
+  newPurchaseRequestKey, type ReceivedFiscalDocument, type SupplierInvoiceTaxPreviewInput, useInventoryValuations, usePendingReceiptLines, useProductsFood, useSupplierInvoiceMutations, useSupplierInvoiceTaxPreview, useSupplierProducts,
 useThirdParty
 } from 'npm-pkg-hook'
 import {
@@ -21,6 +21,8 @@ import {
   type DraftHeader, type DraftRow, emptyHeader, headerErrors, lineBaseMinor, PRICE_PATTERN, type PurchaseFlow, rowErrors, selectedRows, stepStates, vatResponsibleAt
 } from './register/invoice-draft'
 import { LinesStep, type ProductChoice } from './register/LinesStep'
+import { compareWithXml, needsXmlConfirmation } from './register/received-xml'
+import { ReceivedLines, ReceivedXml } from './register/ReceivedXml'
 import { ReviewStep } from './register/ReviewStep'
 import { SupplierStep, type SupplierStepLinks } from './register/SupplierStep'
 import { type UnvaluedProduct, ValuationRequiredNotice } from './register/ValuationRequiredNotice'
@@ -70,6 +72,9 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
   const [search, setSearch] = useState('')
   const [header, setHeader] = useState<DraftHeader>(emptyHeader)
   const [rows, setRows] = useState<DraftRow[]>([])
+  const [received, setReceived] = useState<ReceivedFiscalDocument | null>(null)
+  /** Diferencias con el XML que alguien ya revisó: si cambia algún dato hay que volver a confirmar. */
+  const [confirmedXml, setConfirmedXml] = useState<string | null>(null)
   const [formError, setFormError] = useState('')
   const [supplierDialog, setSupplierDialog] = useState<'create' | 'edit' | null>(null)
   // Tras un conflicto de idempotencia la factura pudo quedar registrada: no se permite reenviar hasta cerrar y revisar Facturas.
@@ -110,7 +115,7 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
     const source = prefillRef.current
     const catalogPrefill = Boolean(source && 'unitIds' in source)
     const unit = source && 'unit' in source ? source.unit : null
-    setPrefillPending(catalogPrefill); setPrefillRemoved(0); setFormError(''); setServerFieldErrors({})
+    setPrefillPending(catalogPrefill); setPrefillRemoved(0); setFormError(''); setServerFieldErrors({}); setReceived(null); setConfirmedXml(null)
     setMode(catalogPrefill || unit ? 'DIRECT' : 'RECEIVED'); setSearch(''); setThirdPartyId(source && 'thirdPartyId' in source ? source.thirdPartyId : ''); setHeader(emptyHeader())
     setAttempted([false, false, false, false])
     // Con proveedor y mercancía ya definidos (desde una recepción o el catálogo) se empieza por el documento.
@@ -231,7 +236,14 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
   const states = stepStates({ flow: mode, thirdPartyId, supplierConfirmed, supplierChecking, header, rows, today, prefillPending, taxIssues, taxIssueCodes })
   const firstIncomplete = states.slice(0, LAST_STEP).findIndex(state => !state.complete)
   const reachable = firstIncomplete === -1 ? LAST_STEP : firstIncomplete
-  const ready = firstIncomplete === -1 && states[LAST_STEP].blocker === null && !valuationBlocker && (!canPreview || (previewCurrent && !taxPreview.loading))
+  const previewReady = previewCurrent && !taxPreview.loading
+  const xmlTotals = canPreview && previewReady && !taxPreview.errorMessage ? taxPreview.preview : null
+  const xmlComparison = received && (!canPreview || previewReady) ? compareWithXml(received, header, xmlTotals) : null
+  const xmlCheck = xmlComparison && (needsXmlConfirmation(xmlComparison) || xmlComparison.rounding.length > 0) ? xmlComparison : null
+  // Lleva también el encabezado y las líneas: sin vista previa sus cambios no se ven en la comparación.
+  const xmlSignature = xmlCheck && needsXmlConfirmation(xmlCheck) ? JSON.stringify([received?.code, xmlCheck, header, previewSignature]) : null
+  const xmlBlocker = xmlSignature !== null && confirmedXml !== xmlSignature ? 'Revisa la comparación con el XML y confírmala' : null
+  const ready = firstIncomplete === -1 && states[LAST_STEP].blocker === null && !valuationBlocker && !xmlBlocker && (!canPreview || previewReady)
   const statuses: StepsNavStatus[] = STEP_TITLES.map((_, index) => {
     if (index === step) {return 'current'}
     if (index > reachable) {return 'blocked'}
@@ -264,6 +276,8 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
   }
 
   const changeSupplier = (id: string | null) => {
+    // Lo leído del XML es de la factura de otro proveedor.
+    if (received && id !== thirdPartyId) { setReceived(null); setHeader(emptyHeader()) }
     // Las líneas dependen del proveedor, salvo la unidad con la que se abrió la compra.
     setThirdPartyId(id ?? ''); setRows(current => (mode === 'DIRECT' && prefillUnit ? current.filter(row => row.key === `${prefillUnit.unitType}:${prefillUnit.unitId}`) : [])); requestKey.current = newPurchaseRequestKey()
   }
@@ -335,7 +349,7 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
     }
   }
 
-  const blocker = step < LAST_STEP ? (attempted[step] ? states[step].blocker : null) : (states[LAST_STEP].blocker ?? (firstIncomplete !== -1 ? states[firstIncomplete].blocker : valuationBlocker))
+  const blocker = step < LAST_STEP ? (attempted[step] ? states[step].blocker : null) : (states[LAST_STEP].blocker ?? (firstIncomplete !== -1 ? states[firstIncomplete].blocker : valuationBlocker ?? xmlBlocker))
   const pendingForStep = useMemo(() => ({ loading: pending.loading, items: pending.items }), [pending.items, pending.loading])
   // Consultar, corregir o crear el proveedor sin salir del asistente; cada acción respeta su permiso.
   const canReadSuppliers = canOperation('thirdParties', 'QUERY')
@@ -400,6 +414,18 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
               vatResponsible={supplierVatResponsible}
             />
           )}
+          {/* Al cerrar o cambiar de proveedor se desmonta: una lectura en curso no puede llenar otra factura. */}
+          {show && step === 1 && canOperation('readReceivedFiscalDocument', 'QUERY') && (
+            <ReceivedXml
+              key={thirdPartyId}
+              disabled={saving || !supplier}
+              document={received}
+              onClear={() => { setReceived(null); setHeader(emptyHeader()) }}
+              onRead={(document, next) => { setReceived(document); setHeader(next); setServerFieldErrors({}) }}
+              supplierDocNumber={supplier?.docNumber ?? null}
+              today={today}
+            />
+          )}
           {step === 1 && (
             <DocumentStep
               disabled={saving}
@@ -418,6 +444,7 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
               today={today}
             />
           )}
+          {step === 2 && received && <ReceivedLines document={received} />}
           {step === 2 && (
             <LinesStep
               disabled={saving}
@@ -459,6 +486,9 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
               previewLoading={taxPreview.loading || !previewCurrent}
               rows={selected}
               supplier={supplier}
+              onConfirmXml={confirmed => { setConfirmedXml(confirmed ? xmlSignature : null) }}
+              xmlCheck={xmlCheck}
+              xmlConfirmed={xmlCheck !== null && !xmlBlocker}
             />
           )}
           {(step === 2 || step === LAST_STEP) && <ValuationRequiredNotice checking={valuations.loading} onRecheck={() => { void refetchValuations().catch(() => undefined) }} products={unvalued} />}
