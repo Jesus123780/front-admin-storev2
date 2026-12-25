@@ -4,12 +4,9 @@ import {
  DEVICE_ID_COOKIE, DEVICE_ID_STORAGE_KEY, getDeviceId 
 } from './getDeviceId'
 
-/** Mock clientjs so we can control getFingerprint output. */
 const mockGetFingerprint = jest.fn()
 
-jest.mock('clientjs', () => ({
-  ClientJS: jest.fn().mockImplementation(() => ({ getFingerprint: mockGetFingerprint }))
-}))
+jest.mock('./browserTraits', () => ({ browserTraits: () => mockGetFingerprint() }))
 
 const HEX_64 = /^[0-9a-f]{64}$/
 const sha256Hex = (input: string): string => createHash('sha256').update(input, 'utf8').digest('hex')
@@ -88,7 +85,7 @@ describe('getDeviceId (browser)', () => {
     // Cookies blocked: writes are ignored and nothing reads back.
     const cookie = jest.spyOn(Document.prototype, 'cookie', 'set').mockImplementation(() => undefined)
     try {
-      mockGetFingerprint.mockReturnValue(456)
+      mockGetFingerprint.mockReturnValue('456')
       expect(await getDeviceId()).toBe(sha256Hex('456'))
     } finally {
       setItem.mockRestore()
@@ -112,7 +109,7 @@ describe('getDeviceId (browser)', () => {
 
   it('hashes the fingerprint with the JS SHA-256 when Web Crypto is missing', async () => {
     setCrypto({})
-    mockGetFingerprint.mockReturnValue(123456789)
+    mockGetFingerprint.mockReturnValue('123456789')
     expect(await getDeviceId()).toBe(sha256Hex('123456789'))
   })
 })

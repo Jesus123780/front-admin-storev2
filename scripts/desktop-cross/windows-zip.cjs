@@ -7,7 +7,7 @@
  * failed". El zip no tiene desinstalador: se descomprime y se ejecuta; borrar la carpeta lo quita.
  * El instalador que se distribuye se genera en Windows (npm run package:desktop) o en CI.
  *
- * Los módulos nativos (sqlite3, canvas, usb, serialport, sharp, better-sqlite3) se instalan como binarios
+ * Los módulos nativos (sqlite3, sharp, better-sqlite3) se instalan como binarios
  * precompilados de win32-x64 y TODO el resultado se valida por cabecera PE antes de dar el zip por bueno.
  *
  * Staging fuera del repo (POS_CROSS_STAGE, por defecto ../.pos-desktop-cross) para que tsc/eslint/next no lo vean.
@@ -97,10 +97,6 @@ function packageWindowsZip (ctx) {
     if (!fs.existsSync(path.join(backendStage, 'build', 'server.js'))) {fail('El backend no generó build/server.js')}
 
     installWindowsDeps(backendStage, 'Backend: dependencias de producción win32-x64', [], () => {
-      // node-gyp-build prefiere build/Release (compilado para el Mac en la instalación) sobre prebuilds/win32-x64.
-      for (const dir of ['@serialport/bindings-cpp/build', 'usb/build']) {
-        fs.rmSync(path.join(backendStage, 'node_modules', dir), { recursive: true, force: true })
-      }
       const sqlite = path.join(backendStage, 'node_modules', 'sqlite3')
       fs.rmSync(path.join(sqlite, 'build'), { recursive: true, force: true })
       run('Backend: sqlite3 precompilado win32-x64', 'npx', ['--yes', 'prebuild-install@7', '-r', 'napi', '--platform', 'win32', '--arch', 'x64'], sqlite)

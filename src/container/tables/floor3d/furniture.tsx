@@ -1,11 +1,12 @@
 'use client'
 /* eslint-disable react/no-unknown-property -- React Three Fiber JSX: three.js props (args, position, castShadow…), not DOM attributes. */
 
-import { RoundedBox } from '@react-three/drei'
 import { memo } from 'react'
 import {
  DoubleSide, Quaternion, Vector3 
 } from 'three'
+
+import { RoundedBox } from './helpers'
 
 /** Palette taken from the reference photo: caramel leather, light oak, dark steel. */
 export const LEATHER = '#c7773a'

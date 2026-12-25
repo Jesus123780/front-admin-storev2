@@ -20,7 +20,7 @@ jest.mock('./helpers/session-token', () => ({
   clearAccessToken: () => undefined,
   refreshSession: () => mockRefresh()
 }))
-jest.mock('apollo-upload-client', () => ({
+jest.mock('./uploadLink', () => ({
   createUploadLink: () => new ApolloLink(() => new Observable(observer => {
     observer.next(mockTransport())
     observer.complete()

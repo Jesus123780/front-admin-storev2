@@ -3,7 +3,6 @@
   "apollo/cache.ts": 7,
   "electron/src/runtime/sessionSecrets.test.ts": 7,
   "electron/src/services/desktopWhatsapp.ts": 1,
-  "electron/src/startOAuthCallbackServer.ts": 1,
   "src/app/api/auth/_log/route.test.ts": 1,
   "src/app/configuration/business/page.tsx": 2,
   "src/app/merchant/page.tsx": 1,

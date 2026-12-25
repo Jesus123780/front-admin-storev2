@@ -11,7 +11,6 @@ import {
 import { onError } from '@apollo/client/link/error'
 import { GraphQLWsLink } from '@apollo/client/link/subscriptions'
 import { getMainDefinition } from '@apollo/client/utilities'
-import { createUploadLink } from 'apollo-upload-client'
 import { print } from 'graphql'
 import { createClient } from 'graphql-ws'
 import {
@@ -23,7 +22,7 @@ import { useMemo } from 'react'
 import { accessLink } from '../src/utils/access/accessLink'
 import { backendBaseUrl, cashSocketBaseUrl } from '../src/utils/network/backendUrl'
 import { resolveBackendUrl } from '../src/utils/network/resolveBackendUrl'
-import { pairHref, PAIR_PATH } from '../src/utils/session/devicePairing'
+import { PAIR_PATH,pairHref } from '../src/utils/session/devicePairing'
 import { navigateTo } from '../src/utils/session/navigate'
 import { clearSessionCookies } from '../src/utils/session/sessionCookies'
 import { cache } from './cache'
@@ -37,6 +36,7 @@ import {
   refreshSession
 } from './helpers/session-token'
 import { typeDefs } from './schema'
+import { createUploadLink } from './uploadLink'
 
 export const APOLLO_STATE_PROP_NAME = '__APOLLO_STATE__'
 
@@ -304,7 +304,7 @@ const BACKEND_SUBSCRIPTIONS = new Set([
  * Streams re-authorized by the backend on every event: they run on the cash link,
  * which refreshes the token before connecting and restarts the stream on rotation.
  */
-const CREDENTIAL_BOUND_SUBSCRIPTIONS = new Set(['cashManagementChanged', 'tableActivity', 'inventoryAvailability', 'pendingSalesActivity', 'whatsappSessionChanged'])
+const CREDENTIAL_BOUND_SUBSCRIPTIONS = new Set(['cashManagementChanged', 'tableActivity', 'inventoryAvailability', 'pendingSalesActivity', 'whatsappSessionChanged', 'orderNotificationsChanged'])
 
 function isBackendSubscription(query: Parameters<typeof getMainDefinition>[0]): boolean {
   const def = getMainDefinition(query)

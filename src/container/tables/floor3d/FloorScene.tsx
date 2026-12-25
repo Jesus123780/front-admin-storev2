@@ -2,9 +2,6 @@
 /* eslint-disable react/no-unknown-property -- React Three Fiber JSX: three.js props (args, position, castShadow…), not DOM attributes. */
 
 import {
- ContactShadows, Html, OrbitControls 
-} from '@react-three/drei'
-import {
  Canvas, type ThreeEvent, useThree 
 } from '@react-three/fiber'
 import {
@@ -31,6 +28,7 @@ import {
 import {
  ArmChair, Bench, BudVase, CafeTableModel, OrderTicket, PlaceSetting, TABLE_HEIGHT 
 } from './furniture'
+import { Label, OrbitControls } from './helpers'
 import type { FloorStatus } from './layout'
 import { tableGeometry } from './layout'
 import styles from './style.module.css'
@@ -42,7 +40,7 @@ const STATUS: Record<FloorStatus, { color: string; label: string }> = {
   PAYMENT_PENDING: { color: '#e01e37', label: 'Por cobrar' },
   INACTIVE: { color: '#9a9aa0', label: 'Inactiva' }
 }
-/** drei centers labels with translate(-50%): the box must hug its content (global CSS widens divs). */
+/** Labels are centered with translate(-50%): the box must hug its content (global CSS widens divs). */
 const LABEL_BOX = { width: 'max-content' } as const
 const STEP = Math.PI / 12
 const FLOOR = new Plane(new Vector3(0, 1, 0), 0)
@@ -166,13 +164,13 @@ const TableNode = memo(({ table, detailed, editing, selection, onPick, onOpen }:
         </group>
       )}
 
-      <Html center position={[0, TABLE_HEIGHT + 0.75, 0]} style={LABEL_BOX} zIndexRange={[10, 0]}>
+      <Label maxZIndex={10} position={[0, TABLE_HEIGHT + 0.75, 0]} style={LABEL_BOX}>
         <span className={`${styles.tag} ${selectedTable || hover ? styles.tagSelected : ''}`}>
           <i aria-hidden style={{ background: status.color }} />
           <strong>{table.tableName}</strong>
           {hover !== null && hover !== 'table' ? <span className={styles.tagStatus}>{hover}</span> : (selectedTable || hover) && <span className={styles.tagStatus}>{status.label}{units > 0 ? ` · ${units} ${units === 1 ? 'producto' : 'productos'}` : ''}</span>}
         </span>
-      </Html>
+      </Label>
     </group>
   )
 })
@@ -287,9 +285,9 @@ const EditorScene = ({ arrangement, editing, selection, setSelection, update, on
             <planeGeometry args={[area.width, area.depth]} />
             <meshStandardMaterial color='#cfb18f' roughness={0.75} />
           </mesh>
-          <Html center position={[area.x, 0.05, area.z + area.depth / 2 + 0.35]} style={LABEL_BOX} zIndexRange={[5, 0]}>
+          <Label maxZIndex={5} position={[area.x, 0.05, area.z + area.depth / 2 + 0.35]} style={LABEL_BOX}>
             <span className={styles.zoneLabel}>{area.section}</span>
-          </Html>
+          </Label>
         </group>
       ))}
 
@@ -299,14 +297,11 @@ const EditorScene = ({ arrangement, editing, selection, setSelection, update, on
         ))}
       </group>
 
-      <ContactShadows blur={2.4} far={1.5} opacity={0.4} position={[0, 0.001, 0]} scale={span * 2} />
       {/* Organizing: the pointer moves furniture (camera only zooms); viewing: free camera. */}
       <OrbitControls
         dampingFactor={0.08}
-        enableDamping
         enablePan={!editing}
         enableRotate={!editing}
-        makeDefault
         maxDistance={span * 2.4}
         maxPolarAngle={Math.PI / 2.25}
         minDistance={2}

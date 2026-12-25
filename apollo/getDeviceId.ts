@@ -1,3 +1,4 @@
+import { browserTraits } from './browserTraits'
 import { sha256 } from './sha256'
 
 /** localStorage key of the persisted device id (browsers). */
@@ -15,12 +16,9 @@ const DEVICE_ID_PATTERN = /^[0-9a-f]{64}$/
 const toHex = (bytes: Uint8Array): string =>
   Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('')
 
-/** SHA-256 of the browser fingerprint: fallback only when the id cannot be persisted. */
+/** SHA-256 of the browser traits: fallback only when the id cannot be persisted. */
 const fingerprintId = async (): Promise<string> => {
-  const { ClientJS } = await import('clientjs')
-  const client = new ClientJS()
-  const fingerprint = String(client.getFingerprint())
-  const data = new TextEncoder().encode(fingerprint)
+  const data = new TextEncoder().encode(browserTraits())
 
   // Web Crypto only exists in secure contexts (HTTPS / localhost). Over plain
   // HTTP on a LAN IP it is undefined: use the identical pure-JS SHA-256.
