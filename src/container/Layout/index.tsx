@@ -10,32 +10,7 @@ import {
   useSearchParams
 } from 'next/navigation'
 import {
-  ConfigurationScope,
-  Cookies,
-  type Module,
-  newMessageSubscription,
-  newStoreOrderSubscription,
-  StoreDateFormatProvider,
-  useConnection,
-  useCreateDeliveryTime,
-  useDeliveryTime,
-  useFinancialActivity,
-  useFinancialRealtime,
-  useGetResolvedConfiguration,
-  useInventoryAvailability,
-  useManageNewOrder,
-  useMobile,
-  useModules,
-  useMyAccess,
-  usePosition,
-  usePushNotifications,
-  useStore,
-  useTotalSales,
-  useUpdateModuleOrder,
-  useUpsertConfiguration,
-  useUpsertGoal,
-  useUser,
-  version as logicalVersion
+ ConfigurationScope, Cookies, type Module, newMessageSubscription, newStoreOrderSubscription, StoreDateFormatProvider, useConnection, useCreateDeliveryTime, useDeliveryTime, useFinancialActivity, useFinancialRealtime, useGetResolvedConfiguration, useInventoryAvailability, useManageNewOrder, useMobile, useModules, useMyAccess, usePosition, usePurchaseAttention,usePushNotifications, useStore, useTotalSales, useUpdateModuleOrder, useUpsertConfiguration, useUpsertGoal, useUser, version as logicalVersion 
 } from 'npm-pkg-hook'
 import {
   Aside,
@@ -78,7 +53,6 @@ import {
 import { storeImageUrl } from '../../utils/images/storeImageUrl'
 import { playChime } from '../../utils/preferences/notificationSound'
 import { useCatalogReference } from '../orders/catalog-reference/useCatalogReference'
-import { useDevServerStatus } from '../orders/view/hooks'
 import { MerchantLevelHeader } from '../rewards/MerchantLevelHeader'
 import { RewardsCelebrationHost } from '../rewards/RewardsCelebrationHost'
 import { SetupRedirect } from '../setup/SetupRedirect'
@@ -97,8 +71,8 @@ import { getQuickShortcutOptions, QuickShortcuts } from './QuickShortcuts'
 import { StoreMembershipCheck } from './StoreMembershipCheck'
 import { StoreSwitcher } from './StoreSwitcher'
 import styles from './styles.module.css'
+import { useDevServerStatus } from './useDevServerStatus'
 import { useNumberLocaleSync } from './useNumberLocaleSync'
-import { usePurchaseAttention } from './usePurchaseAttention'
 import { UserPreferencesSync } from './UserPreferencesSync'
 import { INVITATIONS_OPTION, useStoreSwitch } from './useStoreSwitch'
 import WhatsAppMessageListener from './WhatsAppMessageListener'

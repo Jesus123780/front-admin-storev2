@@ -13,9 +13,10 @@ import { Context } from '@/context/Context'
 import { useAccess } from '../../../context/AccessContext'
 import { ChannelNotice } from './ChannelNotice'
 import {
- type NoticeSettings, type NoticeStage, SET_NOTICES_ENABLED, type SettingsPayload, UPDATE_NOTICE_STAGE
+type NoticePayload,  type NoticeSettings, type NoticeStage, SET_NOTICES_ENABLED, UPDATE_NOTICE_STAGE
 } from './graphql'
 import { insertAt, previewOf } from './model'
+import { mutateNotice } from './mutateNotice'
 import { Bubble } from './SendNoticeModal'
 import styles from './styles.module.css'
 import { useOrderNoticesContext } from './useOrderNotices'
@@ -35,12 +36,12 @@ export function NoticesPanel () {
   useEffect(() => { void refreshSettings(); void refreshChannel() }, [refreshSettings, refreshChannel])
   useEffect(() => { setSaved(null) }, [loaded])
 
-  const save = async (key: string, run: () => Promise<SettingsPayload>): Promise<string | null> => {
+  const save = async (key: string, run: () => Promise<NoticePayload>): Promise<string | null> => {
     setSaving(key)
     try {
       const result = await run()
       if (!result.success) { return result.message }
-      setSaved(result.settings)
+      setSaved(result.settings ?? null)
       void refreshSettings()
 
       return null
@@ -51,10 +52,8 @@ export function NoticesPanel () {
   const report = (problem: string | null) => {
     if (problem) { sendNotification({ title: 'No se guardó', description: problem, backgroundColor: 'error' }) }
   }
-  const setEnabled = async (enabled: boolean) => report(await save('all', async () =>
-    (await client.mutate<{ setOrderNotificationsEnabled: SettingsPayload }>({ mutation: SET_NOTICES_ENABLED, variables: { enabled } })).data!.setOrderNotificationsEnabled))
-  const updateStage = (statusId: string, change: { enabled?: boolean, template?: string }) => save(statusId, async () =>
-    (await client.mutate<{ updateOrderNotificationStage: SettingsPayload }>({ mutation: UPDATE_NOTICE_STAGE, variables: { statusId, ...change } })).data!.updateOrderNotificationStage)
+  const setEnabled = async (enabled: boolean) => report(await save('all', () => mutateNotice(client, SET_NOTICES_ENABLED, { enabled })))
+  const updateStage = (statusId: string, change: { enabled?: boolean, template?: string }) => save(statusId, () => mutateNotice(client, UPDATE_NOTICE_STAGE, { statusId, ...change }))
 
   if (!settings) { return <div className={styles.panel} aria-busy="true"><Skeleton height={56} /><Skeleton height={160} /></div> }
 

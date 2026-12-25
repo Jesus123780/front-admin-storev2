@@ -1,6 +1,5 @@
 import {
-  type ProductImportDocumentInput, type ProductImportJobPayload, type ProductImportPurchaseDestination, type ProductImportQuantityMode, type ProductImportRow, type ProductImportRowFilter,
-  useProductImportMutations, useProductImportRowCount, useProductImportRows
+ type ProductImportDocumentInput, type ProductImportJobPayload, type ProductImportPurchaseDestination, type ProductImportQuantityMode, type ProductImportRow, type ProductImportRowFilter, useDebouncedValue,useProductImportMutations, useProductImportRowCount, useProductImportRows 
 } from 'npm-pkg-hook'
 import {
   useCallback, useEffect, useMemo, useState
@@ -39,15 +38,6 @@ const INVOICE_PENDING: ProductImportRowFilter = { stockMode: 'PURCHASE', state: 
 const INVOICE_BLOCKED: ProductImportRowFilter = { stockMode: 'PURCHASE', state: 'BLOCKED' }
 const SEARCH_DELAY_MS = 300
 
-const useDebounced = (value: string, delay: number): string => {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(value), delay)
-    return () => window.clearTimeout(timer)
-  }, [delay, value])
-  return debounced
-}
-
 /** Agrupa por proveedor las compras que aún no tienen factura. */
 const groupInvoices = (rows: readonly ProductImportRow[]): InvoiceGroup[] => {
   const groups = new Map<string, { group: InvoiceGroup, amounts: Array<string | null> }>()
@@ -74,7 +64,7 @@ export const useStockStep = (jobId: string | null, skippedRows = 0) => {
   const [request, setRequest] = useState<BulkRequest | null>(null)
   const [feedback, setFeedback] = useState('')
   const [failure, setFailure] = useState('')
-  const search = useDebounced(query.trim(), SEARCH_DELAY_MS)
+  const search = useDebouncedValue(query.trim(), SEARCH_DELAY_MS)
 
   const filter = useMemo<ProductImportRowFilter>(() => ({
     ...(stateFilter !== 'ALL' ? { state: stateFilter } : {}),

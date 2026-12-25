@@ -1,12 +1,13 @@
 'use client'
 
+import { useMediaQuery } from 'npm-pkg-hook'
 import {
-  AwesomeModal, CashPaymentFields, Icon, InputHooks,
+  AwesomeModal, CashPaymentFields, InputHooks,
   numberFormat, Options, ToggleSwitch
 } from 'pkg-components'
 import { MODAL_SIZES } from 'pkg-components/stories/organisms/AwesomeModal/constanst'
 import React, {
-  useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore
+  useCallback, useEffect, useId, useMemo, useRef, useState
 } from 'react'
 import { flushSync } from 'react-dom'
 
@@ -18,18 +19,8 @@ import styles from './styles.module.css'
 /** @type {(...args: never[]) => void} */
 const noAction = () => { }
 
-const NARROW_QUERY = '(max-width: 760px)'
 /** Teléfono: el comprobante se pliega; en el resto queda siempre visible (sin remontar el ticket). */
-const useNarrow = () => useSyncExternalStore(
-  onChange => {
-    const media = window.matchMedia?.(NARROW_QUERY)
-    media?.addEventListener('change', onChange)
-    return () => media?.removeEventListener('change', onChange)
-  },
-  () => Boolean(window.matchMedia?.(NARROW_QUERY).matches),
-  () => false
-)
-
+const NARROW_QUERY = '(max-width: 760px)'
 /**
  * Sección plegable del cobro sobre `Options`. `required` la abre y la mantiene abierta mientras falte
  * un dato; al completarlo no se cierra sola (el cajero puede seguir escribiendo).
@@ -71,7 +62,7 @@ export const ModalSales = ({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [openSections, setOpenSections] = useState({})
-  const narrow = useNarrow()
+  const narrow = useMediaQuery(NARROW_QUERY)
   const setSection = useCallback((key, value) => setOpenSections(previous => previous[key] === value ? previous : { ...previous, [key]: value }), [])
   const toggles = useMemo(() => Object.fromEntries(['payment', 'delivery', 'tip', 'cash', 'preview']
     .map(key => [key, value => setSection(key, value)])), [setSection])

@@ -1,5 +1,6 @@
+import type { AuditRow } from 'npm-pkg-hook'
+
 import { minorText,toMinor } from './format'
-import type { AuditRow } from './types'
 export interface ExternalRow {reference:string;amount:string}
 /** Deliberately restricted CSV contract: one captured gross payment per sale reference.
  * No fees, chargebacks, partial/split payments or settlement batches inferred. */

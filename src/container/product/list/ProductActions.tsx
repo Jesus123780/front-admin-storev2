@@ -2,7 +2,7 @@
 import { gql, useQuery } from '@apollo/client'
 import Image from 'next/image'
 import Link from 'next/link'
-import { getDateFormatter } from 'npm-pkg-hook'
+import { getDateFormatter, useLastShown } from 'npm-pkg-hook'
 import {
   AwesomeModal,
   Barcode,
@@ -849,16 +849,6 @@ export const ProductDetailDrawer = ({ product: openProduct, onClose, lowStockThr
 /* ------------------------------------------------------------------ */
 /* Reabastecer                                                         */
 /* ------------------------------------------------------------------ */
-
-/**
- * Último valor no nulo recibido. Los modales se cierran poniendo su entidad a
- * null; esto mantiene el contenido visible durante la animación de cierre.
- */
-const useLastShown = <T,>(value: T | null): T | null => {
-  const [shown, setShown] = useState(value)
-  if (value !== null && value !== shown) {setShown(value)}
-  return value ?? shown
-}
 
 export const RestockModal = ({
   product,

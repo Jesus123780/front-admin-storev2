@@ -1,9 +1,11 @@
 import type { CashMovement } from 'npm-pkg-hook'
-import { Button, formatCashMinor, InputHooks } from 'pkg-components'
+import { useCashReturn } from 'npm-pkg-hook'
+import {
+ Button, formatCashMinor, InputHooks 
+} from 'pkg-components'
 import { useState } from 'react'
 
 import { CashReturnField } from '../../purchases/components/CashReturnField'
-import { useCashReturn } from '../../purchases/components/useCashReturn'
 import styles from './cash-management.layout.module.css'
 
 type ReversibleMovement = Pick<CashMovement, 'id' | 'sessionId' | 'sequence' | 'direction' | 'amountMinor'>

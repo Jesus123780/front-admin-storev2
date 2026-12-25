@@ -1,9 +1,7 @@
 'use client'
 
 import {
-  classifyRefundError, getRefundFailure, type RefundDisposition, refundErrorCode, type RefundFailure,
-  type RefundScope, refundStockLines, type RequestRefundInput, type SaleRefundView, useCashContext, useGetSalePaymentEvidence,
-  useSaleRefundAccounting, useSaleRefundLines, useSaleRefunds
+ classifyRefundError, getRefundFailure, type RefundDisposition, refundErrorCode, type RefundFailure, type RefundScope, refundStockLines, type RequestRefundInput, type SaleRefundView, useCashContext, useFitScrollParent, useGetSalePaymentEvidence, useRefundCashOptions,useSaleRefundAccounting, useSaleRefundLines, useSaleRefunds 
 } from 'npm-pkg-hook'
 import {
   AlertInfo, formatNumber, InputHooks, NewSelect, ProcessStepper, RefundProductList, SearchBar, StatusTag, type StatusTone, Stepper
@@ -34,8 +32,6 @@ import styles from './Refunds.module.css'
 import {
   heroMinor, type RefundQuote, RefundSummary
 } from './RefundSummary'
-import { useFitScrollParent } from './useFitScrollParent'
-import { useRefundCashOptions } from './useRefundCashOptions'
 
 /** Largo máximo del motivo (igual que el límite que validaba el textarea nativo). */
 const REASON_MAX = 1000
@@ -123,7 +119,7 @@ export default function RefundsPage () {
   const [stockFailures, setStockFailures] = useState<Readonly<Record<string, string>>>({})
   const [detailsOpen, setDetailsOpen] = useState(false)
   const pageRef = useRef<HTMLElement | null>(null)
-  useFitScrollParent(pageRef)
+  useFitScrollParent(pageRef, '--refund-fit-height')
   const cashHeading = useRef<HTMLHeadingElement | null>(null)
   const productsHeading = useRef<HTMLHeadingElement | null>(null)
   const reasonHeading = useRef<HTMLHeadingElement | null>(null)

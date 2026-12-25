@@ -1,4 +1,5 @@
 import type { CashSession, Denomination } from 'npm-pkg-hook'
+import { useReportDirty } from 'npm-pkg-hook'
 import {
  Button, CashDenominationCounter, CheckboxCube, countCashMinor, emptyCashCount, formatCashMinor, InputHooks 
 } from 'pkg-components'
@@ -9,7 +10,6 @@ import {
 import styles from './cash-management.layout.module.css'
 import { advanceOnEnter } from './count-keys'
 import { type FieldProblem, focusField } from './form-errors'
-import { useReportDirty } from './useReportDirty'
 
 export type CountMode = 'INTERMEDIATE' | 'CLOSING' | 'RECOUNT'
 export interface CountInput { details: Denomination[], notes: string, confirmedZero: boolean }

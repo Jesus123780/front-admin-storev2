@@ -14,6 +14,7 @@ const row = (overrides: Record<string, unknown> = {}) => ({
 let ledger: Record<string, unknown>
 
 jest.mock('npm-pkg-hook', () => ({
+  ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useMediaQuery'),
   getDateFormatter: () => ({ toLocalYMD: (date: Date) => date.toLocaleDateString('sv-SE'), formatDateTime: (value: string) => value }),
   useSaleCancellationLedger: () => ledger
 }))

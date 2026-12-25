@@ -821,3 +821,16 @@ textarea.input {
     animation: none;
   }
 }
+
+/* Teclado táctil abierto (utils/keyboard en el front marca <html>). */
+/* La barra vuelve al flujo: fija taparía el campo. */
+@media (max-width: 639px) {
+  :global(html[data-keyboard='open']) .aside > .actionBar {
+    position: static;
+    max-height: none;
+  }
+
+  :global(html[data-keyboard='open']) .page {
+    padding-bottom: var(--spacing-lg, 0.75rem);
+  }
+}

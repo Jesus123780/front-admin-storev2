@@ -5,7 +5,7 @@ import {
  ActivityTimeline, CollapsibleSection, ToggleSwitch 
 } from 'pkg-components'
 import {
- useCallback, useContext, useEffect, useState
+ useCallback, useContext, useEffect, useRef, useState
 } from 'react'
 
 import { Context } from '@/context/Context'
@@ -13,11 +13,13 @@ import { Context } from '@/context/Context'
 import { useAccess } from '../../../context/AccessContext'
 import { formatOrderDate } from '../utils/orders'
 import {
- NOTICE_HISTORY, NOTICE_PREVIEW, type NoticePayload, type NoticePreview, type OrderNotice, SET_NOTICE_OPT_OUT
+ NOTICE_HISTORY, NOTICE_PREVIEW, type NoticePreview, type OrderNotice, SET_NOTICE_OPT_OUT
 } from './graphql'
 import { noticeView } from './model'
+import { mutateNotice } from './mutateNotice'
 import styles from './styles.module.css'
 import { useOrderNoticesContext } from './useOrderNotices'
+import { useSkipNotice } from './useSkipNotice'
 
 const TIMELINE_TONE = { success: 'success', info: 'progress', neutral: 'expired', warning: 'pending', danger: 'failed' } as const
 
@@ -32,30 +34,34 @@ export function OrderNoticesSection ({ code }: { code: string }) {
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [open, setOpen] = useState(false)
+  const { saving: skipping, skip } = useSkipNotice()
+  const turn = useRef(0)
 
   const load = useCallback(async () => {
     if (!available || !open) { return }
+    const own = ++turn.current
     try {
       const options = { variables: { pCodeRef: code }, fetchPolicy: 'no-cache' as const }
       const [rows, detail] = await Promise.all([
         client.query<{ orderNotificationHistory: OrderNotice[] }>({ query: NOTICE_HISTORY, ...options }),
         client.query<{ orderNotificationPreview: NoticePreview | null }>({ query: NOTICE_PREVIEW, ...options })
       ])
+      if (own !== turn.current) { return }
       setHistory(rows.data.orderNotificationHistory)
       setPreview(detail.data.orderNotificationPreview)
       setFailed(false)
-    } catch { setFailed(true) }
+    } catch { if (own === turn.current) { setFailed(true) } }
   }, [available, client, code, open])
   useEffect(() => { void load() }, [load, version])
   if (!available) { return null }
 
   const last = noticeOf(code)
+  const canSkip = canOperation('cancelOrderNotification')
 
   const changeOptOut = async (optedOut: boolean) => {
     setSaving(true)
     try {
-      const { data } = await client.mutate<{ setOrderNotificationOptOut: NoticePayload }>({ mutation: SET_NOTICE_OPT_OUT, variables: { pCodeRef: code, optedOut } })
-      const result = data!.setOrderNotificationOptOut
+      const result = await mutateNotice(client, SET_NOTICE_OPT_OUT, { pCodeRef: code, optedOut })
       sendNotification({ title: result.success ? 'Preferencia guardada' : 'No se guardó', description: result.message, backgroundColor: result.success ? 'success' : 'warning' })
       await load()
     } catch {
@@ -91,7 +97,10 @@ export function OrderNoticesSection ({ code }: { code: string }) {
               meta: [
                 formatOrderDate(notice.processedAt ?? notice.createdAt), notice.origin === 'MANUAL' ? 'Manual' : 'Automático',
                 notice.recipientTail ? `Terminado en ${notice.recipientTail}` : null, view.detail
-              ].filter(Boolean).join(' · ')
+              ].filter(Boolean).join(' · '),
+              action: notice.status === 'PENDING' && canSkip
+                ? <button type="button" className={styles.action} aria-label={`No avisar: ${notice.stageName}`} disabled={skipping} onClick={() => { void skip(notice).then(answered => answered ? load() : undefined) }}>No avisar</button>
+                : undefined
             }
           })}
         />

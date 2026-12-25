@@ -14,13 +14,16 @@ let mockSettlement: unknown = null
 const openSession = { id: 'c1', registerId: 'r1', status: 'OPEN', openedBy: 'me', businessDate: '2026-12-18' }
 let mockSessions = [openSession]
 
-jest.mock('npm-pkg-hook', () => ({
-  useSupplierPaymentMutations: () => ({ voidSupplierPayment: mockVoid, saving: false }),
-  useSupplierPaymentSettlement: () => ({ settlement: mockSettlement, loading: false, errorMessage: null }),
-  useSupplierPaymentLedger: (...args: unknown[]) => mockLedger(...args),
+jest.mock('../../../../../node_modules/npm-pkg-hook/src/hooks/useCashManagement', () => ({
   useCashContext: () => ({ data: { cashManagementContext: { actorId: 'me' } } }),
   useCashRegisters: () => ({ data: { getCashRegisters: [{ id: 'r1', name: 'Principal' }, { id: 'r2', name: 'Barra' }] } }),
   useCashSessions: () => ({ data: { getCashSessions: mockSessions }, loading: false })
+}))
+jest.mock('npm-pkg-hook', () => ({
+  ...jest.requireActual('../../../../../node_modules/npm-pkg-hook/src/hooks/useCashReturn'),
+  useSupplierPaymentMutations: () => ({ voidSupplierPayment: mockVoid, saving: false }),
+  useSupplierPaymentSettlement: () => ({ settlement: mockSettlement, loading: false, errorMessage: null }),
+  useSupplierPaymentLedger: (...args: unknown[]) => mockLedger(...args)
 }))
 jest.mock('pkg-components', () => {
   const h = jest.requireActual('react').createElement

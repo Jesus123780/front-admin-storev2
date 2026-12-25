@@ -88,3 +88,5 @@
 .taxNotice p, .taxNotice ul { margin: 0; }
 .taxNotice ul { padding-left: 1.25rem; }
 
+/* Teclado táctil abierto (utils/keyboard en el front marca <html>). */
+@media (max-width: 760px) { :global(html[data-keyboard='open']) .footer { max-height:calc((100dvh - var(--keyboard-inset, 0px)) * .3); } }

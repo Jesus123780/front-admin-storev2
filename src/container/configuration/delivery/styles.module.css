@@ -121,3 +121,6 @@
 @media(max-width:720px) { .heading { align-items:flex-start; flex-direction:column; } .metrics { gap:0.5rem; } .metric { padding:0.75rem; } .metricIcon { width:32px; height:32px; } .metric small { display:none; } }
 @media(max-width:480px) { .page { padding:0.75rem; } .metrics { grid-template-columns:1fr; } .metric { grid-template-columns:1fr auto auto; } .metricIcon { grid-column:3; grid-row:1; } .metric strong { grid-column:2; grid-row:1; } .heading .actions { width:100%; } .heading .actions>button,.formActions>button { flex:1; } .catalogHead,.filters { padding-inline:0.875rem; } .method { margin:0.5rem; padding:0.8125rem; } .details { grid-template-columns:repeat(2,minmax(0,1fr)); } .details>div:first-child { grid-column:1/-1; } .editor,.guide { padding:1rem; } .methodTop { gap:0.5rem; flex-wrap:wrap; } .confirmation { position:static; } }
 @media(prefers-reduced-motion:reduce) { .page *, .page *::before,.page *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; } }
+
+/* Teclado táctil abierto (utils/keyboard en el front marca <html>). */
+:global(html[data-keyboard='open']) .confirmation { position:static; }

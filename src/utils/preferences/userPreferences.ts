@@ -10,10 +10,26 @@
 export type FontScale = 'sm' | 'md' | 'lg' | 'xl'
 export type Density = 'comfortable' | 'compact'
 
+/** Every position the Toast component supports. */
+export const TOAST_POSITIONS = [
+  'top-left',
+  'top-center',
+  'top-right',
+  'center-left',
+  'center',
+  'center-right',
+  'bottom-left',
+  'bottom-center',
+  'bottom-right'
+] as const
+export type ToastPlacement = typeof TOAST_POSITIONS[number]
+
 export interface VisualPreferences {
   fontScale: FontScale
   density: Density
   reduceMotion: boolean
+  /** Place where the app-wide notices appear. */
+  toastPosition: ToastPlacement
 }
 
 export const FONT_SCALE_FACTOR: Record<FontScale, number> = {
@@ -31,7 +47,8 @@ export const DENSITY_FACTOR: Record<Density, number> = {
 export const DEFAULT_VISUAL_PREFERENCES: VisualPreferences = {
   fontScale: 'md',
   density: 'comfortable',
-  reduceMotion: false
+  reduceMotion: false,
+  toastPosition: 'bottom-left'
 }
 
 /** Same-tab event so the settings page applies changes instantly. */
@@ -43,11 +60,15 @@ const isFontScale = (value: unknown): value is FontScale =>
 const isDensity = (value: unknown): value is Density =>
   typeof value === 'string' && value in DENSITY_FACTOR
 
+const isToastPosition = (value: unknown): value is ToastPlacement =>
+  TOAST_POSITIONS.some((position) => position === value)
+
 /** Unknown or legacy stored values fall back to the defaults. */
 export const normalizeVisualPreferences = (values: Record<string, unknown> | null | undefined): VisualPreferences => ({
   fontScale: isFontScale(values?.fontScale) ? values.fontScale : DEFAULT_VISUAL_PREFERENCES.fontScale,
   density: isDensity(values?.density) ? values.density : DEFAULT_VISUAL_PREFERENCES.density,
-  reduceMotion: values?.reduceMotion === true || values?.reduceMotion === 'true'
+  reduceMotion: values?.reduceMotion === true || values?.reduceMotion === 'true',
+  toastPosition: isToastPosition(values?.toastPosition) ? values.toastPosition : DEFAULT_VISUAL_PREFERENCES.toastPosition
 })
 
 /** Applies (or with `null` resets to defaults) the preferences on <html>. */

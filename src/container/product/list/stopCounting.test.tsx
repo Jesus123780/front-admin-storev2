@@ -20,9 +20,9 @@ jest.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined 
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: () => true, can: () => false }) }))
 jest.mock('../../../context/Context', () => ({ Context: jest.requireActual('react').createContext({ sendNotification: (...args: unknown[]) => mockNotify(...args) }) }))
 jest.mock('../../../context/PosEmbedContext', () => ({ usePosEmbed: () => ({ cart: null }) }))
-jest.mock('../../../hooks/useRefreshOnSales', () => ({ useRefreshOnSales: () => undefined }))
 jest.mock('npm-pkg-hook', () => ({
-  ProductStatus: { ACTIVE: 1 }, useStore: () => [null], useUnprofitableProducts: () => [null, {}], useUpdateManageStock: () => [mockManage], useUpdateStatusProduct: () => [() => undefined]
+  ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useLastShown'),
+  ProductStatus: { ACTIVE: 1 }, useRefreshOnSales: () => undefined, useStore: () => [null], useUnprofitableProducts: () => [null, {}], useUpdateManageStock: () => [mockManage], useUpdateStatusProduct: () => [() => undefined]
 }))
 jest.mock('pkg-components', () => {
   const h = jest.requireActual('react').createElement

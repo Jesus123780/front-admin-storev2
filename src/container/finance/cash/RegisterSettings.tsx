@@ -1,4 +1,5 @@
 import type { CashRegister } from 'npm-pkg-hook'
+import { useReportDirty } from 'npm-pkg-hook'
 import {
  AlertInfo, AmountInput, Button, ContextualEmptyState, formatCashMinor, getCurrencySymbol, Icon, InputHooks, StatusTag, ToggleSwitch, Tooltip 
 } from 'pkg-components'
@@ -12,7 +13,6 @@ import { focusField } from './form-errors'
 import {
  EMPTY_REGISTER, REGISTER_LIMITS, type RegisterErrors, type RegisterField, type RegisterForm, registerToForm, sameRegisterForm, validateRegister 
 } from './register-form'
-import { useReportDirty } from './useReportDirty'
 
 export type SettingsTarget = { mode: 'create' } | { mode: 'edit', id: string } | null
 export interface RegisterInput extends RegisterForm { id?: string, expectedRevision?: number }

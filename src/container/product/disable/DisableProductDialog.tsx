@@ -1,5 +1,8 @@
 'use client'
 import {
+ type DisableInventoryMode, type DisableResult, useDisableProduct, useProductDisableImpact 
+} from 'npm-pkg-hook'
+import {
  AlertInfo, AwesomeModal, Button, Text 
 } from 'pkg-components'
 import React, {
@@ -7,9 +10,6 @@ import React, {
 } from 'react'
 
 import styles from './DisableProductDialog.module.css'
-import {
- type DisableInventoryMode, type DisableResult, useDisableProduct, useProductDisableImpact 
-} from './useDisableProduct'
 
 interface DisableProductDialogProps {
   /** Producto a eliminar (desactivar); `null` mantiene el diálogo cerrado. */

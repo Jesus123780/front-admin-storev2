@@ -1,6 +1,7 @@
 'use client'
 
 import type { OrderBoardColumnRule } from 'npm-pkg-hook'
+import { useCompactWidth } from 'npm-pkg-hook'
 import {
   Icon,
   Pagination,
@@ -14,7 +15,6 @@ import React, { useMemo } from 'react'
 import { NoticeBadge, useOrderNoticesContext } from '../../../notifications'
 import type { OrderRecord } from '../../../types'
 import { formatCOP, formatOrderDate } from '../../../utils/orders'
-import { useCompactWidth } from '../../hooks/useCompactWidth'
 import { financeOf, financialBadgeOf } from '../../model/orderBoard'
 import { OrderCard } from '../ViewOrder/OrderCard'
 import styles from './styles.module.css'

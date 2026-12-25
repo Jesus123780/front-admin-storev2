@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation'
 import {
-  type CashRegister, useApproveCashClose, useBeginCashClose, useCashContext, useCashCount, useCashMovements, useCashRealtime, useCashReconciliation, useCashRegisters, useCashSessions, useCashUnlinkedSales, useCloseCashSession, useCurrentCashSession, useFinancialPaymentMethods, useOpenCashSession, usePreviousCashFloat, useRecordCashMovement, useRecordDeliveryCashPayout, useRecountCashClose, useReverseCashMovement, useSaveCashRegister, useSetPaymentFinancialKind, useStore
+ type CashRegister, useApproveCashClose, useBeginCashClose, useCashContext, useCashCount, useCashMovements, useCashRealtime, useCashReconciliation, useCashRegisters, useCashSessions, useCashUnlinkedSales, useCloseCashSession, useCurrentCashSession, useFinancialPaymentMethods, useKeptAnswer,useOpenCashSession, usePreviousCashFloat, useRecordCashMovement, useRecordDeliveryCashPayout, useRecountCashClose, useReverseCashMovement, useSaveCashRegister, useSetPaymentFinancialKind, useStore 
 } from 'npm-pkg-hook'
 import {
  AlertInfo, Button, ContextualEmptyState, countCashMinor, emptyCashCount, formatCashMinor, Icon, SegmentedControl 
@@ -41,7 +41,6 @@ import {
 } from './SessionHistory'
 import { ShiftActions, ShiftSummary } from './ShiftPanel'
 import { type CashRun, useCashOperations } from './useCashOperations'
-import { useKeptAnswer } from './useKeptAnswer'
 import { usePanelFocus } from './usePanelFocus'
 
 type Tab = 'operation' | 'registers' | 'history' | 'methods'

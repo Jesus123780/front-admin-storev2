@@ -3,19 +3,7 @@
 import { useApolloClient } from '@apollo/client'
 import { useSearchParams } from 'next/navigation'
 import {
-  type OrderBoardSortMode,
-  SALES_LIST_PAGE,
-  useFinancialPaymentMethods,
-  useGetSale,
-  useManageQueryParams,
-  useMoveOrderOnBoard,
-  useOrderBoardColumns,
-  useOrdersFromStore,
-  useOrderStatusTypes,
-  useOrderWorkflowActions,
-  usePrintSaleTicket,
-  useSetOrderBoardColumnSort,
-  useStoreTables
+ type OrderBoardSortMode, SALES_LIST_PAGE, useFinancialPaymentMethods, useGetSale, useManageQueryParams, useMoveOrderOnBoard, useOrderBoardColumns, useOrdersFromStore, useOrderStatusTypes, useOrderWorkflowActions, usePrintSaleTicket, useRefreshOnSales,useSetOrderBoardColumnSort, useStoreTables 
 } from 'npm-pkg-hook'
 import type { ReportDatePresetKey } from 'pkg-components'
 import { EOrderQueryParams } from 'pkg-components/stories/organisms/ModalDetailOrder/type'
@@ -31,7 +19,6 @@ import {
 import { Context } from '@/context/Context'
 
 import { useAccess } from '../../../context/AccessContext'
-import { useRefreshOnSales } from '../../../hooks/useRefreshOnSales'
 import {
   OrderNoticesProvider, SendNoticeModal, UndoNoticeBar, useOrderNotices
 } from '../notifications'

@@ -35,6 +35,8 @@ let lines: Record<string, ReturnType<typeof line>> = {}
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: (name: string) => !denied.has(name) }) }))
 jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href }: { children: React.ReactNode, href: string }) => <a href={href}>{children}</a> }))
 jest.mock('npm-pkg-hook', () => ({
+  ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useFitScrollParent'),
+  ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useSaleRefunds/useRefundCashOptions'),
   useStore: () => [{ idStore: 'store-1' }],
   getDateFormatter: () => ({ toLocalYMD: () => '2026-12-04', formatDateTime: (value: string | null) => value ?? '—' }),
   useCashContext: () => ({ loading: false, error: undefined, data: { cashManagementContext: { storeId: 'store-1', enabled: true, canAudit, canRead: true, actorId, isSuperAdmin } } }),

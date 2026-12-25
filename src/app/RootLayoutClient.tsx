@@ -17,6 +17,7 @@ import { LoadingProvider } from '@/components/Loader/Context/Context'
 import { Loader } from '@/components/Loader/index'
 import Context from '@/context/Context'
 import { gtmBootScript, gtmContainerId } from '@/utils/analytics/gtm'
+import { watchKeyboard } from '@/utils/keyboard/keyboardViewport'
 import { VISUAL_PREFERENCES_BOOT_SCRIPT } from '@/utils/preferences/userPreferences'
 import { isWithoutLayout } from '@/utils/routes/layoutlessRoutes'
 import { recoverBlockedSessionCookies } from '@/utils/session/blockedCookies'
@@ -42,6 +43,9 @@ export function RootLayoutClient({
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+
+  // Touch screens: the field being typed in stays visible above the touch keyboard.
+  useEffect(() => watchKeyboard(), [])
 
   const [isMounted, setIsMounted] = useState(false)
   const [bootFinished, setBootFinished] = useState(false)

@@ -237,3 +237,6 @@
 .legend strong {
   color: var(--color-neutral-black, #1f2937);
 }
+
+/* Teclado táctil abierto (utils/keyboard en el front marca <html>). */
+:global(html[data-keyboard='open']) .footer { position: static; }

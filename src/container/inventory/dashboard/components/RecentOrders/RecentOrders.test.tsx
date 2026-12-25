@@ -21,10 +21,8 @@ jest.mock('@apollo/client', () => ({
   useApolloClient: () => ({ cache: { evict: (...args: unknown[]) => mockEvict(...args) } })
 }))
 jest.mock('../../../../../context/AccessContext', () => ({ useAccess: () => ({ storeId: 'store-1' }) }))
-jest.mock('../../../../../hooks/useRefreshOnSales', () => ({
-  useRefreshOnSales: (_store: string, _enabled: boolean, refresh: () => unknown) => { mockOnSales = refresh }
-}))
 jest.mock('npm-pkg-hook', () => ({
+  useRefreshOnSales: (_store: string, _enabled: boolean, refresh: () => unknown) => { mockOnSales = refresh },
   getDateFormatter: () => ({ settings: { locale: 'es-CO', timezone: 'America/Bogota' } }),
   toDate: (value: string) => new Date(value),
   useOrderStatusTypes: () => ({ data: mockStatus.data, error: undefined, refetch: jest.fn() }),

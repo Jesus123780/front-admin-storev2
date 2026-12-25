@@ -6,10 +6,12 @@ import React from 'react'
 
 import Auth from '../../apollo/Auth'
 import { isLoggedVar } from '../../apollo/helpers/is-logged-var'
+import { ACCESS_REVOKED_FLAG } from '../utils/access/revokeSession'
 
 const mockReplace = jest.fn()
 const mockLogout = jest.fn()
 const mockRefresh = jest.fn()
+const mockSendNotification = jest.fn()
 let mockPathname = '/'
 let mockMerchant: string | undefined
 
@@ -30,7 +32,7 @@ jest.mock('../../apollo/helpers/session-token', () => ({
 }))
 jest.mock('@/context/Context', () => {
   const { createContext } = jest.requireActual('react')
-  return { Context: createContext({ sendNotification: () => undefined }) }
+  return { Context: createContext({ sendNotification: (options: unknown) => mockSendNotification(options) }) }
 })
 
 const renderAt = (pathname: string) => {
@@ -77,4 +79,15 @@ it('página pública sin rastro de sesión: el visitante la conserva', async () 
   await act(async () => { await Promise.resolve() })
   expect(mockReplace).not.toHaveBeenCalled()
   expect(mockRefresh).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['Sesión expirada', null],
+  ['Acceso suspendido', 'Tu acceso fue suspendido.']
+])('«%s» se avisa como error', async (title, revokedMessage) => {
+  globalThis.sessionStorage.setItem('app.session.expired', 'true')
+  if (revokedMessage) {globalThis.sessionStorage.setItem(ACCESS_REVOKED_FLAG, revokedMessage)}
+  renderAt('/login')
+  await waitFor(() => expect(mockSendNotification).toHaveBeenCalledTimes(1))
+  expect(mockSendNotification).toHaveBeenCalledWith(expect.objectContaining({ title, backgroundColor: 'error' }))
 })

@@ -4,17 +4,7 @@ import { useApolloClient } from '@apollo/client'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
-  useAmountInput,
-  useCategoriesProduct,
-  useDessert,
-  useDessertWithPrice,
-  useEditProduct,
-  useFormTools,
-  useGetOneProductsFood,
-  useStore,
-  useTaxCategories,
-  useUpdateManageStock,
-  useUpdateProductCategory
+ invalidateProductCache,useAmountInput, useCategoriesProduct, useDessert, useDessertWithPrice, useEditProduct, useFormTools, useGetOneProductsFood, useStore, useTaxCategories, useUpdateManageStock, useUpdateProductCategory 
 } from 'npm-pkg-hook'
 import {
   AwesomeModal,
@@ -51,7 +41,6 @@ import {
  type DetailsField, unchangedAmounts, validateDetails 
 } from '../create/validation'
 import { DisableProductDialog } from '../disable/DisableProductDialog'
-import { invalidateProductCache } from '../disable/useDisableProduct'
 import { DeletedExtras } from '../extras/DeletedExtras'
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems'
 import { ProductInsights } from '../insights/ProductInsights'
@@ -66,7 +55,9 @@ import { toSupplyType } from '../supply-type/supplyType'
 import { isValidTaxCode } from '../tax/taxPreview'
 import { useProductPricing } from '../tax/useProductPricing'
 import { Form } from './Form'
-import { mergeRead, productChanges, type ProductValues } from './productChanges'
+import {
+ mergeRead, productChanges, type ProductValues 
+} from './productChanges'
 import { stockLimitsProblem } from './stockLimits'
 import { StockMode } from './StockMode'
 import styles from './styles.module.css'

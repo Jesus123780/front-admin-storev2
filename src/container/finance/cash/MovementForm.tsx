@@ -1,3 +1,4 @@
+import { useReportDirty } from 'npm-pkg-hook'
 import {
  AmountInput, Button, CheckboxCube, getCurrencySymbol, InputHooks, NewSelect 
 } from 'pkg-components'
@@ -11,7 +12,6 @@ import {
 import styles from './cash-management.layout.module.css'
 import { advanceOnEnter } from './count-keys'
 import { type FieldProblem, focusField } from './form-errors'
-import { useReportDirty } from './useReportDirty'
 
 type ManualMovement = typeof MANUAL_MOVEMENTS[number]
 type MovementField = 'amount' | 'notes' | 'reference' | 'supplierClass' | 'deliveryReference' | 'confirmed'

@@ -24,6 +24,7 @@ jest.mock('npm-pkg-hook', () => {
   return {
   getDateFormatter: () => ({ settings: { timezone: 'America/Bogota' }, formatDateTime: () => 'fecha' }),
   SALES_LIST_PAGE: 'list',
+  useRefreshOnSales: () => undefined,
   useFinancialPaymentMethods: () => ({ data: null }),
   useGetSale: () => ({ handleGetSale: jest.fn() }),
   useManageQueryParams: () => queryParams,
@@ -38,7 +39,6 @@ jest.mock('npm-pkg-hook', () => {
   }
 })
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: () => true, storeId: 's1' }) }))
-jest.mock('../../../hooks/useRefreshOnSales', () => ({ useRefreshOnSales: () => undefined }))
 jest.mock('../report/useOrderReceiptPdf', () => ({ useOrderReceiptPdf: () => ({ download: jest.fn(), downloading: false }) }))
 jest.mock('../notifications', () => ({
   OrderNoticesProvider: ({ children }: { children: React.ReactNode }) => children,

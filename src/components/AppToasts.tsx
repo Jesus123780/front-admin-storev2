@@ -1,6 +1,6 @@
 'use client'
 
-import { Toast } from 'pkg-components'
+import { Toast, ToastPosition } from 'pkg-components'
 import { useContext, useEffect } from 'react'
 
 import { Context } from '@/context/Context'
@@ -10,7 +10,7 @@ import {
 
 /** One queue for public pages, the admin shell and redirects between them. */
 export function AppToasts() {
-  const { messagesToast, deleteToast, sendNotification } = useContext(Context)
+  const { messagesToast, toastPosition, deleteToast, sendNotification } = useContext(Context)
 
   useEffect(() => {
     let channel: BroadcastChannel | undefined
@@ -50,6 +50,7 @@ export function AppToasts() {
 
   return (
     <Toast
+      position={ToastPosition[toastPosition]}
       toastList={messagesToast.map(toast => ({ ...toast, title: toast.title ?? '', description: toast.description ?? '' }))}
       autoDelete
       autoDeleteTime={5000}

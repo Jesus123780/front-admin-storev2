@@ -1,5 +1,6 @@
 'use client'
 
+import { useCompactWidth, useScrollEdges } from 'npm-pkg-hook'
 import {
   Button,
   Icon,
@@ -19,7 +20,6 @@ import type {
   OrdersSort
 } from '@/container/orders/types'
 
-import { useCompactWidth, useScrollEdges } from '../../hooks/useCompactWidth'
 import styles from './styles.module.css'
 
 export interface ColumnChip {

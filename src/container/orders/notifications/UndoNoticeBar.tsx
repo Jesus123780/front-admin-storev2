@@ -1,54 +1,54 @@
 'use client'
 
 import { Icon } from 'pkg-components'
-import {
- useContext, useEffect, useState
-} from 'react'
+import { useEffect, useState } from 'react'
 
-import { Context } from '@/context/Context'
-
+import { useChannelFix } from './ChannelNotice'
+import { UNDO_TEXT } from './model'
 import styles from './styles.module.css'
-import { useOrderNoticesContext } from './useOrderNotices'
+import { type UndoableNotice, useOrderNoticesContext } from './useOrderNotices'
+import { useSkipNotice } from './useSkipNotice'
 
-/** Tras mover un pedido: informa que se avisará y permite evitarlo. No bloquea ni pide confirmar. */
+const MAX_VISIBLE = 2
+
+/** Tras mover pedidos: informa qué pasará con cada aviso y permite evitarlo. No bloquea ni pide confirmar. */
 export function UndoNoticeBar () {
-  const { undoable, cancelNotice, dismissUndoable } = useOrderNoticesContext()
-  const { sendNotification } = useContext(Context)
-  const [saving, setSaving] = useState(false)
-  const [seconds, setSeconds] = useState(0)
-  useEffect(() => {
-    if (!undoable) { return undefined }
-    const tick = () => setSeconds(Math.max(1, Math.ceil((undoable.until - Date.now()) / 1000)))
-    tick()
-    const timer = window.setInterval(tick, 1000)
+  const { undoables } = useOrderNoticesContext()
+  const hidden = undoables.length - MAX_VISIBLE
 
-    return () => window.clearInterval(timer)
-  }, [undoable])
-  if (!undoable) { return null }
-  const { notice } = undoable
-
-  const skip = async () => {
-    setSaving(true)
-    try {
-      const result = await cancelNotice(notice.id)
-      sendNotification({ title: result.success ? 'No se avisará al cliente' : 'No se pudo evitar el aviso', description: result.success ? `${notice.pCodeRef} · ${notice.stageName}` : result.message, backgroundColor: result.success ? 'success' : 'warning' })
-    } catch {
-      sendNotification({ title: 'No se pudo evitar el aviso', description: 'Verifica la conexión e intenta nuevamente.', backgroundColor: 'error' })
-    } finally {
-      setSaving(false)
-      dismissUndoable()
-    }
-  }
-
+  // La región existe siempre: un lector de pantalla solo anuncia lo que entra en una ya presente.
   return (
-    <div className={styles.undo}>
-      <span className={styles.undoIcon} aria-hidden="true"><Icon icon="IconWhatsApp" size={18} color="currentColor" /></span>
-      <span className={styles.undoText} role="status">
-        <strong>Avisaremos al cliente</strong>
-        <span>{notice.pCodeRef} · {notice.stageName}</span>
-      </span>
-      <span className={styles.undoTime} aria-hidden="true">{seconds} s</span>
-      <button type="button" className={styles.undoAction} disabled={saving} onClick={() => { void skip() }}>No avisar</button>
+    <div className={styles.undoStack} role="status" aria-atomic="false">
+      {hidden > 0 && <p className={styles.undoMore}>{hidden === 1 ? 'Y 1 aviso más' : `Y ${hidden} avisos más`}. Puedes evitarlos en el detalle del pedido.</p>}
+      {undoables.slice(-MAX_VISIBLE).map(item => <UndoItem key={item.notice.id} {...item} />)}
     </div>
   )
 }
+
+function UndoItem ({ notice, until }: UndoableNotice) {
+  const { channel, dismissUndoable } = useOrderNoticesContext()
+  const { saving, skip } = useSkipNotice()
+  const fix = useChannelFix(channel)
+  const [seconds, setSeconds] = useState(() => secondsTo(until))
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds(secondsTo(until)), 1000)
+
+    return () => window.clearInterval(timer)
+  }, [until])
+  const waiting = channel !== null && channel !== 'CONNECTED'
+
+  return (
+    <div className={styles.undo} data-waiting={waiting}>
+      <span className={styles.undoIcon} aria-hidden="true"><Icon icon="IconWhatsApp" size={18} color="currentColor" /></span>
+      <div className={styles.undoText}>
+        <strong>{UNDO_TEXT[channel ?? 'UNKNOWN']}</strong>
+        <span>{notice.pCodeRef} · {notice.stageName}</span>
+        {fix}
+      </div>
+      {!waiting && <span className={styles.undoTime} aria-hidden="true">{seconds} s</span>}
+      <button type="button" className={styles.undoAction} aria-label={`No avisar: ${notice.pCodeRef}`} disabled={saving} onClick={() => { void skip(notice).then(answered => { if (answered) { dismissUndoable(notice.id) } }) }}>No avisar</button>
+    </div>
+  )
+}
+
+const secondsTo = (until: number): number => Math.max(1, Math.ceil((until - Date.now()) / 1000))

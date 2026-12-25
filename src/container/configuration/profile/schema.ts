@@ -1,5 +1,6 @@
 import type { SettingsSectionSchema, SettingsValues } from 'pkg-components'
 
+import { DEFAULT_VISUAL_PREFERENCES, TOAST_POSITIONS, type ToastPlacement } from '../../../utils/preferences/userPreferences'
 import { PRODUCTS_START_PAGE } from '../../../utils/startPage'
 
 export { normalizeStartPage, PRODUCTS_START_PAGE } from '../../../utils/startPage'
@@ -23,11 +24,23 @@ export const USER_PREFERENCES_DEFAULTS: SettingsValues = {
   soundEnabled: true,
   soundVolume: 70,
   voiceAnnouncements: true,
-  toastPosition: 'top-right',
+  toastPosition: DEFAULT_VISUAL_PREFERENCES.toastPosition,
   showOrderToasts: true,
   quietHoursEnabled: false,
   quietHoursFrom: '22:00',
   quietHoursTo: '07:00'
+}
+
+const TOAST_POSITION_LABELS: Record<ToastPlacement, string> = {
+  'top-left': 'Arriba a la izquierda',
+  'top-center': 'Arriba al centro',
+  'top-right': 'Arriba a la derecha',
+  'center-left': 'Centro a la izquierda',
+  center: 'Centro de la pantalla',
+  'center-right': 'Centro a la derecha',
+  'bottom-left': 'Abajo a la izquierda',
+  'bottom-center': 'Abajo al centro',
+  'bottom-right': 'Abajo a la derecha'
 }
 
 export const USER_PREFERENCES_SECTIONS: SettingsSectionSchema[] = [
@@ -126,12 +139,8 @@ export const USER_PREFERENCES_SECTIONS: SettingsSectionSchema[] = [
       {
         key: 'toastPosition',
         label: 'Posición de los avisos',
-        type: 'segmented',
-        options: [
-          { label: 'Arriba der.', value: 'top-right' },
-          { label: 'Arriba izq.', value: 'top-left' },
-          { label: 'Abajo der.', value: 'bottom-right' }
-        ]
+        type: 'select',
+        options: TOAST_POSITIONS.map((value) => ({ label: TOAST_POSITION_LABELS[value], value }))
       },
       { key: 'quietHoursEnabled', label: 'Horario silencioso', type: 'toggle' },
       { key: 'quietHoursFrom', label: 'Desde', type: 'time', hiddenWhen: (values) => !values.quietHoursEnabled },

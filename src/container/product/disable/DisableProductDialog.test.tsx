@@ -9,7 +9,7 @@ const mockDisable = jest.fn()
 let mockImpact: Record<string, unknown> | null = null
 let mockLoading = false
 
-jest.mock('./useDisableProduct', () => ({
+jest.mock('npm-pkg-hook', () => ({
   useDisableProduct: () => ({ disable: mockDisable, loading: mockLoading }),
   useProductDisableImpact: () => ({ impact: mockImpact, loading: false, failed: false })
 }))

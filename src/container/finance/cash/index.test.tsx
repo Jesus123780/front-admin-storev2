@@ -52,6 +52,8 @@ jest.mock('npm-pkg-hook', () => {
   const lost = () => [async () => { throw new Error('Failed to fetch') }]
   const mutations = ['useApproveCashClose', 'useBeginCashClose', 'useCashCount', 'useOpenCashSession', 'useRecordCashMovement', 'useRecordDeliveryCashPayout', 'useRecountCashClose', 'useReverseCashMovement', 'useSaveCashRegister', 'useSetPaymentFinancialKind']
   return {
+  ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useKeptAnswer'),
+  ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useReportDirty'),
     ...Object.fromEntries(mutations.map(name => [name, lost])),
     getDateFormatter: () => ({ formatDateTime: String }),
     useMobile: () => ({ isTablet: false }),

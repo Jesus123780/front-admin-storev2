@@ -437,15 +437,13 @@ export default function Auth({ children }: AuthProps) {
       ? {
           title: 'Acceso suspendido',
           description: `${revokedMessage} Si crees que es un error, contacta al administrador del comercio.`,
-          backgroundColor: '#E74C3C',
-          position: 'top-right'
+          backgroundColor: 'error'
         }
       : {
           title: 'Sesión expirada',
           description:
             'Tu sesión ha expirado. Inicia sesión nuevamente.',
-          backgroundColor: '#E74C3C',
-          position: 'top-right'
+          backgroundColor: 'error'
         })
 
     // Limpiamos únicamente el parámetro de sesión expirada

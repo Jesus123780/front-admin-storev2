@@ -1,11 +1,13 @@
 'use client'
 
 import { ConfigurationScope, useGetConfigurations } from 'npm-pkg-hook'
-import { useEffect } from 'react'
+import { useContext, useEffect } from 'react'
 
+import { Context } from '../../context/Context'
 import {
   applyVisualPreferences,
   cacheVisualPreferences,
+  DEFAULT_VISUAL_PREFERENCES,
   normalizeVisualPreferences,
   VISUAL_PREFERENCES_EVENT,
   type VisualPreferences
@@ -14,10 +16,11 @@ import { USER_PREFERENCES_COMPONENT } from '../configuration/profile/schema'
 
 /**
  * Applies the signed-in user's visual preferences (text size, density,
- * reduced motion) to the whole app. Mounted only inside the private layout:
+ * reduced motion, notice position) to the whole app. Mounted only inside the private layout:
  * on sign-out it unmounts and the defaults come back.
  */
 export const UserPreferencesSync = () => {
+  const { setToastPosition } = useContext(Context)
   const { configurations, loading, refetch } = useGetConfigurations({
     scope: ConfigurationScope.USER,
     componentName: USER_PREFERENCES_COMPONENT
@@ -36,7 +39,8 @@ export const UserPreferencesSync = () => {
     const preferences = normalizeVisualPreferences(values)
     applyVisualPreferences(preferences)
     cacheVisualPreferences(preferences)
-  }, [configurations, loading])
+    setToastPosition(preferences.toastPosition)
+  }, [configurations, loading, setToastPosition])
 
   // Instant preview from the settings page (before/without a refetch).
   useEffect(() => {
@@ -45,14 +49,16 @@ export const UserPreferencesSync = () => {
       if (detail) {
         applyVisualPreferences(detail)
         cacheVisualPreferences(detail)
+        setToastPosition(detail.toastPosition)
       }
     }
     window.addEventListener(VISUAL_PREFERENCES_EVENT, onChange)
     return () => {
       window.removeEventListener(VISUAL_PREFERENCES_EVENT, onChange)
       applyVisualPreferences(null)
+      setToastPosition(DEFAULT_VISUAL_PREFERENCES.toastPosition)
     }
-  }, [])
+  }, [setToastPosition])
 
   return null
 }

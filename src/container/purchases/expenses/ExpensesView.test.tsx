@@ -16,13 +16,16 @@ const base = {
   payments: [{ id: 'p1', number: 3, method: 'CASH', amount: '40.00', accountingDate: '2026-12-21', reference: null, sessionId: 'c1' }]
 }
 let mockExpense: Record<string, unknown> = base
-jest.mock('npm-pkg-hook', () => ({
-  useExpenses: () => ({ items: [mockExpense], total: 1, loading: false, errorMessage: null, refetch: jest.fn() }),
-  useExpenseSummary: () => ({ summary: null, loading: false, errorMessage: null }),
-  useExpenseMutations: () => ({ voidExpense: mockVoid, saving: false }),
+jest.mock('../../../../node_modules/npm-pkg-hook/src/hooks/useCashManagement', () => ({
   useCashContext: () => ({ data: { cashManagementContext: { actorId: 'me' } } }),
   useCashRegisters: () => ({ data: { getCashRegisters: [{ id: 'r1', name: 'Principal' }] } }),
   useCashSessions: () => ({ data: { getCashSessions: mockSessions }, loading: false })
+}))
+jest.mock('npm-pkg-hook', () => ({
+  ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useCashReturn'),
+  useExpenses: () => ({ items: [mockExpense], total: 1, loading: false, errorMessage: null, refetch: jest.fn() }),
+  useExpenseSummary: () => ({ summary: null, loading: false, errorMessage: null }),
+  useExpenseMutations: () => ({ voidExpense: mockVoid, saving: false })
 }))
 jest.mock('pkg-components', () => {
   const h = jest.requireActual('react').createElement

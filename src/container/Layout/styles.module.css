@@ -1,7 +1,7 @@
 .main {
   display: grid;
   width: 100%;
-  height: 100dvh;
+  height: calc(100dvh - var(--keyboard-inset, 0px));
   /* The header can wrap. Only the page row takes the remaining height. */
   grid-template-rows: max-content minmax(0, 1fr);
   grid-template-columns: 266px minmax(0, 1fr);
@@ -59,4 +59,10 @@
 
 .noAside .main_app_content {
   flex: 1;
+}
+
+/* Teclado táctil abierto (utils/keyboard en el front marca <html>). */
+:global(html[data-keyboard='open']) .main_app_content {
+  margin-bottom: 0;
+  padding-bottom: var(--spacing-lg, 0.75rem);
 }

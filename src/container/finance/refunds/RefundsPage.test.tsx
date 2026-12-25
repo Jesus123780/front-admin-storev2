@@ -44,6 +44,8 @@ const pendingHook = jest.fn()
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: (name: string) => !denied.has(name), can: () => !denied.has('employees') }) }))
 jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href, className }: { children: React.ReactNode, href: string, className?: string }) => <a href={href} className={className}>{children}</a> }))
 jest.mock('npm-pkg-hook', () => ({
+  ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useFitScrollParent'),
+  ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useSaleRefunds/useRefundCashOptions'),
   ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useSaleRefunds/errors'),
   getDateFormatter: () => ({ formatDateTime: (value: string | null) => value === null ? '—' : `fecha:${value}` }),
   useSaleRefunds: (reference: string) => ({

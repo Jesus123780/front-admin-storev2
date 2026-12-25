@@ -1,7 +1,9 @@
 'use client'
 
 import { useApolloClient } from '@apollo/client'
-import { type RecentOrderRow, useOrderStatusTypes, useRecentOrders } from 'npm-pkg-hook'
+import {
+ type RecentOrderRow, useOrderStatusTypes, useRecentOrders, useRefreshOnSales 
+} from 'npm-pkg-hook'
 import {
   CursorPagination,
   formatNumber,
@@ -22,8 +24,9 @@ import {
 } from 'react'
 
 import { useAccess } from '../../../../../context/AccessContext'
-import { useRefreshOnSales } from '../../../../../hooks/useRefreshOnSales'
-import { formatCount, formatCurrency, formatDate } from '../../utils/format'
+import {
+ formatCount, formatCurrency, formatDate 
+} from '../../utils/format'
 import { WidgetError } from '../WidgetError'
 import {
   COLUMNS,
@@ -229,7 +232,7 @@ export const RecentOrders = ({ baseFilter, currency }: RecentOrdersProps) => {
         />
       )
     }
-    if (noStates) return renderEmpty()
+    if (noStates) {return renderEmpty()}
     if (page === undefined) {
       return (
         <div aria-busy='true' aria-label='Cargando pedidos' className={styles.skeleton} role='status'>
@@ -237,7 +240,7 @@ export const RecentOrders = ({ baseFilter, currency }: RecentOrdersProps) => {
         </div>
       )
     }
-    if (rows.length === 0 && !stale) return renderEmpty()
+    if (rows.length === 0 && !stale) {return renderEmpty()}
 
     return (
       <div className={`${styles.tableWrap} ${stale || refreshing ? styles.updating : ''}`}>
@@ -320,7 +323,7 @@ export const RecentOrders = ({ baseFilter, currency }: RecentOrdersProps) => {
           hasPrevious={trail.length > 0}
           label={rangeLabel}
           loading={loading}
-          onNext={() => { if (page.nextCursor) goTo([...trail, page.nextCursor]) }}
+          onNext={() => { if (page.nextCursor) {goTo([...trail, page.nextCursor])} }}
           onPrevious={() => goTo(trail.slice(0, -1))}
         />
       )}

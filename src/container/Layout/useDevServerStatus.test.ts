@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 
-import { useDevServerStatus } from './index'
+import { useDevServerStatus } from './useDevServerStatus'
 
 class FakeSocket {
   static instances: FakeSocket[] = []

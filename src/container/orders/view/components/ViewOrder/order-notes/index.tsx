@@ -1,10 +1,11 @@
 'use client'
-import { getDateFormatter } from 'npm-pkg-hook'
+import {
+ getDateFormatter, ORDER_NOTE_MAX_LENGTH, useOrderNotes 
+} from 'npm-pkg-hook'
 import { Icon, RippleButton } from 'pkg-components'
 import React, { useId, useState } from 'react'
 
 import styles from './order-notes.module.css'
-import { ORDER_NOTE_MAX_LENGTH, useOrderNotes } from './useOrderNotes'
 
 const formatDate = (iso: string): string => getDateFormatter().formatDateTime(iso)
 

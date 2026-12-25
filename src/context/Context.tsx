@@ -20,7 +20,12 @@ import {
   useState
 } from 'react'
 
-import { applyVisualPreferences, cacheVisualPreferences } from '../utils/preferences/userPreferences'
+import {
+  applyVisualPreferences,
+  cacheVisualPreferences,
+  DEFAULT_VISUAL_PREFERENCES,
+  type ToastPlacement
+} from '../utils/preferences/userPreferences'
 import { isWithoutLayout } from '../utils/routes/layoutlessRoutes'
 import { MENU_OPTIONS } from './helpers'
 
@@ -69,6 +74,9 @@ export interface AppContextState {
   isSession: unknown
   menu: number | false
   messagesToast: ToastMessage[]
+  /** Preferred place for notices without an explicit position. */
+  toastPosition: ToastPlacement
+  setToastPosition: Dispatch<SetStateAction<ToastPlacement>>
   salesOpen: boolean
   selectedStore: unknown | null
   isOpenOrder: boolean
@@ -122,6 +130,8 @@ const initialStateContext: AppContextState = {
   isSession: null,
   menu: 0,
   messagesToast: [],
+  toastPosition: DEFAULT_VISUAL_PREFERENCES.toastPosition,
+  setToastPosition: () => {},
   modalsLector: false,
   salesOpen: false,
   selectedStore: null,
@@ -287,6 +297,7 @@ const Provider = ({ children }: ProviderProps) => {
    * the array can be capped and items can be removed.
    */
   const toastSequenceRef = useRef<number>(0)
+  const [toastPosition, setToastPosition] = useState<ToastPlacement>(DEFAULT_VISUAL_PREFERENCES.toastPosition)
 
   /**
    * Electron detection.
@@ -447,7 +458,8 @@ const Provider = ({ children }: ProviderProps) => {
 
         backgroundColor: opts.backgroundColor ?? '',
 
-        position: opts.position ?? 'bottom-left',
+        // null: the Toast uses the position from the user's preferences.
+        position: opts.position ?? null,
 
         persistent: opts.persistent === true,
 
@@ -568,6 +580,8 @@ const Provider = ({ children }: ProviderProps) => {
       setHidden,
       setIsSession,
       setMessagesToast,
+      toastPosition,
+      setToastPosition,
       setSalesOpen,
       pendingOrderToOpen,
       setPendingOrderToOpen,
@@ -593,6 +607,7 @@ const Provider = ({ children }: ProviderProps) => {
       isSession,
       menu,
       messagesToast,
+      toastPosition,
       salesOpen,
       selectedStore,
       isOpenOrder,

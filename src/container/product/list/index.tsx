@@ -6,11 +6,7 @@ import {
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
-  ProductStatus,
-  useStore,
-  useUnprofitableProducts,
-  useUpdateManageStock,
-  useUpdateStatusProduct
+ ProductStatus, useRefreshOnSales,useStore, useUnprofitableProducts, useUpdateManageStock, useUpdateStatusProduct 
 } from 'npm-pkg-hook'
 import {
   EmptyData,
@@ -29,21 +25,19 @@ import {
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import { usePosEmbed } from '../../../context/PosEmbedContext'
-import { useRefreshOnSales } from '../../../hooks/useRefreshOnSales'
 import { buildPaginationItems } from '../../management/helpers'
 import { DisableProductDialog } from '../disable/DisableProductDialog'
 import { StopCountingDialog } from '../update/StopCountingDialog'
 import {
   inventoryColumns, type InventoryProduct, STATUS_INFO, statusOf
 } from './inventory'
-import { inventoryCells } from './InventoryCells'
-import { InventoryTable, InventoryTableCard, InventoryTableEmpty } from './InventoryTable'
-import tableStyles from './inventoryTable.module.css'
 import { INVENTORY_PRODUCT_FIELDS, PRODUCT_CATEGORIES } from './inventory.queries'
+import { inventoryCells } from './InventoryCells'
+import {
+ InventoryTable, InventoryTableCard, InventoryTableEmpty 
+} from './InventoryTable'
+import tableStyles from './inventoryTable.module.css'
 import { productPagesFreshness } from './pageCache'
-import { type InventorySummary, ProductListKpis, type StockFilterValue } from './ProductListKpis'
-import { UnprofitableProductsDialog } from './UnprofitableProductsDialog'
-import { type ListLayout, ProductListToolbar } from './ProductListToolbar'
 import {
   BarcodeZoomModal,
   DETAIL_CHILD_MODAL_Z_INDEX,
@@ -54,8 +48,13 @@ import {
   RestockModal,
   RowActionsMenu
 } from './ProductActions'
+import {
+ type InventorySummary, ProductListKpis, type StockFilterValue 
+} from './ProductListKpis'
+import { type ListLayout, ProductListToolbar } from './ProductListToolbar'
 import { sellableOf } from './stock'
 import styles from './styles.module.css'
+import { UnprofitableProductsDialog } from './UnprofitableProductsDialog'
 import { useLowStockThreshold } from './useLowStockThreshold'
 
 export { effectiveMin } from './inventory'

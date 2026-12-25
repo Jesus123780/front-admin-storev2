@@ -25,6 +25,7 @@ jest.mock('npm-pkg-hook', () => {
   const { useState } = jest.requireActual('react')
   return {
     buildProductTaxInput: () => ({}),
+    invalidateProductCache: async () => { mockInvalidate() },
     useAmountInput: () => ({}),
     useCategoriesProduct: () => [[]],
     useDessert: () => ({}),
@@ -56,7 +57,6 @@ jest.mock('pkg-components', () => {
 })
 jest.mock('pkg-components/stories/organisms/AwesomeModal/constanst', () => ({ MODAL_SIZES: {} }))
 jest.mock('../disable/DisableProductDialog', () => ({ DisableProductDialog: () => null }))
-jest.mock('../disable/useDisableProduct', () => ({ invalidateProductCache: async () => { mockInvalidate() } }))
 jest.mock('../extras/DeletedExtras', () => ({ DeletedExtras: () => null }))
 jest.mock('../extras/ExtrasProductsItems', () => ({ ExtrasProductsItems: () => null }))
 jest.mock('../insights/ProductInsights', () => ({ ProductInsights: () => null }))

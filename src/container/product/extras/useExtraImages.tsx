@@ -3,7 +3,9 @@
 import {
  gql, useMutation, useQuery 
 } from '@apollo/client'
-import { useImageUploaderProduct } from 'npm-pkg-hook'
+import {
+ EXTRA_IMAGES, type ExtraImagesData,useImageUploaderProduct 
+} from 'npm-pkg-hook'
 import { type CreateExtraLine, ImageCropModal } from 'pkg-components'
 import React, {
  useCallback, useContext, useEffect, useMemo, useRef, useState 
@@ -12,7 +14,6 @@ import React, {
 import { Context } from '../../../context/Context'
 import { storeImageUrl } from '../../../utils/images/storeImageUrl'
 import { prepareThumbnailImage, THUMBNAIL_MAX_BYTES } from '../../../utils/images/thumbnail'
-import { EXTRA_IMAGES, type ExtraImagesData } from './extraImages.queries'
 import { ExtraImageSlot } from './ExtraImageSlot'
 
 const SET_IMAGE_EXTRA_PRODUCT = gql`

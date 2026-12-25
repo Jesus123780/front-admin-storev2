@@ -3,23 +3,7 @@
 import { useApolloClient, useQuery } from '@apollo/client'
 import { useRouter } from 'next/navigation'
 import {
-  cartToTableItems,
-  ConfigurationScope,
-  SalesActionTypes,
-  useFilterConfigs,
-  useGetClients,
-  useGetOneProductsFood,
-  useGetResolvedConfiguration,
-  useInventoryCommitmentLocator,
-  usePrintSaleTicket,
-  usePushNotifications,
-  useSales,
-  useScanFeedback,
-  useStore,
-  useStoreTables,
-  useTableFloor,
-  useTableSessionActions,
-  useUpsertConfiguration
+ cartToTableItems, ConfigurationScope, SalesActionTypes, useExtraImageMap, useFilterConfigs, useGetClients, useGetOneProductsFood, useGetResolvedConfiguration, useInventoryCommitmentLocator, usePrintSaleTicket, usePushNotifications, useSales, useScanFeedback, useStore, useStoreTables, useTableFloor, useTableSessionActions, useUpsertConfiguration, withExtraImages 
 } from 'npm-pkg-hook'
 import {
   AwesomeModal,
@@ -57,9 +41,6 @@ import { useStoreSettings } from '../../../hooks/useAppSettings'
 import { TOTAL_VOICE_SETTLE_MS, useCheckoutVoice } from '../../../hooks/useCheckoutVoice'
 import { SALE_PRINTER_DESTINATION } from '../../configuration/printers/queries'
 import { ModalScanner } from '../../ModalScanner'
-import { looksLikeUrl, parseProductLink, type ProductLink } from './productLink'
-import { type ScannedProduct, ScannedProductResult, type ScanResult } from './ScannedProductResult'
-import { useExtraImageMap, withExtraImages } from '../../product/extras/useExtraImageMap'
 import { type SaleOriginLine, SaleOriginPicker } from '../../product/origins/SaleOriginPicker'
 import { checkoutFiscalNotes, checkoutTaxLine } from '../tax/taxDisplay'
 import { CashPOSPanel } from './CashPOSPanel'
@@ -77,22 +58,28 @@ import { getModalRoundingProps } from './modal-rounding'
 import { useModalLayer } from './modalLayers'
 import { ModalSales } from './ModalSales'
 import { PaymentSetupNotice } from './PaymentSetupNotice'
+import { PendingOrderPanel } from './PendingOrderPanel'
+import {
+ looksLikeUrl, parseProductLink, type ProductLink 
+} from './productLink'
 import { ProductNotFoundDialog } from './ProductNotFoundDialog'
 import { buildPreviewReceipt, formatReceiptMoney } from './receipt/financial-receipt'
 import {
  type ReceiptPrintPlan, receiptPrintPlan, type ReceiptPrintStatus 
 } from './receipt/print-plan'
 import { GET_CONFIRMED_RECEIPT } from './receipt/queries'
-import { PendingOrderPanel } from './PendingOrderPanel'
 import { RecoveryPanel } from './RecoveryPanel'
 import { createInvoiceSnapshot } from './sale-invoice-snapshot'
 import { buildSaleOverview } from './saleOverview'
 import { canApproveDiscount, validateSaleRules } from './saleRules'
+import {
+ type ScannedProduct, ScannedProductResult, type ScanResult 
+} from './ScannedProductResult'
 import { SubItems } from './SubItems'
 import { SuccessSaleModal } from './Success'
 import { isTableBusy } from './tableBusy'
-import { tableRequestGate } from './tableRequest'
 import { TablePicker } from './TablePicker'
+import { tableRequestGate } from './tableRequest'
 import {
   afterTableSend, canOfferSendToTable, cartAfterSend, createAttemptKeys, createSingleFlight, saleSubmitBlocker, sendOrderToTable, shouldRememberOpened,
   tableSendBlocker, type TableTarget

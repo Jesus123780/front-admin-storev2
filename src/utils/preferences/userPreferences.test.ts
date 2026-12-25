@@ -1,18 +1,28 @@
+import { ToastPosition } from 'pkg-components'
+
 import {
   applyVisualPreferences,
-  normalizeVisualPreferences
+  normalizeVisualPreferences,
+  TOAST_POSITIONS
 } from './userPreferences'
 
 describe('userPreferences', () => {
   it('normaliza valores desconocidos a los predeterminados', () => {
-    expect(normalizeVisualPreferences({ fontScale: 'huge', density: 'x', reduceMotion: 'no' }))
-      .toEqual({ fontScale: 'md', density: 'comfortable', reduceMotion: false })
-    expect(normalizeVisualPreferences({ fontScale: 'lg', density: 'compact', reduceMotion: true }))
-      .toEqual({ fontScale: 'lg', density: 'compact', reduceMotion: true })
+    expect(normalizeVisualPreferences({ fontScale: 'huge', density: 'x', reduceMotion: 'no', toastPosition: 'middle' }))
+      .toEqual({ fontScale: 'md', density: 'comfortable', reduceMotion: false, toastPosition: 'bottom-left' })
+    expect(normalizeVisualPreferences({ fontScale: 'lg', density: 'compact', reduceMotion: true, toastPosition: 'bottom-right' }))
+      .toEqual({ fontScale: 'lg', density: 'compact', reduceMotion: true, toastPosition: 'bottom-right' })
+  })
+
+  it('ofrece todas las posiciones que admite el Toast', () => {
+    expect([...TOAST_POSITIONS].sort()).toEqual(Object.values(ToastPosition).sort())
+    for (const toastPosition of TOAST_POSITIONS) {
+      expect(normalizeVisualPreferences({ toastPosition }).toastPosition).toBe(toastPosition)
+    }
   })
 
   it('aplica y restablece los atributos de <html>', () => {
-    applyVisualPreferences({ fontScale: 'xl', density: 'compact', reduceMotion: true })
+    applyVisualPreferences({ fontScale: 'xl', density: 'compact', reduceMotion: true, toastPosition: 'top-left' })
     const root = document.documentElement
     expect(root.dataset.fontScale).toBe('xl')
     expect(root.dataset.density).toBe('compact')

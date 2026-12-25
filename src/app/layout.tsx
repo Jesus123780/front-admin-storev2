@@ -35,7 +35,11 @@ export const metadata: Metadata = {
   }
 }
 
-export const viewport: Viewport = { themeColor: '#e51721' }
+export const viewport: Viewport = {
+  themeColor: '#e51721',
+  // Android: the touch keyboard shrinks the page instead of covering it (iOS: see utils/keyboard).
+  interactiveWidget: 'resizes-content'
+}
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <RootLayoutClient>{children}</RootLayoutClient>

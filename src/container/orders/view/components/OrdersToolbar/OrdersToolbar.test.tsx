@@ -6,8 +6,8 @@ import type { ComponentProps } from 'react'
 import { OrdersToolbar } from './index'
 
 let compact = false
-jest.mock('../../hooks/useCompactWidth', () => ({
-  ...jest.requireActual('../../hooks/useCompactWidth'),
+jest.mock('npm-pkg-hook', () => ({
+  ...jest.requireActual('../../../../../../node_modules/npm-pkg-hook/src/hooks/useCompactWidth'),
   useCompactWidth: () => [{ current: null }, compact]
 }))
 

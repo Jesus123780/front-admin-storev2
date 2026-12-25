@@ -1,8 +1,7 @@
 'use client'
 
 import {
-  type CancellationDisposition, type RefundDisposition, type SaleCancellationView,
-  useCashContext, useSaleCancellation, useSaleRefundLines, useSaleRefunds, useStore
+ type CancellationDisposition, type RefundDisposition, type SaleCancellationView, useCashContext, useFitScrollParent, useRefundCashOptions,useSaleCancellation, useSaleRefundLines, useSaleRefunds, useStore 
 } from 'npm-pkg-hook'
 import {
   AlertInfo, CheckboxCube, formatNumber, InputHooks, NewSelect, ProcessStepper, RefundProductList, SearchBar, StatusTag, Stepper
@@ -22,12 +21,10 @@ import {
 } from '../refunds/refundFlow'
 import { formatMinor } from '../refunds/refundMoney'
 import styles from '../refunds/Refunds.module.css'
-import { useFitScrollParent } from '../refunds/useFitScrollParent'
-import { useRefundCashOptions } from '../refunds/useRefundCashOptions'
 import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard'
 import {
-  PAYMENT_LABELS,
-  attemptFingerprint, type CancellationAttempt, isStoredAttempt, needsReconciliation, observations, retainedCharges, statusOf
+  attemptFingerprint, type CancellationAttempt, isStoredAttempt, needsReconciliation, observations,
+  PAYMENT_LABELS, retainedCharges, statusOf
 } from './cancellationFlow'
 import { CancellationFollowUpPanel } from './CancellationFollowUpPanel'
 import { CancellationFollowUps } from './CancellationFollowUps'
@@ -104,7 +101,7 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
   const cashHeading = useRef<HTMLHeadingElement | null>(null)
   const summaryHeading = useRef<HTMLHeadingElement | null>(null)
 
-  useFitScrollParent(pageRef)
+  useFitScrollParent(pageRef, '--refund-fit-height')
 
   // Mismas operaciones que autoriza el servidor (refunds:cancel / refunds:approve) y lectura con auditoría de caja.
   const cashContext = useCashContext()

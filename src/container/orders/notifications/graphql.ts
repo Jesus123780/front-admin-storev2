@@ -38,10 +38,10 @@ export interface NoticePreview {
   channel: ChannelState
   blockedCode: string | null
   blockedMessage: string | null
-  lastSent: OrderNotice | null
+  /** El más reciente de la etapa que salió o pudo salir (SENDING, SENT o UNCONFIRMED). */
+  lastNotice: OrderNotice | null
 }
-export interface NoticePayload { success: boolean, message: string, code: string | null, notification?: OrderNotice | null }
-export interface SettingsPayload { success: boolean, message: string, code: string | null, settings: NoticeSettings | null }
+export interface NoticePayload { success: boolean, message: string, code: string | null, notification?: OrderNotice | null, settings?: NoticeSettings | null }
 
 const NOTICE = 'id pCodeRef statusId stageName origin status reason attempts recipientTail createdAt sendInMs processedAt'
 const SETTINGS = 'enabled configured maxLength variables { key label sample } stages { statusId name enabled template defaultTemplate }'
@@ -54,7 +54,7 @@ export const NOTICE_PREVIEW = gql`
   query orderNotificationPreview($pCodeRef: String!) {
     orderNotificationPreview(pCodeRef: $pCodeRef) {
       pCodeRef stageId stageName message recipientName recipientTail hasClient optedOut channel blockedCode blockedMessage
-      lastSent { ${NOTICE} }
+      lastNotice { ${NOTICE} }
     }
   }
 `

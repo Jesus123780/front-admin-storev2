@@ -312,3 +312,12 @@
     display: none;
   }
 }
+
+/* Teclado táctil abierto (utils/keyboard en el front marca <html>). */
+:global(html[data-keyboard='open']) .footer {
+  display: none;
+}
+
+:root[data-keyboard='open']:has(.footer) {
+  --toast-bottom-offset: var(--keyboard-inset, 0px);
+}

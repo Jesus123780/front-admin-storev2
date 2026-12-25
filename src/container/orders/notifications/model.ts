@@ -27,6 +27,11 @@ const REASONS: Record<string, string> = {
   INTERRUPTED: 'El envío se interrumpió. Revisa el chat antes de volver a escribirle.'
 }
 
+const FINAL = new Set<OrderNotice['status']>(['SENT', 'UNCONFIRMED', 'FAILED', 'SKIPPED', 'OBSOLETE'])
+/** Un aviso cerrado no vuelve a estar por enviar: esa lectura es anterior. */
+export const isOlderReading = (known: OrderNotice | undefined, read: OrderNotice): boolean =>
+  known?.id === read.id && FINAL.has(known.status) && !FINAL.has(read.status)
+
 export function noticeView (notice: Pick<OrderNotice, 'status' | 'reason'>): NoticeView {
   const detail = notice.reason ? REASONS[notice.reason] ?? '' : ''
   switch (notice.status) {
@@ -61,6 +66,18 @@ export const CHANNEL_TEXT: Record<ChannelState, { label: string, detail: string 
   NOT_LINKED: { label: 'WhatsApp no está conectado', detail: 'Vincula el número de tu comercio para avisar a tus clientes.' },
   UNAVAILABLE: { label: 'WhatsApp no está disponible', detail: 'Los pedidos se mueven igual, pero los avisos no están saliendo.' },
   LOCKED: { label: 'Tu plan no incluye WhatsApp', detail: 'Los avisos no se enviarán.' }
+}
+
+/** Qué pasará con el aviso recién programado; no promete lo que WhatsApp no puede cumplir ahora. */
+export const UNDO_TEXT: Record<ChannelState | 'UNKNOWN', string> = {
+  CONNECTED: 'Avisaremos al cliente',
+  UNKNOWN: 'Aviso al cliente programado',
+  NO_INTERNET: 'Avisaremos al cliente cuando vuelva internet',
+  CONNECTING: 'Avisaremos al cliente cuando WhatsApp se conecte',
+  DISCONNECTED: 'Avisaremos al cliente cuando WhatsApp se conecte',
+  NOT_LINKED: 'Avisaremos al cliente cuando WhatsApp se conecte',
+  UNAVAILABLE: 'Avisaremos al cliente cuando WhatsApp esté disponible',
+  LOCKED: 'No avisaremos al cliente: tu plan no incluye WhatsApp'
 }
 
 /** Vista previa del editor con datos de ejemplo; el texto definitivo lo arma el servidor. */

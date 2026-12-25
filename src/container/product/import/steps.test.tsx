@@ -45,6 +45,7 @@ jest.mock('../../suppliers/SupplierDialog', () => ({
     state ? <button data-layer={zIndex} type='button' onClick={() => { void onSubmit({ name: 'Granos del Sur' }, null) }}>Guardar proveedor nuevo</button> : null
 }))
 jest.mock('npm-pkg-hook', () => ({
+  ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useDebouncedValue'),
   // Formateador real de fechas (es-CO, DD/MM/YYYY, Bogotá) en lugar de un doble.
   getDateFormatter: () => jest.requireActual<{ getDateFormatter: () => unknown }>('pkg-components/hooks/useDateFormatter').getDateFormatter(),
   PRODUCT_IMPORT_DRAFT_STATUSES: ['PENDING', 'VALIDATING'],

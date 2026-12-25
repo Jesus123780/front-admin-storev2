@@ -1,6 +1,6 @@
+import type { PurchaseAttention } from 'npm-pkg-hook'
 import type { AsideBadge, AsideBadges } from 'pkg-components'
 
-import type { PurchaseAttention } from './usePurchaseAttention'
 
 interface AsideBadgesInput {
   canSeeOrders: boolean

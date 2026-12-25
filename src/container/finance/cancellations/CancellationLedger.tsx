@@ -1,12 +1,14 @@
 'use client'
 
-import { getDateFormatter, useSaleCancellationLedger } from 'npm-pkg-hook'
+import {
+ getDateFormatter, useMediaQuery,useSaleCancellationLedger 
+} from 'npm-pkg-hook'
 import {
   AlertInfo, Button, ContextualEmptyState, FinancialMetricCard, Icon, ReportDateRangePicker, type ReportDateRangeValue,
   Section, StatusTag, Stepper, Table, TableCell, type TableTitleColumn, Text
 } from 'pkg-components'
 import {
-  type FormEvent, useContext, useMemo, useState, useSyncExternalStore
+  type FormEvent, useContext, useMemo, useState
 } from 'react'
 
 import { Context } from '../../../context/Context'
@@ -51,15 +53,8 @@ const PAYMENT_ICONS: Readonly<Record<string, string>> = {
   CASH: 'IconBanknote', CARD: 'IconCreditCard', BANK_TRANSFER: 'IconTransfer', DIGITAL_WALLET: 'IconWallet'
 }
 
-const NARROW = '(max-width: 640px)'
-const subscribeNarrow = (notify: () => void) => {
-  const query = window.matchMedia?.(NARROW)
-  query?.addEventListener('change', notify)
-  return () => { query?.removeEventListener('change', notify) }
-}
 /** En teléfono las filas se presentan como tarjetas; la tabla necesita más de 60rem. */
-const useNarrow = () => useSyncExternalStore(subscribeNarrow, () => window.matchMedia?.(NARROW).matches ?? false, () => false)
-
+const NARROW = '(max-width: 640px)'
 const refundCount = (count: number) => `${count} ${count === 1 ? 'devolución' : 'devoluciones'}`
 
 type Row = ReturnType<typeof useSaleCancellationLedger>['rows'][number]
@@ -91,7 +86,7 @@ export function CancellationLedger ({ enabled }: { enabled: boolean }) {
     ({ startDate: toDate(shiftDate(today(), -6)), endDate: toDate(today()), preset: 'custom' }))
   const [range, setRange] = useState(() => ({ from: shiftDate(today(), -6), to: today() }))
   const [filter, setFilter] = useState<Filter>('all')
-  const narrow = useNarrow()
+  const narrow = useMediaQuery(NARROW)
   const ledger = useSaleCancellationLedger(range.from, range.to, { enabled, sendNotification })
   const rows = useMemo(() => ledger.rows.filter(row =>
     filter === 'all' || (filter === 'verified' ? row.accountingVerified : !row.accountingVerified)), [ledger.rows, filter])

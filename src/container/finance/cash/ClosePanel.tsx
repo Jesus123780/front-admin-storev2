@@ -1,6 +1,7 @@
 import type {
  CashContext, CashRegister, CashSession 
 } from 'npm-pkg-hook'
+import { useReportDirty } from 'npm-pkg-hook'
 import {
  AmountInput, AwesomeModal, Button, CashVarianceSummary, CheckboxCube, formatCashMinor, getCurrencySymbol, InputHooks 
 } from 'pkg-components'
@@ -12,7 +13,6 @@ import { closingTransfer, suggestedRetained } from './cash-format'
 import { canApproveSession } from './cash-guide'
 import styles from './cash-management.layout.module.css'
 import { type FieldProblem, focusField } from './form-errors'
-import { useReportDirty } from './useReportDirty'
 
 export interface FinalizeInput { retained: string, destination: string, reason: string, confirmedTransfer: boolean }
 

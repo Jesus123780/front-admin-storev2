@@ -1,6 +1,6 @@
+import type { useCashReturn } from 'npm-pkg-hook'
 import { NewSelect } from 'pkg-components'
 
-import type { useCashReturn } from './useCashReturn'
 
 /** Tras anular: la caja ya había revertido ese movimiento y el dinero no se mueve dos veces. */
 export const CASH_ALREADY_RETURNED = 'La caja ya había revertido ese efectivo: no entró dinero de nuevo.'

@@ -1,12 +1,12 @@
 'use client'
 
 import {
- type SupplierPayable, useColorByLetters, useSupplierPayables, useThirdParties 
+ type SupplierPayable, useColorByLetters, useDebouncedValue,useSupplierPayables, useThirdParties 
 } from 'npm-pkg-hook'
-import { Icon, SearchBar, Skeleton } from 'pkg-components'
 import {
- useEffect, useMemo, useState 
-} from 'react'
+ Icon, SearchBar, Skeleton 
+} from 'pkg-components'
+import { useMemo, useState } from 'react'
 
 import { ErrorState } from '../components/SectionState'
 import {
@@ -26,16 +26,6 @@ export interface SupplierChoice {
 
 const RESULTS = 8
 
-/** Debounce corto para no consultar en cada tecla. */
-const useDebounced = (value: string, delay = 250): string => {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay)
-    return () => clearTimeout(timer)
-  }, [value, delay])
-  return debounced
-}
-
 export const SupplierAvatar = ({ name }: { name: string }) => {
   const { getCustomColors } = useColorByLetters()
   const colors = getCustomColors(name)
@@ -48,7 +38,7 @@ export const SupplierAvatar = ({ name }: { name: string }) => {
  */
 export const SupplierPicker = ({ onSelect }: { onSelect: (choice: SupplierChoice) => void }) => {
   const [search, setSearch] = useState('')
-  const term = useDebounced(search)
+  const term = useDebouncedValue(search, 250)
   const parties = useThirdParties({ role: 'SUPPLIER', search: term, limit: RESULTS })
   const payables = useSupplierPayables({ search: term, limit: RESULTS })
 

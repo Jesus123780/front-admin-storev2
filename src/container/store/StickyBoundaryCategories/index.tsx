@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { useUpdateCartCookie } from 'npm-pkg-hook'
+import { useMediaQuery,useUpdateCartCookie } from 'npm-pkg-hook'
 import {
   CardProducts,
   EmptyData,
@@ -75,20 +75,6 @@ const CARD_HEIGHT = 170
 const TWO_COLUMNS_QUERY = '(min-width: 960px)'
 const GRID_GAP = { narrow: 20, wide: 28 } as const
 
-const useTwoColumns = (): boolean => {
-  const [matches, setMatches] = useState(false)
-
-  useEffect(() => {
-    const media = window.matchMedia(TWO_COLUMNS_QUERY)
-    const update = (): void => { setMatches(media.matches) }
-    update()
-    media.addEventListener('change', update)
-    return () => { media.removeEventListener('change', update) }
-  }, [])
-
-  return matches
-}
-
 /**
  * Displays product categories. Each category virtualizes its products
  * (fixed card height) against the scroll of the app layout, and its title
@@ -120,7 +106,7 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
     sendNotification({ title: 'Producto eliminado', description: result.message, backgroundColor: 'success' })
   }, [handleRemoveProductToCookieCart, pendingDelete, sendNotification])
 
-  const twoColumns = useTwoColumns()
+  const twoColumns = useMediaQuery(TWO_COLUMNS_QUERY)
 
   /** Secciones montadas, por id de categoría, para navegar y detectar la activa. */
   const sectionRefs = useRef<Map<string, HTMLElement>>(new Map())

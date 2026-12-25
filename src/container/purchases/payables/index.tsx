@@ -1,12 +1,14 @@
 'use client'
 
 import {
-  type SupplierPayable, type SupplierPayableBucket, type SupplierPayment, useSupplierPayables, useSupplierPayments
+ type SupplierPayable, type SupplierPayableBucket, type SupplierPayment, useDebouncedValue,useSupplierPayables, useSupplierPayments 
 } from 'npm-pkg-hook'
 import {
   type ActiveFilterItem, Button, FilterBar, InputQuery, SegmentedControl
 } from 'pkg-components'
-import { useContext, useEffect, useState } from 'react'
+import {
+ useContext, useEffect, useState 
+} from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
@@ -32,16 +34,6 @@ const VIEWS: ReadonlyArray<{ value: Tab, label: string, icon: string }> = [
 ]
 const QUICK_VALUES = new Set<string>(QUICK_FILTERS.map(item => item.value))
 
-/** Debounce de la búsqueda: la caja de texto responde al instante y la consulta espera una pausa. */
-const useDebounced = (value: string, delay = 300): string => {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay)
-    return () => clearTimeout(timer)
-  }, [value, delay])
-  return debounced
-}
-
 const choiceOf = (row: SupplierPayable): SupplierChoice => ({
   id: row.thirdPartyId, name: row.supplierName ?? 'Proveedor sin nombre', tradeName: row.tradeName, document: row.document, payable: row
 })
@@ -55,7 +47,7 @@ export const PayablesView = () => {
   const { sendNotification } = useContext(Context)
   const [tab, setTab] = useState<Tab>('balances')
   const [filters, setFilters] = useState<BalancesFilters>({ search: '', bucket: null, page: 1 })
-  const search = useDebounced(filters.search)
+  const search = useDebouncedValue(filters.search)
   const [paymentsPage, setPaymentsPage] = useState(1)
   const [paymentsSupplier, setPaymentsSupplier] = useState<{ id: string, name: string } | null>(null)
   const [paying, setPaying] = useState<{ supplier: SupplierChoice | null, invoiceId?: string } | null>(null)
