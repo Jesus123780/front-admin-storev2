@@ -34,7 +34,8 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  margin-bottom: 35px;
+  /* Contiene los absolutos (p. ej. textos srOnly): sin esto alargan el documento y aparece un segundo scroll. */
+  position: relative;
 }
 
 @media (max-width: 960px) {
@@ -43,7 +44,6 @@
   }
 
   .main_app_content {
-    margin-bottom: 0;
     padding-bottom: calc(
       var(--mobile-footer-height, 4.25rem) + env(safe-area-inset-bottom, 0px)
     );
@@ -63,6 +63,5 @@
 
 /* Teclado táctil abierto (utils/keyboard en el front marca <html>). */
 :global(html[data-keyboard='open']) .main_app_content {
-  margin-bottom: 0;
   padding-bottom: var(--spacing-lg, 0.75rem);
 }

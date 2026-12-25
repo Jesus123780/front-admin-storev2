@@ -4,7 +4,7 @@ import {
 import React from 'react'
 
 jest.mock('pkg-components', () => ({
-  AwesomeModal: ({ show, children }: { show: boolean, children: React.ReactNode }) => (show ? <div>{children}</div> : null),
+  AwesomeModal: ({ show, children, onHide }: { show: boolean, children: React.ReactNode, onHide?: () => void }) => (show ? <div><button type='button' onClick={onHide}>Cerrar modal</button>{children}</div> : null),
   getGlobalStyle: (token: string) => `var(${token})`,
   Icon: () => null,
   numberFormat: (value: number, options?: Intl.NumberFormatOptions) => `$ ${value.toLocaleString('es-CO', { minimumFractionDigits: options?.minimumFractionDigits, maximumFractionDigits: options?.maximumFractionDigits })}`,
@@ -112,4 +112,28 @@ it('muestra el ajuste guardado y el estado del envío para esta venta', () => {
 it('muestra el documento electrónico de la venta cuando lo recibe', () => {
   render(<SuccessSaleModal {...baseProps} fiscalSection={<p>EPOS1</p>} />)
   expect(screen.getByText('EPOS1')).toBeInTheDocument()
+})
+
+describe('SuccessSaleModal en teléfono', () => {
+  beforeEach(() => { jest.clearAllMocks() })
+
+  it.each(['Cerrar modal', 'Terminar'])('«%s» cierra de una vez la confirmación y el punto de venta', name => {
+    render(<SuccessSaleModal {...baseProps} compact />)
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(baseProps.setOpenCurrentSale).toHaveBeenCalledWith(false)
+    expect(baseProps.handleCloseModal).toHaveBeenCalledTimes(1)
+  })
+
+  it('«Nueva venta» deja abierto el punto de venta', () => {
+    render(<SuccessSaleModal {...baseProps} compact />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva venta' }))
+    expect(baseProps.setOpenCurrentSale).toHaveBeenCalledWith(false)
+    expect(baseProps.handleCloseModal).not.toHaveBeenCalled()
+  })
+
+  it('en escritorio la X solo cierra la confirmación', () => {
+    render(<SuccessSaleModal {...baseProps} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar modal' }))
+    expect(baseProps.handleCloseModal).not.toHaveBeenCalled()
+  })
 })

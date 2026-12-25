@@ -20,7 +20,9 @@
 .left>*,.right>*{animation:order-enter 440ms var(--order-ease) both}
 .left>*:nth-child(2),.right>*:nth-child(2){animation-delay:45ms}.left>*:nth-child(3),.right>*:nth-child(3){animation-delay:85ms}
 @keyframes order-enter{from{transform:translateY(9px)}to{transform:translateY(0)}}
-.container[data-modal='true']{height:100%;padding:0;background:var(--order-surface);overflow:auto;overscroll-behavior:contain}
+/* En el panel lateral desplaza el cuerpo del panel: un segundo scroll aquí dejaba los avisos fijos sobre el detalle. */
+.container[data-modal='true']{padding:0;background:var(--order-surface)}
+.container[data-modal='true'] .loadingOverlay{align-items:flex-start;padding-top:min(40vh,320px)}
 .container[data-modal='true'] .panel{width:100%;max-width:none;border:0;border-radius:0;box-shadow:none}
 .container[data-modal='true'] .content{grid-template-columns:minmax(0,1fr)}.container[data-modal='true'] .right{position:static}
 .loadingOverlay{position:absolute;inset:0;z-index:5;display:flex;justify-content:center;align-items:center;gap:0.75rem;background:var(--order-surface);color:var(--order-muted);font-size:var(--font-size-md,0.875rem)}

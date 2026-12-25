@@ -42,7 +42,7 @@ jest.mock('../notifications', () => ({
   SendNoticeModal: () => null, UndoNoticeBar: () => null, useOrderNotices: () => ({ trackMove: () => undefined })
 }))
 jest.mock('./hooks/useSaleDetail', () => {
-  const sale = { detail: { code: null, status: 'idle' }, historyOpen: false, historyRequest: 0, openSale: jest.fn(), openHistory: jest.fn(), changeHistoryOpen: jest.fn(), hideSale: jest.fn(), closeSale: jest.fn() }
+  const sale = { detail: { code: null, status: 'idle' }, historyOpen: false, openSale: jest.fn(), openHistory: jest.fn(), changeHistoryOpen: jest.fn(), hideSale: jest.fn(), closeSale: jest.fn() }
   return { useSaleDetail: () => sale }
 })
 jest.mock('./hooks/useBoardMoves', () => {

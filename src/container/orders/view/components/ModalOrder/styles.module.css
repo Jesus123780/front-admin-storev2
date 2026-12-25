@@ -9,9 +9,18 @@
 .actions { width: auto; display: flex; gap: 6px; }
 .actions button, .error button { min-height: 32px; padding: 0 12px; border: 1px solid var(--color-neutral-gray); border-radius: var(--border-radius-xs, 8px); background: var(--color-base-white); font: inherit; font-size: var(--font-size-sm, .8125rem); font-weight: 600; cursor: pointer; }
 .actions button:disabled { opacity: .5; cursor: not-allowed; }
-.body { flex: 1; min-height: 0; overflow-y: auto; }
-.history { padding: 0 16px 24px; }
+.body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .error { display: grid; gap: 12px; justify-items: start; padding: 24px 16px; color: var(--color-text-error); }
 .error p { margin: 0; }
 .actions button:focus-visible, .error button:focus-visible { outline: 2px solid var(--color-secondary-blue); outline-offset: 2px; }
-.notices { box-sizing: border-box; padding: 0 16px 12px; }
+/* Mismo margen lateral que el detalle (order-page .content), para que las tarjetas queden alineadas. */
+.notices { box-sizing: border-box; padding: 0 clamp(.875rem, 2.3vw, 1.75rem) calc(24px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 520px) { .notices { padding-inline: .75rem; } }
+@media (max-width: 600px) {
+  .toolbar { padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px; }
+  .actions { width: 100%; }
+  .actions button { flex: 1 1 0; min-width: 0; padding: 0 6px; }
+}
+@media (max-width: 960px), (pointer: coarse) {
+  .actions button, .error button { min-height: 44px; }
+}

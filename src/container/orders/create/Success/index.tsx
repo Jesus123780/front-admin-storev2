@@ -43,6 +43,8 @@ interface ISuccessSaleModal {
   canEditReceiptSettings?: boolean
   /** Documento electrónico de la venta, si el comercio factura electrónicamente. */
   fiscalSection?: React.ReactNode
+  /** Teléfono: es la pantalla final de la venta; cerrarla cierra también el punto de venta. */
+  compact?: boolean
 }
 
 interface SuccessAction {
@@ -80,7 +82,8 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
   printerUnavailable,
   canViewPrinters,
   canEditReceiptSettings,
-  fiscalSection = null
+  fiscalSection = null,
+  compact = false
 }) => {
   const { handleCleanQuery } = useManageQueryParams()
   const zIndex = useModalLayer(Boolean(openCurrentSale))
@@ -89,9 +92,17 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
 
   const closeAndReset = () => {
     dispatch({ type: SalesActionTypes.REMOVE_ALL_PRODUCTS })
-    handleCleanQuery('sale')
+    if (new URLSearchParams(window.location.search).has('sale')) { handleCleanQuery('sale') }
     setShowWhatsapp(false)
     return setOpenCurrentSale(false)
+  }
+
+  // Sin limpiar la URL aquí: cerrar el POS ya quita `sale` y `saleOpen`, y un segundo push con la
+  // consulta anterior lo volvería a abrir.
+  const finish = () => {
+    setShowWhatsapp(false)
+    setOpenCurrentSale(false)
+    handleCloseModal()
   }
 
   const closeForSettings = (event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -169,8 +180,11 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
       footer={false}
       header={true}
       height='100%'
-      onCancel={closeAndReset}
+      fullscreen={compact}
+      onCancel={compact ? finish : closeAndReset}
       onHide={() => {
+        // La X avisa por onCancel y, al terminar la animación, por onHide: solo cuenta la primera.
+        if (compact) { if (openCurrentSale) { finish() } return }
         dispatch({ type: SalesActionTypes.REMOVE_ALL_PRODUCTS })
         setShowWhatsapp(false)
         return setOpenCurrentSale(false)
@@ -180,7 +194,7 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
       useScroll={true}
       zIndex={zIndex}
     >
-      <section aria-labelledby='sale-success-title' className={styles.page}>
+      <section aria-labelledby='sale-success-title' className={styles.page} data-compact={compact || undefined}>
         <header className={styles.hero}>
           <span aria-hidden='true' className={styles.check}>
             <svg fill='none' height='34' viewBox='0 0 24 24' width='34'>
@@ -279,11 +293,12 @@ export const SuccessSaleModal: React.FC<ISuccessSaleModal> = ({
             className={styles.secondary}
             type='button'
             onClick={() => {
+              if (compact) { return finish() }
               handleCloseModal()
               router.push(ROUTES.orders)
             }}
           >
-            Ver todos los pedidos
+            {compact ? 'Terminar' : 'Ver todos los pedidos'}
           </button>
         </footer>
       </section>

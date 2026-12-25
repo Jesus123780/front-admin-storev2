@@ -1395,6 +1395,9 @@ export const CreateSales = ({
     tableCharge.exit()
   }, [tableMode, clearCart, tableCharge, tableSendKeys])
 
+  // El gesto «atrás» cierra el POS por la URL: la confirmación no debe quedar abierta sola encima de la página.
+  useEffect(() => { if (!show) { setSaleSuccess(false) } }, [show])
+
   const asideVisible = getAsideVisibility({ openAside, show, print, saleSuccess })
   // Lo que realmente se cobra, con centavos: igual al total salvo redondeo de efectivo aceptado
   // (entonces el efectivo redondeado, que es la cifra grande de la caja).
@@ -1890,6 +1893,7 @@ export const CreateSales = ({
         canViewPrinters={access.can('settings', 'read')}
         canEditReceiptSettings={access.isOwner}
         fiscalSection={saleSuccess && confirmedCode ? <SaleFiscalSection key={confirmedCode} reference={confirmedCode} /> : null}
+        compact={posComposition === 'compact'}
         openCurrentSale={saleSuccess}
         router={router}
         setOpenCurrentSale={setSaleSuccess}

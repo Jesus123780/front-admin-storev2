@@ -12,6 +12,7 @@ import {
   useWhatsappSessionActions,
   whatsappImageProblem,
   type WhatsappIncomingMessage,
+  type WhatsappRecipient,
   type WhatsappSender
 } from 'npm-pkg-hook'
 import {
@@ -42,6 +43,7 @@ import {
 import styles from './styles.module.css'
 import campaignStyles from './whatsapp-campaign.module.css'
 import WhatsAppCampaignStepper from './WhatsAppCampaignStepper'
+import WhatsAppClientSearch, { useClientByPhone } from './WhatsAppClientSearch'
 import WhatsAppContactImport from './WhatsAppContactImport'
 import WhatsAppRecipientPicker from './WhatsAppRecipientPicker'
 
@@ -82,6 +84,7 @@ export default function WhatsAppDashboard() {
   // UI permission to manage the store's WhatsApp (link, QR, retry, unlink, send).
   const canManageStoreWhatsapp = can('whatsapp', 'update')
   const canCreateClients = can('clients', 'create')
+  const canReadClients = can('clients', 'read')
   const [importingContacts, setImportingContacts] = useState(false)
 
   const [activeStore] = useStore()
@@ -89,8 +92,8 @@ export default function WhatsAppDashboard() {
   const storeId: string | null = activeStore?.idStore ?? null
 
   const [phone, setPhone] = useState('')
-  /** Name of the recipient picked from clients/contacts; cleared when the number is typed. */
-  const [recipientName, setRecipientName] = useState<string | null>(null)
+  /** Recipient picked from clients/contacts; cleared when the number is typed. */
+  const [recipient, setRecipient] = useState<WhatsappRecipient | null>(null)
   const [pickingRecipient, setPickingRecipient] = useState(false)
   const [message, setMessage] = useState('')
   const [image, setImage] = useState<File | null>(null)
@@ -129,6 +132,20 @@ export default function WhatsAppDashboard() {
   const isAuthenticated = sender?.phase === 'authenticated' || (!sender?.phase && sender?.status === 'authenticated')
 
   const canManage = canManageStoreWhatsapp && sender?.canManage === true
+
+  const canSearchClients = canManage && canReadClients
+
+  // A typed number that belongs to a client shows whose it is before sending.
+  const typedClientName = useClientByPhone(phone, !canSearchClients || recipient !== null)
+
+  const recipientName = recipient ? recipient.name ?? recipient.displayPhone : typedClientName
+
+  const chooseRecipient = (next: WhatsappRecipient | null): void => {
+    if (next && !next.phone) {return}
+    setSendFeedback(null)
+    setRecipient(next)
+    setPhone(next?.phone ?? '')
+  }
 
   // Without a row we only know it is unlinked when the query answered without error.
   const senderUnknown = !sender && (loading || Boolean(sendersError))
@@ -442,7 +459,7 @@ export default function WhatsAppDashboard() {
               {messagingMode === 'individual' ? (
                 <>
               <div className={styles.formConnectionNotice}><span className={`${styles.statusDot} ${isReady ? styles.connectedNoticeDot : styles.disconnectedNoticeDot}`} /><span>{isReady ? 'Sesión lista para enviar mensajes' : isAuthenticated ? 'Autenticado; esperando que WhatsApp esté listo' : 'Conecta WhatsApp para habilitar el envío'}</span></div>
-              <form className={styles.form} onSubmit={handleSendMessage}>
+              <form className={styles.form} noValidate onSubmit={handleSendMessage}>
                 <div className={styles.field}>
                   <div className={styles.recipientRow}>
                     <span className={styles.recipientLabel}>{recipientName ? <>Para: <strong>{recipientName}</strong></> : 'Destinatario'}</span>
@@ -452,6 +469,7 @@ export default function WhatsAppDashboard() {
                       </button>
                     )}
                   </div>
+                  {canSearchClients && <WhatsAppClientSearch selected={recipient} onSelect={chooseRecipient} />}
                   <PhoneInput
 
                     value={phone}
@@ -472,7 +490,7 @@ export default function WhatsAppDashboard() {
 
                       setSendFeedback(null)
 
-                      if (value !== phone) {setRecipientName(null)}
+                      if (value !== phone) {setRecipient(null)}
 
                       setPhone(value)
                     }}
@@ -518,12 +536,7 @@ export default function WhatsAppDashboard() {
         open={pickingRecipient}
         onClose={() => setPickingRecipient(false)}
         mode="single"
-        onConfirm={([recipient]) => {
-          if (!recipient?.phone) {return}
-          setSendFeedback(null)
-          setPhone(recipient.phone)
-          setRecipientName(recipient.name ?? recipient.displayPhone)
-        }}
+        onConfirm={([picked]) => { if (picked) {chooseRecipient(picked)} }}
       />
     </main>
   )

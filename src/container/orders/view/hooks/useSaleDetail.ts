@@ -27,10 +27,8 @@ export function useSaleDetail ({ fetchSale, syncQuery }: SaleDetailDeps) {
   const [detail, setDetail] = useState<OrderDetailsState>(EMPTY_DETAIL)
   const detailSequence = useRef(0)
   const [historyOpen, setHistoryOpen] = useState(false)
-  // Bumped on every explicit request to see the history, so the panel scrolls to it even if it was already expanded.
-  const [historyRequest, setHistoryRequest] = useState(0)
 
-  // `history`: whether the detail opens with the board history expanded; 'keep' refreshes the same order without touching it.
+  // `history`: whether the detail opens with the board history on top; 'keep' refreshes the same order without touching it.
   const openSale = useCallback(async (code: string, syncUrl = true, history: boolean | 'keep' = false) => {
     const normalized = code.trim()
     if (!normalized) { return }
@@ -50,14 +48,8 @@ export function useSaleDetail ({ fetchSale, syncQuery }: SaleDetailDeps) {
   }, [syncQuery, fetchSale])
 
   const openHistory = useCallback((code: string) => {
-    setHistoryRequest(n => n + 1)
     void openSale(code, true, true)
   }, [openSale])
-
-  const changeHistoryOpen = useCallback((open: boolean) => {
-    if (open) { setHistoryRequest(n => n + 1) }
-    setHistoryOpen(open)
-  }, [])
 
   /** Hides the panel without touching the URL (browser back/forward already changed it). */
   const hideSale = useCallback(() => {
@@ -71,5 +63,5 @@ export function useSaleDetail ({ fetchSale, syncQuery }: SaleDetailDeps) {
     syncQuery('')
   }, [hideSale, syncQuery])
 
-  return { detail, historyOpen, historyRequest, openSale, openHistory, changeHistoryOpen, hideSale, closeSale }
+  return { detail, historyOpen, openSale, openHistory, changeHistoryOpen: setHistoryOpen, hideSale, closeSale }
 }

@@ -113,7 +113,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
 
   const syncSaleQuery = useCallback((code: string) => { handleQuery('sale', code) }, [handleQuery])
   const {
-    detail, historyOpen, historyRequest, openSale, openHistory, changeHistoryOpen, hideSale, closeSale
+    detail, historyOpen, openSale, openHistory, changeHistoryOpen, hideSale, closeSale
   } = useSaleDetail({ fetchSale, syncQuery: syncSaleQuery })
   const [handlePrintSale] = usePrintSaleTicket()
   // Mismo PDF que el detalle de la orden (informe completo de la venta).
@@ -544,7 +544,6 @@ export function OrdersView ({ query }: OrdersViewProps) {
         columnId={detailColumnId}
         onClose={closeSale}
         historyOpen={historyOpen}
-        historyRequest={historyRequest}
         onHistoryOpenChange={changeHistoryOpen}
         onRetry={() => { void openSale(detail.code, false, 'keep') }}
         onPrint={code => { void printOrder(code) }}

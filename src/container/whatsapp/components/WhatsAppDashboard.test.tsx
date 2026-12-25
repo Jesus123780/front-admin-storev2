@@ -23,11 +23,18 @@ let mockOutgoingOnMessage: ((message: Record<string, unknown>) => void) | undefi
 const mockStepperProps: Array<Record<string, unknown>> = []
 const ANA = { id: 'c1', name: 'Ana Pérez', displayPhone: '3001112233', phone: '+573001112233', sendable: true, saved: null }
 let mockPicked: unknown = ANA
+let mockCanReadClients = false
+let mockClients: unknown[] = []
+const mockRecipientsArgs: Array<{ search: string, skip: boolean }> = []
 
 jest.mock('npm-pkg-hook', () => ({
   MAX_WHATSAPP_CAPTION_LENGTH: 1024,
   MAX_WHATSAPP_TEXT_LENGTH: 4096,
   whatsappImageProblem: () => null,
+  useWhatsappRecipients: (args: { search: string, skip: boolean }) => {
+    mockRecipientsArgs.push(args)
+    return { result: args.skip ? null : { success: true, code: null, message: '', recipients: mockClients, truncated: false }, loading: false, error: null, refetch: jest.fn() }
+  },
   useStore: () => [{ idStore: 'store-a' }],
   useWhatsappSenders: (args: Record<string, unknown>) => {
     mockSendersArgs.push(args)
@@ -52,6 +59,13 @@ jest.mock('pkg-components', () => ({
   ActionList: ({ children, label }: { children: ReactNode, label: string }) => <section aria-label={label}>{children}</section>,
   ActionListItem: ({ label, description, onClick }: { label: string, description?: string, onClick: () => void }) => <button type='button' onClick={onClick} title={description}>{label}</button>,
   Icon: () => null,
+  NewSelect: ({ ariaLabel, options, getOptionLabel, getOptionDisabled, onOpenChange, onValueChange, value }: { ariaLabel: string, options: Array<{ id: string }>, getOptionLabel: (o: unknown) => string, getOptionDisabled: (o: unknown) => boolean, onOpenChange: (open: boolean) => void, onValueChange: (value: string | null, option: unknown) => void, value: string | null }) => (
+    <div role='group' aria-label={ariaLabel} data-value={value ?? ''}>
+      <button type='button' onClick={() => onOpenChange(true)}>Abrir clientes</button>
+      <button type='button' onClick={() => onValueChange(null, null)}>Quitar cliente</button>
+      {options.map(option => <button key={option.id} type='button' disabled={getOptionDisabled(option)} onClick={() => { onValueChange(option.id, option); onOpenChange(false) }}>{getOptionLabel(option)}</button>)}
+    </div>
+  ),
   ImageQRCode: ({ value }: { value: string }) => <span data-testid='qr'>{value}</span>,
   // Emulates InputPhone: 'international' adds the selected country's dial code (+57 here).
   PhoneInput: ({ onChange, outputFormat, defaultCountry, allowCountrySelection }: { onChange: (value: string) => void, outputFormat?: string, defaultCountry?: string, allowCountrySelection?: boolean }) =>
@@ -72,7 +86,7 @@ jest.mock('./WhatsAppRecipientPicker', () => function MockRecipientPicker({ open
 jest.mock('./WhatsAppContactImport', () => function MockContactImport({ open }: { open: boolean }) { return open ? <div role='dialog' aria-label='Importar contactos' /> : null })
 jest.mock('./WhatsAppCampaignStepper', () => (props: Record<string, unknown>) => { mockStepperProps.push(props); return null })
 jest.mock('@/context/AccessContext', () => ({
-  useAccess: () => ({ can: (view: string, action: string) => (view === 'clients' && action === 'create' ? mockCanCreateClients : view === 'whatsapp' && (action !== 'update' || mockCanUpdate)) })
+  useAccess: () => ({ can: (view: string, action: string) => (view === 'clients' && action === 'read' ? mockCanReadClients : view === 'clients' && action === 'create' ? mockCanCreateClients : view === 'whatsapp' && (action !== 'update' || mockCanUpdate)) })
 }))
 jest.mock('@/context/Context', () => ({
   Context: jest.requireActual('react').createContext({ sendNotification: (...args: unknown[]) => mockSendNotification(...args) })
@@ -95,6 +109,9 @@ beforeEach(() => {
   mockCanUpdate = true
   mockCanCreateClients = true
   mockPicked = ANA
+  mockCanReadClients = false
+  mockClients = []
+  mockRecipientsArgs.length = 0
 })
 
 it('usa la sesión del comercio activo: si ya está conectada, el panel la muestra lista', () => {
@@ -353,4 +370,62 @@ it('mensaje recibido: toast con nombre del contacto (o número) y el texto', () 
   expect(mockSendNotification).toHaveBeenCalledWith({ title: 'Nuevo mensaje entrante', description: 'Ana: Hola, ¿tienen domicilio?', backgroundColor: 'success' })
   mockIncomingOnMessage?.({ id: 'false_2', phone: '573001112233', senderName: null, text: 'Imagen' })
   expect(mockSendNotification).toHaveBeenLastCalledWith(expect.objectContaining({ description: '+573001112233: Imagen' }))
+})
+
+const SEARCH = 'Buscar cliente por nombre o celular'
+const BRUNO = { id: 'c2', name: 'Bruno', displayPhone: '+15551234567', phone: null, sendable: false, saved: null }
+
+it('buscar cliente en el formulario: elegirlo llena el número y el mensaje sale a ese celular', async () => {
+  mockStore = sender({})
+  mockCanReadClients = true
+  mockClients = [ANA, BRUNO]
+  render(<WhatsAppDashboard />)
+  expect(mockRecipientsArgs.every(args => args.skip)).toBe(true)
+  fireEvent.click(screen.getByText('Abrir clientes'))
+  expect((screen.getByText('Bruno · +15551234567') as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByText('Ana Pérez · 3001112233'))
+  expect(screen.getByRole('group', { name: SEARCH }).getAttribute('data-value')).toBe('c1')
+  fireEvent.change(screen.getByPlaceholderText('¡Hola! ¿Cómo estás? 👋'), { target: { value: 'Hola' } })
+  await act(async () => { fireEvent.click(screen.getByText('Enviar mensaje', { selector: 'button[type="submit"]' })) })
+  expect(mockSendMessage).toHaveBeenCalledWith('+573001112233', 'Hola', null)
+})
+
+it('quitar el cliente borra también su número: no queda listo para enviarse a él', () => {
+  mockStore = sender({})
+  mockCanReadClients = true
+  mockClients = [ANA]
+  render(<WhatsAppDashboard />)
+  fireEvent.change(screen.getByPlaceholderText('¡Hola! ¿Cómo estás? 👋'), { target: { value: 'Hola' } })
+  fireEvent.click(screen.getByText('Abrir clientes'))
+  fireEvent.click(screen.getByText('Ana Pérez · 3001112233'))
+  const submit = screen.getByText('Enviar mensaje', { selector: 'button[type="submit"]' }) as HTMLButtonElement
+  expect(submit.disabled).toBe(false)
+  fireEvent.click(screen.getByText('Quitar cliente'))
+  expect(submit.disabled).toBe(true)
+})
+
+it('un número escrito a mano muestra de qué cliente es; si lo comparten varios, no adivina', () => {
+  mockStore = sender({})
+  mockCanReadClients = true
+  mockClients = [ANA]
+  const { unmount } = render(<WhatsAppDashboard />)
+  fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '300111' } })
+  expect(screen.queryByText('Ana Pérez')).toBeNull()
+  fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '3001112233' } })
+  expect(screen.getByText('Ana Pérez')).toBeTruthy()
+  expect(mockRecipientsArgs.some(args => !args.skip && args.search === '3001112233')).toBe(true)
+  unmount()
+
+  mockClients = [ANA, { ...ANA, id: 'c9', name: 'Luis' }]
+  render(<WhatsAppDashboard />)
+  fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '3001112233' } })
+  expect(screen.queryByText('Ana Pérez')).toBeNull()
+})
+
+it('sin permiso para ver clientes no los busca ni los consulta', () => {
+  mockStore = sender({})
+  render(<WhatsAppDashboard />)
+  fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '3001112233' } })
+  expect(screen.queryByRole('group', { name: SEARCH })).toBeNull()
+  expect(mockRecipientsArgs.every(args => args.skip)).toBe(true)
 })

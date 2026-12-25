@@ -69,8 +69,13 @@ export const UPDATE_NOTICE_STAGE = gql`
   }
 `
 export const SEND_NOTICE = gql`
-  mutation sendOrderNotification($pCodeRef: String!, $stageId: ID!, $requestId: String!) {
-    sendOrderNotification(pCodeRef: $pCodeRef, stageId: $stageId, requestId: $requestId) { success message code notification { ${NOTICE} } }
+  mutation sendOrderNotification($pCodeRef: String!, $stageId: ID!, $requestId: String!, $seenNoticeId: ID) {
+    sendOrderNotification(pCodeRef: $pCodeRef, stageId: $stageId, requestId: $requestId, seenNoticeId: $seenNoticeId) { success message code notification { ${NOTICE} } }
+  }
+`
+export const SEND_NOTICE_NOW = gql`
+  mutation sendOrderNotificationNow($id: ID!) {
+    sendOrderNotificationNow(id: $id) { success message code notification { ${NOTICE} } }
   }
 `
 export const CANCEL_NOTICE = gql`

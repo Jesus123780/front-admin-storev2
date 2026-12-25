@@ -1,12 +1,12 @@
 import {
- render, screen, within 
+ fireEvent, render, screen, within 
 } from '@testing-library/react'
 
 import { buildOrderBoard } from '../model/orderBoard'
 import {
  BOARD_COLUMNS, BOARD_STATUSES, REGRESSION_ORDERS 
 } from '../model/orderBoard.fixtures'
-import { DragOrders } from './DragOrders'
+import { DragOrders, FINANCIAL_PANEL_KEY } from './DragOrders'
 
 // jsdom has no ResizeObserver (used by the horizontal-scroll minimap).
 beforeAll(() => {
@@ -29,6 +29,8 @@ const renderBoard = (columns = BOARD_COLUMNS, onManageStatuses?: () => void, ord
 const region = (name: string) => screen.getByRole('heading', { name }).closest('[data-placement]') as HTMLElement
 
 describe('DragOrders: seguimiento y situación financiera separados', () => {
+  beforeEach(() => { window.localStorage.setItem(FINANCIAL_PANEL_KEY, 'open') })
+
   it('las etapas del comercio y los carriles financieros viven en regiones distintas', () => {
     renderBoard()
     const flow = region('Seguimiento del pedido')
@@ -79,8 +81,62 @@ describe('DragOrders: seguimiento y situación financiera separados', () => {
     expect(screen.getByText(/ningún pedido puede cambiar de etapa/)).toHaveAttribute('role', 'status')
   })
 
+  /** Evalúa la consulta como un navegador de ese ancho y puntero; lo que no conoce no coincide. */
+  const matches = (query: string, width: number, coarse: boolean) => query.split(',').some(part => {
+    const max = /^\(max-width: (\d+)px\)$/.exec(part.trim())
+
+    return max ? width <= Number(max[1]) : part.trim() === '(pointer: coarse)' && coarse
+  })
+
+  it.each([
+    ['escritorio', 1440, false, false],
+    ['ventana de 961 px con ratón', 961, false, false],
+    ['ventana de 960 px con ratón', 960, false, true],
+    ['móvil', 390, true, true],
+    ['tableta en horizontal', 1180, true, true]
+  ])('%s: el deslizamiento de la tarjeta solo existe en escritorio', (_, width, coarse, touch) => {
+    const original = window.matchMedia
+    window.matchMedia = ((query: string) => ({ matches: matches(query, width, coarse), addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia
+    try {
+      renderBoard()
+      expect(screen.queryAllByLabelText(/^Acciones rápidas de la orden/).length > 0).toBe(!touch)
+      expect(screen.getByRole('button', { name: 'Ver detalle de la orden T-11203789' })).toBeInTheDocument()
+    } finally { window.matchMedia = original }
+  })
+
   it('sin aviso cuando el flujo tiene transiciones o está apagado', () => {
     renderBoard()
     expect(screen.queryByText(/ningún pedido puede cambiar de etapa/)).toBeNull()
+  })
+})
+
+describe('DragOrders: panel financiero plegable', () => {
+  beforeEach(() => { window.localStorage.clear() })
+
+  it('empieza plegado y conserva a la vista el total de Concluida, Devueltas y Rechazada', () => {
+    renderBoard()
+    const rail = region('Situación financiera')
+    expect(rail).toHaveAttribute('data-collapsed')
+    for (const title of ['Concluida', 'Devueltas', 'Rechazada']) {
+      expect(within(rail).getByRole('button', { name: new RegExp(`^Ver ${title}, \\d+ elementos$`) })).toBeInTheDocument()
+    }
+  })
+
+  it('pulsar Concluida abre el panel y la preferencia se recuerda', () => {
+    const { unmount } = renderBoard()
+    fireEvent.click(screen.getByRole('button', { name: /^Ver Concluida/ }))
+    expect(screen.getByRole('region', { name: /^CONCLUIDA/ })).toBeInTheDocument()
+    unmount()
+    renderBoard()
+    expect(screen.getByRole('region', { name: /^CONCLUIDA/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar panel' }))
+    expect(window.localStorage.getItem(FINANCIAL_PANEL_KEY)).toBe('collapsed')
+    expect(screen.queryByRole('region', { name: /^CONCLUIDA/ })).toBeNull()
+  })
+
+  it('si solo se ven carriles financieros, o el comercio no tiene etapas, no se pliega', () => {
+    renderBoard(BOARD_COLUMNS.filter(c => c.category === 'FINANCIAL'))
+    expect(screen.getByRole('region', { name: /^CONCLUIDA/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ocultar panel' })).toBeNull()
   })
 })

@@ -8,14 +8,14 @@ import React from 'react'
 import { useAccess } from '@/context/AccessContext'
 
 /** Status changes of this order, loaded with the page so they are always visible. */
-export function StatusHistory ({ saleReference, id }: { saleReference: string, id?: string }) {
+export function StatusHistory ({ saleReference, id, collapsible = true }: { saleReference: string, id?: string, collapsible?: boolean }) {
   const router = useRouter()
   const { can } = useAccess()
   const history = useOrderBoardHistory({ pCodeRef: saleReference, enabled: saleReference.length > 0, pageSize: 10 })
   return (
     <StatusHistoryCard
       id={id}
-      collapsible
+      collapsible={collapsible}
       items={history.items}
       loading={history.loading}
       loadingMore={history.loadingMore}

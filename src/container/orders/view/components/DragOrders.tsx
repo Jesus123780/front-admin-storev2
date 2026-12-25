@@ -1,6 +1,6 @@
 'use client'
 
-import type { OrderBoardColumnRule, OrderBoardSortMode } from 'npm-pkg-hook'
+import { type OrderBoardColumnRule, type OrderBoardSortMode, useMediaQuery } from 'npm-pkg-hook'
 import {
   HorizontalScrollWrapper,
   Icon,
@@ -29,6 +29,9 @@ import {
 import { ColumnSortMenu } from './ColumnSortMenu'
 import styles from './styles.module.css'
 import { OrderCard } from './ViewOrder/OrderCard'
+
+/** Móvil y tableta (también en horizontal): deslizar compite con recorrer el tablero; las mismas acciones están en el menú de la tarjeta. */
+const TOUCH_LAYOUT = '(max-width: 960px), (pointer: coarse)'
 
 type BoardItem = { id: string; order: OrderRecord; columnId: string }
 
@@ -74,6 +77,24 @@ export interface DragOrdersProps {
 }
 /** Scroll container of the board, driven by the HorizontalScrollWrapper minimap. */
 const BOARD_SCROLL_ID = 'orders-board-scroll'
+
+/** Remembers on this device whether the financial panel stays open; folded by default. */
+export const FINANCIAL_PANEL_KEY = 'orders-board-financial-panel'
+
+/** Folded, the panel still shows each lane's total, so «Concluida» is always in sight. */
+const useFinancialPanel = (): [boolean, (collapsed: boolean) => void] => {
+  const [collapsed, setCollapsed] = useState(true)
+  // After mount: the server cannot know the preference.
+  useEffect(() => {
+    try { setCollapsed(window.localStorage.getItem(FINANCIAL_PANEL_KEY) !== 'open') } catch { /* storage blocked: default */ }
+  }, [])
+  const change = useCallback((next: boolean) => {
+    setCollapsed(next)
+    try { window.localStorage.setItem(FINANCIAL_PANEL_KEY, next ? 'collapsed' : 'open') } catch { /* storage blocked: only this visit */ }
+  }, [])
+
+  return [collapsed, change]
+}
 
 /** Financial lanes by meaning (state/kind); the store's stages by name hint, initial otherwise. */
 const columnIconOf = (rule: OrderBoardModel['columns'][number]): StageIconName | null =>
@@ -265,6 +286,8 @@ export function DragOrders ({
     return result
   }, [model, byId, pageInfo, onPage, onColumnSort, savingSortColumnId, onManageNotices])
 
+  const [financialCollapsed, setFinancialCollapsed] = useFinancialPanel()
+
   /**
    * Two regions, never one sequence: the store's operational stages (main, scrolls) and the
    * system-controlled financial lanes (aside). Cards still move between them under the same rules.
@@ -317,12 +340,16 @@ export function DragOrders ({
         badge: <span className={styles.chipSystem}><LockGlyph />Automática</span>,
         description: 'La define el sistema al cobrar, devolver o cancelar. Una venta cobrada puede estar en cualquier etapa.',
         columnIds: financial.map(c => c.id),
-        placement: 'aside'
+        placement: 'aside',
+        // Without stages of its own the store works from these lanes: they stay open.
+        collapsible: storeHasStages ? { collapsed: financialCollapsed, onChange: setFinancialCollapsed } : undefined
       })
     }
 
     return result
-  }, [model.columns, columns, allColumns, onManageStatuses])
+  }, [model.columns, columns, allColumns, onManageStatuses, financialCollapsed, setFinancialCollapsed])
+
+  const touch = useMediaQuery(TOUCH_LAYOUT)
 
   const handleMove = useCallback(({ itemId, sourceColumnId, targetColumnId, targetIndex }: KanbanMove) => {
     if (pendingCodes?.has(itemId)) { return }
@@ -373,6 +400,27 @@ export function DragOrders ({
 
           const code = item.order.pCodeRef
           const busy = downloadingCode === item.id
+          const card = (
+            <OrderCard
+              order={item.order}
+              dragHandle={isDraggable(item) ? context.dragHandle : <span className={styles.handleSpacer} aria-hidden="true" />}
+              onOpen={onOpen}
+              onHistory={onHistory}
+              onCopy={onCopy}
+              onPrint={onPrint}
+              onPdf={onPdf}
+              busyPdf={downloadingCode === item.id}
+              moveTargets={targets}
+              paymentName={item.order.payId ? paymentNames?.get(String(item.order.payId)) ?? null : null}
+              onMoveTo={(code, to) => onMove(code, item.columnId, to)}
+              pending={pendingCodes?.has(item.id) === true}
+              selected={context.dragging}
+              confirmedSeq={lastMoved?.code === item.id ? lastMoved.seq : null}
+              now={now}
+            />
+          )
+          if (touch) { return card }
+
           return (
             <SwipeableCard
               // Quick actions only: nothing destructive, no full-swipe action, no rotation, shake or tinted gradient.
@@ -404,23 +452,7 @@ export function DragOrders ({
                 </div>
               }
             >
-            <OrderCard
-              order={item.order}
-              dragHandle={isDraggable(item) ? context.dragHandle : <span className={styles.handleSpacer} aria-hidden="true" />}
-              onOpen={onOpen}
-              onHistory={onHistory}
-              onCopy={onCopy}
-              onPrint={onPrint}
-              onPdf={onPdf}
-              busyPdf={downloadingCode === item.id}
-              moveTargets={targets}
-              paymentName={item.order.payId ? paymentNames?.get(String(item.order.payId)) ?? null : null}
-              onMoveTo={(code, to) => onMove(code, item.columnId, to)}
-              pending={pendingCodes?.has(item.id) === true}
-              selected={context.dragging}
-              confirmedSeq={lastMoved?.code === item.id ? lastMoved.seq : null}
-              now={now}
-            />
+              {card}
             </SwipeableCard>
           )
         }}

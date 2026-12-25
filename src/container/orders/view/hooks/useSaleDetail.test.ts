@@ -19,7 +19,6 @@ describe('useSaleDetail · panel de historial', () => {
     await waitFor(() => expect(hook.result.current.detail.loading).toBe(false))
     expect(hook.result.current.detail.code).toBe('A')
     expect(hook.result.current.historyOpen).toBe(true)
-    expect(hook.result.current.historyRequest).toBe(1)
   })
 
   it('abrir otra orden de forma normal lo apaga', async () => {
@@ -60,8 +59,8 @@ describe('useSaleDetail · panel de historial', () => {
   it('abrir el historial desde el panel sube el pedido; cerrarlo no', () => {
     const { hook } = setup()
     act(() => { hook.result.current.changeHistoryOpen(true) })
+    expect(hook.result.current.historyOpen).toBe(true)
     act(() => { hook.result.current.changeHistoryOpen(false) })
     expect(hook.result.current.historyOpen).toBe(false)
-    expect(hook.result.current.historyRequest).toBe(1)
   })
 })

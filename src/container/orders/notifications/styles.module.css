@@ -39,7 +39,9 @@ button.stageMark:hover { background: color-mix(in srgb, var(--notice-color) 12%,
   background: var(--color-base-white); color: var(--color-text-black); font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer;
 }
 .undoAction { min-height: 40px; }
-.action:hover, .undoAction:hover { background: var(--color-neutral-gray-light); }
+.undoActions { display: flex; flex: none; gap: 8px; width: auto; }
+.undoAction[data-primary] { border-color: var(--color-text-success, #1f7a3a); color: var(--color-text-success, #1f7a3a); }
+:is(.action, .undoAction):hover { background: var(--color-neutral-gray-light); }
 .undoAction:disabled { opacity: .5; cursor: progress; }
 .link { padding: 0; border: 0; background: none; color: var(--color-secondary-blue); font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer; }
 .link:hover { text-decoration: underline; }
@@ -86,6 +88,9 @@ button.stageMark:hover { background: color-mix(in srgb, var(--notice-color) 12%,
 @media (max-width: 1199px) { .undoStack { bottom: 200px; } }
 @media (max-width: 640px) {
   .undoStack { width: calc(100vw - 24px); }
+  .undo { flex-wrap: wrap; padding: 10px 14px; }
+  .undo .undoActions { flex: 1 0 100%; }
+  .undo .undoAction { flex: 1; }
   .variable, .action { min-height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .undo { animation: none; } }

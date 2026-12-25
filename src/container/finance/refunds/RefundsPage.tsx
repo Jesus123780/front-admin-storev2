@@ -1,7 +1,7 @@
 'use client'
 
 import {
- classifyRefundError, getRefundFailure, type RefundDisposition, refundErrorCode, type RefundFailure, type RefundScope, refundStockLines, type RequestRefundInput, type SaleRefundView, useCashContext, useFitScrollParent, useGetSalePaymentEvidence, useRefundCashOptions,useSaleRefundAccounting, useSaleRefundLines, useSaleRefunds 
+ classifyRefundError, getRefundFailure, type RefundDisposition, refundErrorCode, type RefundFailure, type RefundScope, refundStockLines, type RequestRefundInput, type SaleRefundView, useCashContext, useGetSalePaymentEvidence, useRefundCashOptions,useSaleRefundAccounting, useSaleRefundLines, useSaleRefunds 
 } from 'npm-pkg-hook'
 import {
   AlertInfo, formatNumber, InputHooks, NewSelect, ProcessStepper, RefundProductList, SearchBar, StatusTag, type StatusTone, Stepper
@@ -118,8 +118,6 @@ export default function RefundsPage () {
   // Líneas que el servidor rechazó por inventario (REFUND_STOCK_*): mensaje por shoppingCartId.
   const [stockFailures, setStockFailures] = useState<Readonly<Record<string, string>>>({})
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const pageRef = useRef<HTMLElement | null>(null)
-  useFitScrollParent(pageRef, '--refund-fit-height')
   const cashHeading = useRef<HTMLHeadingElement | null>(null)
   const productsHeading = useRef<HTMLHeadingElement | null>(null)
   const reasonHeading = useRef<HTMLHeadingElement | null>(null)
@@ -457,7 +455,7 @@ export default function RefundsPage () {
   const hero = heroMinor(cash, quote)
   const status = saleStatus(refunds, refundLines.summary?.remainingRefundableMinor ?? null, accountingData?.confirmedRefundMinor ?? null)
 
-  return <main ref={pageRef} className={styles.page} aria-busy={loading || working}>
+  return <main className={styles.page} aria-busy={loading || working}>
     {leaveDialog}
     {/* Dos columnas desde arriba: trabajo a la izquierda (venta, pasos, productos, historial) y el resumen
         fijo a la derecha, para no dejar la columna derecha vacía bajo la cabecera. */}

@@ -61,7 +61,7 @@ function SendNotice ({ code, onClose }: { code: string, onClose: () => void }) {
     setSending(true)
     setError(null)
     try {
-      const result = await mutateNotice(client, SEND_NOTICE, { pCodeRef: code, stageId: preview.stageId, requestId: request.current.id })
+      const result = await mutateNotice(client, SEND_NOTICE, { pCodeRef: code, stageId: preview.stageId, requestId: request.current.id, seenNoticeId: preview.lastNotice?.id ?? null })
       if (result.success) {
         sendNotification({ title: 'Enviando el aviso', description: `${code} · ${preview.stageName ?? ''}`, backgroundColor: 'success' })
         onClose()
@@ -69,7 +69,8 @@ function SendNotice ({ code, onClose }: { code: string, onClose: () => void }) {
         return
       }
       setError(result.message)
-      if (result.code === 'STAGE_CHANGED') { await load() }
+      // Lo que se mostraba cambió: hay que verlo antes de volver a confirmar.
+      if (result.code === 'STAGE_CHANGED' || result.code === 'ALREADY_NOTIFIED') { await load() }
     } catch (cause) {
       setError(cause instanceof Error ? `No sabemos si el aviso salió. ${cause.message}` : 'No se pudo enviar. Intenta nuevamente.')
     } finally {

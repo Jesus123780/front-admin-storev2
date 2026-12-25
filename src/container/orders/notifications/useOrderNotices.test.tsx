@@ -17,8 +17,9 @@ const client = {
 }
 jest.mock('@apollo/client', () => ({ gql: (parts: string[]) => /(?:query|mutation|subscription) (\w+)/.exec(parts[0])?.[1], useApolloClient: () => client }))
 let allowed = true
+const denied = new Set<string>()
 let storeId = 's1'
-jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ storeId, canOperation: () => allowed }) }))
+jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ storeId, canOperation: (name: string) => allowed && !denied.has(name) }) }))
 
 const notice = (values: Partial<OrderNotice> = {}): OrderNotice => ({
   id: 'n1', pCodeRef: 'A1', statusId: 'st', stageName: 'Listos', origin: 'AUTO', status: 'PENDING', reason: null, attempts: 0,
@@ -32,6 +33,7 @@ const codes = ['A1', 'B1']
 beforeEach(() => {
   jest.clearAllMocks()
   allowed = true
+  denied.clear()
   storeId = 's1'
   enabled = true
   channel = 'CONNECTED'
@@ -152,6 +154,48 @@ describe('useOrderNotices', () => {
     })
   })
 
+  describe('enviar ahora', () => {
+    const answer = (values: Partial<OrderNotice>) => ({ data: { sendOrderNotificationNow: { success: true, message: '', code: null, notification: notice(values) } } })
+
+    it('solo se ofrece con su propio permiso', async () => {
+      expect((await ready()).result.current.sendNoticeNow).toBeDefined()
+      denied.add('sendOrderNotificationNow')
+      const view = await ready()
+      expect(view.result.current.sendNoticeNow).toBeUndefined()
+      expect(view.result.current.openSend).toBeDefined()
+    })
+
+    it('una respuesta que llega después de que el aviso salió no lo devuelve a «por enviar»', async () => {
+      const view = await ready()
+      let release: (value: unknown) => void = () => undefined
+      mutate.mockReturnValue(new Promise(resolve => { release = resolve }))
+      const sending = view.result.current.sendNoticeNow!('n1')
+      current = [notice({ status: 'SENT', sendInMs: null })]
+      act(() => event('ORDERS', ['A1']))
+      await waitFor(() => expect(view.result.current.noticeOf('A1')?.status).toBe('SENT'))
+      await act(async () => { release(answer({ sendInMs: 0 })); await sending })
+      expect(view.result.current.noticeOf('A1')?.status).toBe('SENT')
+    })
+
+    it('no reemplaza el aviso de un movimiento posterior', async () => {
+      const view = await ready()
+      current = [notice({ id: 'n9' })]
+      await act(async () => { view.result.current.trackMove('A1') })
+      mutate.mockResolvedValue(answer({ sendInMs: 0 }))
+      await act(async () => { await view.result.current.sendNoticeNow!('n1') })
+      expect(view.result.current.noticeOf('A1')?.id).toBe('n9')
+    })
+
+    it('un aviso que pasó a esperar un reintento deja de ofrecerse en la barra', async () => {
+      const view = await ready()
+      await act(async () => { view.result.current.trackMove('A1') })
+      expect(ids(view)).toEqual(['n1'])
+      current = [notice({ reason: 'SERVICE_DOWN', attempts: 1 })]
+      act(() => event('ORDERS', ['A1']))
+      await waitFor(() => expect(ids(view)).toEqual([]))
+    })
+  })
+
   describe('ajustes al día', () => {
     it.each(['READY', 'SETTINGS'])('%s recarga ajustes y estados', async type => {
       const view = await ready()
@@ -224,6 +268,76 @@ describe('useOrderNotices', () => {
       clock.mockRestore()
       expect(calls('orderNotificationChannel')).toHaveLength(1)
       expect(view.result.current.channel).toBe('DISCONNECTED')
+    })
+  })
+
+  describe('estado de WhatsApp tras una novedad', () => {
+    afterEach(() => jest.useRealTimers())
+    const advance = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+    /** Avisos activos y estado recién leído (T0), con el reloj en manos de la prueba. */
+    const openBoard = async (initial: string) => {
+      jest.useFakeTimers()
+      channel = initial
+      const view = renderHook(() => useOrderNotices(codes))
+      await advance(0)
+      expect(view.result.current.channel).toBe(initial)
+      expect(calls('orderNotificationChannel')).toHaveLength(1)
+
+      return view
+    }
+
+    it.each([
+      ['vuelve', 'DISCONNECTED', 'CONNECTED', 9_000],
+      ['se cae', 'CONNECTED', 'DISCONNECTED', 5_000]
+    ])('WhatsApp %s con la lectura fresca: la novedad se atiende al dejar de serlo, no antes', async (_case, before, after, at) => {
+      const view = await openBoard(before)
+      channel = after
+      await advance(at)
+      act(() => event('ORDERS', ['A1']))
+      await advance(14_999 - at)
+      expect(calls('orderNotificationChannel')).toHaveLength(1)
+      await advance(1)
+      expect(view.result.current.channel).toBe(after)
+      expect(calls('orderNotificationChannel')).toHaveLength(2)
+    })
+
+    it('varias novedades seguidas dan una sola relectura', async () => {
+      await openBoard('CONNECTED')
+      for (let i = 0; i < 4; i++) { act(() => event('ORDERS', ['A1'])); await advance(1_000) }
+      await advance(60_000)
+      expect(calls('orderNotificationChannel')).toHaveLength(2)
+    })
+
+    it('una lectura anterior (volver a la ventana) reemplaza la programada', async () => {
+      await openBoard('CONNECTED')
+      act(() => event('ORDERS', ['A1']))
+      await advance(5_000)
+      act(() => { window.dispatchEvent(new Event('focus')) })
+      await advance(60_000)
+      expect(calls('orderNotificationChannel')).toHaveLength(2)
+    })
+
+    it.each(['desmontar', 'cambiar de comercio', 'apagar los avisos'])('%s descarta la relectura programada', async how => {
+      const view = await openBoard('CONNECTED')
+      act(() => event('ORDERS', ['A1']))
+      await advance(1_000)
+      if (how === 'desmontar') { view.unmount() }
+      if (how === 'cambiar de comercio') { storeId = 's2'; enabled = false; view.rerender() }
+      if (how === 'apagar los avisos') { enabled = false; act(() => event('SETTINGS')) }
+      await advance(1_000)
+      query.mockClear()
+      await advance(60_000)
+      expect(calls('orderNotificationChannel')).toHaveLength(0)
+    })
+
+    it('con los avisos apagados, mover no deja relecturas programadas', async () => {
+      const view = await openBoard('CONNECTED')
+      enabled = false
+      await act(async () => { await view.result.current.refreshSettings() })
+      await act(async () => { view.result.current.trackMove('A1') })
+      expect(ids(view)).toEqual(['n1'])
+      await advance(60_000)
+      expect(calls('orderNotificationChannel')).toHaveLength(1)
     })
   })
 

@@ -50,7 +50,9 @@ const preview = (values: Partial<NoticePreview> = {}): NoticePreview => ({
 })
 const toast = jest.fn()
 const cancelNotice = jest.fn()
+const sendNoticeNow = jest.fn()
 const dismissUndoable = jest.fn()
+const refreshChannel = jest.fn()
 const closeSend = jest.fn()
 const contextValue = { sendNotification: toast } as unknown as React.ContextType<typeof Context>
 
@@ -59,7 +61,7 @@ function Host ({ children, value }: { children: ReactNode, value: Partial<OrderN
 
   return (
     <Context.Provider value={contextValue}>
-      <OrderNoticesProvider value={{ ...base, available: true, cancelNotice, dismissUndoable, closeSend, ...value }}>{children}</OrderNoticesProvider>
+      <OrderNoticesProvider value={{ ...base, available: true, cancelNotice, dismissUndoable, closeSend, refreshChannel, ...value }}>{children}</OrderNoticesProvider>
     </Context.Provider>
   )
 }
@@ -119,6 +121,22 @@ describe('SendNoticeModal', () => {
     mutate.mockReturnValue(new Promise(() => undefined))
     await press('Enviar aviso', 2)
     expect(mutate).toHaveBeenCalledTimes(1)
+  })
+
+  it('informa el aviso que se mostró; si salió otro, muestra la advertencia nueva y permite confirmar', async () => {
+    await show(<SendNoticeModal />, open())
+    mutate.mockImplementationOnce(async () => {
+      shown = preview({ lastNotice: notice({ id: 'auto', status: 'SENT' }) })
+
+      return { data: { sendOrderNotification: { success: false, message: 'Acaba de salir otro aviso.', code: 'ALREADY_NOTIFIED' } } }
+    }).mockResolvedValueOnce(sent)
+    await press('Enviar aviso')
+    expect(screen.getByRole('alert')).toHaveTextContent('Acaba de salir otro aviso.')
+    expect(screen.getByText(/Ya se envió un aviso de esta etapa/)).toBeInTheDocument()
+    expect(closeSend).not.toHaveBeenCalled()
+    await press('Enviar aviso')
+    expect(mutate.mock.calls.map(call => (call[1] as { seenNoticeId: string | null }).seenNoticeId)).toEqual([null, 'auto'])
+    expect(closeSend).toHaveBeenCalledTimes(1)
   })
 
   const tooSoon = { message: 'Espera un minuto antes de repetirlo.', extensions: { code: 'TOO_SOON' } }
@@ -185,6 +203,54 @@ describe('UndoNoticeBar', () => {
     expect(dismissUndoable.mock.calls).toEqual([['a']])
   })
 
+  it('«Enviar ahora» adelanta solo ese aviso, cierra su barra y bloquea ambos botones mientras responde', async () => {
+    await show(<UndoNoticeBar />, { undoables: [item('a'), item('b')], channel: 'CONNECTED', sendNoticeNow })
+    let answer: (value: typeof answered) => void = () => undefined
+    sendNoticeNow.mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
+    await press('Enviar ahora: P-a', 1)
+    expect(screen.getByRole('button', { name: 'Enviar ahora: P-a' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'No avisar: P-a' })).toBeDisabled()
+    expect(dismissUndoable).not.toHaveBeenCalled()
+    await act(async () => { answer(answered) })
+    expect(sendNoticeNow.mock.calls).toEqual([['a']])
+    expect(dismissUndoable.mock.calls).toEqual([['a']])
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Enviando el aviso' }))
+  })
+
+  it('«Enviar ahora» sin respuesta del servidor conserva la barra', async () => {
+    await show(<UndoNoticeBar />, { undoables: [item('a')], channel: 'CONNECTED', sendNoticeNow })
+    sendNoticeNow.mockRejectedValueOnce(new Error('red'))
+    await press('Enviar ahora: P-a')
+    expect(dismissUndoable).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se pudo enviar ahora' }))
+  })
+
+  it.each([
+    ['ALREADY_SENT', true], ['NOT_FOUND', true], ['NOT_PENDING', true], ['CHANNEL_NOT_READY', false], ['RETRYING', false]
+  ])('«Enviar ahora» respondido con %s: cierra la barra solo si ya no hay nada que decidir', async (code, closes) => {
+    await show(<UndoNoticeBar />, { undoables: [item('a')], channel: 'CONNECTED', sendNoticeNow })
+    sendNoticeNow.mockResolvedValueOnce({ success: false, message: 'Motivo.', code })
+    await press('Enviar ahora: P-a')
+    expect(dismissUndoable).toHaveBeenCalledTimes(closes ? 1 : 0)
+    expect(refreshChannel).toHaveBeenCalledTimes(code === 'CHANNEL_NOT_READY' ? 1 : 0)
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se pudo enviar ahora', description: 'Motivo.' }))
+  })
+
+  it('«No avisar» queda en el extremo, donde estaba antes de existir «Enviar ahora»', async () => {
+    await show(<UndoNoticeBar />, { undoables: [item('a')], channel: 'CONNECTED', sendNoticeNow })
+    expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Enviar ahora', 'No avisar'])
+  })
+
+  it('«Enviar ahora» no se ofrece sin permiso ni sin la certeza de que WhatsApp está conectado', async () => {
+    const view = await show(<UndoNoticeBar />, { undoables: [item('a')], channel: 'CONNECTED' })
+    expect(screen.queryByRole('button', { name: /Enviar ahora/ })).toBeNull()
+    for (const channel of ['DISCONNECTED', 'LOCKED', null] as const) {
+      await view.update({ undoables: [item('a')], channel, sendNoticeNow })
+      expect(screen.queryByRole('button', { name: /Enviar ahora/ })).toBeNull()
+    }
+    expect(screen.getByRole('button', { name: 'No avisar: P-a' })).toBeInTheDocument()
+  })
+
   it('muestra como mucho dos, los más recientes, y dice cuántos faltan', async () => {
     await show(<UndoNoticeBar />, { undoables: [item('a'), item('b'), item('c')] })
     expect(screen.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['No avisar: P-b', 'No avisar: P-c'])
@@ -229,9 +295,11 @@ describe('UndoNoticeBar', () => {
 
 describe('OrderNoticesSection', () => {
   let history: OrderNotice[]
+  let channel: ChannelState
   beforeEach(() => {
+    channel = 'CONNECTED'
     history = [notice({ reason: 'NOT_CONNECTED' }), notice({ id: 'n0', stageName: 'Nuevos', status: 'SENT' })]
-    query.mockImplementation(async () => ({ data: { orderNotificationHistory: history, orderNotificationPreview: preview() } }))
+    query.mockImplementation(async () => ({ data: { orderNotificationHistory: history, orderNotificationPreview: preview({ channel }) } }))
   })
 
   it('un aviso en espera por WhatsApp se puede evitar desde el detalle; uno enviado no', async () => {
@@ -242,6 +310,41 @@ describe('OrderNoticesSection', () => {
     await press('No avisar: Listos')
     expect(cancelNotice).toHaveBeenCalledWith('n1')
     expect(screen.queryByRole('button', { name: /No avisar/ })).toBeNull()
+  })
+
+  it('«Enviar ahora» adelanta ese aviso, no lo evita, y recarga el historial', async () => {
+    history = [notice()]
+    await show(<OrderNoticesSection code="A1" />, { sendNoticeNow })
+    await press('Abrir')
+    expect(screen.getAllByRole('button', { name: /: Listos/ }).map(button => button.textContent)).toEqual(['Enviar ahora', 'No avisar'])
+    sendNoticeNow.mockImplementation(async () => { history = [notice({ status: 'SENT' })]; return { success: true, message: '', code: null } })
+    await press('Enviar ahora: Listos')
+    expect(sendNoticeNow.mock.calls).toEqual([['n1']])
+    expect(cancelNotice).not.toHaveBeenCalled()
+    expect(screen.getByText(/Aviso enviado/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /: Listos/ })).toBeNull()
+  })
+
+  it('si WhatsApp se cayó, recarga y deja de ofrecer «Enviar ahora»', async () => {
+    history = [notice()]
+    await show(<OrderNoticesSection code="A1" />, { sendNoticeNow })
+    await press('Abrir')
+    sendNoticeNow.mockImplementation(async () => { channel = 'DISCONNECTED'; return { success: false, message: '', code: 'CHANNEL_NOT_READY' } })
+    await press('Enviar ahora: Listos')
+    expect(screen.queryByRole('button', { name: /Enviar ahora/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'No avisar: Listos' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['WhatsApp desconectado', 'DISCONNECTED', null],
+    ['un reintento', 'CONNECTED', 'SERVICE_DOWN']
+  ] as const)('«Enviar ahora» no se ofrece con %s', async (_, state, reason) => {
+    channel = state
+    history = [notice({ reason })]
+    await show(<OrderNoticesSection code="A1" />, { sendNoticeNow })
+    await press('Abrir')
+    expect(screen.queryByRole('button', { name: /Enviar ahora/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'No avisar: Listos' })).toBeInTheDocument()
   })
 
   it('un historial lento no repone el aviso por enviar', async () => {

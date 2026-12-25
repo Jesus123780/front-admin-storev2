@@ -26,5 +26,5 @@
 .quickActions button:focus-visible{outline:2px solid var(--color-secondary-blue,#0062ff);outline-offset:1px}
 .columnPages{display:flex;justify-content:center;padding-top:0.25rem}
 .flowWarning{display:block;margin-top:0.375rem;padding:0.375rem 0.625rem;border-radius:var(--border-radius-sm,8px);background:color-mix(in srgb,var(--color-text-warning,#a56809) 10%,transparent);color:var(--color-text-warning,#a56809);font-weight:600}
-/* En móvil el minimapa del tablero se apoya sobre la barra de navegación inferior, no encima de ella. */
-@media(max-width:960px){.boardMinimap.boardMinimap{z-index:30;bottom:calc(var(--mobile-footer-height,4.25rem) + env(safe-area-inset-bottom,0px) + 12px);right:max(12px,env(safe-area-inset-right,0px))}}
+/* En móvil el minimapa del tablero se apoya sobre la barra de navegación inferior, no encima de ella, y a la izquierda del botón de escaneo (48px pegado al borde derecho). */
+@media(max-width:960px){.boardMinimap.boardMinimap{z-index:30;bottom:calc(var(--mobile-footer-height,4.25rem) + env(safe-area-inset-bottom,0px) + 12px);right:calc(48px + 12px)}}

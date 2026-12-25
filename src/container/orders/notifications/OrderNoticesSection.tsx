@@ -19,7 +19,7 @@ import { noticeView } from './model'
 import { mutateNotice } from './mutateNotice'
 import styles from './styles.module.css'
 import { useOrderNoticesContext } from './useOrderNotices'
-import { useSkipNotice } from './useSkipNotice'
+import { usePendingNotice } from './usePendingNotice'
 
 const TIMELINE_TONE = { success: 'success', info: 'progress', neutral: 'expired', warning: 'pending', danger: 'failed' } as const
 
@@ -34,7 +34,7 @@ export function OrderNoticesSection ({ code }: { code: string }) {
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [open, setOpen] = useState(false)
-  const { saving: skipping, skip } = useSkipNotice()
+  const { saving: deciding, skip, sendNow } = usePendingNotice()
   const turn = useRef(0)
 
   const load = useCallback(async () => {
@@ -57,6 +57,7 @@ export function OrderNoticesSection ({ code }: { code: string }) {
 
   const last = noticeOf(code)
   const canSkip = canOperation('cancelOrderNotification')
+  const decide = (notice: OrderNotice, action: typeof skip) => { void action(notice).then(() => load()) }
 
   const changeOptOut = async (optedOut: boolean) => {
     setSaving(true)
@@ -88,6 +89,8 @@ export function OrderNoticesSection ({ code }: { code: string }) {
           label="Avisos de este pedido"
           items={history.map(notice => {
             const view = noticeView(notice)
+            // Con motivo es un reintento: conserva su espera.
+            const offersNow = sendNow && notice.reason === null && preview?.channel === 'CONNECTED'
 
             return {
               id: notice.id,
@@ -98,8 +101,13 @@ export function OrderNoticesSection ({ code }: { code: string }) {
                 formatOrderDate(notice.processedAt ?? notice.createdAt), notice.origin === 'MANUAL' ? 'Manual' : 'Automático',
                 notice.recipientTail ? `Terminado en ${notice.recipientTail}` : null, view.detail
               ].filter(Boolean).join(' · '),
-              action: notice.status === 'PENDING' && canSkip
-                ? <button type="button" className={styles.action} aria-label={`No avisar: ${notice.stageName}`} disabled={skipping} onClick={() => { void skip(notice).then(answered => answered ? load() : undefined) }}>No avisar</button>
+              action: notice.status === 'PENDING' && (canSkip || offersNow)
+                ? (
+                  <span className={styles.undoActions}>
+                    {offersNow && <button type="button" className={styles.action} aria-label={`Enviar ahora: ${notice.stageName}`} disabled={deciding} onClick={() => decide(notice, sendNow)}>Enviar ahora</button>}
+                    {canSkip && <button type="button" className={styles.action} aria-label={`No avisar: ${notice.stageName}`} disabled={deciding} onClick={() => decide(notice, skip)}>No avisar</button>}
+                  </span>
+                )
                 : undefined
             }
           })}

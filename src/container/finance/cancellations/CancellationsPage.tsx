@@ -388,7 +388,7 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
     </div>}
   </header>
 
-  return <main ref={pageRef} className={styles.page} aria-busy={sale.loading || working}>
+  return <main ref={pageRef} className={styles.page} data-fit='true' aria-busy={sale.loading || working}>
     {leaveDialog}
     <div className={`${styles.workspace} ${local.workspace}`} data-aside={section === 0 && view !== null ? 'true' : 'false'}>
       <div className={`${styles.primaryColumn} ${local.primaryColumn}`}>

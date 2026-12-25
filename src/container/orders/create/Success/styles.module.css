@@ -322,3 +322,30 @@
   transform: none;
   box-shadow: none;
 }
+
+/* Teléfono: las dos salidas («Terminar» y «Nueva venta») quedan siempre a la vista. */
+.page[data-compact='true'] {
+  gap: var(--spacing-lg);
+  padding-top: var(--spacing-lg);
+  padding-bottom: 0;
+}
+
+.page[data-compact='true'] .footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  padding: var(--spacing-md) 0 calc(var(--spacing-md) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--color-neutral-gray);
+  background: var(--color-base-white);
+}
+
+.page[data-compact='true'] .primary {
+  order: 1;
+}
+
+.page[data-compact='true'] .primary,
+.page[data-compact='true'] .secondary {
+  padding: 0 var(--spacing-md);
+}

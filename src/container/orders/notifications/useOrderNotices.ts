@@ -7,7 +7,7 @@ import {
 
 import { useAccess } from '../../../context/AccessContext'
 import {
-  CANCEL_NOTICE, type ChannelState, NOTICE_CHANNEL, NOTICE_SETTINGS, NOTICE_STATUSES, type NoticePayload, NOTICES_CHANGED, type NoticeSettings, type OrderNotice
+  CANCEL_NOTICE, type ChannelState, NOTICE_CHANNEL, NOTICE_SETTINGS, NOTICE_STATUSES, type NoticePayload, NOTICES_CHANGED, type NoticeSettings, type OrderNotice, SEND_NOTICE_NOW
 } from './graphql'
 import { isOlderReading } from './model'
 import { mutateNotice } from './mutateNotice'
@@ -31,6 +31,8 @@ export interface OrderNotices {
   dismissUndoable: (id: string) => void
   /** Lanza solo si el servidor no contestó. */
   cancelNotice: (id: string) => Promise<NoticePayload>
+  /** Absent: el rol no puede adelantar avisos. Lanza solo si el servidor no contestó. */
+  sendNoticeNow?: (id: string) => Promise<NoticePayload>
   /** Absent: el rol no puede enviar avisos a mano. */
   openSend?: (code: string) => void
   sendingCode: string | null
@@ -48,7 +50,7 @@ const OrderNoticesContext = createContext<OrderNotices>(EMPTY)
 export const OrderNoticesProvider = OrderNoticesContext.Provider
 export const useOrderNoticesContext = (): OrderNotices => useContext(OrderNoticesContext)
 
-const CHANGES_DEBOUNCE_MS = 150
+const CHANGES_DEBOUNCE_MS = 40
 const MAX_CODES = 300
 /** El estado de WhatsApp se revisa con la actividad del tablero, como mucho cada tanto. */
 const CHANNEL_FRESH_MS = 15_000
@@ -62,6 +64,7 @@ export function useOrderNotices (codes: readonly string[]): OrderNotices {
   const { canOperation, storeId } = useAccess()
   const available = Boolean(storeId) && canOperation('orderNotificationStatuses', 'QUERY')
   const canSend = available && canOperation('sendOrderNotification')
+  const canSendNow = available && canOperation('sendOrderNotificationNow')
 
   const [notices, setNotices] = useState<ReadonlyMap<string, OrderNotice>>(new Map())
   const [settings, setSettings] = useState<NoticeSettings | null>(null)
@@ -83,6 +86,8 @@ export function useOrderNotices (codes: readonly string[]): OrderNotices {
   const applied = useRef(new Map<string, number>())
   const turns = useRef({ statuses: 0, settings: 0, channel: 0 })
   const channelAt = useRef(0)
+  /** Relectura pendiente del estado de WhatsApp: una sola, aunque lleguen varias novedades. */
+  const channelRecheck = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   /** La suscripción está entregando novedades. */
   const live = useRef(false)
   /** Certeza de que los avisos están apagados: ajustes leídos con la suscripción activa y sin cambios desde entonces. */
@@ -141,6 +146,8 @@ export function useOrderNotices (codes: readonly string[]): OrderNotices {
   const refreshChannel = useCallback(async () => {
     if (!available) { return }
     const turn = ++turns.current.channel
+    clearTimeout(channelRecheck.current)
+    channelRecheck.current = undefined
     channelAt.current = Date.now()
     let state: ChannelState | null = null
     try {
@@ -149,24 +156,32 @@ export function useOrderNotices (codes: readonly string[]): OrderNotices {
     } catch { /* Sin respuesta no se afirma nada sobre WhatsApp. */ }
     if (turn === turns.current.channel && scope.current === storeId) { setChannel(state) }
   }, [available, client, storeId])
+  // El estado de WhatsApp solo interesa con los avisos activos.
+  const enabled = settings?.enabled === true
+  const enabledNow = useRef(enabled)
+  enabledNow.current = enabled
+  /** Una novedad con la lectura aún fresca no se descarta: se vuelve a leer en cuanto deje de serlo. */
   const refreshStaleChannel = useCallback(() => {
-    if (Date.now() - channelAt.current >= CHANNEL_FRESH_MS) { void refreshChannel() }
+    const wait = channelAt.current + CHANNEL_FRESH_MS - Date.now()
+    if (wait <= 0) { void refreshChannel(); return }
+    if (enabledNow.current) { channelRecheck.current ??= setTimeout(() => { void refreshChannel() }, wait) }
   }, [refreshChannel])
 
   useEffect(() => { void loadStatuses(codesKey ? codesKey.split('\n') : []) }, [codesKey, loadStatuses])
   useEffect(() => { void refreshSettings() }, [refreshSettings])
-  // El estado de WhatsApp solo interesa con los avisos activos; se revisa al volver a la ventana.
-  const enabled = settings?.enabled === true
+  // Se revisa al volver a la ventana.
   useEffect(() => {
     if (!enabled) { return undefined }
     void refreshChannel()
     const onFocus = () => { void refreshChannel() }
     window.addEventListener('focus', onFocus)
 
-    return () => window.removeEventListener('focus', onFocus)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      clearTimeout(channelRecheck.current)
+      channelRecheck.current = undefined
+    }
   }, [enabled, refreshChannel])
-  const enabledNow = useRef(enabled)
-  enabledNow.current = enabled
 
   useEffect(() => {
     if (!available || !storeId) { return undefined }
@@ -234,13 +249,13 @@ export function useOrderNotices (codes: readonly string[]): OrderNotices {
     })
   }, [loadStatuses, refreshStaleChannel])
 
-  // Si el aviso ya salió, se retiró o venció el margen, no hay nada que evitar.
+  // Si el aviso ya salió, se retiró, espera un reintento o venció el margen, no hay cuenta regresiva que mostrar.
   useEffect(() => {
     if (undoables.length === 0) { return undefined }
     const open = undoables.filter(({ notice, until }) => {
       const current = notices.get(notice.pCodeRef)
 
-      return until > Date.now() && (!current || (current.id === notice.id && current.status === 'PENDING'))
+      return until > Date.now() && (!current || (current.id === notice.id && current.status === 'PENDING' && current.reason === null))
     })
     if (open.length !== undoables.length) { setUndoables(open); return undefined }
     const next = Math.min(...open.map(item => item.until))
@@ -250,20 +265,22 @@ export function useOrderNotices (codes: readonly string[]): OrderNotices {
   }, [undoables, notices])
   const dismissUndoable = useCallback((id: string) => setUndoables(previous => previous.filter(item => item.notice.id !== id)), [])
 
-  const cancelNotice = useCallback(async (id: string): Promise<NoticePayload> => {
-    const payload = await mutateNotice(client, CANCEL_NOTICE, { id })
+  const settleNotice = useCallback(async (mutation: typeof CANCEL_NOTICE, id: string): Promise<NoticePayload> => {
+    const payload = await mutateNotice(client, mutation, { id })
     const notice = payload.notification
-    // El pedido pudo moverse mientras tanto: su aviso nuevo no se reemplaza por el cancelado.
-    if (notice && scope.current === storeId && (known.current.get(notice.pCodeRef)?.id ?? id) === id) {
+    // El pedido pudo moverse mientras tanto: su aviso nuevo no se reemplaza por esta respuesta.
+    if (notice && !isOlderReading(known.current.get(notice.pCodeRef), notice) && scope.current === storeId && (known.current.get(notice.pCodeRef)?.id ?? id) === id) {
       showNotices(new Map(known.current).set(notice.pCodeRef, notice))
     }
 
     return payload
   }, [client, showNotices, storeId])
+  const cancelNotice = useCallback((id: string) => settleNotice(CANCEL_NOTICE, id), [settleNotice])
+  const sendNoticeNow = useCallback((id: string) => settleNotice(SEND_NOTICE_NOW, id), [settleNotice])
 
   return useMemo(() => ({
     available, settings, channel, noticeOf: (code: string) => notices.get(code), version, trackMove, undoables,
-    dismissUndoable, cancelNotice, openSend: canSend ? setSendingCode : undefined, sendingCode,
+    dismissUndoable, cancelNotice, sendNoticeNow: canSendNow ? sendNoticeNow : undefined, openSend: canSend ? setSendingCode : undefined, sendingCode,
     closeSend: () => setSendingCode(null), refreshSettings, refreshChannel
-  }), [available, settings, channel, notices, version, trackMove, undoables, dismissUndoable, cancelNotice, canSend, sendingCode, refreshSettings, refreshChannel])
+  }), [available, settings, channel, notices, version, trackMove, undoables, dismissUndoable, cancelNotice, canSendNow, sendNoticeNow, canSend, sendingCode, refreshSettings, refreshChannel])
 }

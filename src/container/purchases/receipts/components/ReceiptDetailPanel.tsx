@@ -15,7 +15,6 @@ import {
   CollapsibleSection,
   formatExactMoney,
   formatNumber,
-  getGlobalStyle,
   Icon,
   InputHooks,
   LateralModal,
@@ -38,6 +37,9 @@ import {
   RECEIPT_STATUS
 } from '../receipt-format'
 import styles from '../receipts.module.css'
+
+/** Por encima del fondo de LateralModal (--z-index-high) y por debajo de su confirmación. */
+const PANEL_Z_INDEX = 1_000_000_000
 
 export interface ReceiptDetailPermissions {
   canInvoice: boolean
@@ -137,7 +139,7 @@ export const ReceiptDetailPanel = ({
     duration={220}
     handleClose={onClose}
     open={open}
-    style={{ width: 'min(720px, calc(100vw - 20px))', height: 'calc(100vh - 92px)', zIndex: getGlobalStyle('--z-index-modal') as unknown as number, padding: 0, overflow: 'hidden', borderRadius: 16 }}
+    style={{ width: 'min(720px, calc(100vw - 20px))', height: 'calc(100vh - 92px)', zIndex: PANEL_Z_INDEX, padding: 0, overflow: 'hidden', borderRadius: 16 }}
   >
     {receipt && (
       <ReceiptDetail
@@ -171,6 +173,7 @@ export const ReceiptDetailPanel = ({
     show={pendingReverse !== null}
     size='small'
     title={pendingReverse ? `Revertir recepción #${pendingReverse.receipt.number}` : ''}
+    zIndex={PANEL_Z_INDEX + 10}
   >
     {pendingReverse && (
       <div className={styles.panelBody}>

@@ -45,6 +45,9 @@ const config: Config = {
     '^react-dom$': path.resolve(__dirname, 'node_modules/react-dom'),
     '^react-dom/(.*)$': path.resolve(__dirname, 'node_modules/react-dom/$1'),
 
+    // Una sola copia de Apollo: con pkg-hook enlazado, sus hooks cargarían la suya y no verían los mocks ni el Provider.
+    '^@apollo/client$': path.resolve(__dirname, 'node_modules/@apollo/client'),
+
     // 👇 MOCK de gridstack
     '^gridstack$': '<rootDir>/__mocks__/gridstack.js',
     '^gridstackcore$': '<rootDir>/__mocks__/gridstackcore.js',

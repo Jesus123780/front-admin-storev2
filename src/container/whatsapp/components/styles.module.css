@@ -559,6 +559,23 @@
   color: var(--wa-muted, #626a73);
 }
 
+.clientOption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  width: 100%;
+}
+
+.clientOption > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.clientOption > span {
+  color: var(--wa-muted);
+}
+
 .recipientPick {
   width: auto;
   padding: 4px 10px;
