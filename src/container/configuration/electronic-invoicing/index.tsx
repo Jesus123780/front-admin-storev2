@@ -14,6 +14,7 @@ import { Context } from '@/context/Context'
 
 import { FISCAL_DOCUMENTS_PATH } from '../../fiscal/catalog'
 import { FiscalDialog } from '../../fiscal/FiscalDialog'
+import { FiscalUnavailableNotice } from '../../fiscal/FiscalUnavailableNotice'
 import { mediumDate } from '../../purchases/invoices/invoice-format'
 import { CredentialsSection } from './CredentialsSection'
 import { DocumentsSection } from './DocumentsSection'
@@ -70,6 +71,7 @@ const ElectronicInvoicingSettings = () => {
   if (!settings || !readiness) {
     return (
       <main className={styles.page}>
+        <FiscalUnavailableNotice />
         {setup.error && !setup.loading
           ? <ContextualEmptyState actions={[{ id: 'retry', label: 'Reintentar', onClick: () => { refetch().catch(() => undefined) }, variant: 'primary' }]} description='Revisa la conexión con el servidor.' icon='IconWarning' title='No se pudo cargar la facturación electrónica' tone='error' />
           : <div aria-busy={accessLoading || setup.loading} aria-label='Cargando la facturación electrónica' role='status'><Skeleton height={64} numberObject={4} /></div>}
@@ -99,6 +101,7 @@ const ElectronicInvoicingSettings = () => {
 
   return (
     <main className={styles.page}>
+      <FiscalUnavailableNotice />
       {readiness.simulated && (
         <AlertInfo message='Las respuestas las genera un simulador en este equipo. Ningún documento llega a la DIAN.' role='status' title='Simulador de desarrollo activo' type='warning' />
       )}

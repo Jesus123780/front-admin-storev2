@@ -8,6 +8,7 @@ import { WhatsappSenderPicker } from './WhatsappSenderPicker'
 type Sender = Record<string, unknown>
 let mockSenders: { mine: Sender | null, store: Sender | null } = { mine: null, store: null }
 const mockDisconnect = jest.fn()
+const mockCancel = jest.fn()
 const mockReconnect = jest.fn()
 const mockLink = jest.fn()
 const mockSendNotification = jest.fn()
@@ -20,7 +21,8 @@ jest.mock('npm-pkg-hook', () => ({
     mockHookArgs.push(args)
     return { ...mockSenders, senders: [], loading: false, refetch: mockRefetch, realtime: 'live' }
   },
-  useWhatsappSessionActions: () => ({ link: mockLink, reconnect: mockReconnect, disconnect: mockDisconnect, loading: false }),
+  useWhatsappSessionActions: () => ({ link: mockLink, reconnect: mockReconnect, disconnect: mockDisconnect, cancel: mockCancel, cancelling: false, loading: false }),
+  canCancelWhatsappLink: (s: Sender | null) => Boolean(s?.canManage && s.linked === false && ['queued', 'starting', 'qr_required', 'reconnecting'].includes(String(s.phase))),
   isWhatsappSessionInProgress: (s: Sender | null) => Boolean(s && ['queued', 'starting', 'qr_required', 'authenticated', 'reconnecting'].includes(String(s.phase)))
 }))
 jest.mock('../../../../context/Context', () => ({
@@ -226,4 +228,37 @@ it('Reconectar que falla enseguida no anuncia una reconexión: solo el aviso del
   expect(mockSendNotification).toHaveBeenCalledTimes(1)
   expect(mockSendNotification).not.toHaveBeenCalledWith(expect.objectContaining({ description: 'Reconectando con las credenciales guardadas; no necesitas escanear.' }))
   expect(mockHookArgs.at(-1)).toMatchObject({ pollIntervalMs: 0 })
+})
+
+it('cancelar: cierra el panel sin decir que el QR venció', async () => {
+  mockSenders.store = session({ status: 'qr_pending', phase: 'qr_required', qr: 'QR-1', linked: false })
+  mockCancel.mockImplementationOnce(async () => {
+    mockSenders.store = session({ phase: 'stopped', linked: false })
+    return { notice: null }
+  })
+  renderPicker()
+  expect(screen.getByTestId('qr')).toBeInTheDocument()
+  await act(async () => { fireEvent.click(storeOption().getByRole('button', { name: 'Cancelar' })) })
+  expect(mockCancel).toHaveBeenCalledWith('s1')
+  expect(screen.queryByTestId('qr')).toBeNull()
+  expect(mockSendNotification).not.toHaveBeenCalled()
+  expect(storeOption().getByRole('button', { name: 'Vincular WhatsApp' })).toBeInTheDocument()
+})
+
+it('cancelar cuando el teléfono ya escaneó: lo avisa y sigue sincronizando; si falla, el QR continúa', async () => {
+  mockSenders.store = session({ status: 'qr_pending', phase: 'qr_required', qr: 'QR-1', linked: false })
+  mockCancel.mockRejectedValueOnce(new Error('El servicio de WhatsApp no responde.'))
+  const view = renderPicker()
+  await act(async () => { fireEvent.click(storeOption().getByRole('button', { name: 'Cancelar' })) })
+  expect(mockSendNotification).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'No se pudo cancelar' }))
+  expect(screen.getByTestId('qr')).toBeInTheDocument()
+
+  mockCancel.mockImplementationOnce(async () => {
+    mockSenders.store = session({ status: 'authenticated', phase: 'authenticated', linked: true })
+    return { notice: 'No se canceló: el teléfono ya había quedado vinculado.' }
+  })
+  await act(async () => { fireEvent.click(storeOption().getByRole('button', { name: 'Cancelar' })) })
+  expect(mockSendNotification).toHaveBeenLastCalledWith(expect.objectContaining({ description: expect.stringContaining('ya había quedado vinculado') }))
+  view.rerender(<WhatsappSenderPicker value={null} onChange={jest.fn()} />)
+  expect(screen.getByText('QR aceptado. Sincronizando con tu teléfono.')).toBeInTheDocument()
 })

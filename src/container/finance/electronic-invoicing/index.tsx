@@ -12,6 +12,7 @@ import { useAccess } from '@/context/AccessContext'
 import { FISCAL_SETTINGS_PATH } from '../../fiscal/catalog'
 import shared from '../../fiscal/fiscal.module.css'
 import { FiscalDocumentDialog } from '../../fiscal/FiscalDocumentDialog'
+import { FiscalUnavailableNotice } from '../../fiscal/FiscalUnavailableNotice'
 import { DocumentsList } from './DocumentsList'
 import { IntentsList } from './IntentsList'
 import { PeriodSummary } from './PeriodSummary'
@@ -51,6 +52,7 @@ const FiscalDocumentsPage = () => {
 
   return (
     <main className={styles.page}>
+      <FiscalUnavailableNotice />
       <div className={styles.top}>
         <SegmentedControl<Tab>
           ariaLabel='Documentos electrónicos'

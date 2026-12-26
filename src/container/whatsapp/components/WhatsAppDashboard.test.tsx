@@ -8,6 +8,7 @@ import WhatsAppDashboard from './WhatsAppDashboard'
 type Sender = Record<string, unknown>
 let mockStore: Sender | null = null
 let mockLoading = false
+let mockActionsLoading = false
 let mockError: unknown
 let mockRealtime = 'live'
 let mockCanUpdate = true
@@ -15,6 +16,7 @@ let mockCanCreateClients = true
 const mockLink = jest.fn()
 const mockReconnect = jest.fn()
 const mockDisconnect = jest.fn()
+const mockCancel = jest.fn()
 const mockSendMessage = jest.fn()
 const mockSendNotification = jest.fn()
 const mockSendersArgs: Array<Record<string, unknown>> = []
@@ -48,8 +50,9 @@ jest.mock('npm-pkg-hook', () => ({
     mockOutgoingOnMessage = args.onMessage
     return { realtime: 'idle' }
   },
-  useWhatsappSessionActions: () => ({ link: mockLink, reconnect: mockReconnect, disconnect: mockDisconnect, loading: false }),
+  useWhatsappSessionActions: () => ({ link: mockLink, reconnect: mockReconnect, disconnect: mockDisconnect, cancel: mockCancel, cancelling: false, loading: mockActionsLoading }),
   useStoreWhatsappMessaging: () => ({ sendMessage: mockSendMessage, sendCampaign: jest.fn(), sendingMessage: false, sendingCampaign: false }),
+  canCancelWhatsappLink: (s: Sender | null) => Boolean(s?.canManage && s.linked === false && ['queued', 'starting', 'qr_required', 'reconnecting'].includes(String(s.phase))),
   isWhatsappSessionInProgress: (s: Sender | null) => Boolean(s && ['queued', 'starting', 'qr_required', 'authenticated', 'reconnecting'].includes(String(s.phase)))
 }))
 jest.mock('pkg-components', () => ({
@@ -104,6 +107,7 @@ beforeEach(() => {
   mockStepperProps.length = 0
   mockStore = null
   mockLoading = false
+  mockActionsLoading = false
   mockError = undefined
   mockRealtime = 'live'
   mockCanUpdate = true
@@ -147,6 +151,45 @@ it('esperando escaneo: muestra el QR solo a quien administra la sesión', () => 
   render(<WhatsAppDashboard />)
   expect(screen.queryByTestId('qr')).toBeNull()
   expect(screen.queryByText('Vincular WhatsApp')).toBeNull()
+})
+
+it('cancelar la vinculación: disponible en cola, iniciando y con el QR, aunque la petición de vincular siga en curso', async () => {
+  mockCancel.mockResolvedValue(sender({ notice: null }))
+  mockActionsLoading = true
+  for (const phase of ['queued', 'starting', 'qr_required']) {
+    mockStore = sender({ status: 'connecting', ready: false, phase, qr: phase === 'qr_required' ? 'QR-DATA' : null, linked: false })
+    const { unmount } = render(<WhatsAppDashboard />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancelar vinculación' })) })
+    expect(mockCancel).toHaveBeenLastCalledWith('s1')
+    unmount()
+  }
+  expect(mockCancel).toHaveBeenCalledTimes(3)
+  expect(mockDisconnect).not.toHaveBeenCalled()
+  expect(mockSendNotification).not.toHaveBeenCalled()
+})
+
+it('cancelar no se ofrece vinculado, detenido, sincronizando ni sin permiso', () => {
+  for (const patch of [{ phase: 'ready' }, { phase: 'authenticated', ready: false }, { phase: 'reconnecting', ready: false }, { phase: 'stopped', ready: false, linked: false }]) {
+    mockStore = sender(patch)
+    const { unmount } = render(<WhatsAppDashboard />)
+    expect(screen.queryByText('Cancelar vinculación')).toBeNull()
+    unmount()
+  }
+  mockCanUpdate = false
+  mockStore = sender({ ready: false, phase: 'qr_required', linked: false })
+  render(<WhatsAppDashboard />)
+  expect(screen.queryByText('Cancelar vinculación')).toBeNull()
+})
+
+it('cancelar tarde (el teléfono ya escaneó) o con error: lo dice', async () => {
+  mockStore = sender({ status: 'qr_pending', ready: false, phase: 'qr_required', qr: 'QR-DATA', linked: false })
+  mockCancel.mockResolvedValueOnce(sender({ phase: 'authenticated', notice: 'No se canceló: el teléfono ya había quedado vinculado.' }))
+  render(<WhatsAppDashboard />)
+  await act(async () => { fireEvent.click(screen.getByText('Cancelar vinculación')) })
+  expect(mockSendNotification).toHaveBeenLastCalledWith(expect.objectContaining({ backgroundColor: 'warning', description: expect.stringContaining('ya había quedado vinculado') }))
+  mockCancel.mockRejectedValueOnce(new Error('El servicio de WhatsApp no responde.'))
+  await act(async () => { fireEvent.click(screen.getByText('Cancelar vinculación')) })
+  expect(mockSendNotification).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'No se pudo cancelar', backgroundColor: 'error', description: 'El servicio de WhatsApp no responde.' }))
 })
 
 it('desvincular pide confirmación y usa la sesión del comercio', async () => {

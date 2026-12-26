@@ -39,6 +39,11 @@ describe('bandeja de documentos electrónicos', () => {
     expect(mockIntentCalls).toHaveLength(0)
   })
 
+  it('avisa que aún no está habilitada', () => {
+    render(<FiscalDocumentsPage />)
+    expect(screen.getByText(/aún no está habilitada/)).toBeTruthy()
+  })
+
   it('abre en lo que hay que corregir, con enlace a la venta y a la causa', async () => {
     render(<FiscalDocumentsPage />)
     expect(mockIntentCalls[0]).toEqual({ status: 'BLOCKED' })

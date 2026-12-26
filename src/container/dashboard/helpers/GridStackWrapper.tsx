@@ -40,6 +40,7 @@ import { measureWidgets, WIDGET_MARKER_ATTR } from './dashboardMeasure';
 import styles from './styles.module.css';
 import { useDashboardWidgetActions } from './useDashboardWidgetActions';
 import { COMPONENT_MAP } from './widgetCatalog';
+import { WidgetTitle } from './WidgetTitle';
 
 interface GridStackLayoutItem {
     i: string;
@@ -590,6 +591,7 @@ const ControlledGrid: FunctionComponent<ControlledGridProps> = ({
                 showGrid={editMode}
                 removable={editMode}
                 showTitles
+                renderTitle={(title: string) => <WidgetTitle size={14} title={title} />}
                 removeZoneLabel='Suelta aquí para eliminar el widget'
                 onRemove={(item: GridItem) => { void removeComponent(item.i); }}
             />

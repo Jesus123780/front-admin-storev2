@@ -39,6 +39,15 @@ describe('configuración de facturación electrónica', () => {
     expect(screen.queryByRole('button', { name: 'Activar' })).toBeNull()
   })
 
+  it('avisa que aún no está habilitada, también mientras carga', () => {
+    const { unmount } = render(<ElectronicInvoicingSettings />)
+    expect(screen.getByText(/aún no está habilitada/)).toBeTruthy()
+    unmount()
+    mockSetup = setup({ settings: null, readiness: null, loading: true })
+    render(<ElectronicInvoicingSettings />)
+    expect(screen.getByText(/aún no está habilitada/)).toBeTruthy()
+  })
+
   it('no permite activar mientras falten requisitos y lleva a la sección de cada uno', async () => {
     render(<ElectronicInvoicingSettings />)
     expect((button('Activar') as HTMLButtonElement).disabled).toBe(true)

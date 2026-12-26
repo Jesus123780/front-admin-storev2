@@ -201,3 +201,10 @@
 [data-dashboard-widget] .gauge {
   margin-bottom: -30%;
 }
+
+/* En teléfono el pie del medidor es el título de la tarjeta. */
+.goalCaption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

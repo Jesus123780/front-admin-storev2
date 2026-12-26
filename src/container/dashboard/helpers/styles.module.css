@@ -91,3 +91,10 @@
 .dashboard [aria-label='resize-ne'] {
   --handle-y: -10px;
 }
+
+.widgetTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: top;
+}

@@ -11,6 +11,7 @@ import {
   Column,
   getCurrencySymbol,
   getGlobalStyle,
+  Icon,
   KmhGoalChart,
   numberFormat
 } from 'pkg-components'
@@ -124,7 +125,9 @@ export const Goal = ({ variant }: GoalProps = {}) => {
                 animated
                 animationDuration={1200}
                 animationEasing="ease-in-out"
-                caption="Objetivo de ventas"
+                caption={isMobile
+                    ? <span className={styles.goalCaption}><Icon color='currentColor' icon='IconGauge' size={18} />Objetivo de ventas</span>
+                    : 'Objetivo de ventas'}
                 description={isMobile
                     ? `${formatCurrency(loading ? 0 : (data?.total ?? 0))} de ${formatCurrency(Number(dailyGoal ?? 0))}`
                     : 'Progreso del día'}

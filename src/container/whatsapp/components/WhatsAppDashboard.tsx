@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  canCancelWhatsappLink,
   isWhatsappSessionInProgress,
   MAX_WHATSAPP_CAPTION_LENGTH,
   MAX_WHATSAPP_TEXT_LENGTH,
@@ -162,6 +163,8 @@ export default function WhatsAppDashboard() {
 
   const showsQr = Boolean(sender?.qr) && canManage
 
+  const canCancelLink = canManageStoreWhatsapp && canCancelWhatsappLink(sender)
+
   const canUnlink = canManage && Boolean(sender) && (sender?.linked === true || isReady)
 
   // Older services do not report counters (null): shown as unavailable, never as 0.
@@ -291,6 +294,22 @@ export default function WhatsAppDashboard() {
     }
   }
 
+  async function handleCancelLink() {
+
+    if (!sender) { return }
+
+    try {
+
+      const updated = await actions.cancel(sender.id)
+
+      // The phone accepted the code just before: it stays linked.
+      if (updated?.notice) {sendNotification?.({ title: 'WhatsApp', description: updated.notice, backgroundColor: 'warning' })}
+    } catch (error) {
+
+      sendNotification?.({ title: 'No se pudo cancelar', description: errorText(error, 'Inténtalo de nuevo.'), backgroundColor: 'error' })
+    }
+  }
+
   async function handleUnlink() {
 
     if (!sender) { return }
@@ -398,6 +417,11 @@ export default function WhatsAppDashboard() {
                       {sessionAction === 'retry' ? 'Reintentar ahora' : 'Vincular WhatsApp'}
                     </Button>
                   ) : null}
+                </div>
+              )}
+              {canCancelLink && (
+                <div className={styles.cancelLink}>
+                  <Button type="button" onClick={() => void handleCancelLink()} loading={actions.cancelling} disabled={actions.cancelling}>Cancelar vinculación</Button>
                 </div>
               )}
               {canUnlink && confirmingUnlink ? (

@@ -598,6 +598,12 @@
   outline-offset: 2px;
 }
 
+.cancelLink {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.75rem;
+}
+
 .sessionActions {
   margin-top: 0.75rem;
 }

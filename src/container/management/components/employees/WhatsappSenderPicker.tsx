@@ -1,7 +1,7 @@
 'use client'
 
 import {
- isWhatsappSessionInProgress, useStore, useWhatsappSenders, useWhatsappSessionActions, type WhatsappSender
+ canCancelWhatsappLink, isWhatsappSessionInProgress, useStore, useWhatsappSenders, useWhatsappSessionActions, type WhatsappSender
 } from 'npm-pkg-hook'
 import {
  AlertInfo, Button, ImageQRCode, Loading, StatusTag
@@ -70,6 +70,8 @@ export const WhatsappSenderPicker = ({
   const [waiting, setWaiting] = useState(false)
   // Scope whose current attempt was seen in progress: a terminal phase only ends it after that.
   const attemptRunning = useRef<SenderScope | null>(null)
+  // Scope being cancelled by this person: its end is expected, not an expired QR.
+  const cancelRequested = useRef<SenderScope | null>(null)
   // Bumped when start() confirms the attempt, so the closing effect re-evaluates the fresh phase.
   const [attemptConfirmed, setAttemptConfirmed] = useState(0)
 
@@ -114,6 +116,7 @@ export const WhatsappSenderPicker = ({
     if (attemptRunning.current === linking && (target.phase === 'stopped' || target.phase === 'error' || target.phase === 'reauth_required')) {
       attemptRunning.current = null
       setLinking(null)
+      if (cancelRequested.current === linking) {return}
       sendNotification({
         title: 'WhatsApp',
         description: target.phase === 'stopped' ? 'El código QR venció sin escanearse. Genera uno nuevo cuando estés listo.' : sessionStatusView(target).hint ?? 'No se pudo vincular.',
@@ -157,6 +160,25 @@ export const WhatsappSenderPicker = ({
     } catch (error) {
       setLinking(null)
       sendNotification({ title: 'WhatsApp', description: errorMessage(error), backgroundColor: 'error' })
+    }
+  }
+
+  const cancelLink = async (session: WhatsappSender) => {
+    cancelRequested.current = session.scope
+    try {
+      const result = await actions.cancel(session.id)
+      // Already cancelled: a failed read must not say otherwise.
+      try { await refetch() } catch { /* The next update brings the state. */ }
+      // The phone accepted the code just before: it stays linked and the panel goes on.
+      if (result?.notice) {
+        sendNotification({ title: 'WhatsApp', description: result.notice, backgroundColor: 'warning' })
+      } else {
+        setLinking(null)
+      }
+    } catch (error) {
+      sendNotification({ title: 'No se pudo cancelar', description: errorMessage(error), backgroundColor: 'error' })
+    } finally {
+      cancelRequested.current = null
     }
   }
 
@@ -261,6 +283,17 @@ export const WhatsappSenderPicker = ({
               onClick={() => { void start(scope, session, action) }}
             >
               {action.label}
+            </Button>
+          )}
+
+          {canLink && session && canCancelWhatsappLink(session) && (
+            <Button
+              disabled={actions.cancelling}
+              loading={actions.cancelling}
+              type='button'
+              onClick={() => { void cancelLink(session) }}
+            >
+              Cancelar
             </Button>
           )}
 
