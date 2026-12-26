@@ -217,7 +217,7 @@
     "type-check:baseline": "node scripts/typecheck-ratchet.cjs --update",
     "e2e:flows": "playwright test -c playwright.flows.config.ts"
   },
-  "version": "1.0.22",
+  "version": "1.0.23",
   "overrides": {
     "react": "$react",
     "react-dom": "$react-dom",

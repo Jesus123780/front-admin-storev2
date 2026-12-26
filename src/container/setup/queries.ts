@@ -41,6 +41,7 @@ const LICENSE_STATUS_FIELDS = `
   state
   commercialAllowed
   salesBlocked
+  openWork lastError
   message
   trialEndsAt
   entitledUntil

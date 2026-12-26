@@ -55,8 +55,10 @@ import { playChime } from '../../utils/preferences/notificationSound'
 import { useCatalogReference } from '../orders/catalog-reference/useCatalogReference'
 import { MerchantLevelHeader } from '../rewards/MerchantLevelHeader'
 import { RewardsCelebrationHost } from '../rewards/RewardsCelebrationHost'
+import { LicenseGate, useStoreLicense } from '../setup/LicenseGate'
 import { SetupRedirect } from '../setup/SetupRedirect'
 import { clearSetupRedirectFlags } from '../setup/steps'
+import { mustChoosePlan } from '../setup/subscription/subscription'
 import { AccessGuard } from './AccessGuard'
 import { AccessSync } from './AccessSync'
 import { buildAsideBadges } from './asideBadges'
@@ -383,7 +385,9 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   const seesAvailability = canAccess('orders', 'create') || canAccess('inventory', 'read') || canAccess('tables', 'read')
   const { status: availabilityStatus } = useInventoryAvailability({ storeId: idStore === '' ? null : idStore, skip: !seesAvailability })
   const catalogReference = useCatalogReference()
-  const canCreateSale = canAccess('orders', 'create')
+  // Without a chosen plan the register is not offered; with an ended one it stays, to charge what was open.
+  const storeLicense = useStoreLicense({ skip: !idStore || !access })
+  const canCreateSale = canAccess('orders', 'create') && !mustChoosePlan(storeLicense)
   const canSeeSales = canAccess('orders', 'read') || canAccess('dashboard', 'read')
   const canSeeFinance = canAccess('finance', 'read') || canAccess('dashboard', 'read')
   // Orders bell, pending-orders panel, live order alerts and push: only for roles that read orders.
@@ -1115,7 +1119,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
               <AccessGuard modules={modulesOrder}>
                 {/* key: al cambiar el formato numérico se vuelve a pintar la página con el nuevo formato. */}
                 <React.Fragment key={numberLocale}>
-                  {children}
+                  <LicenseGate idStore={idStore}>{children}</LicenseGate>
                 </React.Fragment>
               </AccessGuard>
             </StoreMembershipCheck>

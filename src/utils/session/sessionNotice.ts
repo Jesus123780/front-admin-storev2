@@ -1,3 +1,5 @@
+import { clearSetupRedirectFlags } from '../../container/setup/steps'
+
 /** Only a short-lived event is kept across navigation. Never store credentials here. */
 export type SessionEvent = 'login' | 'logout'
 const key = 'app.session.notice'
@@ -9,6 +11,8 @@ export function queueSessionNotice(event: SessionEvent) {
       sessionStorage.removeItem('app.session.expired')
       sessionStorage.removeItem('app.session.logout-handled')
       sessionStorage.removeItem('app.access.revoked')
+      // However the previous session ended (logout, expired, revoked), this sign-in is told its trial days again.
+      clearSetupRedirectFlags(sessionStorage)
     }
     sessionStorage.setItem(key, JSON.stringify({ event, at: Date.now() }))
   } catch { /* Browser storage can be disabled. */ }

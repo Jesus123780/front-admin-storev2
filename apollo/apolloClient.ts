@@ -20,6 +20,7 @@ import {
 import { useMemo } from 'react'
 
 import { accessLink } from '../src/utils/access/accessLink'
+import { announceLicenseRequired, LICENSE_REQUIRED } from '../src/utils/license/licenseRequired'
 import { backendBaseUrl, cashSocketBaseUrl } from '../src/utils/network/backendUrl'
 import { resolveBackendUrl } from '../src/utils/network/resolveBackendUrl'
 import { PAIR_PATH,pairHref } from '../src/utils/session/devicePairing'
@@ -191,6 +192,14 @@ const errorLink = onError(({ graphQLErrors, networkError, operation, forward }) 
   const unpaired = errors.find((err) => getErrorCode(err) === ERROR_CODES.DEVICE_NOT_PAIRED)
   if (unpaired) {
     sendToDevicePairing(unpaired.message)
+    return
+  }
+
+  // The store has no plan: the mutation did not run. With errorPolicy 'all' it resolves without data and most
+  // screens only see "no result", so the reason is told here.
+  const unlicensed = errors.find((err) => getErrorCode(err) === LICENSE_REQUIRED)
+  if (unlicensed) {
+    announceLicenseRequired(unlicensed.message)
     return
   }
 

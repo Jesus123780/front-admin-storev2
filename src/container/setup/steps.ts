@@ -232,8 +232,12 @@ export const decideSetupRedirect = ({
 export const SETUP_REDIRECT_FLAG_PREFIX = 'pos:setup-redirected'
 export const setupRedirectFlag = (idStore: string): string => `${SETUP_REDIRECT_FLAG_PREFIX}:${idStore}`
 
-/** Logout: the next user (or store) gets its own first-route evaluation. */
+/** «Te quedan N días de prueba»: once per sign-in and store. */
+const TRIAL_NOTICE_FLAG_PREFIX = 'pos:trial-notice'
+export const trialNoticeFlag = (idStore: string): string => `${TRIAL_NOTICE_FLAG_PREFIX}:${idStore}`
+
+/** Sign-in and logout: the next user (or store) gets its own first-route evaluation. */
 export const clearSetupRedirectFlags = (storage: Pick<Storage, 'length' | 'key' | 'removeItem'>): void => {
   const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
-  keys.filter((key): key is string => Boolean(key?.startsWith(SETUP_REDIRECT_FLAG_PREFIX))).forEach(key => { storage.removeItem(key) })
+  keys.filter((key): key is string => [SETUP_REDIRECT_FLAG_PREFIX, TRIAL_NOTICE_FLAG_PREFIX].some(prefix => key?.startsWith(prefix))).forEach(key => { storage.removeItem(key) })
 }

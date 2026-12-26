@@ -6,7 +6,11 @@ export interface LicenseStatus {
   state: string
   commercialAllowed: boolean
   salesBlocked: boolean
+  /** No plan, but tables, orders or a cash session were left open: they can still be charged and closed. */
+  openWork: boolean
   message: string | null
+  /** Why the last renewal failed; owner only. */
+  lastError?: string | null
   trialEndsAt: string | null
   entitledUntil: string | null
   coverageEndsAt: string | null
@@ -108,15 +112,18 @@ export const describeSubscription = (status: LicenseStatus, now: Date): Subscrip
         canActivate: false,
         showPlans: true
       }
-    case 'LICENSE_UNVERIFIED':
+    case 'LICENSE_UNVERIFIED': {
+      // Nothing readable was saved and renewing failed: activating again repairs it (billing never restarts the trial).
+      const unreadable = status.entitledUntil === null && Boolean(status.lastError)
       return {
         tone: 'warning',
         eyebrow: 'Sin verificar',
-        title: 'Conecta este equipo a internet',
+        title: unreadable ? 'Activa de nuevo este equipo' : 'Conecta este equipo a internet',
         body: status.message ?? 'No pudimos verificar tu suscripción. No es un cobro pendiente.',
-        canActivate: false,
+        canActivate: unreadable,
         showPlans: false
       }
+    }
     default:
       return {
         tone: 'danger',
@@ -264,6 +271,38 @@ export const pendingRenewalMessage = (outcome: AttemptOutcome | null): string =>
 /** The store never activated its license: nothing chosen yet (first visit to /plans). */
 export const needsPlanChoice = (status: Pick<LicenseStatus, 'licensing' | 'enrolled' | 'state'> | null | undefined): boolean =>
   status?.licensing === 'ENABLED' && (!status.enrolled || status.state === 'BLOCKED_NO_LICENSE')
+
+/** Nothing chosen and the server enforces it: it only accepts choosing a plan and finishing what was left open. */
+const lacksPlan = (status: LicenseStatus | null | undefined): boolean =>
+  Boolean(status?.salesBlocked) && needsPlanChoice(status)
+
+/** The store cannot be used until a plan is chosen. Not while something is open: it must be charged and closed first. */
+export const mustChoosePlan = (status: LicenseStatus | null | undefined): boolean =>
+  lacksPlan(status) && !status?.openWork
+
+export const finishingOpenWork = (status: LicenseStatus | null | undefined): boolean =>
+  lacksPlan(status) && Boolean(status?.openWork)
+
+/** The license is read again while the app stays open: a trial may end mid-shift. */
+export const LICENSE_POLL_MS = 5 * 60_000
+/** Without a plan somebody is waiting for it, maybe on another device. */
+export const LICENSE_WAITING_POLL_MS = 15_000
+export const licensePollMs = (status: LicenseStatus | null | undefined): number =>
+  lacksPlan(status) ? LICENSE_WAITING_POLL_MS : LICENSE_POLL_MS
+
+/** It had a plan or trial and it ended: only what was open may be finished. Without internet to verify is another case. */
+export const planEnded = (status: LicenseStatus | null | undefined): boolean =>
+  Boolean(status?.salesBlocked) && !needsPlanChoice(status) && status?.state !== 'LICENSE_UNVERIFIED'
+
+/** Whole days left of a trial nobody has paid for yet; null when there is nothing to announce. */
+export const trialDaysLeft = (status: LicenseStatus | null | undefined, now: Date): number | null => {
+  if (status?.licensing !== 'ENABLED' || status.state !== 'TRIALING') {return null}
+  if (status.coverageEndsAt && Date.parse(status.coverageEndsAt) > now.getTime()) {return null}
+  const left = daysLeft(status.entitledUntil, now)
+  return left ? left : null
+}
+
+export const trialNotice = (left: number): string => `Te ${left === 1 ? 'queda' : 'quedan'} ${plural(left, 'día', 'días')} de prueba gratis`
 
 const DAYS_PER_MONTH = 365 / 12
 

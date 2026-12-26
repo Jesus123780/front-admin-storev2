@@ -26,6 +26,7 @@ import React, {
   useState
 } from 'react'
 
+import { clearSetupRedirectFlags } from '@/container/setup/steps'
 import { decodeToken } from '@/utils'
 
 import { getDeviceId } from '../../../apollo/getDeviceId'
@@ -109,6 +110,7 @@ export const Email = () => {
       const decode = decodeToken(token)
       localStorage.setItem('userlogin', JSON.stringify(decode))
 
+      try { clearSetupRedirectFlags(window.sessionStorage) } catch { /* storage unavailable */ }
       sendNotification({ title: 'Sesión iniciada', description: 'Tu correo se verificó correctamente.', backgroundColor: 'success' })
       if (storeUserId) {
         localStorage.setItem('restaurant', idStore)

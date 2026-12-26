@@ -1,0 +1,56 @@
+.held {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-family-regular);
+  gap: var(--spacing-lg);
+  margin: var(--spacing-5xl) auto;
+  max-width: 28rem;
+  padding: var(--spacing-xl);
+  text-align: center;
+}
+
+.muted,
+.opening {
+  color: var(--color-text-gray-light);
+  font-family: var(--font-family-regular);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-md);
+  margin: var(--spacing-none);
+}
+
+.opening {
+  box-sizing: border-box;
+  padding: var(--spacing-xl);
+  text-align: center;
+}
+
+.ended {
+  align-items: center;
+  background-color: color-mix(in srgb, var(--color-feedback-warning-dark) 10%, var(--color-base-white));
+  border-inline-start: 3px solid var(--color-feedback-warning-dark);
+  border-radius: var(--border-radius-xs);
+  box-sizing: border-box;
+  color: var(--color-text-black);
+  display: flex;
+  flex-wrap: wrap;
+  font-family: var(--font-family-regular);
+  font-size: var(--font-size-sm);
+  gap: var(--spacing-sm);
+  margin: var(--spacing-lg) var(--spacing-xl) 0;
+  padding: var(--spacing-sm) var(--spacing-lg);
+  text-align: start;
+  /* The global reset gives blocks width: 100%, which added to the margins left the notice out of the screen. */
+  width: auto;
+}
+
+.ended_text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  color: var(--color-primary-red);
+  font-family: var(--font-family-medium);
+  text-decoration: underline;
+}

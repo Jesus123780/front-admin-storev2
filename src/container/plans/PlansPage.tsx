@@ -13,7 +13,7 @@ import type { StoreSetupStatus } from '../setup/steps'
 import { PaymentProgress } from '../setup/subscription/PaymentProgress'
 import { formatPrice, TONE_ICON } from '../setup/subscription/presentation'
 import {
-  dailyCostCeiling, featuredPlan, intervalSuffix, type LicensePlanPrice, TRIAL_DAYS
+  dailyCostCeiling, featuredPlan, intervalSuffix, type LicensePlanPrice, mustChoosePlan, TRIAL_DAYS
 } from '../setup/subscription/subscription'
 import { useSubscription } from '../setup/subscription/useSubscription'
 import styles from './PlansPage.module.css'
@@ -64,6 +64,7 @@ export const PlansPage = () => {
   }
 
   const firstTime = view.canActivate
+  const mustChoose = mustChoosePlan(status)
   // Paid (or unverified) plan: there is nothing to choose, so prices without a button are not shown.
   const showPrices = firstTime || view.showPlans
   const tone = TONE_ICON[view.tone] ?? TONE_ICON.info
@@ -112,7 +113,7 @@ export const PlansPage = () => {
       <header className={styles.header}>
         <h1 className={styles.title} id='plans-title'>{firstTime ? 'Elige cómo empezar' : 'Tu plan'}</h1>
         {firstTime && (
-          <p className={styles.lead}>Un solo plan con todo incluido. Pruébalo gratis y paga solo si te sirve.</p>
+          <p className={styles.lead}>Un solo plan con todo incluido. Pruébalo gratis y paga solo si te sirve.{mustChoose && ' Elige una opción para empezar a usar tu comercio.'}</p>
         )}
       </header>
 
@@ -178,9 +179,11 @@ export const PlansPage = () => {
         </>
       )}
 
-      <Button className={styles.later} type='button' onClick={() => { router.push(nextPath) }}>
-        {firstTime ? 'Decidir después' : nextPath === '/setup' ? 'Continuar con la configuración' : 'Ir al panel'}
-      </Button>
+      {!mustChoose && (
+        <Button className={styles.later} type='button' onClick={() => { router.push(nextPath) }}>
+          {firstTime ? 'Decidir después' : nextPath === '/setup' ? 'Continuar con la configuración' : 'Ir al panel'}
+        </Button>
+      )}
     </section>
   )
 }

@@ -46,7 +46,7 @@ jest.mock('@apollo/client', () => ({
 }))
 
 const trialing: LicenseStatus = {
-  licensing: 'ENABLED', mode: 'ENFORCE', enrolled: true, state: 'TRIALING', commercialAllowed: true, salesBlocked: false, message: null,
+  licensing: 'ENABLED', mode: 'ENFORCE', enrolled: true, state: 'TRIALING', commercialAllowed: true, salesBlocked: false, openWork: false, message: null,
   trialEndsAt: null, entitledUntil: new Date(Date.now() + 4.5 * 86_400_000).toISOString(), coverageEndsAt: null, planCode: null
 }
 const fresh: LicenseStatus = { ...trialing, enrolled: false, state: 'BLOCKED_NO_LICENSE', salesBlocked: true, entitledUntil: null }
@@ -77,6 +77,22 @@ describe('/plans', () => {
     expect(screen.getByText('Mayor ahorro')).toBeInTheDocument()
     expect(screen.getByText(/^En promedio, menos de \$\s?1\.000 al día$/)).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Elegir y pagar' })).toHaveLength(2)
+  })
+
+  it('sin plan y con bloqueo no ofrece «Decidir después»; en OBSERVE sí', () => {
+    const { unmount } = render(<PlansPage />)
+    expect(screen.queryByRole('button', { name: 'Decidir después' })).toBeNull()
+    expect(screen.getByText(/Elige una opción para empezar/)).toBeInTheDocument()
+    unmount()
+    mockStatus = { ...fresh, mode: 'OBSERVE', salesBlocked: false }
+    render(<PlansPage />)
+    expect(screen.getByRole('button', { name: 'Decidir después' })).toBeInTheDocument()
+  })
+
+  it('sin plan pero con trabajo abierto deja volver a terminarlo', () => {
+    mockStatus = { ...fresh, openWork: true }
+    render(<PlansPage />)
+    expect(screen.getByRole('button', { name: 'Decidir después' })).toBeInTheDocument()
   })
 
   describe('elegir un precio en la primera visita', () => {

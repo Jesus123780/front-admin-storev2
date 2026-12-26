@@ -6,7 +6,7 @@ import {
 
 const NOW = new Date('2027-03-01T14:00:00.000Z')
 const base: LicenseStatus = {
-  licensing: 'ENABLED', mode: 'ENFORCE', enrolled: true, state: 'TRIALING', commercialAllowed: true, salesBlocked: false,
+  licensing: 'ENABLED', mode: 'ENFORCE', enrolled: true, state: 'TRIALING', commercialAllowed: true, salesBlocked: false, openWork: false,
   message: null, trialEndsAt: '2027-03-06T14:00:00.000Z', entitledUntil: '2027-03-06T14:00:00.000Z', coverageEndsAt: null, planCode: null
 }
 
@@ -44,6 +44,9 @@ describe('describeSubscription', () => {
 
   it('never presents a connectivity problem as a debt', () => {
     expect(describeSubscription({ ...base, state: 'LICENSE_UNVERIFIED' }, NOW)).toMatchObject({ showPlans: false, title: 'Conecta este equipo a internet' })
+    // A saved permit nobody can read, and renewing failed: activating again is the way out.
+    expect(describeSubscription({ ...base, state: 'LICENSE_UNVERIFIED', entitledUntil: null, lastError: 'Sin acceso' }, NOW)).toMatchObject({ canActivate: true, title: 'Activa de nuevo este equipo' })
+    expect(describeSubscription({ ...base, state: 'LICENSE_UNVERIFIED', entitledUntil: null, lastError: null }, NOW)).toMatchObject({ canActivate: false })
   })
 })
 
