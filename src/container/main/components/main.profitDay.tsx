@@ -22,7 +22,7 @@ const detailOf = (today: TodayProfit): string => {
     ].filter(Boolean).join(' · ')
 }
 
-/** Curva de ventas de hoy mientras la ganancia no se pueda calcular; con ganancia, la gráfica es la de ella. */
+/** Curva de ventas de hoy cuando la ganancia no se puede graficar, aunque se conozca su total; si se puede, la gráfica es la de ella. */
 export const SalesDaySpark = () => {
     const { today } = useTodayProfit()
     if (!today || today.salesSeries.length < 2) { return null }

@@ -4,20 +4,30 @@ import {
   type ExpenseDocKind, type ExpenseLineInput, type ExpensePaymentMode, newPurchaseRequestKey, useCashSessions, useExpenseCategories, useExpenseMutations, useThirdParties
 } from 'npm-pkg-hook'
 import {
- AwesomeModal, Button, Text 
+ AmountInput, AwesomeModal, Button, getCurrencySymbol, InputDate, InputHooks, NewSelect, Text 
 } from 'pkg-components'
 import {
   type FormEvent, useContext, useEffect, useId, useRef, useState
 } from 'react'
 
 import { Context } from '../../../context/Context'
+import { decimalText } from '../payables/allocation'
 import styles from '../styles.module.css'
+import { amountText } from './amount-text'
 
 const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date())
 const DOC_KINDS: Array<[ExpenseDocKind, string]> = [
   ['ELECTRONIC_INVOICE', 'Factura electrónica'], ['SUPPORT_DOCUMENT', 'Documento soporte'], ['EQUIVALENT_DOCUMENT', 'Documento equivalente'], ['POS_TICKET', 'Tiquete POS'], ['NO_DOCUMENT', 'Sin documento']
 ]
-const emptyLine = (categoryKey = ''): ExpenseLineInput => ({ categoryKey, description: '', amount: '', taxAmount: '', taxTreatment: 'NON_RECOVERABLE' })
+const PAYMENT_MODES: Array<{ id: ExpensePaymentMode, name: string }> = [
+  { id: 'BANK', name: 'Banco / transferencia' }, { id: 'CASH', name: 'Efectivo de la caja' }, { id: 'CREDIT', name: 'A crédito (queda por pagar)' }
+]
+const VAT_TREATMENTS = [{ id: 'NON_RECOVERABLE', name: 'No descontable (suma al gasto)' }, { id: 'DEDUCTIBLE', name: 'Descontable' }]
+const toDate = (value: string): Date => new Date(`${value}T12:00:00`)
+/** `id` solo identifica la fila en pantalla: al quitar una línea, cada campo conserva su propio importe. No se envía. */
+type DraftLine = ExpenseLineInput & { id: string }
+let lineSequence = 0
+const emptyLine = (): DraftLine => ({ id: `line-${++lineSequence}`, categoryKey: '', description: '', amount: '', taxAmount: '', taxTreatment: 'NON_RECOVERABLE' })
 
 /** Registro de un gasto: líneas por categoría, IVA por línea y forma de pago (efectivo de una caja, banco o crédito). */
 export const ExpenseDialog = ({ show, onClose }: { show: boolean, onClose: () => void }) => {
@@ -36,7 +46,7 @@ export const ExpenseDialog = ({ show, onClose }: { show: boolean, onClose: () =>
   const [paymentMode, setPaymentMode] = useState<ExpensePaymentMode>('BANK')
   const [sessionId, setSessionId] = useState('')
   const [reference, setReference] = useState('')
-  const [lines, setLines] = useState<ExpenseLineInput[]>([emptyLine()])
+  const [lines, setLines] = useState<DraftLine[]>(() => [emptyLine()])
 
   useEffect(() => {
     if (!show) {return}
@@ -47,7 +57,7 @@ export const ExpenseDialog = ({ show, onClose }: { show: boolean, onClose: () =>
   const open = (sessions.data?.getCashSessions ?? []).filter(session => session.status === 'OPEN')
   const supportsVat = docKind !== 'NO_DOCUMENT' && docKind !== 'POS_TICKET'
   const update = (index: number, patch: Partial<ExpenseLineInput>) => setLines(current => current.map((line, at) => (at === index ? { ...line, ...patch } : line)))
-  const complete = lines.every(line => line.categoryKey && line.description.trim() && Number(line.amount) > 0)
+  const complete = lines.every(line => line.categoryKey && line.description.trim() && Number(decimalText(line.amount)) > 0)
   const ready = complete && (paymentMode !== 'CREDIT' || thirdPartyId) && (paymentMode !== 'CASH' || sessionId) && (docKind === 'NO_DOCUMENT' || docNumber.trim())
 
   const submit = async (event: FormEvent) => {
@@ -56,7 +66,7 @@ export const ExpenseDialog = ({ show, onClose }: { show: boolean, onClose: () =>
     const result = await registerExpense(requestKey.current, {
       thirdPartyId: thirdPartyId || null, docKind, docPrefix: docPrefix || null, docNumber: docNumber || null, issueDate, paymentMode,
       sessionId: paymentMode === 'CASH' ? sessionId : null, reference: reference || null,
-      lines: lines.map(line => ({ ...line, taxTreatment: supportsVat ? line.taxTreatment : 'NON_RECOVERABLE' }))
+      lines: lines.map(line => ({ categoryKey: line.categoryKey, description: line.description, amount: decimalText(line.amount), taxAmount: decimalText(line.taxAmount), taxTreatment: supportsVat ? line.taxTreatment : 'NON_RECOVERABLE' }))
     })
     sendNotification({
       title: result?.success ? 'Gasto registrado' : 'No se pudo registrar',
@@ -77,68 +87,112 @@ export const ExpenseDialog = ({ show, onClose }: { show: boolean, onClose: () =>
     >
       <form className={styles.dialogBody} id={formId} onSubmit={submit}>
         <div className={styles.grid}>
-          <label className={styles.field}>
-            <span>Forma de pago*</span>
-            <select onChange={event => setPaymentMode(event.target.value as ExpensePaymentMode)} value={paymentMode}>
-              <option value='BANK'>Banco / transferencia</option>
-              <option value='CASH'>Efectivo de la caja</option>
-              <option value='CREDIT'>A crédito (queda por pagar)</option>
-            </select>
-          </label>
+          <NewSelect autoSelectDefault={false} floatingList preserveMissingValue density='compact' name='expense-payment-mode' onValueChange={value => setPaymentMode(value as ExpensePaymentMode)} options={PAYMENT_MODES} required title='Forma de pago' value={paymentMode} />
           {paymentMode === 'CASH' && (
-            <label className={styles.field}>
-              <span>Caja abierta*</span>
-              <select onChange={event => setSessionId(event.target.value)} required value={sessionId}>
-                <option value=''>Selecciona…</option>
-                {open.map(session => <option key={session.id} value={session.id}>{session.businessDate} · {session.id.slice(0, 8)}</option>)}
-              </select>
-            </label>
+            <NewSelect
+              autoSelectDefault={false}
+              floatingList
+              preserveMissingValue
+              density='compact'
+              name='expense-session'
+              onValueChange={value => setSessionId(String(value ?? ''))}
+              options={open.map(session => ({ id: session.id, name: `${session.businessDate} · ${session.id.slice(0, 8)}` }))}
+              required
+              title='Caja abierta'
+              value={sessionId || null}
+            />
           )}
-          <label className={styles.field}>
-            <span>Proveedor{paymentMode === 'CREDIT' ? '*' : ' (opcional)'}</span>
-            <select disabled={suppliers.loading} onChange={event => setThirdPartyId(event.target.value)} value={thirdPartyId}>
-              <option value=''>Sin proveedor</option>
-              {suppliers.items.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
-            </select>
-          </label>
-          <label className={styles.field}>
-            <span>Documento*</span>
-            <select onChange={event => setDocKind(event.target.value as ExpenseDocKind)} value={docKind}>
-              {DOC_KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
+          <NewSelect
+            autoSelectDefault={false}
+            floatingList
+            preserveMissingValue
+            clearable
+            density='compact'
+            disabled={suppliers.loading}
+            name='expense-supplier'
+            onValueChange={value => setThirdPartyId(String(value ?? ''))}
+            options={suppliers.items.map(({ id, name }) => ({ id, name }))}
+            required={paymentMode === 'CREDIT'}
+            title={paymentMode === 'CREDIT' ? 'Proveedor' : 'Proveedor (opcional)'}
+            value={thirdPartyId || null}
+          />
+          <NewSelect autoSelectDefault={false} floatingList preserveMissingValue density='compact' name='expense-doc-kind' onValueChange={value => setDocKind(value as ExpenseDocKind)} options={DOC_KINDS.map(([id, name]) => ({ id, name }))} required title='Documento' value={docKind} />
           {docKind !== 'NO_DOCUMENT' && <>
-            <label className={styles.field}><span>Prefijo</span><input maxLength={10} onChange={event => setDocPrefix(event.target.value)} value={docPrefix} /></label>
-            <label className={styles.field}><span>Número*</span><input maxLength={30} onChange={event => setDocNumber(event.target.value)} required value={docNumber} /></label>
+            <InputHooks density='compact' maxLength={10} name='expense-doc-prefix' onChange={event => setDocPrefix(event.target.value)} title='Prefijo' value={docPrefix} />
+            <InputHooks density='compact' maxLength={30} name='expense-doc-number' onChange={event => setDocNumber(event.target.value)} title='Número*' value={docNumber} />
           </>}
-          <label className={styles.field}><span>Fecha del documento*</span><input max={today()} onChange={event => setIssueDate(event.target.value)} required type='date' value={issueDate} /></label>
-          <label className={styles.field}><span>Referencia / soporte</span><input maxLength={200} onChange={event => setReference(event.target.value)} value={reference} /></label>
+          <div className={styles.dateField}><InputDate
+            date={toDate(issueDate)}
+            floating
+            id={`${formId}-issue`}
+            label='Fecha del documento'
+            maxDate={toDate(today())}
+            onChange={value => setIssueDate(value.toLocaleDateString('sv-SE'))}
+            style={{ width: '100%', height: 44 }}
+            value={toDate(issueDate)}
+          /></div>
+          <InputHooks density='compact' maxLength={200} name='expense-reference' onChange={event => setReference(event.target.value)} title='Referencia / soporte' value={reference} />
         </div>
 
         <Text as='h4' size='md' weight='bold'>Detalle del gasto</Text>
-        <div className={styles.tableScroll}><table className={styles.table}>
-          <thead><tr><th>Categoría*</th><th>Descripción*</th><th>Valor*</th><th>IVA</th><th>Tratamiento del IVA</th><th /></tr></thead>
-          <tbody>
-            {lines.map((line, index) => (
-              <tr key={index}>
-                <td><select aria-label={`Categoría de la línea ${index + 1}`} onChange={event => update(index, { categoryKey: event.target.value })} value={line.categoryKey}>
-                  <option value=''>Selecciona…</option>
-                  {categories.items.map(category => <option key={category.key} title={category.description} value={category.key}>{category.label}</option>)}
-                </select></td>
-                <td><input aria-label={`Descripción de la línea ${index + 1}`} maxLength={200} onChange={event => update(index, { description: event.target.value })} value={line.description} /></td>
-                <td><input aria-label={`Valor de la línea ${index + 1}`} inputMode='decimal' onChange={event => update(index, { amount: event.target.value.replace(',', '.') })} value={line.amount} /></td>
-                <td><input aria-label={`IVA de la línea ${index + 1}`} inputMode='decimal' onChange={event => update(index, { taxAmount: event.target.value.replace(',', '.') })} value={line.taxAmount ?? ''} /></td>
-                <td>
-                  <select aria-label={`Tratamiento del IVA de la línea ${index + 1}`} disabled={!supportsVat || !Number(line.taxAmount)} onChange={event => update(index, { taxTreatment: event.target.value as 'DEDUCTIBLE' | 'NON_RECOVERABLE' })} value={supportsVat ? line.taxTreatment ?? 'NON_RECOVERABLE' : 'NON_RECOVERABLE'}>
-                    <option value='NON_RECOVERABLE'>No descontable (suma al gasto)</option>
-                    <option value='DEDUCTIBLE'>Descontable</option>
-                  </select>
-                </td>
-                <td>{lines.length > 1 && <Button type='button' onClick={() => setLines(current => current.filter((_, at) => at !== index))}>Quitar</Button>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
+        <ol className={styles.expenseLines}>
+          {lines.map((line, index) => (
+            <li aria-label={`Línea ${index + 1}`} className={styles.expenseLine} key={line.id}>
+              <NewSelect
+                ariaLabel={`Categoría de la línea ${index + 1}`}
+                autoSelectDefault={false}
+                floatingList
+                preserveMissingValue
+                density='compact'
+                name={`expense-line-${index}-category`}
+                onValueChange={value => update(index, { categoryKey: String(value ?? '') })}
+                options={categories.items.map(category => ({ id: category.key, name: category.label }))}
+                required
+                title='Categoría'
+                value={line.categoryKey || null}
+              />
+              <InputHooks aria-label={`Descripción de la línea ${index + 1}`} density='compact' maxLength={200} name={`expense-line-${index}-description`} onChange={event => update(index, { description: event.target.value })} title='Descripción*' value={line.description} />
+              <AmountInput
+                allowDecimals
+                allowNegativeValue={false}
+                aria-label={`Valor de la línea ${index + 1}`}
+                decimalsLimit={2}
+                density='compact'
+                label='Valor*'
+                name={`expense-line-${index}-amount`}
+                onValueChange={(value: string | number | undefined) => update(index, { amount: amountText(value) })}
+                prefix={getCurrencySymbol()}
+                value={line.amount}
+              />
+              <AmountInput
+                allowDecimals
+                allowNegativeValue={false}
+                aria-label={`IVA de la línea ${index + 1}`}
+                decimalsLimit={2}
+                density='compact'
+                label='IVA'
+                name={`expense-line-${index}-tax`}
+                onValueChange={(value: string | number | undefined) => update(index, { taxAmount: amountText(value) })}
+                prefix={getCurrencySymbol()}
+                value={line.taxAmount ?? ''}
+              />
+              <NewSelect
+                ariaLabel={`Tratamiento del IVA de la línea ${index + 1}`}
+                autoSelectDefault={false}
+                floatingList
+                preserveMissingValue
+                density='compact'
+                disabled={!supportsVat || !Number(line.taxAmount)}
+                name={`expense-line-${index}-treatment`}
+                onValueChange={value => update(index, { taxTreatment: value as 'DEDUCTIBLE' | 'NON_RECOVERABLE' })}
+                options={VAT_TREATMENTS}
+                title='Tratamiento del IVA'
+                value={supportsVat ? line.taxTreatment ?? 'NON_RECOVERABLE' : 'NON_RECOVERABLE'}
+              />
+              {lines.length > 1 && <Button aria-label={`Quitar la línea ${index + 1}`} type='button' onClick={() => setLines(current => current.filter((_, at) => at !== index))}>Quitar</Button>}
+            </li>
+          ))}
+        </ol>
         <div className={styles.actionsRow}><Button type='button' onClick={() => setLines(current => [...current, emptyLine()])}>Agregar línea</Button></div>
         <Text color='gray-dark' size='sm'>
           El IVA solo es descontable con factura, documento soporte o documento equivalente; confírmalo con tu contador. En efectivo, el dinero sale de la caja seleccionada (debe ser tuya y estar abierta). Un gasto a crédito queda en cuentas por pagar.

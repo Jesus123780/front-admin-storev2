@@ -22,6 +22,9 @@ interface MunicipalityFieldProps {
   title?: string
   /** Caja del selector; por defecto, la de los formularios de proveedor. */
   style?: CSSProperties
+  density?: 'default' | 'compact'
+  disabled?: boolean
+  placeholder?: string
 }
 
 /** NewSelect exige registros indexables; el catálogo llega como objetos planos. */
@@ -33,7 +36,7 @@ const label = (option: MunicipalityOption): string => `${option.name}, ${option.
  * Municipio por nombre: el comerciante escribe «Pereira» y elige; internamente se guarda el código DIVIPOLA
  * («66001»), que es lo que valida el backend. Al editar, el código guardado se resuelve a su nombre.
  */
-export const MunicipalityField = ({ id, value, error, describedBy, onChange, onBlur, onResolved, title = 'Municipio', style = FIELD_SELECT_STYLE }: MunicipalityFieldProps) => {
+export const MunicipalityField = ({ id, value, error, describedBy, onChange, onBlur, onResolved, title = 'Municipio', style = FIELD_SELECT_STYLE, density, disabled = false, placeholder = 'Escribe el municipio, p. ej. Pereira' }: MunicipalityFieldProps) => {
   const [search, setSearch] = useState('')
   const { municipalities, loading, error: searchFailed } = useMunicipalitySearch(search)
   const { municipality: selected } = useMunicipality(value)
@@ -58,6 +61,8 @@ export const MunicipalityField = ({ id, value, error, describedBy, onChange, onB
         autoSelectDefault={false}
         clearable
         debounceMs={200}
+        density={density}
+        disabled={disabled}
         emptyMessage={empty}
         error={Boolean(error)}
         errorMessage={error}
@@ -70,7 +75,7 @@ export const MunicipalityField = ({ id, value, error, describedBy, onChange, onB
         onSearch={setSearch}
         onValueChange={(_, option) => onChange(option?.code ?? '')}
         options={options}
-        placeholder='Escribe el municipio, p. ej. Pereira'
+        placeholder={placeholder}
         preserveMissingValue
         renderOption={option => (
           <span className={styles.municipalityOption}>

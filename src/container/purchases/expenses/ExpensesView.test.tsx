@@ -7,7 +7,9 @@ import { ExpensesView } from './index'
 
 const mockVoid = jest.fn()
 const mockNotify = jest.fn()
+const mockUseExpenses = jest.fn()
 const openSession = { id: 'c1', registerId: 'r1', status: 'OPEN', openedBy: 'me', businessDate: '2026-12-22' }
+let mockSummary: Record<string, unknown> | null = null
 let mockSessions = [openSession]
 let mockCanVoid = true
 const base = {
@@ -23,8 +25,8 @@ jest.mock('../../../../node_modules/npm-pkg-hook/src/hooks/useCashManagement', (
 }))
 jest.mock('npm-pkg-hook', () => ({
   ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useCashReturn'),
-  useExpenses: () => ({ items: [mockExpense], total: 1, loading: false, errorMessage: null, refetch: jest.fn() }),
-  useExpenseSummary: () => ({ summary: null, loading: false, errorMessage: null }),
+  useExpenses: (...args: unknown[]) => { mockUseExpenses(...args); return ({ items: [mockExpense], total: 1, loading: false, errorMessage: null, refetch: jest.fn() }) },
+  useExpenseSummary: () => ({ summary: mockSummary, loading: false, errorMessage: null }),
   useExpenseMutations: () => ({ voidExpense: mockVoid, saving: false })
 }))
 jest.mock('pkg-components', () => {
@@ -33,8 +35,9 @@ jest.mock('pkg-components', () => {
     AwesomeModal: ({ show, children }: { show: boolean, children: unknown }) => (show ? h('div', { role: 'dialog' }, children) : null),
     Button: ({ children, onClick, disabled, 'aria-label': label }: { children: unknown, onClick: () => void, disabled: boolean, 'aria-label'?: string }) => h('button', { 'aria-label': label, disabled, onClick, type: 'button' }, children),
     InputHooks: ({ title, value, onChange }: { title: string, value: string, onChange: () => void }) => h('input', { 'aria-label': title, value, onChange }),
-    NewSelect: ({ title, value, options, onValueChange }: { title: string, value: string, options: Array<{ value: string, label: string }>, onValueChange: (value: string) => void }) =>
-      h('select', { 'aria-label': title, value, onChange: (event: { target: { value: string } }) => onValueChange(event.target.value) }, h('option', { value: '' }), options.map(option => h('option', { key: option.value, value: option.value }, option.label))),
+    NewSelect: ({ title, ariaLabel, value, options, onValueChange, getOptionValue = option => option.id, getOptionLabel = option => option.name }: { title?: string, ariaLabel?: string, value: string, options: Array<Record<string, string>>, onValueChange: (value: string) => void, getOptionValue?: (option: Record<string, string>) => string, getOptionLabel?: (option: Record<string, string>) => string }) =>
+      h('select', { 'aria-label': ariaLabel ?? title, value, onChange: (event: { target: { value: string } }) => onValueChange(event.target.value) }, h('option', { value: '' }), options.map(option => h('option', { key: getOptionValue(option), value: getOptionValue(option) }, getOptionLabel(option)))),
+    ReportDateRangePicker: () => null,
     StatusTag: () => null,
     Text: ({ children }: { children: unknown }) => h('span', null, children)
   }
@@ -120,5 +123,17 @@ describe('Gastos: anular un pago o el gasto', () => {
     write()
     await confirm()
     expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ description: 'El gasto vuelve a deber ese valor.' }))
+  })
+
+  it('filtrar por categoría pide solo esa categoría y se puede quitar', () => {
+    mockSummary = { total: '100.00', byCategory: [{ categoryKey: 'RENT', categoryLabel: 'Arriendo', documents: 1, total: '100.00' }] }
+    render(<ExpensesView />)
+    const last = () => (mockUseExpenses.mock.calls.at(-1) as Array<{ categoryKey: string | null }>)[0].categoryKey
+    expect(last()).toBeNull()
+    fireEvent.change(screen.getByLabelText('Categoría'), { target: { value: 'RENT' } })
+    expect(last()).toBe('RENT')
+    fireEvent.change(screen.getByLabelText('Categoría'), { target: { value: '' } })
+    expect(last()).toBeNull()
+    mockSummary = null
   })
 })

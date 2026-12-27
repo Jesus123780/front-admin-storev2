@@ -111,7 +111,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--color-primary-red2, #c00000);
+  color: var(--color-text-link, var(--color-primary-red2, #c00000));
   font: inherit;
   font-weight: 600;
   text-align: start;

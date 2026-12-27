@@ -1,9 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
+import { unitsIn } from '@/components/UnitIdentity/__mocks__'
+
 import { ProductListKpis, type UnprofitableKpi } from './ProductListKpis'
 import { UnprofitableProductsDialog } from './UnprofitableProductsDialog'
 
+jest.mock('@/components/UnitIdentity')
 jest.mock('pkg-components', () => ({
   CounterAnimation: () => null,
   FinancialMetricGroup: ({ children }: { children: ReactNode }) => <section>{children}</section>,
@@ -79,6 +82,7 @@ describe('lista de productos no rentables', () => {
       />
     )
     expect(screen.getAllByRole('row')).toHaveLength(2)
+    expect(unitsIn()).toEqual({ loaded: ['PRODUCT:p1', 'PRODUCT:p2'], shown: ['PRODUCT:p1', 'PRODUCT:p2'] })
     expect(screen.getByText('No rentable')).toBeInTheDocument()
     expect(screen.getByText('$-25.5')).toBeInTheDocument()
     expect(screen.getByText('Y 1 más. Revísalos en la tabla de rentabilidad del inventario.')).toBeInTheDocument()

@@ -1,6 +1,6 @@
 .wrapper {
   font-variant-numeric: tabular-nums;
-  margin: var(--spacing-4xl, 3rem) 0 0;
+  margin: clamp(var(--spacing-xl, 1rem), 3vw, var(--spacing-4xl, 3rem)) 0 0;
   min-width: 0;
   width: 100%;
 }

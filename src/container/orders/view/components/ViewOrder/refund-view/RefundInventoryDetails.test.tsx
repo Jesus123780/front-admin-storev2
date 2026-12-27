@@ -3,12 +3,15 @@ import {
 } from '@testing-library/react'
 import React from 'react'
 
+import { unitsIn } from '@/components/UnitIdentity/__mocks__'
+
 import {
  evidenceStatus, lineStatus, stockText 
 } from './inventory/inventoryStatus'
 import { RefundInventoryDetails, type RefundOrderSummaryView } from './OrderRefundView'
 
 // Table simplificada: pinta encabezado y cuerpo con renderBody, como la real, sin medir el layout.
+jest.mock('@/components/UnitIdentity')
 jest.mock('pkg-components', () => ({
   Icon: () => null,
   Skeleton: () => <span data-testid="skeleton" />,
@@ -93,6 +96,12 @@ describe('Devoluciones e inventario', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ocultar auditoría de Bandeja' }))
     flush()
     expect(screen.queryByRole('table', { name: /Auditoría de inventario/ })).toBeNull()
+  })
+
+  it('la miniatura sale del producto del catálogo, no de la línea del pedido', () => {
+    render(<RefundInventoryDetails summary={summary({ lines: [line({ catalogProductId: 'cat-1' }) as never] })} />)
+    fireEvent.click(trigger())
+    expect(unitsIn()).toEqual({ loaded: ['PRODUCT:cat-1'], shown: ['PRODUCT:cat-1'] })
   })
 
   it('discrepancias: abierta desde el inicio, alerta visible y la fila afectada primero', () => {

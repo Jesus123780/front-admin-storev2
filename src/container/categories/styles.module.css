@@ -154,7 +154,7 @@
 .primaryButton,
 .dangerButton {
   background-color: var(--color-primary-red2);
-  color: var(--color-text-white);
+  color: #fff;
 
   border-color: var(--color-primary-red2);
 }
@@ -652,7 +652,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex: 1;
+  /* Sin encoger: al centrar en poca altura, el encabezado de la tabla tapaba la ilustración. */
+  flex: 1 0 auto;
 
   min-height: 300px;
 

@@ -112,6 +112,7 @@ const refetchProfitability = jest.fn()
 
 // The pure adapters run for real (the global mock of npm-pkg-hook only keeps date helpers);
 // the hooks that talk to the server are replaced.
+jest.mock('@/components/UnitIdentity')
 jest.mock('npm-pkg-hook', () => ({
   ...jest.requireActual('npm-pkg-hook'),
   ...jest.requireActual('../../../../../../node_modules/npm-pkg-hook/src/hooks/useSalesTrend/financialMetrics'),

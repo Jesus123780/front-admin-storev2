@@ -4,13 +4,16 @@ import {
  type Expense, type ExpensePayment, useCashReturn,useExpenseMutations, useExpenses, useExpenseSummary 
 } from 'npm-pkg-hook'
 import {
-  AwesomeModal, Button, InputHooks, StatusTag, Text
+  AwesomeModal, Button, InputHooks, NewSelect, ReportDateRangePicker, type ReportDateRangeValue, StatusTag, Text
 } from 'pkg-components'
-import { useContext, useState } from 'react'
+import {
+ useContext, useMemo, useState 
+} from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import { CASH_ALREADY_RETURNED, CashReturnField } from '../components/CashReturnField'
+import { calendarDay, toCalendarDay } from '../receipts/receipt-format'
 import styles from '../styles.module.css'
 import { ExpenseDialog } from './ExpenseDialog'
 import { PayExpenseDialog } from './PayExpenseDialog'
@@ -29,6 +32,11 @@ export const ExpensesView = () => {
   const [categoryKey, setCategoryKey] = useState('')
   const expenses = useExpenses({ from, to, categoryKey: categoryKey || null })
   const summary = useExpenseSummary(from, to)
+  const range = useMemo<ReportDateRangeValue | null>(() => {
+    const startDate = calendarDay(from)
+    const endDate = calendarDay(to)
+    return startDate && endDate ? { startDate, endDate, preset: 'custom' } : null
+  }, [from, to])
   const { voidExpense, saving } = useExpenseMutations()
   const [creating, setCreating] = useState(false)
   const [detail, setDetail] = useState<Expense | null>(null)
@@ -71,15 +79,28 @@ export const ExpensesView = () => {
       </header>
 
       <div className={styles.toolbar}>
-        <label className={styles.field}><span>Desde</span><input max={to} onChange={event => setFrom(event.target.value)} type='date' value={from} /></label>
-        <label className={styles.field}><span>Hasta</span><input min={from} onChange={event => setTo(event.target.value)} type='date' value={to} /></label>
-        <label className={styles.field}>
-          <span>Categoría</span>
-          <select onChange={event => setCategoryKey(event.target.value)} value={categoryKey}>
-            <option value=''>Todas</option>
-            {(summary.summary?.byCategory ?? []).map(row => <option key={row.categoryKey} value={row.categoryKey}>{row.categoryLabel}</option>)}
-          </select>
-        </label>
+        <div className={styles.periodField}>
+          <ReportDateRangePicker
+            density='compact'
+            label=''
+            onChange={(next: ReportDateRangeValue) => { setFrom(toCalendarDay(next.startDate)); setTo(toCalendarDay(next.endDate)) }}
+            value={range}
+          />
+        </div>
+        <div className={styles.categoryField}>
+          <NewSelect
+            ariaLabel='Categoría'
+            autoSelectDefault={false}
+            clearable
+            density='compact'
+            name='expenses-category'
+            onValueChange={value => setCategoryKey(String(value ?? ''))}
+            options={(summary.summary?.byCategory ?? []).map(item => ({ id: item.categoryKey, name: item.categoryLabel }))}
+            placeholder='Todas las categorías'
+            preserveMissingValue
+            value={categoryKey || null}
+          />
+        </div>
       </div>
 
       {error && <p className={styles.error} role='alert'>{error}</p>}

@@ -30,6 +30,7 @@ import { clearSetupRedirectFlags } from '@/container/setup/steps'
 import { decodeToken } from '@/utils'
 
 import { getDeviceId } from '../../../apollo/getDeviceId'
+import styles from '../invitation/styles.module.css'
 import { Context } from './../../context/Context'
 import { EMAIL_SESSION } from './queries'
 
@@ -151,15 +152,16 @@ export const Email = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return (
-    <div>
+    <main className={styles.page}>
       {loading && <Loading />}
+      <section className={styles.card}>
       <Column as='form'
         onSubmit={(e: React.FormEvent) => {
           return handleForm(e, step)
         }
         }
       >
-        <Button type='button'
+        <Button aria-label='Volver' type='button' width='fit-content'
           onClick={() => {
             if (firstStep) {
               handleQuery('otp', '')
@@ -173,15 +175,13 @@ export const Email = () => {
         >
           <IconArrowLeft color={`${PLColor}`} size='25px' />
         </Button>
-        <Text size='20px'>
+        <Text as='h1' size='2xl'>
           {firstStep ?
             'Ingrese el código de 6 dígitos que enviamos' :
             'Informa tu correo para continuar'
           }
         </Text>
-        <Text color='red' size='12px'>
-          {message !== 'Session created.' && message}
-        </Text>
+        {message && <p className={styles.error} role='alert'>{message}</p>}
         {firstStep ?
           <>
             <Text color={BColor} size='19px'>{dataForm?.email}</Text>
@@ -229,6 +229,7 @@ export const Email = () => {
           {firstStep ? 'Ingresar' : 'Enviar'}
         </RippleButton>
       </Column>
-    </div>
+      </section>
+    </main>
   )
 }

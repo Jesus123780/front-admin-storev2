@@ -10,6 +10,8 @@ import {
   type ComponentProps, type CSSProperties, type FormEvent, useCallback, useContext, useEffect, useRef, useState
 } from 'react'
 
+import { UnitCardsProvider, UnitIdentity } from '@/components/UnitIdentity'
+
 import { useAccess } from '../../context/AccessContext'
 import { Context } from '../../context/Context'
 import { Product } from '../product'
@@ -57,7 +59,7 @@ const writePendingLinks = (scope: string | null, supplierId: string, links: Pend
 }
 
 const CATALOG_COLUMNS: ComponentProps<typeof Table>['titles'] = [
-  { id: 'product', name: 'Producto', width: '1.6fr', minWidth: 180, sortable: false, draggable: false, resizable: false },
+  { id: 'product', name: 'Producto', width: '1.8fr', minWidth: 230, sortable: false, draggable: false, resizable: false },
   { id: 'reference', name: 'Referencia', width: '1fr', minWidth: 120, sortable: false, draggable: false, resizable: false },
   { id: 'presentation', name: 'Presentación', width: '1.15fr', minWidth: 144, sortable: false, draggable: false, resizable: false },
   { id: 'last-cost', name: 'Último costo', width: '1fr', minWidth: 120, sortable: false, draggable: false, resizable: false },
@@ -191,7 +193,7 @@ export const SupplierProductsDialog = ({ supplier, onClose, onStartPurchase, onS
     const row = firstIndex + index
     const selected = purchaseUnitIds.includes(item.unitId)
     return <Section className={`${catalog.row} ${selected ? catalog.rowSelected : ''}`} columnWidth={titles} key={item.id}>
-      <TableCell row={row} col={0}><div className={supplierStyles.cellContent}>
+      <TableCell row={row} col={0}><UnitIdentity name={item.unitName ?? item.unitId} showSku unitId={item.unitId} unitType={item.unitType}><div className={supplierStyles.cellContent}>
         {canStartPurchase && item.unitType === 'PRODUCT'
           ? <Checkbox checked={selected} id={`buy-${item.id}`} label={item.unitName ?? item.unitId} name={`buy-${item.id}`} onChange={event => {
             if (event.target.checked) {addPurchaseUnit(item.unitId, item.unitName ?? item.unitId)}
@@ -199,7 +201,7 @@ export const SupplierProductsDialog = ({ supplier, onClose, onStartPurchase, onS
           }} />
           : <span className={catalog.productName}>{item.unitName ?? item.unitId}{item.unitType === 'EXTRA' && <span className={catalog.muted}> · complemento</span>}</span>}
         {item.preferred && <StatusTag hideIcon label='Preferido' size='sm' tone='success' />}
-      </div></TableCell>
+      </div></UnitIdentity></TableCell>
       <TableCell row={row} col={1}>{item.supplierSku ? <Text>{item.supplierSku}</Text> : <Text color='gray-dark' size='sm'>Sin referencia</Text>}</TableCell>
       <TableCell row={row} col={2}><Text size='sm'>{presentationLabel(item.purchaseUnit, item.conversionFactor)}</Text></TableCell>
       <TableCell row={row} col={3}>{item.lastCost === null || item.lastCost === undefined ? <Text color='gray-dark' size='sm'>Sin compras registradas</Text> : <NumberFormat value={item.lastCost} />}</TableCell>
@@ -550,7 +552,7 @@ export const SupplierProductsDialog = ({ supplier, onClose, onStartPurchase, onS
       {list.loading && visibleItems.length === 0 && !list.errorMessage && <div aria-label='Cargando productos del proveedor' role='status'>
         <Skeleton height={40} margin='8px 0' numberObject={3} width='100%' />
       </div>}
-      {visibleItems.length > 0 && <Table
+      {visibleItems.length > 0 && <UnitCardsProvider units={visibleItems}><Table
         className={catalog.table}
         data={visibleItems}
         enableColumnDrag={false}
@@ -560,7 +562,7 @@ export const SupplierProductsDialog = ({ supplier, onClose, onStartPurchase, onS
         pagination={{ mode: 'server', currentPage: page + 1, totalPages, pageSize: PAGE_SIZE }}
         renderBody={renderRows}
         titles={columns}
-      />}
+      /></UnitCardsProvider>}
       {!list.loading && !list.errorMessage && visibleItems.length === 0 && <div className={catalog.empty} role='status'>
         <strong>{query ? 'Ningún producto coincide con la búsqueda.' : 'Este proveedor todavía no tiene productos.'}</strong>
         {query && <button className={catalog.textButton} type='button' onClick={clearFilter}>Ver todos los productos</button>}

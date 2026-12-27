@@ -229,12 +229,31 @@
   .notice {
     grid-column: 1 / -1;
   }
+
+  .spark {
+    height: 16px;
+  }
 }
 
 /* Celda angosta de tres filas: el detalle no cabe entero. */
 @container (height < 200px) and (width < 320px) {
   .detail {
     display: none;
+  }
+}
+
+/* Curva de ventas y aviso de costo apilados en tres filas: sin esto sale una barra de desplazamiento. */
+@container (150px <= height < 200px) and (width < 320px) {
+  .spark {
+    height: 20px;
+  }
+
+  .split {
+    row-gap: 4px;
+  }
+
+  .figure + .figure {
+    padding-block-start: 4px;
   }
 }
 

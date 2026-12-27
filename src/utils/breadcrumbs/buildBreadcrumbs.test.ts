@@ -23,5 +23,8 @@ describe('buildBreadcrumbs', () => {
     expect(buildBreadcrumbs('/finance/accounting', '', [])?.items.map(item => item.label)).toEqual(['Caja y contabilidad', 'Contabilidad'])
     expect(buildBreadcrumbs('/purchases/invoices', '', [])?.items.map(item => item.label)).toEqual(['Compras', 'Facturas de compra'])
     expect(buildBreadcrumbs('/purchases/expenses', '', [])?.items.map(item => item.label)).toEqual(['Compras', 'Gastos'])
+    expect(buildBreadcrumbs('/purchases/orders', '', [])?.items.map(item => item.label)).toEqual(['Compras', 'Órdenes de compra'])
+    expect(buildBreadcrumbs('/orders', '', [])?.items.map(item => item.label)).toEqual(['Pedidos'])
+    expect(buildBreadcrumbs('/clients/active', '', [])?.items.map(item => item.label)).toEqual(['Clientes', 'Activos'])
   })
 })

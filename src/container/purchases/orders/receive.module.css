@@ -61,7 +61,7 @@
   overflow: visible !important;
 }
 
-/* Con lote y vencimiento la tabla mide ~890 px y no cabe en el diálogo (máx. 980 px, 95vw): se conserva el
+/* Con lote y vencimiento la tabla mide ~928 px y no cabe en el diálogo (máx. 980 px, 95vw): se conserva el
    desplazamiento horizontal del contenedor de Table. Los errores van en el flujo de la celda, así que no se recortan. */
 .tableWide > div:first-child {
   overflow-x: auto !important;
@@ -126,7 +126,7 @@
 }
 
 .summary {
-  background: #f8f9fb;
+  background: var(--color-neutral-surface, #f8f9fb);
   border-radius: 12px;
   display: flex;
   flex-direction: column;

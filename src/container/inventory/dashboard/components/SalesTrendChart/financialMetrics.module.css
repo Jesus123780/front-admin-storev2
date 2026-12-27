@@ -42,7 +42,7 @@
 }
 
 .empty {
-  color: #666;
+  color: var(--color-text-gray-light, #666);
 }
 
 .notes {
@@ -50,7 +50,7 @@
   flex-direction: column;
   gap: 4px;
   padding-left: 18px;
-  color: #666;
+  color: var(--color-text-gray-light, #666);
 }
 
 .srOnly {

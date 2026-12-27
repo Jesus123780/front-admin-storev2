@@ -31,7 +31,7 @@
 .panelHeading { flex-wrap: nowrap; position: relative; }
 .panelTitle { font-size: 1.125rem; line-height: 1.3; }
 /* Fijo al final del asistente: «Continuar» siempre a la vista. */
-.footer { position: sticky; bottom: 0; z-index: 20; padding: var(--spacing-md, 12px) 0 4px; background: var(--color-base-white, #fff); border-top: 1px solid var(--pi-border); }
+.footer { position: sticky; bottom: 0; margin-top: var(--pi-footer-margin, 0); z-index: 20; padding: var(--spacing-md, 12px) 0 var(--pi-footer-end, 4px); background: var(--color-base-white, #fff); border-top: 1px solid var(--pi-border); }
 /* Atrás a la izquierda y la acción principal a la derecha, en una sola fila. */
 .footer > .inline { flex-wrap: nowrap; margin-inline-start: auto; width: auto; }
 .footer > .inline:first-child:not(:last-child) { margin-inline-start: 0; }
@@ -80,9 +80,9 @@
   border-radius: var(--pi-radius);
 }
 
-.notice { background: var(--color-feedback-warning-light, #fff7e6); border-color: transparent; }
+.notice { background: var(--pi-notice, var(--color-feedback-warning-light, #fff7e6)); border-color: var(--pi-notice-border, transparent); }
 .alert { color: var(--color-feedback-error-dark, #b42318); border-color: currentcolor; }
-.blocker { display: flex; flex-direction: column; gap: var(--spacing-sm, 8px); background: var(--color-feedback-warning-light, #fff7e6); border-color: transparent; }
+.blocker { display: flex; flex-direction: column; gap: var(--spacing-sm, 8px); background: var(--pi-notice, var(--color-feedback-warning-light, #fff7e6)); border-color: var(--pi-notice-border, transparent); }
 .list { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 2px; }
 
 .progress { display: flex; flex-direction: column; gap: var(--spacing-sm, 8px); }
@@ -103,8 +103,9 @@
 
 /* Tablas */
 .tableWrap {
-  max-height: min(62vh, 680px);
-  overflow: auto;
+  /* Quien ya tiene su propio desplazamiento (modal de proveedores) ajusta estas variables. */
+  max-height: var(--pi-table-max-height, min(62vh, 680px));
+  overflow: var(--pi-table-overflow, auto);
   border: 1px solid var(--pi-border);
   border-radius: var(--pi-radius);
 }
@@ -128,6 +129,9 @@
   border-bottom: 1px solid var(--pi-border);
 }
 
+/* El nombre de cada fila acompaña a su fila: solo el encabezado queda fijo. */
+.table tbody th { position: static; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
+
 .table td {
   padding: 8px 12px;
   vertical-align: top;
@@ -138,7 +142,7 @@
   --new-select-list-position: static;
   isolation: isolate;
 }
-.table tbody tr:last-child td { border-bottom: 0; }
+.table tbody tr:last-child > * { border-bottom: 0; }
 .table tbody tr:focus-within { background: var(--color-neutral-gray-white, #fafafa); }
 .rowSkipped { opacity: .6; }
 .numeric, .table .numeric { text-align: end; font-variant-numeric: tabular-nums; }

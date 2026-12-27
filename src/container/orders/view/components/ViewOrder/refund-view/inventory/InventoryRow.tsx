@@ -5,6 +5,8 @@ import {
 } from 'pkg-components'
 import React from 'react'
 
+import { UnitIdentity } from '@/components/UnitIdentity'
+
 import type { RefundLineView } from '../OrderRefundView'
 import { InventoryAuditDetail } from './InventoryAuditDetail'
 import { lineStatus, STATUS_VIEW } from './inventoryStatus'
@@ -64,17 +66,23 @@ export const InventoryRow = React.memo(function InventoryRow({
 
   const name = <span ref={nameRef} className={styles.productName}>{line.productName}</span>
 
+  // La miniatura solo cabe cuando la tabla muestra todas sus columnas.
+  const full = keys.includes('sold')
+  const identity = (
+    <span className={styles.productCell}>
+      {truncated ? <Tooltip portal position="top" text={line.productName}>{name}</Tooltip> : name}
+      {!keys.includes('returned') && (
+        <span className={styles.productMeta}>{line.returnedQuantity} de {line.soldQuantity} devueltas</span>
+      )}
+    </span>
+  )
+
   const cell = (key: ColumnKey, col: number) => {
     switch (key) {
       case 'product':
         return (
           <TableCell key={key} col={col} row={rowIndex}>
-            <span className={styles.productCell}>
-              {truncated ? <Tooltip portal position="top" text={line.productName}>{name}</Tooltip> : name}
-              {!keys.includes('returned') && (
-                <span className={styles.productMeta}>{line.returnedQuantity} de {line.soldQuantity} devueltas</span>
-              )}
-            </span>
+            {full ? <UnitIdentity name={line.productName} unitId={line.catalogProductId}>{identity}</UnitIdentity> : identity}
           </TableCell>
         )
       case 'sold':

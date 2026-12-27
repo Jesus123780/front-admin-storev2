@@ -56,3 +56,14 @@
   scroll-behavior: auto !important;
   transition-duration: 0.01ms !important;
 }
+
+/* Same rule when the operating system asks for it for transitions and scrolling. Animations are left
+   to each module: a global override froze the loading indicators, hiding that work is in progress. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

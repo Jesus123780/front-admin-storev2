@@ -4,6 +4,8 @@ import {
 import type { ComponentProps, ReactNode } from 'react'
 import React, { useContext } from 'react'
 
+import { unitsIn } from '@/components/UnitIdentity/__mocks__'
+
 import { Context } from '../../../context/Context'
 import { SupplierInvoicesView } from './index'
 import { InvoiceForm } from './InvoiceForm'
@@ -48,6 +50,7 @@ beforeEach(() => {
 })
 
 // Identidades nuevas en cada render: es lo que no debe reiniciar el formulario.
+jest.mock('@/components/UnitIdentity')
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: replaceRoute }), useSearchParams: () => new URLSearchParams(query) }))
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: (name: string) => !deniedOperations.includes(name), ready: true, storeId: 'store-1' }) }))
 jest.mock('../PurchaseTrend', () => ({ PurchaseTrend: () => null }))
@@ -268,6 +271,20 @@ describe('Asistente de registro: compra directa iniciada desde el catálogo', ()
     expect(openValuation).toHaveBeenCalledWith(expect.any(String), [{ unitType: 'PRODUCT', unitId: 'product-1', unitCost: '1500.50' }])
     expect(refetchValuations).toHaveBeenCalled()
     expect(registerDirect).not.toHaveBeenCalled()
+  })
+
+  it('mercancía y revisión piden la portada de la unidad de cada línea', async () => {
+    render(<InvoiceForm onClose={jest.fn()} prefill={{ unit: { unitType: 'EXTRA', unitId: 'extra-9', name: 'Queso' } }} show />)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Proveedor' }), { target: { value: 'supplier-1' } })
+    next(); fillDocument(); next()
+    expect(currentStep()).toBe('Mercancía')
+    expect(unitsIn()).toEqual({ loaded: ['EXTRA:extra-9'], shown: ['EXTRA:extra-9'] })
+    // Fila donde se digita: sin galería.
+    expect(document.querySelector('[data-unit]')).toHaveAttribute('data-cover-only', 'true')
+    fillLine('Queso'); next(); await flushPreview()
+    expect(currentStep()).toBe('Revisión')
+    expect(screen.getByRole('columnheader', { name: 'Tratamiento' })).toBeInTheDocument()
+    expect(unitsIn()).toEqual({ loaded: ['EXTRA:extra-9'], shown: ['EXTRA:extra-9'] })
   })
 
   it('sin permiso para registrar costos dice a quién pedirlo', () => {

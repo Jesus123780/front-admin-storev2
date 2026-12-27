@@ -30,6 +30,7 @@ import { CommitmentsLocatorButton } from '@/components/CommitmentsLocatorButton'
 import { measureUnitOption, NO_MEASURE_UNIT_LABEL } from '../measure-unit/measureUnit'
 import { StockEntry } from '../stock-entry/StockEntry'
 import styles from './actions.module.css'
+import { FALLBACK_IMAGE, resolveImage } from './productImage'
 import {
   orderedOf, reservedOf, sellableOf, setAsideOf, shortageOf
 } from './stock'
@@ -64,8 +65,6 @@ export interface InventoryProductDetail {
   getOneTags?: { nameTag?: string | null } | null
   getAllAvailableProduct?: Array<{ dayAvailable?: number | null, startDate?: string | null, endDate?: string | null }> | null
 }
-
-export const FALLBACK_IMAGE = '/images/placeholder-image.webp'
 
 /** Información adicional del producto, cargada al abrir el detalle. */
 const PRODUCT_DETAIL = gql`
@@ -193,12 +192,6 @@ export const discountPercent = (price: unknown, before: unknown): number | null 
   const previous = Number(before)
   if (!Number.isFinite(current) || !Number.isFinite(previous) || previous <= 0 || previous <= current) {return null}
   return Math.round((1 - current / previous) * 100)
-}
-
-export const resolveImage = (image?: string | null): string => {
-  if (!image) {return FALLBACK_IMAGE}
-  if (image.startsWith('/images/') || image.startsWith('http')) {return image}
-  return `/api/images/${encodeURIComponent(image)}`
 }
 
 const toNumber = (value: unknown): number | null => {

@@ -36,7 +36,8 @@ interface ClientsToolbarProps {
   /** Muestra el indicador de carga dentro del buscador. */
   searching?: boolean
   updatedAt: Date | null
-  resultCount: number
+  /** `null` mientras no se conoce el total. */
+  resultCount: number | null
 }
 
 type SelectEvent = { target?: { value?: unknown } }
@@ -151,11 +152,13 @@ export const ClientsToolbar = ({
         </div>
 
         <div aria-live='polite' className={styles.resultMeta}>
-          <StatusTag
-            label={`${resultCount} resultado${resultCount === 1 ? '' : 's'}`}
-            size='sm'
-            tone='progress'
-          />
+          {resultCount !== null && (
+            <StatusTag
+              label={`${resultCount} resultado${resultCount === 1 ? '' : 's'}`}
+              size='sm'
+              tone='progress'
+            />
+          )}
           {updatedAt && (
             <StatusTag
               hideIcon

@@ -369,4 +369,20 @@ describe('copiar datos', () => {
     }
     expect(screen.queryByRole('button', { name: 'Copiar dirección o nota' })).not.toBeInTheDocument()
   })
+
+  it.each([
+    ['cargando', { loading: true, error: null }],
+    ['con error', { loading: false, error: new Error('sin red') }]
+  ])('%s sin datos no afirma que hay cero clientes', (_name, state) => {
+    Object.assign(mockList, state, { clients: [], counts: null, pagination: null })
+    renderView('active')
+    expect(screen.queryByText('0 activos')).not.toBeInTheDocument()
+    expect(screen.queryByText('0 resultados')).not.toBeInTheDocument()
+  })
+
+  it('con cero clientes confirmados sí lo dice', () => {
+    Object.assign(mockList, { clients: [], pagination: { currentPage: 1, totalPages: 1, totalRecords: 0 } })
+    renderView('active')
+    expect(screen.getByText('0 activos')).toBeInTheDocument()
+  })
 })

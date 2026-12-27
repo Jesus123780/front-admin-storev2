@@ -1,8 +1,6 @@
 'use client'
 
-import Image from 'next/image'
 import { type ModalOrigin, StatusTag, StockLevel, Text } from 'pkg-components'
-import { HoverGallery, useHoverGallery } from 'pkg-components/stories/molecules/HoverGallery'
 import { perUnitSuffix } from 'pkg-components/utils/measureUnit'
 import { type ReactNode } from 'react'
 
@@ -14,9 +12,10 @@ import {
 } from './inventory'
 import styles from './inventoryTable.module.css'
 import {
-  DAY_NAMES, discountPercent, FALLBACK_IMAGE, formatCount, formatMoney, formatPercent, formatSold, resolveImage
+  DAY_NAMES, discountPercent, formatCount, formatMoney, formatPercent, formatSold
 } from './ProductActions'
 import { ProductCode } from './ProductCode'
+import { ProductFrame } from './ProductFrame'
 import { orderedOf, reservedOf, sellableOf, setAsideOf, shortageOf } from './stock'
 
 const NOT_APPLICABLE = <span className={styles.muted}>—</span>
@@ -29,44 +28,24 @@ interface ProductCellProps {
   subtitle?: ReactNode
   /** Dueño de las imágenes: producto (por defecto) o complemento. */
   unitType?: InventoryUnitKind
+  /** Sin galería al pasar el puntero (filas donde se digita). */
+  coverOnly?: boolean
 }
 
 /** Miniatura, nombre, etiquetas y descripción secundaria. Al pasar por la celda se recorren sus demás imágenes. */
-export const ProductCell = ({ product, badges, subtitle, unitType = 'PRODUCT' }: ProductCellProps) => {
-  const image = resolveImage(product.ProImage)
-  const hasImage = image !== FALLBACK_IMAGE
-  const gallery = useHoverGallery({ entityType: unitType, entityId: hasImage ? product.pId : null, cover: hasImage ? image : null })
-  return (
-    <div className={styles.product} {...gallery.hostProps}>
-      <div className={styles.thumb_box}>
-        <HoverGallery alt={product.pName} controls='mini' gallery={gallery}>
-          <Image
-            alt=''
-            className={styles.thumb}
-            height={44}
-            src={image}
-            unoptimized={hasImage}
-            width={44}
-            onError={event => {
-              if (!event.currentTarget.src.endsWith(FALLBACK_IMAGE)) {event.currentTarget.src = FALLBACK_IMAGE}
-            }}
-          />
-        </HoverGallery>
-      </div>
-      <span className={styles.product_text}>
-        <span className={styles.name_row}>
-          <Text customSize='0.875rem' title={product.pName} truncate weight={600}>{product.pName}</Text>
-          {badges}
-          {Number(product.ProOutstanding) > 0 && <span className={styles.badge_star} title='Producto destacado'>★ Destacado</span>}
-          {product.getOneTags?.nameTag && <span className={styles.badge}>{product.getOneTags.nameTag}</span>}
-        </span>
-        {subtitle ?? (product.ProDescription
-          ? <Text color='gray-dark' customSize='0.75rem' title={product.ProDescription} truncate>{product.ProDescription}</Text>
-          : <Text color='gray-dark' customSize='0.75rem'>Sin descripción</Text>)}
-      </span>
-    </div>
-  )
-}
+export const ProductCell = ({ product, badges, subtitle, unitType = 'PRODUCT', coverOnly }: ProductCellProps) => (
+  <ProductFrame coverOnly={coverOnly} image={product.ProImage} name={product.pName} unitId={product.pId} unitType={unitType}>
+    <span className={styles.name_row}>
+      <Text customSize='0.875rem' title={product.pName} truncate weight={600}>{product.pName}</Text>
+      {badges}
+      {Number(product.ProOutstanding) > 0 && <span className={styles.badge_star} title='Producto destacado'>★ Destacado</span>}
+      {product.getOneTags?.nameTag && <span className={styles.badge}>{product.getOneTags.nameTag}</span>}
+    </span>
+    {subtitle ?? (product.ProDescription
+      ? <Text color='gray-dark' customSize='0.75rem' title={product.ProDescription} truncate>{product.ProDescription}</Text>
+      : <Text color='gray-dark' customSize='0.75rem'>Sin descripción</Text>)}
+  </ProductFrame>
+)
 
 export const CategoryCell = ({ product, categoryNames }: { product: InventoryProduct, categoryNames: ReadonlyMap<string, string> }) => {
   if (product.carProId === undefined) {return NOT_APPLICABLE}

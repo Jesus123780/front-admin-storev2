@@ -79,10 +79,10 @@ describe('ProductCell: demás imágenes', () => {
   beforeEach(() => { jest.useFakeTimers() })
   afterEach(() => { jest.useRealTimers() })
 
-  const hover = async (row: InventoryProduct, unitType?: 'PRODUCT' | 'EXTRA') => {
+  const hover = async (row: InventoryProduct, unitType?: 'PRODUCT' | 'EXTRA', coverOnly?: boolean) => {
     const loader = jest.fn(async () => ['/api/images/a.png', '/api/images/b.png'])
     const { container } = render(
-      <CatalogImagesProvider loader={loader}><ProductCell product={row} unitType={unitType} /></CatalogImagesProvider>
+      <CatalogImagesProvider loader={loader}><ProductCell coverOnly={coverOnly} product={row} unitType={unitType} /></CatalogImagesProvider>
     )
     fireEvent.pointerEnter(container.firstElementChild!)
     await act(async () => { await jest.advanceTimersByTimeAsync(200) })
@@ -97,6 +97,11 @@ describe('ProductCell: demás imágenes', () => {
 
   it('un complemento pide las suyas', async () => {
     expect(await hover({ ...extra, ProImage: 'a.png' }, 'EXTRA')).toHaveBeenCalledWith('EXTRA', 'ex1')
+  })
+
+  it('en filas donde se digita no carga la galería: no agrega paradas de Tab', async () => {
+    expect(await hover({ ...product, ProImage: 'a.png' }, 'PRODUCT', true)).not.toHaveBeenCalled()
+    expect(screen.queryAllByRole('button')).toHaveLength(0)
   })
 
   it('sin portada no pide nada', async () => {

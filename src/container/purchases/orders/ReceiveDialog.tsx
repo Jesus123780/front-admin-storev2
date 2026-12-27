@@ -11,6 +11,8 @@ import {
   type FormEvent, useContext, useEffect, useId, useMemo, useRef, useState
 } from 'react'
 
+import { UnitCardsProvider, UnitIdentity } from '@/components/UnitIdentity'
+
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import { money } from '../invoices/invoice-format'
@@ -23,7 +25,7 @@ import {
 } from './receive-draft'
 
 const BASE_COLUMNS: TableTitleColumn[] = [
-  { id: 'product', key: 'name', name: 'Producto', width: '1.6fr', minWidth: 170, sortable: false, draggable: false },
+  { id: 'product', key: 'name', name: 'Producto', width: '1.8fr', minWidth: 210, sortable: false, draggable: false },
   { id: 'pending', key: 'pending', name: 'Falta por recibir', width: '.8fr', minWidth: 104, justify: 'center', sortable: false, draggable: false },
   { id: 'qty', key: 'qty', name: 'Llega hoy *', width: '.8fr', minWidth: 104, sortable: false, draggable: false },
   { id: 'cost', key: 'unitCost', name: 'Costo por unidad *', width: '1fr', minWidth: 140, sortable: false, draggable: false },
@@ -173,10 +175,12 @@ export const ReceiveDialog = ({ order, onClose, onUncertainOutcome }: { order: P
     switch (column.id) {
       case 'product':
         return (
-          <span className={styles.product}>
-            <strong>{row.name}</strong>
-            <small>Pedido {row.ordered}{row.receivedBefore > 0 ? ` · ya recibiste ${row.receivedBefore}` : ''}</small>
-          </span>
+          <UnitIdentity coverOnly name={row.name} unitId={row.unitId} unitType={row.unitType}>
+            <span className={styles.product}>
+              <strong>{row.name}</strong>
+              <small>Pedido {row.ordered}{row.receivedBefore > 0 ? ` · ya recibiste ${row.receivedBefore}` : ''}</small>
+            </span>
+          </UnitIdentity>
         )
       case 'pending':
         return <span className={styles.number}>{row.pending}</span>
@@ -290,21 +294,23 @@ export const ReceiveDialog = ({ order, onClose, onUncertainOutcome }: { order: P
           </div>
         </div>
 
-        <Table
-          className={showLots ? `${styles.table} ${styles.tableWide}` : styles.table}
-          data={rows}
-          enableColumnFormatting={false}
-          renderBody={(data: ReceiveRow[], titles: TableTitleColumn[]) => data.map((row, index) => (
-            <Section className={styles.row} columnWidth={titles} key={row.lineId}>
-              {titles.map((column, col) => (
-                <TableCell className={styles.cell} col={col} key={column.id} row={index} style={{ justifyContent: column.justify ?? 'flex-start' }}>
-                  {renderCell(column, row, index)}
-                </TableCell>
-              ))}
-            </Section>
-          ))}
-          titles={columns}
-        />
+        <UnitCardsProvider units={rows}>
+          <Table
+            className={showLots ? `${styles.table} ${styles.tableWide}` : styles.table}
+            data={rows}
+            enableColumnFormatting={false}
+            renderBody={(data: ReceiveRow[], titles: TableTitleColumn[]) => data.map((row, index) => (
+              <Section className={styles.row} columnWidth={titles} key={row.lineId}>
+                {titles.map((column, col) => (
+                  <TableCell className={styles.cell} col={col} key={column.id} row={index} style={{ justifyContent: column.justify ?? 'flex-start' }}>
+                    {renderCell(column, row, index)}
+                  </TableCell>
+                ))}
+              </Section>
+            ))}
+            titles={columns}
+          />
+        </UnitCardsProvider>
 
         <button aria-expanded={showLots} className={styles.linkButton} disabled={locked} onClick={() => setShowLots(value => !value)} type='button'>
           {showLots ? 'Ocultar lote y vencimiento' : '+ Agregar lote y vencimiento (opcional)'}

@@ -1,0 +1,15 @@
+/* TableCell no parte el texto y lo recorta: aquí el nombre baja de renglón y se lee completo. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.sku {
+  color: var(--color-text-gray-light);
+  font-size: 0.75rem;
+  font-weight: 400;
+}

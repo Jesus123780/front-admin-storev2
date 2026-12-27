@@ -4,7 +4,7 @@ import {
   type ParsedProductImportFile, SUPPLIER_IMPORT_EXTENSIONS, SUPPLIER_IMPORT_FIELDS, type SupplierImportColumnMapping, type SupplierImportDraftPhase, type SupplierImportFieldKey, useSupplierImportFiles
 } from 'npm-pkg-hook'
 import {
- Button, formatNumber, Text 
+ Button, formatNumber, Icon, Text
 } from 'pkg-components'
 import {
  type DragEvent, useId, useRef, useState
@@ -12,13 +12,14 @@ import {
 
 import { CompactSelect } from '../../product/import/shared'
 import styles from '../../product/import/styles.module.css'
+import importStyles from './import.module.css'
+import { suppliersText } from './reviewStatus'
 
 const SKIP_COLUMN = 'none'
 const OPTIONS = [
   { value: SKIP_COLUMN, label: 'No importar' },
   ...SUPPLIER_IMPORT_FIELDS.map(field => ({ value: field.key, label: field.required ? `${field.label} (obligatorio)` : field.label }))
 ]
-export const suppliersText = (count: number) => `${formatNumber(count)} ${count === 1 ? 'proveedor' : 'proveedores'}`
 
 export interface UploadStepProps {
   parsed: ParsedProductImportFile | null
@@ -85,21 +86,22 @@ export const UploadStep = ({
     <div className={styles.panel}>
       {fileName
         ? (
-          <div className={styles.fileCard}>
+          <div className={`${styles.fileCard} ${importStyles.fileCard}`}>
+            <Icon color='currentColor' icon='IconExcel' size={24} />
             <div className={styles.stack}>
-              <Text weight='bold'>{fileName}</Text>
+              <Text className={importStyles.fileName} title={fileName} weight='bold'>{fileName}</Text>
               <Text color='gray-dark' size='sm'>{parsed ? `${suppliersText(parsed.rows.length)}${parsed.sheetName ? ` · hoja «${parsed.sheetName}»` : ''}` : 'Ya cargado en esta importación'}</Text>
             </div>
             <div className={styles.inline}>
               {fileInput}
-              <Button disabled={busy || !canUpload} type='button' onClick={() => input.current?.click()}>Reemplazar archivo</Button>
-              <Button disabled={busy} type='button' onClick={onRemove}>Quitar archivo</Button>
+              <Button neutral disabled={busy || !canUpload} type='button' onClick={() => input.current?.click()}>Reemplazar archivo</Button>
+              <Button neutral disabled={busy} type='button' onClick={onRemove}>Quitar archivo</Button>
             </div>
           </div>
         )
         : <>
           <label
-            className={`${styles.dropzone} ${dragging ? styles.dropzoneActive : ''} ${busy ? styles.dropzoneBusy : ''}`}
+            className={`${styles.dropzone} ${importStyles.dropzone} ${dragging ? styles.dropzoneActive : ''} ${busy ? styles.dropzoneBusy : ''}`}
             onDragLeave={() => setDragging(false)}
             onDragOver={event => { event.preventDefault(); setDragging(true) }}
             onDrop={drop}
@@ -110,15 +112,15 @@ export const UploadStep = ({
           </label>
           <div className={styles.inline}>
             <Text color='gray-dark' size='sm'>¿No tienes un archivo? Descarga la plantilla:</Text>
-            <Button disabled={files.downloading !== null} type='button' onClick={() => { void files.downloadTemplate('XLSX') }}>{files.downloading === 'XLSX' ? 'Descargando…' : 'Plantilla Excel'}</Button>
-            <Button disabled={files.downloading !== null} type='button' onClick={() => { void files.downloadTemplate('CSV') }}>{files.downloading === 'CSV' ? 'Descargando…' : 'Plantilla CSV'}</Button>
+            <Button neutral disabled={files.downloading !== null} type='button' onClick={() => { void files.downloadTemplate('XLSX') }}>{files.downloading === 'XLSX' ? 'Descargando…' : 'Plantilla Excel'}</Button>
+            <Button neutral disabled={files.downloading !== null} type='button' onClick={() => { void files.downloadTemplate('CSV') }}>{files.downloading === 'CSV' ? 'Descargando…' : 'Plantilla CSV'}</Button>
           </div>
         </>}
 
       <div aria-live='polite' role='status'>{reading && <Text>Leyendo el archivo…</Text>}</div>
       {(fileError || files.error) && <div className={styles.alert} role='alert'><Text>{fileError || files.error}</Text></div>}
       {parsed && parsed.warnings.length > 0 && (
-        <div className={styles.notice}><ul className={styles.list}>{parsed.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul></div>
+        <div className={styles.notice}><ul className={`${styles.list} ${importStyles.warnings}`}>{parsed.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul></div>
       )}
 
       {parsed && (
@@ -128,7 +130,7 @@ export const UploadStep = ({
             <Text color='gray-dark' size='sm'>Reconocimos {mapping.filter(Boolean).length} de {parsed.headers.length} columnas. Las que queden en «No importar» se ignoran.</Text>
           </div>
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} ${importStyles.stackable}`}>
               <thead><tr><th scope='col'>Columna del archivo</th><th scope='col'>Primeras filas</th><th scope='col'>Dato del proveedor</th></tr></thead>
               <tbody>
                 {parsed.headers.map((header, column) => {
@@ -136,10 +138,11 @@ export const UploadStep = ({
                   return (
                     <tr key={`${column}-${header}`}>
                       <th scope='row'>{header}</th>
-                      <td><div className={styles.sample} title={sample}>{sample || 'Sin datos'}</div></td>
-                      <td>
+                      <td data-label='Primeras filas'><div className={styles.sample} title={sample}>{sample || 'Sin datos'}</div></td>
+                      <td data-label='Dato del proveedor'>
                         <div className={styles.mappingSelect}>
                           <CompactSelect
+                            density='compact'
                             disabled={busy || !canUpload}
                             label={`Dato del proveedor para la columna ${header}`}
                             options={OPTIONS}
@@ -166,13 +169,13 @@ export const UploadStep = ({
             <Text aria-live='polite' role='status' size='sm'>
               {phase === 'cancelled' ? 'Se detuvo la carga. Al continuar no se repite ningún proveedor.' : phase === 'validating' ? 'Revisando los proveedores…' : `Cargando ${formatNumber(progress.sent)} de ${suppliersText(progress.total)}`}
             </Text>
-            {uploading && <Button type='button' onClick={onCancelUpload}>Detener</Button>}
+            {uploading && <Button neutral type='button' onClick={onCancelUpload}>Detener</Button>}
           </div>
         </div>
       )}
       {uploadError && <div className={styles.alert} role='alert'><Text>{uploadError}</Text></div>}
 
-      <div className={styles.footer}>
+      <div className={`${styles.footer} ${importStyles.footer}`}>
         <Text aria-live='polite' className={styles.hint} role='status'>{hint}</Text>
         <Button disabled={busy || hint !== ''} primary type='button' onClick={onSubmit}>
           {alreadyUploaded ? 'Continuar' : phase === 'error' || phase === 'cancelled' ? 'Reintentar la carga' : 'Cargar y revisar'}

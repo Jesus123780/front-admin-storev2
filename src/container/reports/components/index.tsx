@@ -33,13 +33,14 @@ export const ComponentsReports = () => {
                 setActive={setActive}
             />
             <Divider marginTop={getGlobalStyle('--spacing-md')} />
-            <Text as='h2' size='3xl' weight='semibold'>
-                {descriptionHeaders[active].title}
-            </Text>
-            <Divider marginTop={getGlobalStyle('--spacing-xl')} />
-            <Text as='p' size='md'>
-                {descriptionHeaders[active].description}
-            </Text>
+            <Column style={{ padding: `0 ${getGlobalStyle('--spacing-xl')}` }}>
+                <Text as='h2' size='2xl' weight='semibold'>
+                    {descriptionHeaders[active].title}
+                </Text>
+                <Text as='p' color='gray-dark' size='md'>
+                    {descriptionHeaders[active].description}
+                </Text>
+            </Column>
 
             <Divider marginTop={getGlobalStyle('--spacing-xl')} />
             {components[active]}

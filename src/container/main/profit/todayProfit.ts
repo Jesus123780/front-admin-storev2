@@ -27,7 +27,7 @@ export interface TodayProfit {
   comparedUntil: string | null
   /** Ganancia acumulada por hora, desde la hora anterior al primer movimiento hasta ahora. */
   series: number[]
-  /** Ventas netas acumuladas por hora, solo cuando no se conoce la ganancia: la gráfica que sí se puede mostrar. */
+  /** Ventas netas acumuladas por hora, solo cuando `series` no alcanza para una gráfica: falta la ganancia del día o la de alguna hora. */
   salesSeries: number[]
   hasMovement: boolean
   /** Por qué no hay cifra. */
@@ -42,7 +42,7 @@ const cents = (value: number): number => Math.round(value * 100) / 100
 const profitOf = (point: SalesTrend['points'][number]): number | null =>
   known(point.metrics?.find(metric => metric.id === 'gross_profit')?.value)
 
-/** Acumulado por intervalo; null si alguno no tiene cifra (el total tampoco se conoce). */
+/** Acumulado por intervalo; null si alguno no tiene cifra, aunque el total del día sí se conozca (venta sin costo devuelta hoy). */
 const accumulate = (points: SalesTrend['points']): number[] | null => {
   const result: number[] = []
   let running = 0
@@ -55,14 +55,17 @@ const accumulate = (points: SalesTrend['points']): number[] | null => {
   return result
 }
 
+/** Desde la hora anterior al primer movimiento; si fue en la primera hora del día se parte de cero para que haya línea. */
+const fromFirstMove = (totals: number[], first: number): number[] =>
+  first === 0 ? [0, ...totals] : totals.slice(first - 1)
+
 /** Ventas netas acumuladas, desde la hora anterior al primer movimiento. */
 const accumulateSales = (points: SalesTrend['points']): number[] => {
   const first = points.findIndex(point => point.orders > 0 || point.refundCount > 0)
   if (first === -1) { return [] }
   let running = 0
   const totals = points.map(point => (running = cents(running + (known(point.revenue) ?? 0))))
-  // Venta en la primera hora del día: se parte de cero para que haya línea.
-  return first === 0 ? [0, ...totals] : totals.slice(first - 1)
+  return fromFirstMove(totals, first)
 }
 
 /** «2026-12-26T10:00» → «10:00 a. m.». */
@@ -94,6 +97,7 @@ export const buildTodayProfit = (trend: SalesTrend | null | undefined): TodayPro
   const accumulated = accumulate(started)
   const firstMove = started.findIndex(point => point.orders > 0 || point.refundCount > 0 || profitOf(point) !== 0)
   const hasMovement = firstMove !== -1
+  const series = profit === null || !hasMovement || !accumulated ? [] : fromFirstMove(accumulated, firstMove)
 
   // El día va por la mitad: se comparan solo las horas ya terminadas, las mismas de ayer. La hora en curso queda fuera:
   // a las 10:05 la de ayer ya trae lo vendido hasta las 10:59.
@@ -120,8 +124,8 @@ export const buildTodayProfit = (trend: SalesTrend | null | undefined): TodayPro
     couriersWithoutCost: total('couriers_without_cost') ?? 0,
     change,
     comparedUntil: change === null || open === -1 ? null : hourLabel(started[open].bucket),
-    series: profit === null || !hasMovement || !accumulated ? [] : accumulated.slice(Math.max(0, firstMove - 1)),
-    salesSeries: profit === null ? accumulateSales(started) : [],
+    series,
+    salesSeries: series.length < 2 ? accumulateSales(started) : [],
     hasMovement,
     notice: profit === null ? noticeOf(trend) : null
   }

@@ -50,12 +50,13 @@ export const PROFIT_STATUS: Readonly<Record<ProductImportProfitStatus, { label: 
 export const Money = ({ value }: { value: string | null | undefined }) =>
   value === null || value === undefined || value === '' ? <span aria-label='Sin dato'>—</span> : <NumberFormat value={value} />
 
-export const CompactSelect = ({ label, options, value, disabled = false, placeholder, floatingList = false, onChange, onSearch }: {
-  label: string, options: Option[], value: string, disabled?: boolean, placeholder?: string, floatingList?: boolean, onChange: (value: string) => void, onSearch?: (query: string) => void
+export const CompactSelect = ({ label, options, value, disabled = false, placeholder, floatingList = false, density, onChange, onSearch }: {
+  label: string, options: Option[], value: string, disabled?: boolean, placeholder?: string, floatingList?: boolean, density?: 'default' | 'compact', onChange: (value: string) => void, onSearch?: (query: string) => void
 }) => (
   <SelectInput<Option>
     ariaLabel={label}
     autoSelectDefault={false}
+    density={density}
     disabled={disabled}
     floatingList={floatingList}
     getOptionLabel={option => option.label}
@@ -69,15 +70,15 @@ export const CompactSelect = ({ label, options, value, disabled = false, placeho
   />
 )
 
-export const Pager = ({ page, total, loading, onPage }: { page: number, total: number, loading: boolean, onPage: (page: number) => void }) => {
+export const Pager = ({ page, total, loading, neutral = false, onPage }: { page: number, total: number, loading: boolean, neutral?: boolean, onPage: (page: number) => void }) => {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   if (total <= PAGE_SIZE) {return null}
   return (
     <div className={styles.pager}>
       <Text color='gray-dark' role='status' size='sm'>Página {Math.min(page, totalPages - 1) + 1} de {totalPages}</Text>
       <div className={styles.inline}>
-        <Button disabled={page === 0 || loading} type='button' onClick={() => onPage(Math.max(0, page - 1))}>Anterior</Button>
-        <Button disabled={page >= totalPages - 1 || loading} type='button' onClick={() => onPage(page + 1)}>Siguiente</Button>
+        <Button disabled={page === 0 || loading} neutral={neutral} type='button' onClick={() => onPage(Math.max(0, page - 1))}>Anterior</Button>
+        <Button disabled={page >= totalPages - 1 || loading} neutral={neutral} type='button' onClick={() => onPage(page + 1)}>Siguiente</Button>
       </div>
     </div>
   )
@@ -92,11 +93,11 @@ export const ConfirmAction = ({ pending, saving, onDone }: { pending: PendingAct
   </>
 )
 
-export const StepFooter = ({ hint = '', nextLabel = 'Continuar', nextDisabled = false, onBack, onNext }: {
-  hint?: string, nextLabel?: string, nextDisabled?: boolean, onBack: () => void, onNext?: () => void
+export const StepFooter = ({ hint = '', nextLabel = 'Continuar', nextDisabled = false, neutralBack = false, className = '', onBack, onNext }: {
+  hint?: string, nextLabel?: string, nextDisabled?: boolean, neutralBack?: boolean, className?: string, onBack: () => void, onNext?: () => void
 }) => (
-  <div className={styles.footer}>
-    <Button type='button' onClick={onBack}>Atrás</Button>
+  <div className={`${styles.footer} ${className}`.trim()}>
+    <Button neutral={neutralBack} type='button' onClick={onBack}>Atrás</Button>
     <div className={styles.inline}>
       <Text aria-live='polite' className={styles.hint} role='status'>{hint}</Text>
       {onNext && <Button disabled={nextDisabled} primary type='button' onClick={onNext}>{nextLabel}</Button>}

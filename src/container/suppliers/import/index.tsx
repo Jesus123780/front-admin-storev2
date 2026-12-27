@@ -5,28 +5,39 @@ import {
   supplierImportKey, useSupplierImport, useSupplierImportDraft, useSupplierImportMutations
 } from 'npm-pkg-hook'
 import {
- Button, formatNumber, Text 
+ Button, Icon, ProcessStepper, type ProcessStepperProps, Text 
 } from 'pkg-components'
 import {
  useCallback, useEffect, useMemo, useRef, useState
 } from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
-import { StepList } from '../../product/import/StepList'
 import styles from '../../product/import/styles.module.css'
+import importStyles from './import.module.css'
 import { ImportHistory, ProcessStep } from './ProcessStep'
+import { suppliersText } from './reviewStatus'
 import { ReviewStep } from './ReviewStep'
+import type { RowDrafts } from './rowForm'
 import {
  EMPTY_SESSION, type ImportSession, readSession, writeSession 
 } from './session'
-import { suppliersText, UploadStep } from './UploadStep'
+import { UploadStep } from './UploadStep'
 
 const STEPS = [
-  { id: 'file', number: '01', icon: 'IconExcel', title: 'Importar archivo', description: 'Carga tu Excel o CSV y revisa sus columnas' },
-  { id: 'review', number: '02', icon: 'IconSearch', title: 'Revisar proveedores', description: 'Corrige errores y decide qué hacer con los que ya existen' },
-  { id: 'process', number: '03', icon: 'IconSuccess', title: 'Guardar', description: 'Confirma y sigue el avance' }
+  { id: 'file', title: 'Importar archivo', description: 'Carga tu Excel o CSV y revisa sus columnas' },
+  { id: 'review', title: 'Revisar proveedores', description: 'Corrige errores y decide qué hacer con los que ya existen' },
+  { id: 'process', title: 'Guardar', description: 'Confirma y sigue el avance' }
 ] as const
 const [REVIEW, PROCESS] = [1, 2]
+
+const UNSAVED_MAX = 5
+/** Aviso de correcciones escritas y sin guardar. */
+const unsavedNotice = (drafts: RowDrafts): string => {
+  const rows = [...drafts.values()].map(({ rowNumber }) => rowNumber).sort((a, b) => a - b)
+  if (rows.length === 1) {return `Tienes cambios sin guardar en la fila ${rows[0]}. Guárdalos o pulsa Continuar otra vez para seguir sin ellos.`}
+  const list = rows.length > UNSAVED_MAX ? `${rows.slice(0, UNSAVED_MAX).join(', ')} y ${rows.length - UNSAVED_MAX} más` : `${rows.slice(0, -1).join(', ')} y ${rows.at(-1)}`
+  return `Tienes cambios sin guardar en las filas ${list}. Guárdalos o pulsa Continuar otra vez para seguir sin ellos.`
+}
 
 /** Asistente de importación masiva de proveedores. El borrador vive en el servidor; aquí solo se guarda cómo reanudarlo. */
 export const SupplierImportWizard = ({ userId, onClose }: { userId: string | null, onClose: () => void }) => {
@@ -61,7 +72,24 @@ export const SupplierImportWizard = ({ userId, onClose }: { userId: string | nul
   const confirmed = job !== null && (job.confirmedAt !== null || !SUPPLIER_IMPORT_DRAFT_STATUSES.includes(job.status))
   // Un trabajo ya confirmado solo se ve en el último paso.
   const step = !session.jobId ? 0 : confirmed ? PROCESS : session.step
-  const goTo = (index: number) => { if (!draft.uploading) { setShowHistory(false); setNotice(''); save({ ...session, step: index }) } }
+  const drafts = useRef<RowDrafts>(new Map())
+  const busy = useRef(0)
+  /** Correcciones por las que ya se avisó: si cambian, se avisa de nuevo. */
+  const warned = useRef('')
+  useEffect(() => { drafts.current.clear(); warned.current = '' }, [session.jobId])
+  const clearNotice = useCallback(() => setNotice(''), [])
+  const goTo = (index: number) => {
+    if (draft.uploading) {return}
+    if (index === PROCESS) {
+      if (busy.current > 0) { setNotice('Espera a que termine el último cambio.'); return }
+      const unsaved = JSON.stringify([...drafts.current])
+      if (drafts.current.size > 0 && warned.current !== unsaved) { warned.current = unsaved; setNotice(unsavedNotice(drafts.current)); return }
+      drafts.current.clear()
+    }
+    setShowHistory(false)
+    setNotice('')
+    save({ ...session, step: index })
+  }
   const lockReason = (index: number): string => {
     if (confirmed) {return index === PROCESS ? '' : 'Esta importación ya se confirmó.'}
     if (index === 0) {return ''}
@@ -69,7 +97,7 @@ export const SupplierImportWizard = ({ userId, onClose }: { userId: string | nul
     // Con otro archivo u otras columnas a la vista, el borrador anterior ya no es lo que la persona quiere guardar.
     if (parsed && !alreadyUploaded) {return 'Cargaste otro archivo o cambiaste las columnas: pulsa «Cargar y revisar» primero.'}
     if (index === PROCESS && !job.summary) {return 'Primero revisa los proveedores.'}
-    return index === PROCESS && job.summary && job.summary.toCreate + job.summary.toUpdate === 0 ? 'Todavía no hay proveedores listos para guardar.' : ''
+    return index === PROCESS && job.summary && job.summary.toCreate + job.summary.toUpdate === 0 ? 'Aún no hay proveedores listos.' : ''
   }
 
   const selectFile = async (file: File) => {
@@ -132,36 +160,43 @@ export const SupplierImportWizard = ({ userId, onClose }: { userId: string | nul
   }, [step])
 
   const active = STEPS[step]
-  const summary = job?.summary
-  const summaries = [
-    session.fileName && step > 0 ? session.fileName : null,
-    summary && step > REVIEW ? `Se crean ${formatNumber(summary.toCreate)} · Se actualizan ${formatNumber(summary.toUpdate)}` : null,
-    null
-  ]
+  // En la revisión el aviso va junto a «Continuar», que siempre está a la vista.
+  const reviewing = step === REVIEW && Boolean(job?.summary)
+  // Pendiente: aún no llega. Bloqueado: ya hay borrador y algo concreto impide abrirlo; ese motivo se muestra.
+  const finished = confirmed && SUPPLIER_IMPORT_FINAL_STATUSES.includes(job.status)
+  const steps: ProcessStepperProps['steps'] = STEPS.map(({ id, title: label }, index) => {
+    const reason = lockReason(index)
+    if (index === step) {return { id, label, status: finished ? 'done' : 'current', selectable: false }}
+    if (index < step) {return { id, label, status: 'done', selectable: reason === '' }}
+    return job && reason ? { id, label, status: 'blocked', reason } : { id, label, status: 'pending', selectable: reason === '' }
+  })
   const savedNote = !confirmed
     ? 'Nada se guarda en tu directorio hasta que confirmes en el último paso.'
-    : SUPPLIER_IMPORT_FINAL_STATUSES.includes(job.status) ? `Archivo ${job.fileName} · ${suppliersText(job.totalRows)}` : 'Ya confirmaste: los proveedores se están guardando.'
+    : SUPPLIER_IMPORT_FINAL_STATUSES.includes(job.status) ? suppliersText(job.totalRows) : 'Ya confirmaste: los proveedores se están guardando.'
 
   return (
-    <section aria-label='Importar proveedores' className={styles.wizard}>
-      <div className={styles.header}>
-        <Text color='gray-dark' size='sm'>{savedNote}</Text>
-        <Button aria-pressed={showHistory} disabled={draft.uploading} type='button' onClick={() => setShowHistory(value => !value)}>{showHistory ? 'Volver a la importación' : 'Importaciones anteriores'}</Button>
+    <section aria-label='Importar proveedores' className={`${styles.wizard} ${importStyles.wizard}`}>
+      <div className={`${styles.header} ${importStyles.header}`}>
+        {!showHistory && <ProcessStepper ariaLabel='Pasos de la importación' className={importStyles.stepper} compactBelow={620} density='compact' steps={steps} onSelect={draft.uploading ? undefined : id => goTo(STEPS.findIndex(item => item.id === id))} />}
+        <Button aria-pressed={showHistory} className={importStyles.history} disabled={draft.uploading} neutral size='small' type='button' onClick={() => setShowHistory(value => !value)}>{showHistory ? 'Volver a la importación' : 'Importaciones anteriores'}</Button>
+        {!showHistory && (
+          <div className={importStyles.context}>
+            {step > 0 && session.fileName && <span className={importStyles.file} title={session.fileName}><Icon color='currentColor' icon='IconExcel' size={16} /><span>{session.fileName}</span></span>}
+            <span>{savedNote}</span>
+          </div>
+        )}
       </div>
-      <div className={styles.layout}>
-        <StepList active={showHistory ? -1 : step} disabled={draft.uploading} reachable={index => lockReason(index) === ''} steps={STEPS} summaries={summaries} onSelect={index => { const reason = lockReason(index); if (reason) {setNotice(reason)} else {goTo(index)} }} />
-        <div className={styles.content}>
+        <div className={`${styles.content} ${importStyles.content}`}>
           {showHistory
             ? <ImportHistory onOpen={openJob} />
             : <>
-              <div className={styles.panelHeading}>
-                <span aria-hidden='true' className={styles.panelNumber}>{active.number}</span>
+              <div className={`${styles.panelHeading} ${importStyles.heading}`}>
                 <div className={styles.stack}>
                   <Text as='h3' className={styles.panelTitle} ref={title} tabIndex={-1} weight='bold'><span className={styles.visuallyHidden}>Paso {step + 1} de {STEPS.length}: </span>{active.title}</Text>
-                  <Text color='gray-dark' size='sm'>{active.description}</Text>
+                  <Text className={importStyles.panelDescription} color='gray-dark' size='sm'>{active.description}</Text>
                 </div>
               </div>
-              <div aria-live='polite' role='status'>{notice && <div className={styles.notice}><Text size='sm'>{notice}</Text></div>}</div>
+              <div aria-live='polite' role='status'>{notice && !reviewing && <div className={styles.notice}><Text size='sm'>{notice}</Text></div>}</div>
               {step === 0 && (
                 <UploadStep
                   alreadyUploaded={alreadyUploaded} canUpload={canEdit} fileError={fileError} mapping={mapping} parsed={parsed} phase={draft.phase} progress={draft.progress} reading={reading} uploadError={draft.error} uploadedName={session.fileName}
@@ -169,18 +204,17 @@ export const SupplierImportWizard = ({ userId, onClose }: { userId: string | nul
                 />
               )}
               {step > 0 && !job && (errorMessage
-                ? <div className={styles.alert} role='alert'><Text>{errorMessage}</Text> <Button type='button' onClick={() => { void refetch().catch(() => undefined) }}>Reintentar</Button></div>
+                ? <div className={styles.alert} role='alert'><Text>{errorMessage}</Text> <Button neutral type='button' onClick={() => { void refetch().catch(() => undefined) }}>Reintentar</Button></div>
                 : <Text role='status'>Cargando la importación…</Text>)}
               {step === REVIEW && job && !job.summary && (
                 <div className={styles.blocker}>
                   <Text role='status'>{validating ? 'Revisando los proveedores…' : 'La carga de este archivo quedó incompleta. Vuelve a cargarlo para revisarlo.'}</Text>
-                  <div className={styles.inline}><Button type='button' onClick={removeFile}>Volver a cargar</Button></div>
+                  <div className={styles.inline}><Button neutral type='button' onClick={removeFile}>Volver a cargar</Button></div>
                 </div>
               )}
-              {step === REVIEW && job?.summary && <ReviewStep canEdit={canEdit} canUpdate={canOperation('updateThirdParty')} job={job} onBack={() => goTo(0)} onNext={() => goTo(PROCESS)} />}
+              {step === REVIEW && job?.summary && <ReviewStep canEdit={canEdit} busy={busy} canUpdate={canOperation('updateThirdParty')} drafts={drafts} job={job} notice={notice} onBack={() => goTo(0)} onNext={() => goTo(PROCESS)} onSettled={clearNotice} />}
               {step === PROCESS && job && <ProcessStep canEdit={canEdit} job={job} key={job.id} onBack={() => goTo(REVIEW)} onClose={onClose} onRestart={() => clear()} />}
             </>}
-        </div>
       </div>
     </section>
   )

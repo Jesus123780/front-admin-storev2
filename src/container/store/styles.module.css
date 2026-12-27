@@ -9,6 +9,8 @@
     margin: auto;
     position: relative;
     display: grid;
+    /* Columna acotada: con `auto`, un nombre o carrusel largo ensanchaba la página y se cortaba en teléfono. */
+    grid-template-columns: minmax(0, 1fr);
     justify-content: normal;
     background-color: var(--color-base-white);
 }

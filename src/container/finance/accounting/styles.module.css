@@ -107,7 +107,7 @@
 
 .link {
   font: inherit;
-  color: var(--color-primary-red2, #c00000);
+  color: var(--color-text-link, var(--color-primary-red2, #c00000));
   background: none;
   border: 0;
   padding: 0;

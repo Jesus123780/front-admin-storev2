@@ -75,10 +75,10 @@
 }
 
 .warning {
-  background: color-mix(in srgb, #b45309 8%, white);
-  border: 1px solid color-mix(in srgb, #b45309 30%, white);
+  background: color-mix(in srgb, #b45309 8%, var(--color-base-white, white));
+  border: 1px solid color-mix(in srgb, #b45309 30%, var(--color-base-white, white));
   border-radius: 10px;
-  color: #7c3d06;
+  color: var(--color-text-warning, #7c3d06);
   display: flex;
   flex-direction: column;
   font-size: 0.8125rem;
@@ -87,7 +87,7 @@
 }
 
 .warningText {
-  color: #7c3d06;
+  color: var(--color-text-warning, #7c3d06);
   font-size: 0.8125rem;
   margin: 0;
 }

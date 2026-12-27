@@ -11,8 +11,10 @@
   background-color: var(--color-neutral-gray-white);
 }
 
-.page p {
+.page :is(h1, p) {
   margin: 0;
+  /* El reset global fija `text-align: start`. */
+  text-align: center;
 }
 
 .spinner {

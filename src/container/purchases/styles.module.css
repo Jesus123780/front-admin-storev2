@@ -46,7 +46,8 @@
 
 .tab {
   background: transparent;
-  border: 1px solid #e3e6eb;
+  border: 1px solid var(--color-neutral-gray, #e3e6eb);
+  color: var(--color-text-black, inherit);
   border-radius: 999px;
   cursor: pointer;
   font: inherit;
@@ -57,7 +58,7 @@
 }
 
 .tab:hover {
-  border-color: #c9ced6;
+  border-color: var(--color-neutral-gray-silver, #c9ced6);
 }
 
 .tab:focus-visible {
@@ -143,6 +144,37 @@
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 }
 
+/* Línea de gasto: una fila en escritorio; en teléfono los campos se apilan en vez de desplazar una tabla. */
+.expenseLines { display: flex; flex-direction: column; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.expenseLine {
+  align-items: start;
+  border: 1px solid var(--color-neutral-gray, #e5e5e5);
+  border-radius: 10px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  padding: 14px 12px 12px;
+}
+
+/* InputDate pone su etiqueta 30 px arriba: aquí va sobre el borde, igual que en los demás campos. */
+.dateField { min-width: 0; }
+.dateField :global([aria-haspopup='dialog']) label {
+  background: var(--color-base-white, #fff);
+  font-size: 0.75rem;
+  left: 10px;
+  line-height: 1;
+  padding: 0 5px;
+  top: -6px;
+}
+
+.periodField { width: auto; }
+.categoryField { width: 240px; }
+
+@media (max-width: 640px) {
+  .periodField,
+  .categoryField { width: 100%; }
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -152,8 +184,10 @@
 
 .field select,
 .field input {
-  border: 1px solid var(--color-neutral-gray-light, #ccc);
+  background: var(--color-base-white, #fff);
+  border: 1px solid var(--color-neutral-gray-silver, #ccc);
   border-radius: 8px;
+  color: var(--color-text-black, #282828);
   min-height: 40px;
   padding: 0 10px;
 }
@@ -187,7 +221,7 @@
 }
 
 .suggestions {
-  background: #fff;
+  background: var(--color-base-white, #fff);
   border: 1px solid var(--color-neutral-gray-light, #ddd);
   border-radius: 8px;
   list-style: none;
@@ -393,7 +427,7 @@
 
 /* Confirmación de cancelar o cerrar la orden. */
 .endPanel {
-  border: 1px solid color-mix(in srgb, #b3261e 30%, white);
+  border: 1px solid color-mix(in srgb, #b3261e 30%, var(--color-base-white, white));
   border-radius: 12px;
   display: flex;
   flex-direction: column;

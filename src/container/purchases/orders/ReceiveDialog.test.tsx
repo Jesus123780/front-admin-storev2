@@ -4,12 +4,15 @@ import {
 import type { PurchaseOrder } from 'npm-pkg-hook'
 import React from 'react'
 
+import { unitsIn } from '@/components/UnitIdentity/__mocks__'
+
 import { ReceiveDialog } from './ReceiveDialog'
 
 const mockReceive = jest.fn()
 let mockKeys = 0
 let mockValuations: unknown[] = []
 
+jest.mock('@/components/UnitIdentity')
 jest.mock('npm-pkg-hook', () => ({
   newPurchaseRequestKey: () => `key-${++mockKeys}`,
   useGoodsReceiptMutations: () => ({ receiveGoods: mockReceive, saving: false }),
@@ -45,6 +48,13 @@ const expectedInput = {
 }
 
 beforeEach(() => { mockReceive.mockReset(); mockKeys = 0; mockValuations = [] })
+
+it('la celda de producto pide la portada de la unidad de la orden', () => {
+  render(<ReceiveDialog onClose={jest.fn()} order={{ ...order, lines: [{ ...order.lines[0], unitType: 'EXTRA', unitId: 'e1' }] }} />)
+  expect(unitsIn()).toEqual({ loaded: ['EXTRA:e1'], shown: ['EXTRA:e1'] })
+  // Fila donde se digita: sin galería.
+  expect(document.querySelector('[data-unit]')).toHaveAttribute('data-cover-only', 'true')
+})
 
 describe('ReceiveDialog: idempotencia de la recepción', () => {
   it('sin respuesta del servidor congela la recepción y reintenta con la misma clave y los mismos datos', async () => {

@@ -1,13 +1,15 @@
 'use client'
 
+import { useQuery } from '@apollo/client'
 import {
-  type InventoryValuation, newPurchaseRequestKey, useGoodsReceiptMutations, useInventoryValuations, useProductsFood
+  type InventoryValuation, newPurchaseRequestKey, useGoodsReceiptMutations, useInventoryValuations
 } from 'npm-pkg-hook'
 import {
   AwesomeModal,
   Button,
   EmptyData,
   InputHooks,
+  type ModalOrigin,
   NumberFormat,
   SearchBar,
   Section,
@@ -28,20 +30,32 @@ import {
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import type { InventoryProduct } from '../../product/list/inventory'
+import { PRODUCT_CATEGORIES } from '../../product/list/inventory.queries'
+import {
+ CategoryCell, ProductCell, StockLevelCell 
+} from '../../product/list/InventoryCells'
+import { InventoryTableCard } from '../../product/list/InventoryTable'
+import { BarcodeZoomModal } from '../../product/list/ProductActions'
+import { ProductCode } from '../../product/list/ProductCode'
+import { useLowStockThreshold } from '../../product/list/useLowStockThreshold'
 import { PurchaseGuide } from '../components/PurchaseGuide'
 import { isServerAnswer } from '../server-answer'
+import { VALUATION_PRODUCTS } from './queries'
 import styles from './valuation.module.css'
 
 type StatusFilter = 'ALL' | 'UNVALUED' | 'PROVISIONAL' | 'VALUED'
 type ValuationState = Exclude<StatusFilter, 'ALL'>
 
+// Los mínimos caben en un portátil de 1366 px con el menú abierto: la última columna, la única editable, no queda tras un desplazamiento.
 const valuationColumns: TableTitleColumn[] = [
-  { id: 'product', key: 'name', name: 'Producto', width: '1.5fr', minWidth: 160, sortable: true },
-  { id: 'stock', key: 'quantity', name: 'Existencias', width: '.7fr', minWidth: 100, justify: 'flex-end', sortable: true, dataType: 'number' },
-  { id: 'status', key: 'status', name: 'Estado', width: '1fr', minWidth: 150, sortable: true },
-  { id: 'average', key: 'averageCost', name: 'Costo por unidad', width: '.9fr', minWidth: 130, justify: 'flex-end', sortable: true, dataType: 'number' },
-  { id: 'value', key: 'value', name: 'Valor en inventario', width: '.9fr', minWidth: 140, justify: 'flex-end', sortable: true, dataType: 'number' },
-  { id: 'initialCost', key: 'initialCost', name: '¿Cuánto te costó cada unidad?', width: '1.2fr', minWidth: 210, sortable: false, draggable: false }
+  { id: 'product', key: 'name', name: 'Producto', width: '2fr', minWidth: 165, sortable: true },
+  { id: 'code', key: 'code', name: 'Código', width: '1.2fr', minWidth: 150, sortable: false },
+  { id: 'stock', key: 'quantity', name: 'Existencias', width: '1.5fr', minWidth: 155, sortable: true, dataType: 'number' },
+  { id: 'status', key: 'status', name: 'Estado', width: '1fr', minWidth: 130, sortable: true },
+  { id: 'average', key: 'averageCost', name: 'Costo unit.', width: '.9fr', minWidth: 130, justify: 'flex-end', sortable: true, dataType: 'number' },
+  { id: 'value', key: 'value', name: 'Valor', width: '.9fr', minWidth: 130, justify: 'flex-end', sortable: true, dataType: 'number' },
+  { id: 'initialCost', key: 'initialCost', name: 'Costo de cada una', width: '1.2fr', minWidth: 140, sortable: false, draggable: false }
 ]
 
 const FILTERS: ReadonlyArray<{ id: StatusFilter, label: string }> = [
@@ -57,7 +71,9 @@ const STATUS_HELP: Record<ValuationState, string> = {
   PROVISIONAL: 'Se recibió mercancía y falta su factura. El costo es el de la orden y se ajusta solo al registrar la factura.',
   VALUED: 'Todo tiene costo. El costo por unidad es el promedio y se recalcula solo con cada compra.'
 }
-const STATUS_LABEL: Record<ValuationState, string> = { UNVALUED: 'Sin costo', PROVISIONAL: 'Costo provisional', VALUED: 'Valorado' }
+const STATUS_LABEL: Record<ValuationState, string> = { UNVALUED: 'Sin costo', PROVISIONAL: 'Provisional', VALUED: 'Valorado' }
+
+const NO_PRODUCTS: InventoryProduct[] = []
 
 const COST_PATTERN = /^\d+(\.\d{1,2})?$/
 const PAGE_LIMIT = 50
@@ -94,8 +110,26 @@ export const InventoryValuationView = () => {
     const timer = window.setTimeout(() => setSearch(filter.trim()), 300)
     return () => window.clearTimeout(timer)
   }, [filter])
-  const [products, productState] = useProductsFood({ search: search || null, max: PAGE_LIMIT, callback: () => undefined })
-  const units = useMemo(() => (products as Array<{ pId: string }>).map(product => ({ unitType: 'PRODUCT' as const, unitId: product.pId })), [products])
+  const { data: currentProducts, previousData, loading: productsLoading, error: productsError } = useQuery<{ productFoodsAll?: { data?: InventoryProduct[] | null } | null }>(
+    VALUATION_PRODUCTS,
+    { fetchPolicy: 'cache-and-network', nextFetchPolicy: 'cache-first', variables: { search: search || null, max: PAGE_LIMIT } }
+  )
+  // Mientras llega otra búsqueda se conserva la lista anterior, sin parpadeo.
+  const productsData = currentProducts ?? (productsLoading ? previousData : undefined)
+  const products = productsData?.productFoodsAll?.data ?? NO_PRODUCTS
+  const { data: categoriesData } = useQuery<{ catProductsAll?: Array<{ carProId: string, pName: string }> | null }>(
+    PRODUCT_CATEGORIES,
+    { fetchPolicy: 'cache-first', skip: !canOperation('catProductsAll', 'QUERY') }
+  )
+  // Sin permiso o mientras cargan no se sabe la categoría: no se afirma «Sin categoría».
+  const categoriesKnown = Boolean(categoriesData?.catProductsAll)
+  const categoryNames = useMemo(
+    () => new Map((categoriesData?.catProductsAll ?? []).map(item => [item.carProId, item.pName])),
+    [categoriesData]
+  )
+  const lowStockThreshold = useLowStockThreshold()
+  const [zoom, setZoom] = useState<{ product: InventoryProduct, origin: ModalOrigin | null } | null>(null)
+  const units = useMemo(() => products.map(product => ({ unitType: 'PRODUCT' as const, unitId: product.pId })), [products])
   const valuations = useInventoryValuations(units)
   const { openInventoryValuation, saving } = useGoodsReceiptMutations()
   const requestKey = useRef(newPurchaseRequestKey())
@@ -103,12 +137,22 @@ export const InventoryValuationView = () => {
   const [confirming, setConfirming] = useState(false)
 
   const byId = useMemo(() => new Map(valuations.items.map(item => [item.unitId, item])), [valuations.items])
-  const allRows = useMemo(() => (products as Array<{ pId: string, pName: string }>).map(product => {
+  const allRows = useMemo(() => products.map(product => {
     const valuation = byId.get(product.pId)
     const state = statusOf(valuation)
     return {
       id: product.pId,
       name: product.pName,
+      product,
+      // La barra muestra las unidades físicas que se valoran, sin descontar lo comprometido en pedidos.
+      stockUnit: valuation
+        ? {
+            ...product,
+            stock: valuation.qtyOnHand,
+            availableStock: valuation.qtyOnHand,
+            manageStock: product.manageStock !== false || valuation.qtyOnHand > 0
+          }
+        : null,
       quantity: valuation?.qtyOnHand ?? null,
       value: valuation?.value ?? null,
       averageCost: valuation?.averageCost ?? null,
@@ -204,7 +248,7 @@ export const InventoryValuationView = () => {
           formAriaLabel='Buscar productos para valorar'
           handleChange={setFilter}
           handleSubmit={value => setSearch(value.trim())}
-          loading={productState.loading}
+          loading={productsLoading}
           maxLength={100}
           onClear={() => { setFilter(''); setSearch('') }}
           padding='0'
@@ -222,64 +266,86 @@ export const InventoryValuationView = () => {
       {products.length >= PAGE_LIMIT && <Text color='gray-dark' size='sm'>Se muestran los primeros {PAGE_LIMIT} productos. Busca por nombre para encontrar otros.</Text>}
 
       <p className={styles.legend}>
-        <strong>Costo por unidad</strong> es el promedio de lo que tienes hoy y cambia con cada compra: no es el último precio que pagaste ni tu precio de venta. <strong>Valor en inventario</strong> = existencias × costo por unidad.
+        <strong>Costo unit.</strong> (costo por unidad) es el promedio de lo que tienes hoy y cambia con cada compra: no es el último precio que pagaste ni tu precio de venta. <strong>Valor</strong> = existencias × costo por unidad.
       </p>
-      <Table
-        titles={valuationColumns}
-        data={rows}
-        loading={productState.loading || valuations.loading}
-        enableKeyboardNav
-        enableColumnResize
-        enableColumnDrag
-        columnStorageKey='pos.purchases.valuation.table.v2'
-        renderBody={(data: typeof rows, titles: TableTitleColumn[]) => data.map((row, rowIndex) => {
-          const cost = (costs[row.id] ?? '').trim()
-          const preview = COST_PATTERN.test(cost) ? lineMinor(cost, row.quantity ?? 0) : null
-          const wrong = invalidIds.has(row.id)
-          return (
-            <Section className={row.needsCost ? styles.rowPending : undefined} key={row.id} columnWidth={titles}>
-              <TableCell row={rowIndex} col={0}><span className={styles.name}>{row.name}</span></TableCell>
-              <TableCell row={rowIndex} col={1}><span className={styles.number}>{row.quantity ?? '—'}</span></TableCell>
-              <TableCell row={rowIndex} col={2}>
-                {row.state
-                  ? (
-                    <Tooltip portal position='top' text={STATUS_HELP[row.state]}>
-                      <span aria-label={`${row.status}: ${STATUS_HELP[row.state]}`} className={styles.statusTag} role='img' tabIndex={0}>
-                        <StatusTag label={row.status} size='sm' tone={row.state === 'UNVALUED' ? 'failed' : row.state === 'PROVISIONAL' ? 'review' : 'success'} />
+      <InventoryTableCard
+        busy={productsLoading || valuations.loading}
+        progressLabel='Actualizando productos'
+        refreshing={productsLoading && Boolean(productsData)}
+      >
+        <Table
+          titles={valuationColumns}
+          data={rows}
+          loading={(productsLoading && !productsData) || (valuations.loading && valuations.items.length === 0)}
+          enableKeyboardNav
+          enableColumnResize
+          enableColumnDrag
+          columnStorageKey='pos.purchases.valuation.table.v4'
+          renderBody={(data: typeof rows, titles: TableTitleColumn[]) => data.map((row, rowIndex) => {
+            const cost = (costs[row.id] ?? '').trim()
+            const preview = COST_PATTERN.test(cost) ? lineMinor(cost, row.quantity ?? 0) : null
+            const wrong = invalidIds.has(row.id)
+            return (
+              <Section className={row.needsCost ? styles.rowPending : undefined} columnWidth={titles} key={row.id} odd>
+                <TableCell row={rowIndex} col={0}>
+                  <ProductCell
+                    coverOnly={row.needsCost}
+                    product={row.product}
+                    subtitle={categoriesKnown ? <span className={styles.category}><CategoryCell categoryNames={categoryNames} product={row.product} /></span> : undefined}
+                  />
+                </TableCell>
+                <TableCell row={rowIndex} col={1}>
+                  <ProductCode
+                    barcode={row.product.ProBarCode}
+                    name={row.name}
+                    onExpand={origin => setZoom({ product: row.product, origin })}
+                    sku={row.product.pCode}
+                  />
+                </TableCell>
+                <TableCell row={rowIndex} col={2}>
+                  {row.stockUnit ? <StockLevelCell lowStockThreshold={lowStockThreshold} product={row.stockUnit} /> : '—'}
+                </TableCell>
+                <TableCell row={rowIndex} col={3}>
+                  {row.state
+                    ? (
+                      <Tooltip portal position='top' text={STATUS_HELP[row.state]}>
+                        <span aria-label={`${row.status}: ${STATUS_HELP[row.state]}`} className={styles.statusTag} role='img' tabIndex={0}>
+                          <StatusTag label={row.status} size='sm' tone={row.state === 'UNVALUED' ? 'failed' : row.state === 'PROVISIONAL' ? 'review' : 'success'} />
+                        </span>
+                      </Tooltip>
+                    )
+                    : '—'}
+                </TableCell>
+                <TableCell row={rowIndex} col={4}><span className={styles.number}>{row.averageCost === null ? '—' : <NumberFormat value={row.averageCost} />}</span></TableCell>
+                <TableCell row={rowIndex} col={5}><span className={styles.number}>{row.value === null ? '—' : <NumberFormat value={row.value} />}</span></TableCell>
+                <TableCell className={styles.costCell} row={rowIndex} col={6}>
+                  {row.needsCost
+                    ? (
+                      <span className={styles.costField}>
+                        <InputHooks
+                          aria-label={`Costo unitario de ${row.name}`}
+                          disabled={!canValue || saving}
+                          error={wrong}
+                          errorMessage={wrong ? 'Mayor que 0, máximo dos decimales' : undefined}
+                          inputMode='decimal'
+                          name={`initial-cost-${row.id}`}
+                          onChange={event => setCosts(current => ({ ...current, [row.id]: event.target.value.replace(',', '.').replace(/[^\d.]/g, '') }))}
+                          placeholder='Ej. 2500'
+                          value={costs[row.id] ?? ''}
+                        />
+                        <span className={styles.hint}>
+                          {preview !== null && !wrong ? <>{row.quantity} uds. = <NumberFormat value={minorToString(preview)} /></> : `Por unidad · ${row.quantity ?? 0} uds. sin costo`}
+                        </span>
                       </span>
-                    </Tooltip>
-                  )
-                  : '—'}
-              </TableCell>
-              <TableCell row={rowIndex} col={3}><span className={styles.number}>{row.averageCost === null ? '—' : <NumberFormat value={row.averageCost} />}</span></TableCell>
-              <TableCell row={rowIndex} col={4}><span className={styles.number}>{row.value === null ? '—' : <NumberFormat value={row.value} />}</span></TableCell>
-              <TableCell className={styles.costCell} row={rowIndex} col={5}>
-                {row.needsCost
-                  ? (
-                    <span className={styles.costField}>
-                      <InputHooks
-                        aria-label={`Costo unitario de ${row.name}`}
-                        disabled={!canValue || saving}
-                        error={wrong}
-                        errorMessage={wrong ? 'Mayor que 0, máximo dos decimales' : undefined}
-                        inputMode='decimal'
-                        name={`initial-cost-${row.id}`}
-                        onChange={event => setCosts(current => ({ ...current, [row.id]: event.target.value.replace(',', '.').replace(/[^\d.]/g, '') }))}
-                        placeholder='Ej. 2500'
-                        value={costs[row.id] ?? ''}
-                      />
-                      <span className={styles.hint}>
-                        {preview !== null && !wrong ? <>{row.quantity} uds. = <NumberFormat value={minorToString(preview)} /></> : `${row.quantity ?? 0} uds. sin costo`}
-                      </span>
-                    </span>
-                  )
-                  : <span className={styles.muted}>{row.state === 'UNVALUED' ? 'Sin existencias' : 'No hace falta'}</span>}
-              </TableCell>
-            </Section>
-          )
-        })}
-      />
-      {!productState.loading && !productState.error && rows.length === 0 && (
+                    )
+                    : <span className={styles.muted}>{row.state === 'UNVALUED' ? 'Sin existencias' : 'No hace falta'}</span>}
+                </TableCell>
+              </Section>
+            )
+          })}
+        />
+      </InventoryTableCard>
+      {!productsLoading && !productsError && rows.length === 0 && (
         <EmptyData
           description={status !== 'ALL' && allRows.length > 0 ? 'Prueba con otro estado o cambia la búsqueda.' : undefined}
           height={180}
@@ -288,7 +354,7 @@ export const InventoryValuationView = () => {
           width={240}
         />
       )}
-      {productState.error && <Text color='error' role='alert'>{productState.error.message}</Text>}
+      {productsError && <Text color='error' role='alert'>{productsError.message}</Text>}
 
       {canValue && counts.UNVALUED > 0 && (
         <footer className={styles.footer} data-active={ready.length > 0}>
@@ -302,6 +368,8 @@ export const InventoryValuationView = () => {
           </Button>
         </footer>
       )}
+
+      <BarcodeZoomModal origin={zoom?.origin ?? null} product={zoom?.product ?? null} onClose={() => setZoom(null)} />
 
       {confirming && (
         <AwesomeModal

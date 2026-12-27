@@ -3,6 +3,8 @@ import {
 } from '@testing-library/react'
 import React from 'react'
 
+import { unitsIn } from '@/components/UnitIdentity/__mocks__'
+
 import { SupplierProductsDialog } from '../suppliers/SupplierProductsDialog'
 import { ApplyAdvanceDialog } from './payables/ApplyAdvanceDialog'
 
@@ -33,6 +35,7 @@ let supplierProductsTotal: number | null = null
 const listSupplierProducts = jest.fn()
 const supplier = { id: 'supplier-1', name: 'Proveedor', status: 'ACTIVE' }
 const payment = { id: 'payment-1', number: 1, thirdPartyId: 'supplier-1', supplierName: 'Proveedor', unapplied: '10.00' }
+jest.mock('@/components/UnitIdentity')
 jest.mock('../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: (name: string) => permitted && !deniedOperations.includes(name), storeId: 'store-1' }) }))
 jest.mock('../product', () => ({ Product: ({ onProductCreated, onExit, initialStock, lockInitialStock, exitDisabled, detailsContent }: { onProductCreated: (product: Record<string, unknown>) => void, onExit?: () => void, initialStock: number, lockInitialStock?: boolean, exitDisabled?: boolean, detailsContent?: React.ReactNode }) => <>{detailsContent}<button onClick={onExit}>Salir del creador</button><button data-exit-disabled={exitDisabled ?? false} data-initial-stock={initialStock} data-stock-locked={lockInitialStock ?? false} onClick={() => onProductCreated(createdProduct)}>Simular producto creado</button></> }))
 jest.mock('npm-pkg-hook', () => ({
@@ -98,6 +101,11 @@ describe('Catálogo por proveedor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
     await waitFor(() => expect(upsert).toHaveBeenCalledWith({ thirdPartyId: 'supplier-1', unitType: 'PRODUCT', unitId: 'product-1', supplierSku: 'AR-1', purchaseUnit: 'Caja', conversionFactor: 24, preferred: true }))
     expect(refresh).toHaveBeenCalled()
+  })
+  it('cada fila pide la portada de su unidad, también si es un complemento', () => {
+    supplierProducts = [supplierProducts[0], { ...supplierProducts[0], id: 'sp-9', unitType: 'EXTRA', unitId: 'extra-1', unitName: 'Queso' }]
+    render(<SupplierProductsDialog supplier={supplier as Parameters<typeof SupplierProductsDialog>[0]['supplier']} onClose={jest.fn()} />)
+    expect(unitsIn()).toEqual({ loaded: ['PRODUCT:product-1', 'EXTRA:extra-1'], shown: ['PRODUCT:product-1', 'EXTRA:extra-1'] })
   })
   it('pagina y filtra el catálogo en servidor conservando la selección para comprar', async () => {
     supplierProductsTotal = 26

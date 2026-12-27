@@ -178,7 +178,7 @@
 }
 
 .taxChangeBanner {
-  background: var(--color-background, #fff);
+  background: var(--color-base-white, #fff);
   position: sticky;
   top: 0;
   z-index: 5;

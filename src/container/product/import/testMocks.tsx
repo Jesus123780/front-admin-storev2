@@ -3,7 +3,7 @@ import React from 'react'
 /** Dobles de pkg-components para las pruebas del asistente: mismos nombres accesibles, sin estilos. */
 export const pkgComponentsMock = {
   getGlobalStyle: (token: string) => `var(${token})`,
-  Button: ({ children, primary, border, color, size, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean, border?: string, size?: string }) => { void primary; void border; void color; void size; return <button {...props}>{children}</button> },
+  Button: ({ children, primary, neutral, border, color, size, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean, neutral?: boolean, border?: string, size?: string }) => { void primary; void neutral; void border; void color; void size; return <button {...props}>{children}</button> },
   CheckboxCube: ({ checked, label, onChange, disabled, id }: { checked: boolean, label: React.ReactNode, id: string, disabled?: boolean, onChange: (event: React.ChangeEvent<HTMLInputElement>) => void }) => (
     <label><input checked={checked} disabled={disabled} id={id} type='checkbox' onChange={onChange} />{label}</label>
   ),
@@ -16,14 +16,14 @@ export const pkgComponentsMock = {
   InputDate: ({ label, date, disabled, onChange }: { label: string, date?: Date | null, disabled?: boolean, onChange: (date: Date) => void }) => (
     <input aria-label={label} disabled={disabled} type='date' value={date ? date.toLocaleDateString('sv-SE') : ''} onChange={event => onChange(new Date(`${event.target.value}T12:00:00`))} />
   ),
-  InputHooks: ({ title, value, onChange, disabled, 'aria-label': label }: { title: string, value: string, disabled?: boolean, 'aria-label'?: string, onChange: (event: React.ChangeEvent<HTMLInputElement>) => void }) => (
-    <input aria-label={label ?? title} disabled={disabled} value={value} onChange={onChange} />
+  InputHooks: ({ title, value, onChange, disabled, errorMessage, 'aria-label': label }: { title: string, value: string, disabled?: boolean, errorMessage?: string, 'aria-label'?: string, onChange: (event: React.ChangeEvent<HTMLInputElement>) => void }) => (
+    <><input aria-invalid={Boolean(errorMessage)} aria-label={label ?? title} disabled={disabled} value={value} onChange={onChange} />{errorMessage && <span>{errorMessage}</span>}</>
   ),
-  NewSelect: ({ options = [], value, onValueChange, ariaLabel, disabled }: { options: Array<{ value: string, label: string }>, value: string, onValueChange: (value: string) => void, ariaLabel: string, disabled?: boolean }) => (
-    <select aria-label={ariaLabel} disabled={disabled} value={value} onChange={event => onValueChange(event.target.value)}>
+  NewSelect: ({ options = [], value, onValueChange, ariaLabel, disabled, errorMessage }: { errorMessage?: string | null, options: Array<{ value: string, label: string }>, value: string, onValueChange: (value: string) => void, ariaLabel: string, disabled?: boolean }) => (
+    <><select aria-invalid={Boolean(errorMessage)} aria-label={ariaLabel} disabled={disabled} value={value} onChange={event => onValueChange(event.target.value)}>
       <option value=''>Selecciona…</option>
       {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
+    </select>{errorMessage && <span>{errorMessage}</span>}</>
   ),
   InputQuery: ({ dataForm, handleChange, placeholder, ...props }: { dataForm: { search: string }, placeholder: string, handleChange: (event: React.ChangeEvent<HTMLInputElement>) => void }) => (
     <input {...props} placeholder={placeholder} value={dataForm.search} onChange={handleChange} />
@@ -31,7 +31,8 @@ export const pkgComponentsMock = {
   Options: ({ label, children, active, handleClick, endAdornment }: { label: React.ReactNode, children: React.ReactNode, active: boolean, endAdornment?: React.ReactNode, handleClick: (index: number) => void }) => (
     <div>
       <button aria-expanded={active} type='button' onClick={() => handleClick(0)}>{label}{endAdornment}</button>
-      {active && <div role='group'>{children}</div>}
+      {/* Como el real: cerrado sigue montado, pero oculto e inerte. */}
+      <div hidden={!active} ref={node => { node?.toggleAttribute('inert', !active) }} role='group'>{children}</div>
     </div>
   ),
   SegmentedControl: ({ options, value, onChange, ariaLabel }: { options: Array<{ value: string, label: string, count?: number | null }>, value: string, ariaLabel: string, onChange: (value: string) => void }) => (
@@ -44,8 +45,19 @@ export const pkgComponentsMock = {
     </div>
   ),
   AlertInfo: ({ title, message, actions, role }: { title?: string, message: string, actions?: React.ReactNode, role?: string }) => (
-    <div role={role ?? 'status'}>{title && <strong>{title}</strong>}<span>{message}</span>{actions}</div>
+    <div aria-label={role === 'group' ? title : undefined} role={role ?? 'status'}>{title && <strong>{title}</strong>}<span>{message}</span>{actions}</div>
   ),
+  ProcessStepper: ({ steps, ariaLabel, onSelect }: { steps: ReadonlyArray<{ id: string, label: string, status: string, reason?: string, selectable?: boolean }>, ariaLabel?: string, onSelect?: (id: string) => void }) => (
+    <ol aria-label={ariaLabel}>
+      {steps.map(({ id, label, status, reason, selectable }) => (
+        <li aria-current={status === 'current' ? 'step' : undefined} data-status={status} key={id}>
+          {onSelect && status !== 'blocked' && (selectable ?? status !== 'pending') ? <button type='button' onClick={() => onSelect(id)}>{label}</button> : label}
+          {status === 'blocked' && <span>{reason}</span>}
+        </li>
+      ))}
+    </ol>
+  ),
+  Skeleton: () => null,
   SearchBar: ({ value, handleChange, ariaLabel, placeholder }: { value: string, ariaLabel: string, placeholder?: string, handleChange: (value: string) => void }) => (
     <input aria-label={ariaLabel} placeholder={placeholder} type='search' value={value} onChange={event => handleChange(event.target.value)} />
   ),

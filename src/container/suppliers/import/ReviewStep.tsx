@@ -1,78 +1,63 @@
 'use client'
 
 import {
-  SUPPLIER_IMPORT_FIELDS, type SupplierImportJob, type SupplierImportPayload, type SupplierImportRow, type SupplierImportRowChange, type SupplierImportRowFilter, type SupplierImportSummary, useSupplierImportMutations, useSupplierImportRows
+  type SupplierImportJob, type SupplierImportPayload, type SupplierImportRow, type SupplierImportRowChange, type SupplierImportRowKind, useCompactWidth, useSupplierImportMutations, useSupplierImportRows
 } from 'npm-pkg-hook'
 import {
- Button, formatNumber, StatusTag, Text
+ formatNumber, Options, SearchBar, Section, Skeleton, Table, TableCell, type TableTitleColumn, Text
 } from 'pkg-components'
 import {
- Fragment, type ReactNode, useEffect, useMemo, useState
+ type RefObject, useCallback, useEffect, useMemo, useRef, useState
 } from 'react'
 
 import {
- EmptyState, PAGE_SIZE, Pager, StepFooter, type Tone
+ EmptyState, PAGE_SIZE, Pager, StepFooter
 } from '../../product/import/shared'
 import wizard from '../../product/import/styles.module.css'
-import { MunicipalityField } from '../components/MunicipalityField'
 import styles from './import.module.css'
+import {
+ type BulkAnswer, questionCount, Questions
+} from './Questions'
+import { ReviewRow } from './ReviewRow'
+import {
+ bulkFeedback, footerHint, KINDS, STATES
+} from './reviewStatus'
 import { RowEditor } from './RowEditor'
-import { suppliersText } from './UploadStep'
+import type { RowDrafts } from './rowForm'
 
-type View = 'all' | 'new' | 'existing' | 'pending' | 'errors' | 'skipped'
-const VIEWS: ReadonlyArray<{ id: View, label: string, filter: SupplierImportRowFilter, count: (summary: SupplierImportSummary) => number }> = [
-  { id: 'all', label: 'Todos', filter: {}, count: summary => summary.totalRows },
-  { id: 'new', label: 'Nuevos', filter: { kind: 'NEW' }, count: summary => summary.newRows },
-  { id: 'existing', label: 'Ya son proveedores', filter: { kind: 'EXISTING' }, count: summary => summary.existingRows },
-  { id: 'pending', label: 'Por decidir', filter: { state: 'NEEDS_DECISION' }, count: summary => summary.decisionRows },
-  { id: 'errors', label: 'Con errores', filter: { state: 'BLOCKED' }, count: summary => summary.errorRows },
-  { id: 'skipped', label: 'Se omiten', filter: { state: 'SKIPPED' }, count: summary => summary.skippedRows }
+/** Ancho desde el que caben las seis columnas; por debajo, cada proveedor es una tarjeta. */
+const TABLE_WIDTH = 912
+const column = (id: string, name: string, width: string, minWidth: number): TableTitleColumn => ({ id, name, width, minWidth, sortable: false, draggable: false, resizable: false, arrow: false })
+const COLUMNS: TableTitleColumn[] = [
+  column('row', 'Fila', '56px', 56), column('supplier', 'Proveedor', '1.2fr', 180), column('contact', 'Contacto', '1fr', 150), column('validation', 'Validación', '1.3fr', 185), column('outcome', 'Al guardar', '1fr', 145), column('actions', 'Acciones', '196px', 196)
 ]
-/** Municipios por responder a la vez: un archivo grande no convierte la pantalla en una lista de preguntas. */
-const MAX_MUNICIPALITIES = 5
-const CHANGE_LABEL: Record<string, string> = { ...Object.fromEntries(SUPPLIER_IMPORT_FIELDS.map(({ key, label }) => [key, label])), municipalityCode: 'Municipio' }
-
-const statusOf = (row: SupplierImportRow): { label: string, tone: Tone } => {
-  if (row.state === 'BLOCKED') {return { label: 'Con errores', tone: 'failed' }}
-  if (row.state === 'NEEDS_DECISION') {return { label: row.kind === 'DUPLICATE_IN_FILE' ? 'Repetido' : 'Por decidir', tone: 'review' }}
-  if (row.state === 'SKIPPED') {return { label: 'Se omite', tone: 'expired' }}
-  if (row.action === 'CREATE') {return { label: 'Se creará', tone: 'success' }}
-  return { label: row.kind === 'ARCHIVED' ? 'Se restaurará' : 'Se actualizará', tone: 'progress' }
-}
-/** Texto del botón que incluye la fila, según lo que ya existe. */
-const INCLUDE_LABEL: Readonly<Record<SupplierImportRow['kind'], string>> = { NEW: 'Incluir', EXISTING: 'Actualizar', ARCHIVED: 'Restaurar', CUSTOMER_ONLY: 'Es mi proveedor', DUPLICATE_IN_FILE: 'Usar esta fila' }
-
-const RowActions = ({ row, disabled, canUpdate, editing, onChange, onEdit }: { row: SupplierImportRow, disabled: boolean, canUpdate: boolean, editing: boolean, onChange: (change: SupplierImportRowChange) => void, onEdit: () => void }) => {
-  const included = row.action !== 'SKIP'
-  const creates = row.kind === 'NEW' || row.kind === 'DUPLICATE_IN_FILE'
-  return (
-    <div className={styles.actions}>
-      {!included && (creates || canUpdate) && <button className={wizard.rowButton} disabled={disabled} type='button' onClick={() => onChange({ action: creates ? 'CREATE' : 'UPDATE' })}>{INCLUDE_LABEL[row.kind]}</button>}
-      {row.state !== 'SKIPPED' && <button aria-expanded={editing} className={wizard.rowButton} disabled={disabled} type='button' onClick={onEdit}>{row.state === 'BLOCKED' ? 'Corregir' : 'Editar'}</button>}
-      {row.state !== 'SKIPPED' && <button className={wizard.rowButton} disabled={disabled} type='button' onClick={() => onChange({ action: 'SKIP' })}>Omitir</button>}
-    </div>
-  )
-}
-
-/** Aviso con las respuestas que se aplican a todas las filas del mismo caso. */
-const Question = ({ children, actions }: { children: ReactNode, actions: ReactNode }) => (
-  <li className={styles.question}><Text size='sm'>{children}</Text><div className={styles.actions}>{actions}</div></li>
-)
+const SKELETON_ROWS = [0, 1, 2]
 
 /** Paso 2: qué se crea, qué se actualiza y qué falta por decidir o corregir. */
-export const ReviewStep = ({ job, canEdit, canUpdate, onBack, onNext }: { job: SupplierImportJob, canEdit: boolean, /** Puede cambiar proveedores que ya existen. */ canUpdate: boolean, onBack: () => void, onNext: () => void }) => {
-  const [view, setView] = useState<View>('all')
+export const ReviewStep = ({ job, canEdit, canUpdate, drafts, busy, notice, onSettled, onBack, onNext }: {
+  job: SupplierImportJob, canEdit: boolean, /** Puede cambiar proveedores que ya existen. */ canUpdate: boolean
+  drafts: RefObject<RowDrafts>, /** Cambios enviados que aún no terminan. */ busy: RefObject<number>
+  /** Por qué no se avanzó; ocupa el lugar de la ayuda junto a «Continuar». */ notice: string, /** Terminó un cambio o se cerró un editor: el aviso ya no aplica. */ onSettled: () => void
+  onBack: () => void, onNext: () => void
+}) => {
+  const [root, compact] = useCompactWidth<HTMLDivElement>(TABLE_WIDTH - 1)
+  const [state, setState] = useState<typeof STATES[number]['id']>('ALL')
+  const [kind, setKind] = useState<SupplierImportRowKind | null>(null)
   const [search, setSearch] = useState('')
   const [term, setTerm] = useState('')
   const [page, setPage] = useState(0)
   const [editing, setEditing] = useState<string | null>(null)
   const [failure, setFailure] = useState('')
-  const mutations = useSupplierImportMutations()
+  const [feedback, setFeedback] = useState({ text: '', errors: false })
+  const [questionsOpen, setQuestionsOpen] = useState<boolean | null>(null)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const { updateRows, bulkUpdate, saving } = useSupplierImportMutations()
   useEffect(() => {
+    if (search === term) {return undefined}
     const timer = window.setTimeout(() => { setTerm(search); setPage(0) }, 280)
     return () => window.clearTimeout(timer)
-  }, [search])
-  const filter = useMemo(() => ({ ...VIEWS.find(({ id }) => id === view)?.filter, search: term }), [term, view])
+  }, [search, term])
+  const filter = useMemo(() => ({ kind, state: state === 'ALL' ? null : state, search: term }), [kind, state, term])
   const list = useSupplierImportRows(job.id, filter, { limit: PAGE_SIZE, offset: page * PAGE_SIZE })
   // Resolver la última fila de una página la deja vacía: se vuelve a la última que existe.
   useEffect(() => {
@@ -81,132 +66,125 @@ export const ReviewStep = ({ job, canEdit, canUpdate, onBack, onNext }: { job: S
   }, [list.loading, list.total, page])
 
   const { summary } = job
-  const disabled = !canEdit || mutations.saving
-  const run = async (action: () => Promise<SupplierImportPayload>): Promise<boolean> => {
+  const disabled = !canEdit || saving
+  /** Fila cuyo botón puede desaparecer con el cambio en curso; null = una respuesta para muchas filas. */
+  const restore = useRef<{ row: string | null, /** Falta que llegue la lista nueva. */ waiting: boolean, loading: boolean } | null>(null)
+  // Sin dependencias a propósito: el botón puede desaparecer al guardar o después, cuando llega la lista. Solo actúa si el foco se perdió.
+  useEffect(() => {
+    const target = restore.current
+    if (!target || saving) {return}
+    if (document.activeElement === document.body) {
+      const actions = [...root.current?.querySelectorAll<HTMLElement>('[data-actions]') ?? []].find(({ dataset }) => dataset.actions === target.row)
+      const next = actions?.querySelector<HTMLElement>('[data-edit]:not(:disabled)') ?? actions?.querySelector<HTMLElement>('button:not(:disabled)') ?? root.current?.querySelector<HTMLElement>('[data-tone][aria-pressed="true"]')
+      next?.focus({ preventScroll: true })
+    }
+    if (list.loading) {target.loading = true} else if (target.loading || !target.waiting) {restore.current = null}
+  })
+  const close = useCallback((id: string) => { restore.current = { row: id, waiting: false, loading: false }; setEditing(null); onSettled() }, [onSettled])
+
+  const run = async (row: string | null, action: () => Promise<SupplierImportPayload>): Promise<SupplierImportPayload> => {
     setFailure('')
-    const result = await action()
-    if (!result.success) {setFailure(result.message || 'No se pudo guardar el cambio. Inténtalo de nuevo.')}
-    return result.success
+    setFeedback({ text: '', errors: false })
+    const target = { row, waiting: true, loading: false }
+    restore.current = target
+    busy.current += 1
+    try {
+      const result = await action()
+      if (!result.success) {
+        target.waiting = false
+        setFailure(result.message || 'No se pudo guardar el cambio. Inténtalo de nuevo.')
+      }
+      return result
+    } finally {
+      busy.current -= 1
+      onSettled()
+    }
   }
-  const patch = (row: SupplierImportRow, change: SupplierImportRowChange) => run(() => mutations.updateRows(job.id, [{ id: row.id, ...change }]))
-  const bulk = (target: SupplierImportRowFilter, change: SupplierImportRowChange) => () => { void run(() => mutations.bulkUpdate(job.id, target, change)) }
-  const answer = (label: string, target: SupplierImportRowFilter, change: SupplierImportRowChange) => <Button className={styles.answer} disabled={disabled} type='button' onClick={bulk(target, change)}>{label}</Button>
+  /** Lo guardado u omitido deja de ser una corrección pendiente; si falla, se conserva. */
+  const patch = async (row: SupplierImportRow, change: SupplierImportRowChange) => {
+    const { success } = await run(row.id, () => updateRows(job.id, [{ id: row.id, ...change }]))
+    if (success && (change.cells || change.action === 'SKIP')) {drafts.current.delete(row.id)}
+    return success
+  }
+  // Estables: abrir el editor de una fila no vuelve a dibujar las demás; guardar sí, porque todas se deshabilitan.
+  const latestPatch = useRef(patch)
+  latestPatch.current = patch
+  const toggle = useCallback((id: string) => setEditing(current => current === id ? null : id), [])
+  const change = useCallback((row: SupplierImportRow, next: SupplierImportRowChange) => { setEditing(current => current === row.id ? null : current); void latestPatch.current(row, next) }, [])
+  const answer: BulkAnswer = (target, next, skipped) => {
+    if (!summary) {return}
+    void run(null, () => bulkUpdate(job.id, target, next)).then(result => {
+      const after = result.job?.summary
+      if (result.success) {setFeedback({ text: bulkFeedback(summary, after, skipped), errors: Boolean(after && after.errorRows > summary.errorRows) })}
+    })
+  }
+
+  const rows = list.items
+  const isOpen = (row: SupplierImportRow) => editing === row.id && row.state !== 'SKIPPED'
+  const renderRow = (row: SupplierImportRow, columns?: TableTitleColumn[]) => (
+    <ReviewRow
+      canUpdate={canUpdate} columns={columns} disabled={disabled} editing={isOpen(row)} key={row.id} row={row} onChange={change} onEdit={toggle}
+      editor={isOpen(row)
+        ? <RowEditor
+          drafts={drafts} row={row} saving={saving} onCancel={() => { drafts.current.delete(row.id); close(row.id) }}
+          onSave={next => { void patch(row, next).then(ok => { if (ok) {close(row.id)} }) }}
+          onSkip={row.state === 'BLOCKED' ? () => change(row, { action: 'SKIP' }) : undefined}
+        />
+        : undefined}
+    />
+  )
 
   if (!summary) {return <Text role='status'>Cargando los proveedores…</Text>}
-  const vat = (value: string): SupplierImportRowChange => ({ cells: [{ field: 'vatResponsible', value }] })
-  const questions = [
-    summary.vatPendingRows > 0 && (
-      <Question key='vat' actions={<>{answer('Sí, son responsables', { vatPending: true }, vat('Sí'))}{answer('No son responsables', { vatPending: true }, vat('No'))}</>}>
-        <strong>{suppliersText(summary.vatPendingRows)}</strong> con NIT no {summary.vatPendingRows === 1 ? 'dice' : 'dicen'} si {summary.vatPendingRows === 1 ? 'responde' : 'responden'} por IVA. Si lo dejas así, no podrás registrar IVA en sus facturas de compra.
-      </Question>
-    ),
-    summary.existingRows > 0 && (
-      <Question key='existing' actions={<>{canUpdate && answer('Actualizarlos', { kind: 'EXISTING' }, { action: 'UPDATE' })}{answer('Omitirlos', { kind: 'EXISTING' }, { action: 'SKIP' })}</>}>
-        <strong>{suppliersText(summary.existingRows)}</strong> ya {summary.existingRows === 1 ? 'está' : 'están'} en tu directorio. {summary.existingRows === 1 ? 'Se omite salvo que lo actualices' : 'Se omiten salvo que los actualices'}; una celda vacía no borra lo guardado.
-      </Question>
-    ),
-    summary.archivedRows > 0 && (
-      <Question key='archived' actions={<>{canUpdate && answer('Restaurarlos', { kind: 'ARCHIVED' }, { action: 'UPDATE' })}{answer('Omitirlos', { kind: 'ARCHIVED' }, { action: 'SKIP' })}</>}>
-        <strong>{suppliersText(summary.archivedRows)}</strong> {summary.archivedRows === 1 ? 'está archivado' : 'están archivados'}.
-      </Question>
-    ),
-    summary.customerRows > 0 && (
-      <Question key='customers' actions={<>{canUpdate && answer('También son proveedores', { kind: 'CUSTOMER_ONLY' }, { action: 'UPDATE' })}{answer('Omitirlos', { kind: 'CUSTOMER_ONLY' }, { action: 'SKIP' })}</>}>
-        <strong>{formatNumber(summary.customerRows)}</strong> {summary.customerRows === 1 ? 'ya es tu cliente' : 'ya son tus clientes'}.
-      </Question>
-    ),
-    ...summary.unresolvedMunicipalities.slice(0, MAX_MUNICIPALITIES).map(({ name, rows }, index) => (
-      <Question key={`municipality-${name}`} actions={<>
-        <div className={styles.municipality}>
-          <MunicipalityField id={`import-municipality-${index}`} title='Elige el municipio' value='' onBlur={() => undefined} onChange={code => { if (code && !disabled) {bulk({ municipality: name }, { municipalityCode: code })()} }} />
+  const go = (next: () => void) => { restore.current = null; next(); setPage(0); setEditing(null) }
+  const kinds = KINDS.filter(({ id, count }) => id === kind || count(summary) > 0)
+  const questions = questionCount(summary)
+  const questionList = questions > 0 && <Questions canUpdate={canUpdate} disabled={disabled} jobId={job.id} summary={summary} onAnswer={answer} />
+  const filters = (summary.totalRows > 1 || search !== '') && (
+    <div className={styles.toolbar}>
+      <div className={styles.search}><SearchBar ariaLabel='Buscar por nombre o documento' formAriaLabel='Buscar proveedores del archivo' handleChange={value => { restore.current = null; setSearch(value) }} loading={search !== term || (list.loading && term !== '')} padding='0' placeholder='Buscar por nombre o documento' value={search} onClear={() => setSearch('')} /></div>
+      {(kinds.length > 1 || kind !== null) && (
+        <div aria-label='Filtrar por origen' className={wizard.chips} role='group'>
+          {kinds.map(({ id, label, count }) => <button aria-pressed={kind === id} className={styles.chip} key={id} type='button' onClick={() => go(() => setKind(kind === id ? null : id))}>{label} · {formatNumber(count(summary))}</button>)}
         </div>
-        {answer('Dejarlo vacío', { municipality: name }, { cells: [{ field: 'municipality', value: '' }] })}
-      </>}>
-        No supimos qué municipio es <strong>«{name}»</strong> ({suppliersText(rows)}).
-      </Question>
-    )),
-    summary.unresolvedMunicipalities.length > MAX_MUNICIPALITIES && (
-      <Question key='more-municipalities' actions={null}>Hay {formatNumber(summary.unresolvedMunicipalities.length - MAX_MUNICIPALITIES)} municipios más por resolver: aparecen a medida que respondes.</Question>
-    )
-  ].filter(Boolean)
-  const ready = summary.toCreate + summary.toUpdate
-  const left = summary.errorRows + summary.decisionRows
+      )}
+    </div>
+  )
+  const firstLoad = list.loading && rows.length === 0
+  const renderBody = (_rows: unknown[], columns: TableTitleColumn[]) => firstLoad
+    ? SKELETON_ROWS.map(index => <Section aria-hidden='true' className={styles.row} columnWidth={columns} key={index}>{columns.map((title, col) => <TableCell className={styles.cell} col={col} focusable={false} key={title.id} row={index}><Skeleton height={14} width='70%' /></TableCell>)}</Section>)
+    : rows.map(row => renderRow(row, columns))
 
   return (
-    <div className={wizard.panel}>
-      {questions.length > 0 && <ul aria-label='Preguntas sobre el archivo' className={styles.questions}>{questions}</ul>}
-      {failure && <div className={wizard.alert} role='alert'><Text>{failure}</Text></div>}
-
-      <div className={wizard.toolbar}>
-        <div aria-label='Filtrar proveedores' className={wizard.chips} role='group'>
-          {VIEWS.filter(({ id, count }) => id === 'all' || id === view || count(summary) > 0).map(({ id, label, count }) => (
-            <button aria-pressed={view === id} className={wizard.chip} key={id} type='button' onClick={() => { setView(id); setPage(0); setEditing(null) }}>{label} · {formatNumber(count(summary))}</button>
-          ))}
-        </div>
-        <input aria-label='Buscar por nombre o documento' className={wizard.search} placeholder='Buscar por nombre o documento' type='search' value={search} onChange={event => setSearch(event.target.value)} />
+    <div className={wizard.panel} data-compact={compact || undefined} ref={root}>
+      <div aria-label='Filtrar por estado' className={styles.states} role='group'>
+        {STATES.map(({ id, label, tone, count }) => {
+          const value = count(summary)
+          return (
+            <button aria-label={`${label}: ${formatNumber(value)}`} aria-pressed={state === id} className={styles.state} data-empty={value === 0 || undefined} data-tone={tone} disabled={value === 0 && state !== id} key={id} type='button' onClick={() => go(() => setState(id))}>
+              <span className={styles.stateCount}>{formatNumber(value)}</span><span className={styles.stateLabel}>{label}</span>
+            </button>
+          )
+        })}
       </div>
 
+      {questionList && (questions > 1
+        ? <Options overflowVisible active={questionsOpen ?? !compact} density='compact' handleClick={() => setQuestionsOpen(!(questionsOpen ?? !compact))} label={`${formatNumber(questions)} preguntas sobre el archivo`} variant='bordered'>{questionList}</Options>
+        : questionList)}
+      <div aria-live='polite' className={styles.feedback} role='status'>{feedback.text && <><Text size='sm'>{feedback.text}</Text>{feedback.errors && state !== 'BLOCKED' && <button className={styles.more} type='button' onClick={() => { go(() => { setKind(null); setState('BLOCKED'); setFeedback({ text: '', errors: false }) }); restore.current = { row: null, waiting: false, loading: false } }}>Ver los errores</button>}</>}</div>
+      {failure && <div className={wizard.alert} role='alert'><Text>{failure}</Text></div>}
+
+      {filters && (compact
+        ? <Options active={filtersOpen} className={styles.filterPanel} density='compact' handleClick={() => setFiltersOpen(open => !open)} label={kind !== null || term !== '' ? 'Buscar y filtrar (activo)' : 'Buscar y filtrar'} variant='bordered'>{filters}</Options>
+        : filters)}
+
       {list.errorMessage && <div className={wizard.alert} role='alert'><Text>{list.errorMessage}</Text></div>}
-      {!list.loading && list.items.length === 0 && !list.errorMessage
+      {!list.loading && rows.length === 0 && !list.errorMessage
         ? <EmptyState title='No hay proveedores en esta vista'>Cambia el filtro o la búsqueda.</EmptyState>
-        : (
-          <div aria-busy={list.loading || mutations.saving} className={wizard.tableWrap}>
-            <table className={wizard.table}>
-              <thead><tr><th scope='col'>Fila</th><th scope='col'>Proveedor</th><th scope='col'>Contacto</th><th scope='col'>Qué pasará</th><th scope='col'>Acciones</th></tr></thead>
-              <tbody>
-                {list.items.map(row => {
-                  const status = statusOf(row)
-                  const place = row.municipalityLabel ?? row.cells.municipality
-                  return (
-                    <Fragment key={row.id}>
-                      <tr className={row.state === 'SKIPPED' ? wizard.rowSkipped : undefined}>
-                        <td className={wizard.numeric}>{row.rowNumber}</td>
-                        <td>
-                          <div className={styles.identity}>
-                            <strong>{row.cells.tradeName ?? row.cells.name ?? row.match?.name ?? 'Sin nombre'}</strong>
-                            {row.cells.tradeName && row.cells.name && <span>{row.cells.name}</span>}
-                            <span>{row.document ?? row.cells.docNumber ?? 'Sin documento'}{row.personKind ? ` · ${row.personKind === 'JURIDICA' ? 'Jurídica' : 'Natural'}` : ''}</span>
-                          </div>
-                        </td>
-                        <td>
-                          <div className={styles.identity}>
-                            {[row.cells.contactName, row.cells.phone, row.cells.email, place].filter(Boolean).map(value => <span key={value}>{value}</span>)}
-                          </div>
-                        </td>
-                        <td>
-                          <StatusTag label={status.label} size='sm' tone={status.tone} />
-                          {row.state === 'READY' && row.changes.length > 0 && (
-                            <ul className={wizard.issues}>
-                              {row.changes.map(change => <li className={wizard.issue} key={change.field}>{CHANGE_LABEL[change.field] ?? change.field}: {change.from ? <><s>{change.from}</s> → </> : ''}{change.field === 'municipalityCode' ? row.municipalityLabel ?? change.to : change.to}</li>)}
-                            </ul>
-                          )}
-                          {(row.state !== 'SKIPPED' || row.issues.some(({ code }) => code === 'NO_CHANGES')) && row.issues.length > 0 && (
-                            <ul className={wizard.issues}>
-                              {row.issues.map(issue => <li className={`${wizard.issue} ${issue.level === 'ERROR' ? wizard.issueError : ''}`} key={issue.code + String(issue.field)}>{issue.message}</li>)}
-                            </ul>
-                          )}
-                        </td>
-                        <td><RowActions canUpdate={canUpdate} disabled={disabled} editing={editing === row.id} row={row} onChange={change => { setEditing(null); void patch(row, change) }} onEdit={() => setEditing(current => current === row.id ? null : row.id)} /></td>
-                      </tr>
-                      {editing === row.id && (
-                        <tr>
-                          <td colSpan={5}><RowEditor row={row} saving={mutations.saving} onCancel={() => setEditing(null)} onSave={change => { void patch(row, change).then(ok => { if (ok) {setEditing(null)} }) }} /></td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      <Pager loading={list.loading} page={page} total={list.total} onPage={setPage} />
-      <StepFooter
-        hint={ready === 0 ? 'Todavía no hay proveedores listos para guardar.' : left > 0 ? `${suppliersText(left)} sin resolver: puedes seguir y guardar solo los demás.` : ''}
-        nextDisabled={ready === 0 || mutations.saving}
-        onBack={onBack}
-        onNext={onNext}
-      />
+        : compact
+          ? <ul aria-busy={list.loading || saving} aria-label='Proveedores del archivo' className={styles.cards}>{firstLoad ? SKELETON_ROWS.map(index => <li aria-hidden='true' className={styles.card} key={index}><Skeleton height={14} width='60%' /><Skeleton height={14} width='85%' /></li>) : rows.map(row => renderRow(row))}</ul>
+          : <Table autoDetectColumnTypes={false} className={styles.table} data={rows} enableColumnDrag={false} enableColumnFormatting={false} enableColumnResize={false} enableKeyboardNav={false} loading={list.loading || saving} minColumnWidth={56} renderBody={renderBody} titles={COLUMNS} />}
+      <Pager neutral loading={list.loading} page={page} total={list.total} onPage={next => { restore.current = null; setEditing(null); setPage(next) }} />
+      <StepFooter neutralBack className={styles.stepFooter} hint={notice || footerHint(summary)} nextDisabled={summary.toCreate + summary.toUpdate === 0 || saving} onBack={onBack} onNext={onNext} />
     </div>
   )
 }

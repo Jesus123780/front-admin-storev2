@@ -17,8 +17,14 @@ const answer = (trend: unknown, state = {}) =>
 const allow = (...views: string[]) =>
     { (useAccess as jest.Mock).mockReturnValue({ can: (view: string, action: string) => action === 'read' && views.includes(view), canOperation: (name: string) => name === 'openInventoryValuation' }) }
 
+/** Alturas del trazo (sin el área): una curva plana deja una sola. */
+const lineHeights = (chart: HTMLElement) => {
+    const line = chart.querySelector('path[fill="none"]')?.getAttribute('d') ?? ''
+    return new Set(Array.from(line.matchAll(/,(-?[\d.]+)/g), match => match[1]))
+}
+
 const trendOf = (profit: number | null, unknownCostUnits = 0) => ({
-    points: [0, profit].map(value => ({ orders: 1, refundCount: 0, status: 'closed', metrics: [{ id: 'gross_profit', value }] })),
+    points: [0, profit].map((value, index) => ({ revenue: [80, 120][index], orders: 1, refundCount: 0, status: 'closed', metrics: [{ id: 'gross_profit', value }] })),
     previousPoints: [],
     metrics: [
         { id: 'gross_profit', value: profit },
@@ -61,7 +67,25 @@ it('sin costo conocido muestra un guion y el motivo, nunca cero', () => {
     expect(screen.getByLabelText('Sin calcular')).toHaveTextContent('—')
     expect(screen.getByText('2 de 5 unidades vendidas (o insumos) sin costo registrado.')).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: /Ganancia acumulada/ })).toBeNull()
-    expect(screen.getByRole('img', { name: 'Ventas acumuladas de hoy por hora' })).toBeInTheDocument()
+    expect(lineHeights(screen.getByRole('img', { name: 'Ventas acumuladas de hoy por hora' })).size).toBeGreaterThan(1)
+})
+
+it('con la ganancia del día conocida y una hora sin costo muestra la cifra y la gráfica de ventas', () => {
+    const trend = trendOf(50)
+    trend.points[0].metrics[0].value = null
+    answer(trend)
+    render(<SalesDay />)
+    expect(screen.getByText('$ 50,00')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Sin calcular')).toBeNull()
+    expect(lineHeights(screen.getByRole('img', { name: 'Ventas acumuladas de hoy por hora' })).size).toBeGreaterThan(1)
+    expect(screen.queryByRole('img', { name: /Ganancia acumulada/ })).toBeNull()
+})
+
+it.each([[-100, true], [0, false], [238, false]])('con ventas netas de %s la curva de ventas en rojo es %s', (total, negative) => {
+    (useGetSalesAmountToday as jest.Mock).mockReturnValue([{ total }, { loading: false }])
+    answer(trendOf(null, 2))
+    render(<SalesDay />)
+    expect(Boolean(screen.getByRole('img', { name: /Ventas acumuladas/ }).closest('[data-negative]'))).toBe(negative)
 })
 
 it('si la consulta falla deja reintentar sin tumbar las ventas', () => {

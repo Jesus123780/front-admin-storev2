@@ -251,7 +251,7 @@ const Directory = ({ storeId }: { storeId: string | null }) => {
       <SupplierSavedBurst burst={savedBurst} />
       {!importing && importJobId && canImport && <ImportWatch jobId={importJobId} key={importJobId} />}
       {importing && (
-        <AwesomeModal show size={importStyles.modal} customHeight='auto' borderRadius='14px' padding={0} header footer={false} title='Importar proveedores' onHide={closeImport}>
+        <AwesomeModal show size={importStyles.modal} height='auto' customHeight='auto' borderRadius='14px' padding={0} header footer={false} title='Importar proveedores' onHide={closeImport}>
           <SupplierImportWizard userId={sessionUserId ?? null} onClose={closeImport} />
         </AwesomeModal>
       )}

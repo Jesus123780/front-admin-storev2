@@ -9,6 +9,7 @@
   border: 1px solid var(--color-neutral-gray-silver, #e0e0e4);
   border-radius: 8px;
   background: transparent;
+  color: var(--color-text-black, #282828);
   cursor: pointer;
 }
 

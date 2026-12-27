@@ -2,11 +2,11 @@ import type { SalesTrend } from 'npm-pkg-hook'
 
 import { buildTodayProfit } from './todayProfit'
 
-type Hour = { profit: number | null, orders?: number, refunds?: number, status?: 'closed' | 'open' | 'future' }
+type Hour = { profit: number | null, revenue?: number, orders?: number, refunds?: number, status?: 'closed' | 'open' | 'future' }
 
-const point = ({ profit, orders = 0, refunds = 0, status = 'closed' }: Hour, hour = 0) => {
+const point = ({ profit, revenue, orders = 0, refunds = 0, status = 'closed' }: Hour, hour = 0) => {
   const bucket = `2026-12-26T${String(hour).padStart(2, '0')}:00`
-  return { bucket, orders, refundCount: refunds, status, metrics: [{ id: 'gross_profit', value: profit }] }
+  return { bucket, revenue, orders, refundCount: refunds, status, metrics: [{ id: 'gross_profit', value: profit }] }
 }
 
 const trendOf = (hours: Hour[], previous: Hour[], profit: number | null, coverage = { soldUnits: 10, unknownCostUnits: 0 }) => ({
@@ -57,6 +57,27 @@ describe('Ganancia de hoy', () => {
     first.points[0].revenue = 5000
     expect(buildTodayProfit(first)?.salesSeries).toEqual([0, 5000])
     expect(buildTodayProfit(trendOf([{ profit: 10, orders: 1 }], [], 10))?.salesSeries).toEqual([])
+  })
+
+  it('con el total conocido pero una hora sin costo entrega las ventas acumuladas', () => {
+    // Venta sin costo devuelta el mismo día: el servidor conoce el neto del día, no el de esa hora.
+    const today = buildTodayProfit(trendOf([{ profit: 0 }, { profit: null, revenue: 5000, orders: 1 }, { profit: 300, revenue: 1000, orders: 2, refunds: 1 }], [], 300))
+    expect(today).toMatchObject({ profit: 300, notice: null, series: [], salesSeries: [0, 5000, 6000] })
+  })
+
+  it('una venta en la primera hora del día parte de cero: la ganancia ya tiene línea', () => {
+    expect(buildTodayProfit(trendOf([{ profit: 5000, revenue: 9000, orders: 1, status: 'open' }, future], [], 5000)))
+      .toMatchObject({ series: [0, 5000], salesSeries: [] })
+    expect(buildTodayProfit(trendOf([{ profit: 5000, orders: 1 }, { profit: 0, status: 'open' }, future], [], 5000))?.series).toEqual([0, 5000, 5000])
+  })
+
+  it('solo una devolución de otro día sin costo deja las ventas en negativo', () => {
+    expect(buildTodayProfit(trendOf([{ profit: 0 }, { profit: 0 }, { profit: null, revenue: -5000, refunds: 1 }], [], null))?.salesSeries).toEqual([0, -5000])
+  })
+
+  it('acumula las ventas en centavos exactos y una hora sin cifra de ventas no suma', () => {
+    const today = buildTodayProfit(trendOf([{ profit: null, revenue: 0.1, orders: 1 }, { profit: null, orders: 1 }, { profit: null, revenue: 0.2, orders: 1 }], [], null))
+    expect(today?.salesSeries).toEqual([0, 0.1, 0.1, 0.3])
   })
 
   it('sin costo solo en una devolución también lo explica', () => {

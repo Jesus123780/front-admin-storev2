@@ -16,6 +16,6 @@
   flex: 1 1 100%;
   font-size: 0.8125rem;
   line-height: 1.4;
-  color: var(--color-text-gray, #5f6672);
+  color: var(--color-text-gray-light, #5f6672);
   font-variant-numeric: tabular-nums;
 }

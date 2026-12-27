@@ -66,7 +66,7 @@
 }
 
 .heading a {
-  color: var(--cash-accent);
+  color: var(--color-text-link, var(--cash-accent));
   font-weight: 600;
   font-size: .875rem;
   text-underline-offset: 3px;
@@ -105,7 +105,7 @@
 }
 
 .page .tabs button[aria-current='page'] {
-  color: var(--cash-accent);
+  color: var(--color-text-link, var(--cash-accent));
   border-bottom-color: var(--cash-accent);
   background: transparent;
 }
@@ -196,7 +196,7 @@
   border: 1px solid transparent;
   border-radius: 9px;
   background: var(--cash-accent);
-  color: var(--cash-surface);
+  color: #fff;
   padding: 0.6875rem 1rem;
   font: inherit;
   font-size: .89rem;

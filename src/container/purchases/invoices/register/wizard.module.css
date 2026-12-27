@@ -84,7 +84,7 @@
 .flowIcon { align-items: center; background: var(--wz-soft); border-radius: 10px; color: var(--wz-muted); display: inline-flex; flex: 0 0 40px; height: 40px; justify-content: center; }
 .flowCard[aria-checked='true'] .flowIcon { color: var(--wz-accent); }
 .flowText { display: flex; flex: 1 1 auto; flex-direction: column; gap: 3px; min-width: 0; }
-.flowTitle { font-size: 0.9375rem; font-weight: 700; }
+.flowTitle { color: var(--color-text-black, #282828); font-size: 0.9375rem; font-weight: 700; }
 .flowHint { color: var(--wz-muted); font-size: 0.75rem; line-height: 1.4; }
 .flowEffect { align-items: center; color: var(--color-neutral-black, #3e3e3e); display: inline-flex; font-size: 0.75rem; font-weight: 600; gap: 6px; line-height: 1.4; margin-top: 2px; }
 .flowEffect::before { background: var(--wz-muted); border-radius: 999px; content: ''; flex: 0 0 6px; height: 6px; }
@@ -228,6 +228,8 @@ a.linkButton { text-decoration: none; }
 .reviewTable th { color: var(--wz-muted); font-size: 0.75rem; font-weight: 700; text-align: left; }
 .reviewTable th, .reviewTable td { border-bottom: 1px solid var(--wz-border); padding: 6px 8px 6px 0; }
 .reviewTable tr:last-child td { border-bottom: 0; }
+/* Miniatura y nombre: sin mínimo, las cifras dejarían el nombre a una letra por renglón. */
+.reviewTable .reviewProduct { min-width: 180px; }
 .right { font-variant-numeric: tabular-nums; text-align: right !important; white-space: nowrap; }
 
 .totals { align-self: flex-end; display: flex; flex-direction: column; gap: 8px; max-width: 420px; width: 100%; }
@@ -248,6 +250,8 @@ a.linkButton { text-decoration: none; }
   .summary { max-width: none; }
   .supplierCard { grid-template-columns: auto minmax(0, 1fr); }
   .footer { flex-wrap: wrap; }
+  .footerActions { flex: 1 1 100%; }
+  .footerActions > button { flex: 1 1 auto; font-size: 0.875rem; min-width: 0; padding-inline: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

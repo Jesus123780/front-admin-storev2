@@ -52,7 +52,7 @@ export const SalesDay = ({ variant, showProfit = true }: SalesDayProps = {}) => 
             {withProfit
                 ? (
                     <div className={styles.split}>
-                        <div className={styles.figure}>{sales}<SalesDaySpark /></div>
+                        <div className={styles.figure} data-negative={amount < 0 || undefined}>{sales}<SalesDaySpark /></div>
                         <ProfitDay />
                     </div>
                 )

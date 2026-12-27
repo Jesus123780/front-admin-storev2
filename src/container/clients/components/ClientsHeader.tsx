@@ -11,7 +11,8 @@ import styles from '../styles.module.css'
 interface ClientsHeaderProps {
   status: ClientRouteStatus
   counts: ClientStatusCounts | null
-  totalRecords: number
+  /** `null` mientras no se conoce (cargando, con error o sin acceso): no se afirma «0». */
+  totalRecords: number | null
   refreshing: boolean
   canCreate: boolean
   onStatusChange: (status: ClientRouteStatus) => void
@@ -75,7 +76,7 @@ export const ClientsHeader = ({
 
       <div className={styles.headerMeta}>
         <span className={styles.total} aria-live='polite'>
-          {totalRecords} {status === 'active' ? 'activos' : 'inactivos'}
+          {totalRecords !== null && `${totalRecords} ${status === 'active' ? 'activos' : 'inactivos'}`}
         </span>
         {refreshing && <span className={styles.updating} role='status'>Actualizando…</span>}
       </div>

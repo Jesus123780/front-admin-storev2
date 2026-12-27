@@ -36,7 +36,7 @@
   height: 38px;
   border-radius: var(--border-radius-md, 12px);
   background: var(--color-primary-red-bg, #fff4f4);
-  color: var(--color-primary-red2, #c00000);
+  color: var(--color-text-link, var(--color-primary-red2, #c00000));
 }
 
 .headingCopy { flex: 1 1 220px; min-width: 0; }

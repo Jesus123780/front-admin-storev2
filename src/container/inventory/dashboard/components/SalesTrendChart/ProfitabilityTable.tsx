@@ -29,6 +29,7 @@ import {
 } from 'react'
 
 import { isUnprofitable, PROFIT_VERDICT } from '@/components/ProfitVerdict/verdict'
+import { UnitCardsProvider, UnitIdentity } from '@/components/UnitIdentity'
 
 import { buildPaginationItems } from '../../../../management/helpers'
 import { formatCount, formatNumber } from '../../utils/format'
@@ -211,18 +212,26 @@ export const ProfitabilityTable = ({ filter, currency }: ProfitabilityTableProps
       }
       const reason = item.unknownCostUnits > 0 ? PROFITABILITY_HINTS.notComputable : 'Sin datos'
       const name = item.name ?? 'Sin nombre'
+      const label = (
+        <span className={styles.nameBody}>
+          <span className={styles.name} title={name}>{name}</span>
+          {statusTags(item)}
+        </span>
+      )
       return (
         <Section className={styles.row} columnWidth={titles} key={`${item.id ?? name}-${row}`}>
           <TableCell className={styles.cellText} col={0} row={row}>
-            <span className={styles.nameCell}>
-              <span aria-hidden='true' className={styles.avatar} data-tone={item.profit === null ? 'unknown' : profitTone(item.profit)}>
-                <Icon color='currentColor' icon={dimensionIcon} size={16} />
-              </span>
-              <span className={styles.nameBody}>
-                <span className={styles.name} title={name}>{name}</span>
-                {statusTags(item)}
-              </span>
-            </span>
+            {/* El resultado de la fila ya se lee en «Utilidad bruta» (signo, color y flecha): la miniatura no lo repite. */}
+            {item.dimension === 'PRODUCT'
+              ? <UnitIdentity name={name} showSku unitId={item.id}>{label}</UnitIdentity>
+              : (
+                <span className={styles.nameCell}>
+                  <span aria-hidden='true' className={styles.avatar} data-tone={item.profit === null ? 'unknown' : profitTone(item.profit)}>
+                    <Icon color='currentColor' icon={dimensionIcon} size={16} />
+                  </span>
+                  {label}
+                </span>
+              )}
           </TableCell>
           <TableCell className={styles.cellNumeric} col={1} row={row}>{formatCount(item.units)}</TableCell>
           <TableCell className={styles.cellNumeric} col={2} row={row}>{money(item.revenueExTax, currency, 'Sin datos')}</TableCell>
@@ -270,20 +279,22 @@ export const ProfitabilityTable = ({ filter, currency }: ProfitabilityTableProps
     }
     return (
       <div className={styles.tableFrame} data-refreshing={refreshing || undefined}>
-        <Table
-          autoDetectColumnTypes={false}
-          checkbox={false}
-          data={initialLoading ? SKELETON_ROWS : rows}
-          enableColumnDrag={false}
-          enableColumnFormatting={false}
-          enableColumnResize={false}
-          loading={loading}
-          pointer={false}
-          renderBody={renderRows}
-          reorderBodyChildren={false}
-          stickyFirstColumn
-          titles={titles}
-        />
+        <UnitCardsProvider units={rows.flatMap(item => (item.dimension === 'PRODUCT' ? [{ unitId: item.id }] : []))}>
+          <Table
+            autoDetectColumnTypes={false}
+            checkbox={false}
+            data={initialLoading ? SKELETON_ROWS : rows}
+            enableColumnDrag={false}
+            enableColumnFormatting={false}
+            enableColumnResize={false}
+            loading={loading}
+            pointer={false}
+            renderBody={renderRows}
+            reorderBodyChildren={false}
+            stickyFirstColumn
+            titles={titles}
+          />
+        </UnitCardsProvider>
       </div>
     )
   })()

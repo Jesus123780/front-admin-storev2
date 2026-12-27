@@ -7,6 +7,7 @@ import {
 import React, { type ComponentProps } from 'react'
 
 import { PROFIT_VERDICT } from '@/components/ProfitVerdict/verdict'
+import { UnitCardsProvider, UnitIdentity } from '@/components/UnitIdentity'
 
 import { moneyOrDash, percentOrDash } from '../profitability/format'
 import { unknownReason } from './ProductListKpis'
@@ -49,7 +50,9 @@ export const UnprofitableProductsDialog: React.FC<UnprofitableProductsDialogProp
     return (
       <Section columnWidth={TITLES} key={item.id}>
         <TableCell col={0} row={row}>
-          <Button aria-label={`Abrir ${item.name ?? 'producto'}`} type='button' onClick={() => onOpenProduct(item.id)}>{item.name ?? 'Sin nombre'}</Button>
+          <UnitIdentity name={item.name ?? 'Sin nombre'} showSku unitId={item.id}>
+            <Button aria-label={`Abrir ${item.name ?? 'producto'}`} type='button' onClick={() => onOpenProduct(item.id)}>{item.name ?? 'Sin nombre'}</Button>
+          </UnitIdentity>
         </TableCell>
         <TableCell col={1} row={row}><StatusTag label={verdict.label} size='sm' tone={verdict.tone} /></TableCell>
         <TableCell col={2} row={row}>{moneyOrDash(item.profit)}</TableCell>
@@ -66,18 +69,20 @@ export const UnprofitableProductsDialog: React.FC<UnprofitableProductsDialogProp
         </Text>
         {items.length > 0
           ? (
-            <Table
-              autoDetectColumnTypes={false}
-              checkbox={false}
-              data={items}
-              enableColumnDrag={false}
-              enableColumnFormatting={false}
-              enableColumnResize={false}
-              pointer={false}
-              renderBody={renderBody}
-              reorderBodyChildren={false}
-              titles={TITLES}
-            />
+            <UnitCardsProvider units={items.map(item => ({ unitId: item.id }))}>
+              <Table
+                autoDetectColumnTypes={false}
+                checkbox={false}
+                data={items}
+                enableColumnDrag={false}
+                enableColumnFormatting={false}
+                enableColumnResize={false}
+                pointer={false}
+                renderBody={renderBody}
+                reorderBodyChildren={false}
+                titles={TITLES}
+              />
+            </UnitCardsProvider>
             )
           : <ContextualEmptyState appearance='plain' description={data && data.unknown > 0 ? unknownReason(data) : 'Ningún producto con ventas en los últimos 30 días tiene pérdida ni margen bajo.'} icon='IconSales' layout='stacked' title='Sin productos no rentables' />}
         {hidden > 0 && <Text as='p' color='gray-dark' size='xs'>{`Y ${hidden} más. Revísalos en la tabla de rentabilidad del inventario.`}</Text>}

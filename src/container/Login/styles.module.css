@@ -615,6 +615,8 @@
   }
 }
 .password_link {
+  align-content: center;
+  min-height: 32px;
   color: var(--color-text-gray-light);
   display: block;
   font-family: var(--font-family-medium);

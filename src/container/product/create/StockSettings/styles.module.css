@@ -159,7 +159,7 @@
   border: 1px solid var(--stock-settings-border);
   border-radius: 7px;
   outline: none;
-  background: #fff;
+  background: var(--color-base-white, #fff);
   color: inherit;
   font: inherit;
   font-size: 0.875rem;

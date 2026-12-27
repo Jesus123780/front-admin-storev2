@@ -57,6 +57,9 @@ type ComponentMap = Record<string, ComponentType<Record<string, unknown>>>;
 type ComponentsContextValue = {
   components: GridComponent[];
   loading: boolean;
+  /** The widget list could not be read (offline or server error): it is unknown, not empty. */
+  failed: boolean;
+  retry: () => unknown;
   setComponents: Dispatch<SetStateAction<GridComponent[]>>;
   handleAddComponent: (
     componentKey?: string,
@@ -76,6 +79,8 @@ type ComponentsContextValue = {
 const DEFAULT: ComponentsContextValue = {
   components: [],
   loading: false,
+  failed: false,
+  retry: () => { },
   setComponents: () => { },
   handleAddComponent: () => ({ success: false, reason: 'not initialized' }),
   registerComponent: () => ({ success: false, reason: 'not initialized' }),
@@ -299,7 +304,7 @@ export const ComponentsContextProvider: FC<{
     },
     []
   );
-  const { loading } = useDashboardComponents({
+  const { loading, error, refetch } = useDashboardComponents({
     callback: handleDashboardComponents,
   });
 
@@ -446,6 +451,8 @@ export const ComponentsContextProvider: FC<{
     () => ({
       components,
       loading,
+      failed: Boolean(error),
+      retry: refetch,
       setComponents,
       handleAddComponent,
       registerComponent,
@@ -457,6 +464,8 @@ export const ComponentsContextProvider: FC<{
     [
       components,
       loading,
+      error,
+      refetch,
       handleAddComponent,
       registerComponent,
       unregisterComponent,

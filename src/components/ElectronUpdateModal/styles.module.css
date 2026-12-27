@@ -15,7 +15,7 @@
     transparent
   );
   border-radius: 18px;
-  background: var(--color-white, #fff);
+  background: var(--color-base-white, #fff);
   color: var(--color-text-primary, #25262b);
   box-shadow: 0 22px 80px rgb(0 0 0 / 20%);
 }

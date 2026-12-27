@@ -11,10 +11,10 @@
 }
 
 .callout {
-  background: color-mix(in srgb, #b45309 8%, white);
-  border: 1px solid color-mix(in srgb, #b45309 30%, white);
+  background: color-mix(in srgb, #b45309 8%, var(--color-base-white, white));
+  border: 1px solid color-mix(in srgb, #b45309 30%, var(--color-base-white, white));
   border-radius: 12px;
-  color: #7c3d06;
+  color: var(--color-text-warning, #7c3d06);
   display: flex;
   flex-direction: column;
   font-size: 0.875rem;
@@ -49,7 +49,7 @@
 }
 
 .toolbar [role='search'] > div {
-  background: white;
+  background: var(--color-base-white, white);
   border: 1px solid var(--vl-border);
   border-radius: 10px;
   height: 40px;
@@ -63,13 +63,14 @@
 
 .filter {
   align-items: center;
-  background: white;
+  background: var(--color-base-white, white);
   border: 1px solid var(--vl-border);
   border-radius: 999px;
   cursor: pointer;
   display: inline-flex;
   font: inherit;
   font-size: 0.8125rem;
+  color: var(--color-text-black, inherit);
   font-weight: 600;
   gap: 6px;
   padding: 6px 12px;
@@ -77,13 +78,13 @@
 }
 
 .filter[aria-checked='true'] {
-  background: color-mix(in srgb, var(--vl-accent) 8%, white);
+  background: color-mix(in srgb, var(--vl-accent) 8%, var(--color-base-white, white));
   border-color: var(--vl-accent);
   color: var(--vl-accent);
 }
 
 .count {
-  background: #f1f2f4;
+  background: var(--color-neutral-gray-light, #f1f2f4);
   border-radius: 999px;
   color: var(--vl-muted);
   font-size: 0.6875rem;
@@ -104,15 +105,17 @@
   box-shadow: inset 3px 0 0 #b45309;
 }
 
-.name {
-  font-weight: 600;
-}
-
 .number {
   display: block;
+  font-size: 0.9375rem;
   font-variant-numeric: tabular-nums;
   text-align: right;
   width: 100%;
+}
+
+.category {
+  display: flex;
+  min-width: 0;
 }
 
 .statusTag {
@@ -127,6 +130,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  white-space: normal;
   width: 100%;
 }
 
@@ -151,7 +155,7 @@
 
 .footer {
   align-items: center;
-  background: white;
+  background: var(--color-base-white, white);
   border: 1px solid var(--vl-border);
   border-radius: 12px;
   bottom: 12px;
@@ -160,7 +164,8 @@
   justify-content: space-between;
   padding: 10px 14px;
   position: sticky;
-  z-index: 2;
+  /* Por encima del encabezado fijo de Table (30), que tapaba la acción. */
+  z-index: 31;
 }
 
 .footer[data-active='true'] {

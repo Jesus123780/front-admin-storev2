@@ -10,6 +10,11 @@
   text-align: center;
 }
 
+.denied :is(h1, h2, p) {
+  /* El reset global fija `text-align: start`. */
+  text-align: center;
+}
+
 .icon {
   align-items: center;
   background-color: var(--color-primary-red-bg);
@@ -28,6 +33,9 @@
 }
 
 .link {
+  align-items: center;
+  display: inline-flex;
+  min-height: 44px;
   color: var(--color-primary-red);
   font-family: var(--font-family-medium);
   font-size: var(--font-size-sm);

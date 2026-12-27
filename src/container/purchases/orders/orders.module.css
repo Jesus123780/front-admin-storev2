@@ -426,5 +426,7 @@
     font-size: 0.875rem;
     gap: 12px;
   }
+  /* La línea base de la miniatura es su borde inferior: la etiqueta se centra con ella. */
+  .lines .lineProduct { align-items: center; }
   .lineLabel { color: var(--color-text-gray-light, #626b77); display: block; flex: none; width: auto; }
 }

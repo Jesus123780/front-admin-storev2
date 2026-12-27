@@ -16,7 +16,7 @@ import {
 } from '../../product/import/shared'
 import styles from '../../product/import/styles.module.css'
 import importStyles from './import.module.css'
-import { suppliersText } from './UploadStep'
+import { suppliersText } from './reviewStatus'
 
 const FAILED_FILTER = { state: 'FAILED' } as const
 const STATUS_TEXT: Readonly<Record<SupplierImportStatus, string>> = {
@@ -45,23 +45,23 @@ export const ImportHistory = ({ onOpen }: { onOpen: (job: SupplierImportJob) => 
         ? <EmptyState title='Aún no has importado proveedores'>Cuando importes un archivo aparecerá aquí con su reporte.</EmptyState>
         : (
           <div aria-busy={history.loading} className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} ${importStyles.stackable}`}>
               <thead><tr><th scope='col'>Fecha</th><th scope='col'>Usuario</th><th scope='col'>Archivo</th><th scope='col'>Estado</th><th className={styles.numeric} scope='col'>Guardados</th></tr></thead>
               <tbody>
                 {history.items.map(job => (
                   <tr key={job.id}>
-                    <td className={styles.nowrap}>{getDateFormatter().formatDateTime(job.createdAt, { fallback: job.createdAt })}</td>
-                    <td>{job.createdByName ?? '—'}</td>
-                    <td>{job.status === 'CANCELLED' && !job.confirmedAt ? job.fileName : <button className={styles.rowButton} type='button' onClick={() => onOpen(job)}>{job.fileName}</button>}</td>
-                    <td><StatusTag label={JOB_STATUS[job.status].label} size='sm' tone={JOB_STATUS[job.status].tone} /></td>
-                    <td className={`${styles.numeric} ${styles.nowrap}`}>{formatNumber(job.processedRows - job.failedRows)} de {formatNumber(job.totalRows)}</td>
+                    <td className={styles.nowrap} data-label='Fecha'>{getDateFormatter().formatDateTime(job.createdAt, { fallback: job.createdAt })}</td>
+                    <td data-label='Usuario'>{job.createdByName ?? '—'}</td>
+                    <td data-label='Archivo'>{job.status === 'CANCELLED' && !job.confirmedAt ? job.fileName : <button className={styles.rowButton} type='button' onClick={() => onOpen(job)}>{job.fileName}</button>}</td>
+                    <td data-label='Estado'><StatusTag label={JOB_STATUS[job.status].label} size='sm' tone={JOB_STATUS[job.status].tone} /></td>
+                    <td className={`${styles.numeric} ${styles.nowrap}`} data-label='Guardados'>{formatNumber(job.processedRows - job.failedRows)} de {formatNumber(job.totalRows)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      <Pager loading={history.loading} page={page} total={history.total} onPage={setPage} />
+      <Pager neutral loading={history.loading} page={page} total={history.total} onPage={setPage} />
     </section>
   )
 }
@@ -88,6 +88,9 @@ export const ProcessStep = ({ job, canEdit, onBack, onRestart, onClose }: { job:
   const percent = planned > 0 ? Math.min(100, Math.round((processed / planned) * 100)) : 0
   const failed = useSupplierImportRows(finished && failedRows > 0 ? job.id : null, FAILED_FILTER, { limit: PAGE_SIZE, offset: failedPage * PAGE_SIZE })
 
+  // Un fallo anterior no describe el estado nuevo.
+  useEffect(() => { setFailure('') }, [status])
+
   // Solo avisa si el final ocurre con el paso abierto: reabrir un reporte antiguo no notifica.
   const wasRunning = useRef(false)
   useEffect(() => {
@@ -101,11 +104,17 @@ export const ProcessStep = ({ job, canEdit, onBack, onRestart, onClose }: { job:
     })
   }, [failedRows, finished, processed, running, sendNotification, status])
 
+  // `saving` llega con el siguiente render: el ref cierra el paso a una segunda pulsación en el mismo instante.
+  const inFlight = useRef(false)
   const run = async (action: 'confirm' | 'cancel' | 'retry') => {
+    if (inFlight.current) {return}
+    inFlight.current = true
     setFailure('')
-    const result = action === 'confirm' ? await mutations.confirm(job.id, onlyValid) : action === 'cancel' ? await mutations.cancel(job.id) : await mutations.retry(job.id)
-    setConfirmCancel(false)
-    if (!result.success) {setFailure(result.message || 'No se pudo completar la acción. Inténtalo de nuevo.')}
+    try {
+      const result = action === 'confirm' ? await mutations.confirm(job.id, onlyValid) : action === 'cancel' ? await mutations.cancel(job.id) : await mutations.retry(job.id)
+      setConfirmCancel(false)
+      if (!result.success) {setFailure(result.message || 'No se pudo completar la acción. Inténtalo de nuevo.')}
+    } finally { inFlight.current = false }
   }
   const alert = (failure || files.error) && <div className={styles.alert} role='alert'><Text>{failure || files.error}</Text></div>
 
@@ -124,6 +133,8 @@ export const ProcessStep = ({ job, canEdit, onBack, onRestart, onClose }: { job:
         )}
         {alert}
         <StepFooter
+          neutralBack
+          className={importStyles.stepFooter}
           hint={!canEdit ? 'No tienes permiso para importar proveedores.' : planned === 0 ? 'No hay proveedores listos para guardar.' : left > 0 && !onlyValid ? 'Marca la casilla o resuelve lo que falta.' : ''}
           nextDisabled={!canEdit || planned === 0 || (left > 0 && !onlyValid) || mutations.saving}
           nextLabel={mutations.saving ? 'Un momento…' : `Guardar ${suppliersText(planned)}`}
@@ -156,8 +167,8 @@ export const ProcessStep = ({ job, canEdit, onBack, onRestart, onClose }: { job:
       {status === 'VALIDATING' && (
         <div className={styles.inline}>
           <Text size='sm'>Si se queda aquí más de dos minutos, el reintento se interrumpió: vuelve a intentarlo.</Text>
-          {canEdit && <Button disabled={mutations.saving} type='button' onClick={() => { void run('retry') }}>Reintentar</Button>}
-          <Button type='button' onClick={onRestart}>Nueva importación</Button>
+          {canEdit && <Button neutral disabled={mutations.saving} type='button' onClick={() => { void run('retry') }}>Reintentar</Button>}
+          <Button neutral type='button' onClick={onRestart}>Nueva importación</Button>
         </div>
       )}
       {running && canEdit && status !== 'VALIDATING' && (
@@ -166,9 +177,9 @@ export const ProcessStep = ({ job, canEdit, onBack, onRestart, onClose }: { job:
             ? <>
               <Text size='sm'>Lo que ya se guardó no se revierte. ¿Cancelar lo que falta?</Text>
               <Button disabled={mutations.saving} primary type='button' onClick={() => { void run('cancel') }}>Sí, cancelar</Button>
-              <Button type='button' onClick={() => setConfirmCancel(false)}>Seguir importando</Button>
+              <Button neutral type='button' onClick={() => setConfirmCancel(false)}>Seguir importando</Button>
             </>
-            : <Button type='button' onClick={() => setConfirmCancel(true)}>Cancelar lo que falta</Button>}
+            : <Button neutral type='button' onClick={() => setConfirmCancel(true)}>Cancelar lo que falta</Button>}
         </div>
       )}
       {alert}
@@ -180,26 +191,26 @@ export const ProcessStep = ({ job, canEdit, onBack, onRestart, onClose }: { job:
             <section aria-label='Proveedores que no se guardaron' className={styles.panel}>
               <Text as='h4' weight='bold'>{suppliersText(failedRows)} no se {failedRows === 1 ? 'guardó' : 'guardaron'}</Text>
               <div aria-busy={failed.loading} className={styles.tableWrap}>
-                <table className={styles.table}>
+                <table className={`${styles.table} ${importStyles.stackable}`}>
                   <thead><tr><th scope='col'>Fila</th><th scope='col'>Proveedor</th><th scope='col'>Motivo</th></tr></thead>
                   <tbody>
                     {failed.items.map(row => (
-                      <tr key={row.id}><td className={styles.numeric}>{row.rowNumber}</td><td>{row.cells.name ?? row.match?.name ?? row.document}</td><td className={styles.issueError}>{row.error ?? 'Sin detalle del error.'}</td></tr>
+                      <tr key={row.id}><td className={styles.numeric} data-label='Fila'>{row.rowNumber}</td><td data-label='Proveedor'>{row.cells.name ?? row.match?.name ?? row.document}</td><td className={styles.issueError} data-label='Motivo'>{row.error ?? 'Sin detalle del error.'}</td></tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              <Pager loading={failed.loading} page={failedPage} total={failed.total} onPage={setFailedPage} />
+              <Pager neutral loading={failed.loading} page={failedPage} total={failed.total} onPage={setFailedPage} />
             </section>
           )}
           <div className={styles.footer}>
             <div className={styles.inline}>
-              <Button disabled={files.downloading !== null} type='button' onClick={() => { void files.downloadReport(job.id) }}>Descargar reporte</Button>
-              {failedRows > 0 && <Button disabled={files.downloading !== null} type='button' onClick={() => { void files.downloadFailedRows(job.id) }}>Descargar los que fallaron</Button>}
-              {(status === 'COMPLETED_WITH_ERRORS' || status === 'FAILED') && canEdit && <Button disabled={mutations.saving} type='button' onClick={() => { void run('retry') }}>Reintentar</Button>}
+              <Button neutral disabled={files.downloading !== null} type='button' onClick={() => { void files.downloadReport(job.id) }}>Descargar reporte</Button>
+              {failedRows > 0 && <Button neutral disabled={files.downloading !== null} type='button' onClick={() => { void files.downloadFailedRows(job.id) }}>Descargar los que fallaron</Button>}
+              {(status === 'COMPLETED_WITH_ERRORS' || status === 'FAILED') && canEdit && <Button neutral disabled={mutations.saving} type='button' onClick={() => { void run('retry') }}>Reintentar</Button>}
             </div>
             <div className={styles.inline}>
-              <Button type='button' onClick={onRestart}>Nueva importación</Button>
+              <Button neutral type='button' onClick={onRestart}>Nueva importación</Button>
               <Button primary type='button' onClick={onClose}>Ver mis proveedores</Button>
             </div>
           </div>

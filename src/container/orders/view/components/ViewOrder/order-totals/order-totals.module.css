@@ -12,3 +12,9 @@
 .external{display:grid;gap:.375rem;padding:.75rem .875rem;border:1px solid var(--order-border,var(--color-neutral-gray,#e5e5e5));border-radius:var(--border-radius-md,12px);background:var(--order-page-bg,var(--color-background-gray-light,#f5f5f5));min-width:0}.externalHead{display:flex;justify-content:space-between;align-items:center;gap:.75rem;font-variant-numeric:tabular-nums}.externalTitle{display:inline-flex;align-items:center;gap:.5rem;font-weight:600}.external p{margin:0;font-size:var(--font-size-sm,.75rem);line-height:1.5;color:var(--order-muted,var(--color-text-gray-light,#666))}
 
 .info{display:inline-flex;align-items:center;margin-left:.375rem;padding:0;border:0;background:none;color:var(--order-muted,var(--color-text-gray-light,#666));cursor:help;vertical-align:middle;line-height:1}.info:focus-visible{outline:2px solid var(--order-accent,#ea1d2c);outline-offset:2px;border-radius:50%}
+
+/* Pantallas táctiles: área de toque ampliada sin mover el diseño. */
+@media (pointer: coarse) {
+  .info { position: relative; }
+  .info::before { content: ''; position: absolute; inset: -12px; }
+}

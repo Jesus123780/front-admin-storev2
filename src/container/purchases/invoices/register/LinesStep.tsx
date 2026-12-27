@@ -8,6 +8,8 @@ import {
   type CSSProperties, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState
 } from 'react'
 
+import { UnitCardsProvider } from '@/components/UnitIdentity'
+
 import {
   type DraftRow, firstProblemField, includedRows, PRICE_PATTERN, type PurchaseFlow, type RowField, type TaxCalculation
 } from './invoice-draft'
@@ -67,7 +69,7 @@ const HeaderHelp = ({ label, text }: { label: string, text: string }) => (
 // «*» marca los datos obligatorios; la leyenda bajo la tabla lo explica.
 const COLUMNS: TableTitleColumn[] = [
   { id: 'include', key: 'include', name: '', width: '40px', minWidth: 40, resizable: false },
-  { id: 'product', key: 'product', name: 'Producto', width: '1.35fr', minWidth: 150 },
+  { id: 'product', key: 'product', name: 'Producto', width: '1.6fr', minWidth: 200 },
   { id: 'qty', key: 'qty', name: 'Cantidad *', width: '.55fr', minWidth: 80 },
   { id: 'price', key: 'price', name: 'Costo unitario *', width: '.95fr', minWidth: 128, render: () => <HeaderHelp label='el costo unitario' text={HELP.price} /> },
   { id: 'tax', key: 'tax', name: 'Impuesto', width: '.9fr', minWidth: 128 },
@@ -260,42 +262,44 @@ export const LinesStep = ({
       )}
 
       {rows.length > 0 && (
-        <div className={styles.linesTable}>
-          <Table
-            className={styles.linesGrid}
-            data={[...rows]}
-            enableColumnDrag={false}
-            enableColumnFormatting={false}
-            renderBody={(data: DraftRow[], titles: TableTitleColumn[]) => data.map((row, rowIndex) => (
-              <LineRow
-                actions={actions}
-                disabled={disabled}
-                editingTax={editingTax.has(row.key)}
-                errors={row.include ? visibleErrors[row.key] : undefined}
-                flow={flow}
-                key={row.key}
-                line={previewLines.get(row.key)}
-                row={row}
-                rowIndex={rowIndex}
-                supplierHref={supplierHref}
-                supplierVatResponsible={supplierVatResponsible}
-                titles={titles}
-                taxCalculation={taxCalculation}
-                onRetryTax={retryTax}
-                tolerance={tolerance}
-              />
-            ))}
-            titles={COLUMNS}
-          />
-          <div className={styles.tableFoot}>
-            <span className={styles.muted}><span aria-hidden='true'>*</span> Obligatorio · Enter pasa a la fila siguiente</span>
-            {flow === 'RECEIVED' && rows.length > 1 && (
-              <button className={styles.linkButton} disabled={disabled} onClick={() => rows.forEach(row => onRow(row.key, { include: !allIncluded }))} type='button'>
-                {allIncluded ? 'Quitar todas' : 'Incluir todas'}
-              </button>
-            )}
+        <UnitCardsProvider units={rows}>
+          <div className={styles.linesTable}>
+            <Table
+              className={styles.linesGrid}
+              data={[...rows]}
+              enableColumnDrag={false}
+              enableColumnFormatting={false}
+              renderBody={(data: DraftRow[], titles: TableTitleColumn[]) => data.map((row, rowIndex) => (
+                <LineRow
+                  actions={actions}
+                  disabled={disabled}
+                  editingTax={editingTax.has(row.key)}
+                  errors={row.include ? visibleErrors[row.key] : undefined}
+                  flow={flow}
+                  key={row.key}
+                  line={previewLines.get(row.key)}
+                  row={row}
+                  rowIndex={rowIndex}
+                  supplierHref={supplierHref}
+                  supplierVatResponsible={supplierVatResponsible}
+                  titles={titles}
+                  taxCalculation={taxCalculation}
+                  onRetryTax={retryTax}
+                  tolerance={tolerance}
+                />
+              ))}
+              titles={COLUMNS}
+            />
+            <div className={styles.tableFoot}>
+              <span className={styles.muted}><span aria-hidden='true'>*</span> Obligatorio · Enter pasa a la fila siguiente</span>
+              {flow === 'RECEIVED' && rows.length > 1 && (
+                <button className={styles.linkButton} disabled={disabled} onClick={() => rows.forEach(row => onRow(row.key, { include: !allIncluded }))} type='button'>
+                  {allIncluded ? 'Quitar todas' : 'Incluir todas'}
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        </UnitCardsProvider>
       )}
 
       <MerchandiseSummary calculation={taxCalculation} loading={previewLoading} pendingReasons={pendingReasons} preview={preview} rows={rows} />

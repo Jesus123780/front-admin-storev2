@@ -4,7 +4,7 @@
   --wa-text: var(--color-text-black, #202124);
   --wa-muted: var(--color-neutral-gray-dark, #626a73);
   --wa-success: var(--color-text-success, #166534);
-  --wa-success-bg: var(--color-background-white-ice, #f0fdf4);
+  --wa-success-bg: var(--color-success-bg, #f0fdf4);
   --wa-error: var(--color-text-error, #b91c1c);
   --wa-error-bg: var(--color-primary-red-bg, #fff5f5);
   --wa-warning: var(--color-text-warning, #92400e);
@@ -110,7 +110,7 @@
 }
 .statusDisconnected {
   color: var(--wa-warning);
-  background: #fffbeb;
+  background: color-mix(in srgb, var(--wa-warning) 9%, var(--wa-surface));
 }
 .statusError {
   color: var(--wa-error);

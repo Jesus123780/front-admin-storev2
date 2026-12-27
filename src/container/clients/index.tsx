@@ -65,6 +65,8 @@ export const ClientsView = ({ status = DEFAULT_CLIENT_STATUS }: { status?: Clien
   const hasClients = clients.length > 0
   const transportError = list.error ? messageForTransportError(list.error) : null
 
+  const totalUnknown = !hasClients && (!ready || list.loading || Boolean(list.error))
+
   const searchTerm = filters.appliedSearch
   const openCreateFromSearch = () => {
     setDialog({ mode: 'create', prefill: clientPrefillFromSearch(searchTerm) ?? undefined, notFoundTerm: searchTerm })
@@ -162,7 +164,7 @@ export const ClientsView = ({ status = DEFAULT_CLIENT_STATUS }: { status?: Clien
         onStatusChange={handleStatusChange}
         refreshing={list.refreshing}
         status={status}
-        totalRecords={list.totalRecords}
+        totalRecords={totalUnknown ? null : list.totalRecords}
       />
 
       <section className={styles.panel} aria-label='Listado de clientes'>
@@ -176,7 +178,7 @@ export const ClientsView = ({ status = DEFAULT_CLIENT_STATUS }: { status?: Clien
           onSearch={list.actions.setSearchInput}
           onSort={list.actions.setSort}
           refreshing={list.refreshing}
-          resultCount={list.totalRecords}
+          resultCount={totalUnknown ? null : list.totalRecords}
           searching={list.searching}
           searchInput={filters.searchInput}
           sort={filters.sort}

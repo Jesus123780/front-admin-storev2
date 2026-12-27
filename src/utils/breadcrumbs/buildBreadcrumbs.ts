@@ -89,6 +89,11 @@ const SEGMENT_LABELS: Record<string, string> = {
   inventory: 'Inventario',
   management: 'Usuarios y roles',
   clients: 'Clientes',
+  active: 'Activos',
+  inactive: 'Inactivos',
+  entries: 'Entradas',
+  outputs: 'Salidas',
+  history: 'Historial',
   suppliers: 'Proveedores',
   rewards: 'Recompensas',
   reconciliation: 'Conciliación',
@@ -103,7 +108,8 @@ const isIdentifier = (segment: string): boolean =>
 
 /** Labels for the tail of known dynamic routes, by parent path. */
 const TAIL_LABELS: Record<string, Record<string, string>> = {
-  '/products': { create: 'Crear producto', edit: 'Editar producto', view: 'Ver productos', disabled: 'Productos eliminados', units: 'Existencias' }
+  '/products': { create: 'Crear producto', edit: 'Editar producto', view: 'Ver productos', disabled: 'Productos eliminados', units: 'Existencias' },
+  '/purchases': { orders: 'Órdenes de compra' }
 }
 
 const parse = (raw: string): ParsedPath => {
@@ -203,8 +209,8 @@ export const buildBreadcrumbs = (
     if (segments.length === 0) {return null}
     return {
       icon: null,
-      items: segments.map(segment => ({
-        label: segmentLabel(segment),
+      items: segments.map((segment, index) => ({
+        label: TAIL_LABELS[`/${segments.slice(0, index).join('/')}`]?.[segment] ?? segmentLabel(segment),
         // Unknown parents may not be pages: plain text.
         href: null
       }))

@@ -29,11 +29,11 @@ export const useComponentAnalytics = () => useContext(ComponentAnalyticsContext)
 
 export const ComponentAnalyticsContextProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [active, setActive] = useState(0)
-    const COMPONENTS_STEPS = ['METRICAS', 'REPORTES']
+    const COMPONENTS_STEPS = ['MÉTRICAS', 'REPORTES']
 
     const descriptionHeaders = {
         0: {
-            title: 'Analiza las Graficas',
+            title: 'Analiza las gráficas',
             description: 'Visualiza las métricas de tus interacciones y rendimiento.'
         },
         1: {

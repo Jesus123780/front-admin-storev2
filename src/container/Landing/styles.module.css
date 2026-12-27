@@ -27,7 +27,7 @@
   --landing-on-brand: var(--color-text-white);
   --landing-dark: var(--color-neutral-black);
   /* Verde positivo con texto blanco ≥ 4.5:1. --color-background-success (#00a650) solo alcanza 3:1. */
-  --landing-success-strong: #007a3d;
+  --landing-success-strong: var(--color-text-success, #007a3d);
   --landing-success-soft: color-mix(in srgb, var(--landing-success-strong) 12%, var(--landing-surface));
 
   /* Forma y profundidad */

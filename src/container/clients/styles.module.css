@@ -20,6 +20,7 @@
   min-width: 0;
 }
 .titleBlock { grid-area: title; display: grid; gap: 2px; min-width: 0; }
+.titleBlock h1 { overflow-wrap: break-word; }
 /* El Stepper no tiene ancho intrínseco: sin ancho explícito la columna auto colapsa. */
 .switch { grid-area: switch; width: 300px; max-width: 100%; min-width: 0; }
 .primaryAction { grid-area: action; justify-self: end; }
@@ -33,8 +34,13 @@
 }
 
 @media (max-width: 760px) {
-  .header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'title action' 'switch switch' 'meta meta'; }
+  .header { grid-template-columns: minmax(min-content, 1fr) auto; grid-template-areas: 'title action' 'switch switch' 'meta meta'; }
   .switch { width: 100%; }
+}
+/* Letra ampliada (rem): la acción baja de fila en vez de partir el título. */
+@media (max-width: 19.9em) {
+  .header { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'title' 'action' 'switch' 'meta'; }
+  .primaryAction { justify-self: start; }
 }
 
 /* ---------- Panel y barra de herramientas ---------- */

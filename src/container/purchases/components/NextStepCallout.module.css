@@ -1,10 +1,10 @@
 /* Aviso de siguiente paso (NextStepCallout). */
 .callout {
   align-items: center;
-  background: color-mix(in srgb, var(--color-secondary-blue, #236bfe) 6%, white);
-  border: 1px solid color-mix(in srgb, var(--color-secondary-blue, #236bfe) 25%, white);
+  background: color-mix(in srgb, var(--color-secondary-blue, #236bfe) 6%, var(--color-base-white, white));
+  border: 1px solid color-mix(in srgb, var(--color-secondary-blue, #236bfe) 25%, var(--color-base-white, white));
   border-radius: 12px;
-  color: #173c7a;
+  color: var(--color-text-black, #173c7a);
   display: flex;
   font-size: 0.875rem;
   gap: 10px;
@@ -12,9 +12,9 @@
 }
 
 .callout[data-tone='warning'] {
-  background: color-mix(in srgb, #b45309 8%, white);
-  border-color: color-mix(in srgb, #b45309 30%, white);
-  color: #7c3d06;
+  background: color-mix(in srgb, #b45309 8%, var(--color-base-white, white));
+  border-color: color-mix(in srgb, #b45309 30%, var(--color-base-white, white));
+  color: var(--color-text-warning, #7c3d06);
 }
 
 .calloutText {

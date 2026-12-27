@@ -8,6 +8,8 @@ import {
   type CSSProperties, type KeyboardEvent, memo
 } from 'react'
 
+import { UnitIdentity } from '@/components/UnitIdentity'
+
 import { TAX_OPTIONS } from '../../orders/PurchaseOrderForm'
 import { moneyGroup, toMinor } from '../invoice-format'
 import {
@@ -95,14 +97,16 @@ export const LineRow = memo(({
       </TableCell>
 
       <TableCell className={styles.editCell} col={1} row={rowIndex}>
-        <span className={`${styles.productCell} ${row.include ? '' : styles.rowExcluded}`}>
-          <Tooltip portal position='top' text={row.label}>
-            <span className={styles.productName} tabIndex={row.label.length > 28 ? 0 : -1}>{row.label}</span>
-          </Tooltip>
-          {context && <span className={styles.muted}>{context}</span>}
-          {!row.include && <span className={styles.muted}>No se incluirá en esta factura</span>}
-          {flow === 'DIRECT' && <button aria-label={`Quitar ${row.label} de la compra`} className={styles.linkButton} disabled={disabled} onClick={() => actions.onRemove(row.key)} type='button'>Quitar</button>}
-        </span>
+        <UnitIdentity coverOnly name={row.label} unitId={row.unitId} unitType={row.unitType}>
+          <span className={`${styles.productCell} ${row.include ? '' : styles.rowExcluded}`}>
+            <Tooltip portal position='top' text={row.label}>
+              <span className={styles.productName} tabIndex={row.label.length > 28 ? 0 : -1}>{row.label}</span>
+            </Tooltip>
+            {context && <span className={styles.muted}>{context}</span>}
+            {!row.include && <span className={styles.muted}>No se incluirá en esta factura</span>}
+            {flow === 'DIRECT' && <button aria-label={`Quitar ${row.label} de la compra`} className={styles.linkButton} disabled={disabled} onClick={() => actions.onRemove(row.key)} type='button'>Quitar</button>}
+          </span>
+        </UnitIdentity>
       </TableCell>
 
       <TableCell className={styles.editCell} col={2} row={rowIndex}>

@@ -16,8 +16,8 @@
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  background: #f0f0f2;
-  color: #6b6b6b;
+  background: var(--color-neutral-gray, #f0f0f2);
+  color: var(--color-text-gray-light, #666);
 }
 
 .liveDot {
@@ -28,8 +28,8 @@
   background: currentcolor;
 }
 
-.isLive { background: #e8f6ee; color: #1b7a43; }
-.isReconnecting { background: #fff3e0; color: #9a5b00; }
+.isLive { background: var(--color-background-success-light, #e8f6ee); color: var(--color-text-success, #1b7a43); }
+.isReconnecting { background: var(--color-background-warning, #fff3e0); color: var(--color-text-warning, #9a5b00); }
 
 .isLive .liveDot::after {
   position: absolute;
@@ -55,7 +55,7 @@
   padding: 3px;
   gap: 2px;
   border-radius: 10px;
-  background: #f0f0f2;
+  background: var(--color-neutral-gray, #f0f0f2);
 }
 
 .switch button {
@@ -65,14 +65,14 @@
   background: transparent;
   font-size: 13px;
   font-weight: 600;
-  color: #6b6b6b;
+  color: var(--color-text-gray-light, #666);
   white-space: nowrap;
   cursor: pointer;
 }
 
-.switch button:hover { color: #222; }
+.switch button:hover { color: var(--color-text-black, #222); }
 .switch button:focus-visible { outline: 2px solid var(--color-primary-red, #e01e37); outline-offset: 1px; }
-.switch .active { background: #fff; color: #222; box-shadow: 0 1px 2px rgb(0 0 0 / 8%); }
+.switch .active { background: var(--color-base-white, #fff); color: var(--color-text-black, #222); box-shadow: 0 1px 2px rgb(0 0 0 / 8%); }
 
 .header3d {
   display: flex;

@@ -3,6 +3,8 @@ import {
 } from '@testing-library/react'
 import React from 'react'
 
+import { unitsIn } from '@/components/UnitIdentity/__mocks__'
+
 import { PurchaseOrdersView } from './index'
 
 const cancelOrder = jest.fn(async () => ({ success: true, message: null }))
@@ -20,6 +22,7 @@ const historyQueries = jest.fn()
 const readOrder = jest.fn()
 const count = (status: string) => orders.filter(item => item.status === status).length
 
+jest.mock('@/components/UnitIdentity')
 jest.mock('npm-pkg-hook', () => ({
   PURCHASE_ORDER_STATUS_LABEL: { DRAFT: 'Borrador', APPROVED: 'Aprobada', PARTIALLY_RECEIVED: 'Recibida parcialmente', RECEIVED: 'Recibida', CLOSED: 'Cerrada', CANCELLED: 'Cancelada' },
   usePurchaseOrders: () => ({ items: orders, total: orders.length, errorMessage: null, loading: false, refetch: jest.fn() }),
@@ -73,6 +76,13 @@ describe('Órdenes de compra: detalle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ver orden de compra 7' }))
     expect(screen.getByText(/Recibido 1 de 3 unidades\. Faltan 2\./)).toBeInTheDocument()
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Recibir mercancía' })).toBeInTheDocument()
+  })
+
+  it('cada línea pide la portada de su unidad', () => {
+    orders = [{ ...order, lines: [...order.lines, { ...order.lines[0], id: 'l2', unitId: 'e1', unitType: 'EXTRA', unitName: 'Queso' }] }]
+    render(<PurchaseOrdersView />)
+    fireEvent.click(screen.getByRole('button', { name: 'Ver orden de compra 7' }))
+    expect(unitsIn()).toEqual({ loaded: ['PRODUCT:p1', 'EXTRA:e1'], shown: ['PRODUCT:p1', 'EXTRA:e1'] })
   })
 
   it('cancelar pide confirmación con motivo y explica la consecuencia antes de enviar', async () => {

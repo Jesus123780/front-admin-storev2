@@ -229,7 +229,10 @@ describe('Paso 4: inventario e impuestos', () => {
     expect(save).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Prefijo, Sol SAS'), { target: { value: 'fe' } })
     fireEvent.change(screen.getByLabelText('Número de factura, Sol SAS'), { target: { value: ' 123 ' } })
-    fireEvent.change(invoices.getByLabelText('Fecha de emisión'), { target: { value: '2026-12-01' } })
+    // Los demás proveedores siguen montados pero plegados: solo hay una fecha a la vista.
+    const issueDates = invoices.getAllByLabelText('Fecha de emisión').filter(input => input.closest('[hidden]') === null)
+    expect(issueDates).toHaveLength(1)
+    fireEvent.change(issueDates[0], { target: { value: '2026-12-01' } })
     fireEvent.click(save)
     await waitFor(() => expect(setDocuments).toHaveBeenCalledWith('job-1', [
       { key: 'sup-9:A1', supplierId: 'sup-9', docKind: 'POS_TICKET', docPrefix: null, docNumber: 'A1', issueDate: '2026-11-20', dueDate: null },

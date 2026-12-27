@@ -13,7 +13,7 @@
 .hint {
   font-size: 0.8rem;
   line-height: 1.4;
-  color: #6b6b6b;
+  color: var(--color-text-gray-light, #666666);
   margin: 0.25rem 0 0;
 }
 

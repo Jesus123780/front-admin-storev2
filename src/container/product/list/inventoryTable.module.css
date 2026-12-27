@@ -71,10 +71,12 @@
   object-fit: cover;
 }
 
+/* Las etiquetas no encogen: si no caben bajan de renglón, en vez de dejar el nombre en una letra. */
 .name_row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   min-width: 0;
 }
 

@@ -156,6 +156,7 @@
   /* Indicadores: una fila por familia bajo su etiqueta fija; cada fila se desplaza por separado. */
   .chips { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0; }
   .chip { min-height: 38px; padding: 0 11px; }
+  .chips > .chip { justify-self: start; }
   .chip[aria-pressed='true'] { border-color: var(--color-text-black); background: var(--color-text-black); color: var(--color-base-white); }
   .chip[aria-pressed='true'] .count { background: color-mix(in srgb, var(--color-base-white) 22%, transparent); color: inherit; }
   .chipFamily,

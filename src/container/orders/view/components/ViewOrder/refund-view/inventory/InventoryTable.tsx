@@ -5,6 +5,8 @@ import {
 } from 'pkg-components'
 import React from 'react'
 
+import { UnitCardsProvider } from '@/components/UnitIdentity'
+
 import type { RefundLineView } from '../OrderRefundView'
 import { type ColumnKey, InventoryRow } from './InventoryRow'
 import { lineStatus, STATUS_VIEW } from './inventoryStatus'
@@ -112,26 +114,28 @@ export const InventoryTable = ({ lines, kardexVerified, loading = false }: Props
     )), [])
 
   return (
-    <div className={styles.tableWrap} ref={wrapperRef}>
-      <Table
-        className={styles.table}
-        data={loading ? [{}, {}, {}] : shown}
-        loading={loading}
-        titles={titles}
-        pointer={false}
-        enableColumnDrag={false}
-        enableColumnResize={false}
-        enableColumnFormatting={false}
-        autoDetectColumnTypes={false}
-        enableKeyboardNav={false}
-        minColumnWidth={40}
-        renderBody={loading ? renderSkeleton : renderBody}
-      />
-      {hidden > 0 && !loading && (
-        <button type="button" className={styles.more} onClick={() => { setVisible(current => current + PAGE_SIZE) }}>
-          Mostrar {Math.min(PAGE_SIZE, hidden)} más · quedan {hidden}
-        </button>
-      )}
-    </div>
+    <UnitCardsProvider units={shown.map(line => ({ unitId: line.catalogProductId }))}>
+      <div className={styles.tableWrap} ref={wrapperRef}>
+        <Table
+          className={styles.table}
+          data={loading ? [{}, {}, {}] : shown}
+          loading={loading}
+          titles={titles}
+          pointer={false}
+          enableColumnDrag={false}
+          enableColumnResize={false}
+          enableColumnFormatting={false}
+          autoDetectColumnTypes={false}
+          enableKeyboardNav={false}
+          minColumnWidth={40}
+          renderBody={loading ? renderSkeleton : renderBody}
+        />
+        {hidden > 0 && !loading && (
+          <button type="button" className={styles.more} onClick={() => { setVisible(current => current + PAGE_SIZE) }}>
+            Mostrar {Math.min(PAGE_SIZE, hidden)} más · quedan {hidden}
+          </button>
+        )}
+      </div>
+    </UnitCardsProvider>
   )
 }

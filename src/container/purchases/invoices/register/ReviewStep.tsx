@@ -7,6 +7,8 @@ import {
  Button, CheckboxCube, Skeleton, Text 
 } from 'pkg-components'
 
+import { UnitCardsProvider, UnitIdentity } from '@/components/UnitIdentity'
+
 import {
  addDays, documentLabel, mediumDate, money 
 } from '../invoice-format'
@@ -71,26 +73,32 @@ export const ReviewStep = ({ flow, supplier, header, rows, preview, previewLoadi
           <button className={styles.linkButton} onClick={() => onEdit(2)} type='button'>Editar</button>
         </header>
         <div className={styles.reviewLines}>
-          <table className={styles.reviewTable}>
-            <thead>
-              <tr><th scope='col'>Producto</th><th className={styles.right} scope='col'>Cantidad</th><th className={styles.right} scope='col'>Costo unitario</th><th className={styles.right} scope='col'>Subtotal</th><th className={styles.right} scope='col'>Impuesto</th><th scope='col'>Tratamiento</th></tr>
-            </thead>
-            <tbody>
-              {rows.map(row => {
-                const line = byKey.get(row.key)
-                return (
-                  <tr key={row.key}>
-                    <td>{row.label}{row.receiptNumber !== null && <span className={styles.muted}> · Rec. #{row.receiptNumber}</span>}</td>
-                    <td className={styles.right}>{row.qty}</td>
-                    <td className={styles.right}>{money(row.unitPrice)}</td>
-                    <td className={styles.right}>{line ? money(line.base) : '…'}</td>
-                    <td className={styles.right}>{line ? money(line.tax) : '…'}</td>
-                    <td className={styles.muted}>{line ? DEDUCT_REASON_LABEL[line.deductReason] ?? line.deductReason : ''}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          <UnitCardsProvider units={rows}>
+            <table className={styles.reviewTable}>
+              <thead>
+                <tr><th scope='col'>Producto</th><th className={styles.right} scope='col'>Cantidad</th><th className={styles.right} scope='col'>Costo unitario</th><th className={styles.right} scope='col'>Subtotal</th><th className={styles.right} scope='col'>Impuesto</th><th scope='col'>Tratamiento</th></tr>
+              </thead>
+              <tbody>
+                {rows.map(row => {
+                  const line = byKey.get(row.key)
+                  return (
+                    <tr key={row.key}>
+                      <td className={styles.reviewProduct}>
+                        <UnitIdentity name={row.label} showSku unitId={row.unitId} unitType={row.unitType}>
+                          <span>{row.label}{row.receiptNumber !== null && <span className={styles.muted}> · Rec. #{row.receiptNumber}</span>}</span>
+                        </UnitIdentity>
+                      </td>
+                      <td className={styles.right}>{row.qty}</td>
+                      <td className={styles.right}>{money(row.unitPrice)}</td>
+                      <td className={styles.right}>{line ? money(line.base) : '…'}</td>
+                      <td className={styles.right}>{line ? money(line.tax) : '…'}</td>
+                      <td className={styles.muted}>{line ? DEDUCT_REASON_LABEL[line.deductReason] ?? line.deductReason : ''}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </UnitCardsProvider>
         </div>
       </section>
 

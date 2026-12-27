@@ -279,3 +279,10 @@
   .hintButton { transition: none; }
   .linked, .linked:hover, .cardLink svg { transition: none; transform: none; }
 }
+
+/* Pantallas táctiles: área de toque ampliada sin mover el diseño. */
+@media (pointer: coarse) {
+  .hintButton { position: relative; }
+  .hintButton::before { content: ''; position: absolute; inset: -10px; }
+  .breakdownItem .hintButton::before { inset: -6px -10px; }
+}
