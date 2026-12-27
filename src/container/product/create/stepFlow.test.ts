@@ -163,6 +163,14 @@ describe('cambios pendientes de Detalles', () => {
     expect(buildDetailsUpdate('p1', typed, saved)).toBeNull()
   })
 
+  it('la unidad de medida viaja si cambia y quitarla envía null', () => {
+    const saved = snapshotDetails(form)
+    const pound = snapshotDetails({ ...form, values: { ...form.values, measureUnit: 'POUND' } })
+    expect(buildDetailsUpdate('p1', saved, pound)).toEqual({ pId: 'p1', measureUnit: 'POUND' })
+    expect(buildDetailsUpdate('p1', pound, saved)).toEqual({ pId: 'p1', measureUnit: null })
+    expect(buildDetailsUpdate('p1', pound, pound)).toBeNull()
+  })
+
   it('el impuesto solo viaja si cambió', () => {
     const saved = snapshotDetails(form)
     const taxed = snapshotDetails({ ...form, values: { ...form.values, taxCode: 'IVA_19' } })

@@ -3,6 +3,7 @@
 import Image from 'next/image'
 import { type ModalOrigin, StatusTag, StockLevel, Text } from 'pkg-components'
 import { HoverGallery, useHoverGallery } from 'pkg-components/stories/molecules/HoverGallery'
+import { perUnitSuffix } from 'pkg-components/utils/measureUnit'
 import { type ReactNode } from 'react'
 
 import { CommitmentsLocatorButton } from '@/components/CommitmentsLocatorButton'
@@ -81,7 +82,7 @@ export const PriceCell = ({ product }: { product: InventoryProduct }) => {
   const taxLabel = product.taxPreview?.label ?? (vat ? `IVA ${formatPercent(vat)}` : null)
   return (
     <span className={`${styles.stack} ${styles.align_end}`}>
-      <strong className={styles.price}>{formatMoney(toNumber(product.ProPrice))}</strong>
+      <strong className={styles.price}>{formatMoney(toNumber(product.ProPrice))}{perUnitSuffix(product.measureUnit)}</strong>
       <span className={styles.muted}>
         {[discount !== null ? `-${formatPercent(discount)} (antes ${formatMoney(product.ProDescuento)})` : null, taxLabel]
           .filter(Boolean)

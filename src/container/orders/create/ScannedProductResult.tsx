@@ -1,6 +1,7 @@
 'use client'
 
 import { ScanResultCard } from 'pkg-components/stories/molecules/ScanResultCard'
+import { perUnitSuffix } from 'pkg-components/utils/measureUnit'
 import React from 'react'
 
 import { storeImageUrl } from '@/utils/images/storeImageUrl'
@@ -11,6 +12,7 @@ export interface ScannedProduct {
   pName?: string | null
   ProPrice?: number | string | null
   ProImage?: string | null
+  measureUnit?: string | null
   manageStock?: boolean | null
   stock?: number | null
   availableStock?: number | null
@@ -84,7 +86,7 @@ export const ScannedProductResult = ({
       status='found'
       code={result.code}
       name={product.pName?.trim() || 'Producto'}
-      price={Number.isFinite(price) ? formatMoney(price) : null}
+      price={Number.isFinite(price) ? `${formatMoney(price)}${perUnitSuffix(product.measureUnit)}` : null}
       imageSrc={storeImageUrl(product.ProImage)}
       quantity={quantity}
       note={note}

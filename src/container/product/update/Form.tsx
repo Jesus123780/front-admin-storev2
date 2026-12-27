@@ -26,6 +26,7 @@ import {
   MONEY_MAX_LENGTH,
   NAME_MAX_LENGTH
 } from '../create/validation'
+import { MeasureUnitField } from '../measure-unit/MeasureUnitField'
 import {
  SUPPLY_TYPE_LABEL, SUPPLY_TYPE_OPTIONS, toSupplyType 
 } from '../supply-type/supplyType'
@@ -89,7 +90,11 @@ interface FormProps {
     taxCode?: string | null
     priceIncludesTax?: boolean | string | null
     supplyType?: string | null
+    measureUnit?: string | null
   }
+
+  /** Unidad de medida guardada y existencias actuales. */
+  savedMeasure?: { unit?: string | null, stock: number }
 
   /** Error de la categoría de impuesto. */
   taxError?: string
@@ -125,6 +130,7 @@ export const FormMemo: React.FC<FormProps> = ({
   loading = false,
   savingCategory = false,
   taxError,
+  savedMeasure,
   onImagesChange,
   onCoverChange,
   pId,
@@ -221,6 +227,13 @@ export const FormMemo: React.FC<FormProps> = ({
       />
       {pricing.priceHint && <Text as='p' size='sm' color='gray-dark'>{pricing.priceHint}</Text>}
       <FieldError message={fieldErrors.ProPrice} />
+
+      <MeasureUnitField
+        disabled={loading}
+        onChange={value => { handleChange({ target: { name: 'measureUnit', value } } as React.ChangeEvent<HTMLInputElement>) }}
+        saved={savedMeasure}
+        value={dataForm?.measureUnit}
+      />
 
       <AmountInput
         allowDecimals

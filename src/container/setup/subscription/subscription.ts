@@ -43,7 +43,7 @@ export interface SubscriptionView {
   showPlans: boolean
 }
 
-const DAY_MS = 86_400_000
+export const DAY_MS = 86_400_000
 export const TRIAL_DAYS = 5
 
 /** Whole days left, rounded up (a trial ending in 3 h shows "1 día"). Never negative. */

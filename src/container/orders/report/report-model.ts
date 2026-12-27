@@ -119,7 +119,7 @@ const DIRECTIONS: Record<string, string> = { COLLECTION: 'Cobro', REFUND: 'Reemb
 const PAYMENT_STATUS: Record<string, string> = { CONFIRMED: 'Confirmado', PENDING: 'Pendiente', CANCELLED: 'Cancelado', REJECTED: 'Rechazado', FAILED: 'Fallido' }
 const JOURNAL_SOURCES: Record<string, string> = {
   SALE_PAYMENT: 'Cobro de venta', REFUND_PAYMENT: 'Devolución', CASH_MOVEMENT: 'Movimiento de caja', CASH_OPENING: 'Apertura de caja',
-  CASH_CLOSING_VARIANCE: 'Diferencia de cierre', REVERSAL: 'Reverso', ADJUSTMENT: 'Ajuste'
+  CASH_CLOSING_VARIANCE: 'Diferencia de cierre', REVERSAL: 'Reverso', SALE_CORRECTION: 'Corrección de medio de pago', ADJUSTMENT: 'Ajuste'
 }
 const DELIVERY_MODES: Record<string, string> = {}
 
@@ -156,7 +156,7 @@ const row = (labelText: string, value: unknown, extra: Partial<ReportRow> = {}):
 const itemsOf = (snapshot: InvoiceSnapshot): ReportItem[] => snapshot.view.items.map(item => ({
   name: `${item.name}${item.free ? ' (Cortesía)' : ''}`,
   total: formatReceiptMoney(item.total),
-  detail: `${item.quantity ?? '—'} x ${formatReceiptMoney(item.unitPrice)} / ud.${item.sku ? ` · Ref. ${item.sku}` : ''}`,
+  detail: `${item.quantity ?? '—'} x ${formatReceiptMoney(item.unitPrice)}${item.sku ? ` · Ref. ${item.sku}` : ''}`,
   lines: [
     ...(item.discountAmount !== null && item.discountAmount > 0 ? [`Descuento del producto: ${formatReceiptMoney(item.discountAmount)}`] : []),
     ...(item.comment ? [`Nota: ${item.comment}`] : [])

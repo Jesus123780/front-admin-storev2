@@ -4,6 +4,7 @@ import { Column, getGlobalStyle } from 'pkg-components'
 import React from 'react'
 
 import { ChatStatistic } from '@/container/ChatStatistic'
+import { ProfitDayCard } from '@/container/main/components/main.profitDayCard'
 import { SalesDay } from '@/container/main/components/main.salesDay'
 
 const SalesDaily = () => {
@@ -15,7 +16,8 @@ const SalesDaily = () => {
         padding: getGlobalStyle('--spacing-md')
       }}
     >
-      <SalesDay />
+      <SalesDay showProfit={false} />
+      <ProfitDayCard />
       <ChatStatistic />
     </Column>
   )

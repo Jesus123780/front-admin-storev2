@@ -437,6 +437,7 @@ export const Update = ({ id = '' } = { id: null }) => {
     priceIncludesTax?: boolean | string | null
     /** PREPARED | PURCHASED; null = sin indicar. */
     supplyType?: string | null
+    measureUnit?: string | null
     minStock?: number | string | null
     maxStock?: number | string | null
   }
@@ -672,6 +673,7 @@ export const Update = ({ id = '' } = { id: null }) => {
             src={src}
             sendNotification={sendNotification}
             savingCategory={savingCategory}
+            savedMeasure={{ unit: readRef.current?.measureUnit as string | null | undefined, stock: Number(currentStock) || 0 }}
             taxError={taxError}
             selectedCategory={selectedCategory}
             setSelectedCategory={setSelectedCategory}

@@ -19,6 +19,12 @@ describe('productChanges', () => {
     expect(productChanges({ ...read, ProDescuento: '2000' }, read, false)).toEqual({ changes: { ProDescuento: 2000 }, expected: { ProDescuento: null } })
   })
 
+  it('la unidad de medida es opcional: viaja solo si cambia y se puede quitar', () => {
+    expect(productChanges({ ...read, measureUnit: '' }, { ...read, measureUnit: null }, true).changes).toEqual({})
+    expect(productChanges({ ...read, measureUnit: 'POUND' }, { ...read, measureUnit: null }, true)).toEqual({ changes: { measureUnit: 'POUND' }, expected: { measureUnit: null } })
+    expect(productChanges({ ...read, measureUnit: '' }, { ...read, measureUnit: 'POUND' }, true).changes).toEqual({ measureUnit: null })
+  })
+
   it('vaciar el código de barras no lo borra', () => {
     expect(productChanges({ ...read, ProBarCode: '' }, read, false).changes).toEqual({})
   })

@@ -8,6 +8,7 @@ import {
 } from 'pkg-components'
 import React from 'react'
 
+import { MeasureUnitField } from '../../measure-unit/MeasureUnitField'
 import { ProductTaxSection } from '../../tax/ProductTaxSection'
 import { useProductPricing } from '../../tax/useProductPricing'
 import type { DetailsField } from '../validation'
@@ -33,6 +34,7 @@ interface FormProductProps {
     carProId?: string
     taxCode?: string | null
     priceIncludesTax?: boolean | string | null
+    measureUnit?: string | null
   }
   handleChange?: ChangeHandler
   setName?: (name: string) => void
@@ -154,6 +156,13 @@ export const FormProduct = ({
           <FieldError message={fieldErrors.ProDescuento} />
         </div>
       </div>
+
+      <MeasureUnitField
+        density='compact'
+        onChange={value => handleChange({ target: { name: 'measureUnit', value } })}
+        value={values?.measureUnit}
+      />
+
       <div className={styles.delivery}>
         <Checkbox
           checked={freeShipping}

@@ -695,6 +695,7 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
                       barcode: product.ProBarCode,
                       highlighted: cart?.lastScannedPid === product.pId,
                       manageStock: managed,
+                      measureUnit: product.measureUnit,
                       pId: product.pId,
                       pName: product.pName,
                       priceLabel: formatMoney(product.ProPrice),

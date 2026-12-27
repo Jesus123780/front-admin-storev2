@@ -16,6 +16,7 @@ import styles from './order-page.module.css'
 import OrderPayments from './order-payments'
 import { FINANCIAL_HISTORY_ANCHOR, OrderQuickActions } from './order-quick-actions'
 import OrderTotals, { type PropsTotals } from './order-totals'
+import { OrderVersionNotice } from './order-version-notice'
 import { FinancialHistory } from './refund-view/FinancialHistory'
 import { RefundInventoryDetails, type RefundOrderSummaryView } from './refund-view/OrderRefundView'
 import { RefundStatus } from './refund-view/RefundStatus'
@@ -85,6 +86,8 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
               table={order?.table}
               modalView={modalView}
             />
+
+            <OrderVersionNotice key={`version-${orderCode}`} reference={orderCode} fullyRefunded={order?.settlement?.state === 'FULLY_REFUNDED'} />
 
             <OrderQuickActions
               pCodeRef={orderCode}

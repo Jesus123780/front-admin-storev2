@@ -7,6 +7,7 @@
   gap: var(--spacing-xs);
   min-width: 0;
   padding: min(5%, var(--widget-padding, var(--spacing-md)));
+  color: var(--color-text-black);
   font-size: var(--font-size-lg);
   white-space: normal;
   overflow-wrap: anywhere;
@@ -60,4 +61,193 @@
   .widget > span {
     font-size: 0.875rem;
   }
+}
+
+/* Ventas y ganancia del día: una al lado de la otra; en celdas angostas, una debajo de la otra. */
+.split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-lg, 16px);
+  width: 100%;
+  min-width: 0;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.figure + .figure {
+  padding-inline-start: var(--spacing-lg, 16px);
+  border-inline-start: 1px solid color-mix(in srgb, var(--color-text-black) 10%, transparent);
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hint {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-block: -2px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: help;
+}
+
+.hint:focus-visible,
+.retry:focus-visible {
+  outline: 2px solid var(--color-secondary-blue, #0062ff);
+  outline-offset: 2px;
+}
+
+[data-dashboard-widget] .split .amount {
+  font-size: clamp(1rem, 6cqi, 1.625rem);
+  white-space: nowrap;
+}
+
+[data-dashboard-widget] .split .amount[data-long='true'] {
+  font-size: clamp(0.8125rem, 4.2cqi, 1.25rem);
+}
+
+.spark {
+  color: color-mix(in srgb, var(--trend-green, #3d9a66) 65%, var(--color-text-black));
+}
+
+.figure[data-negative] .spark {
+  color: color-mix(in srgb, var(--color-text-error) 72%, var(--color-text-black));
+}
+
+.spark {
+  width: 100%;
+  height: 32px;
+  min-width: 0;
+}
+
+.spark > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.detail,
+.notice {
+  color: var(--color-text-gray-light);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.retry {
+  padding: 0;
+  color: var(--color-text-black);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+@container (width < 300px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .figure + .figure {
+    padding: 8px 0 0;
+    border-inline-start: 0;
+    border-block-start: 1px solid color-mix(in srgb, var(--color-text-black) 10%, transparent);
+  }
+
+  [data-dashboard-widget] .split .amount {
+    font-size: clamp(1rem, 10cqi, 1.5rem);
+  }
+
+  [data-dashboard-widget] .split .amount[data-long='true'] {
+    font-size: clamp(0.8125rem, 8cqi, 1.125rem);
+  }
+}
+
+/* Celda baja del tablero (dos filas): sobra el detalle, quedan las cifras y la gráfica. */
+@container (height < 150px) {
+  .detail {
+    display: none;
+  }
+
+  .spark {
+    height: 20px;
+  }
+
+  .figure {
+    gap: 2px;
+  }
+}
+
+/* Celda baja y angosta (3 × 2, la inicial): cada cifra en su renglón y la gráfica debajo. */
+@container (height < 150px) and (width < 320px) {
+  .split {
+    gap: 4px;
+  }
+
+  .figure {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 8px;
+    font-size: 0.75rem;
+  }
+
+  .figure + .figure {
+    padding: 0;
+    border: 0;
+  }
+
+  [data-dashboard-widget] .split .amount,
+  [data-dashboard-widget] .split .amount[data-long='true'] {
+    font-size: clamp(0.75rem, 6.4cqi, 1rem);
+    text-align: end;
+  }
+
+  /* Con domicilio la ganancia puede superar las ventas: la ayuda que lo explica se queda. */
+  .figure:not([data-delivery]) .hint {
+    display: none;
+  }
+
+  .spark,
+  .notice {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Celda angosta de tres filas: el detalle no cabe entero. */
+@container (height < 200px) and (width < 320px) {
+  .detail {
+    display: none;
+  }
+}
+
+/* Móvil: media columna. */
+[data-dashboard-widget] .widget[data-variant='mobile'] .split .amount {
+  font-size: clamp(0.875rem, 11.5cqi, 1.625rem);
+}
+
+[data-dashboard-widget] .widget[data-variant='mobile'] .split .amount[data-long='true'] {
+  font-size: clamp(0.75rem, 9cqi, 1.25rem);
+}
+
+[data-dashboard-widget] .widget[data-variant='mobile'] .label {
+  font-size: 0.8125rem;
+  white-space: nowrap;
 }

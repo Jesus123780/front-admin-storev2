@@ -11,6 +11,8 @@
   padding: var(--spacing-lg, 16px) var(--spacing-xl, 20px);
   box-sizing: border-box;
   container-type: inline-size;
+  /* Los botones y tablas heredan: sin color propio, en modo oscuro quedaban negros. */
+  color: var(--color-text-black, #1a1a1a);
 }
 
 .header, .panelHeading, .footer, .inline, .fileCard, .toolbar, .bulk, .pager {
@@ -188,7 +190,7 @@
 .card[aria-pressed='true'] { border-color: var(--color-primary-red, #d92d20); box-shadow: inset 0 0 0 1px var(--color-primary-red, #d92d20); }
 .cardCount { font-size: 1.5rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .cardLabel { font-size: .875rem; color: var(--pi-muted); }
-.search { flex: 1 1 260px; max-width: 420px; height: 40px; padding: 0 12px; font: inherit; border: 1px solid var(--color-neutral-gray, #d6d6d6); border-radius: 6px; box-sizing: border-box; }
+.search { flex: 1 1 260px; max-width: 420px; height: 40px; padding: 0 12px; font: inherit; color: inherit; background: var(--color-base-white, #fff); border: 1px solid var(--color-neutral-gray, #d6d6d6); border-radius: 6px; box-sizing: border-box; }
 .search:focus-visible { outline: 2px solid var(--color-secondary-blue, #2563eb); outline-offset: 1px; }
 .bulk { padding: var(--spacing-sm, 8px) var(--spacing-md, 12px); background: var(--color-neutral-gray-white, #fafafa); border-radius: var(--pi-radius); }
 .fields { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; border: 0; }

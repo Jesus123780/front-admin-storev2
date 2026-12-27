@@ -34,6 +34,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   ADVANCE_APPLICATION: 'Aplicación de anticipo',
   EXPENSE_DOCUMENT: 'Gasto',
   EXPENSE_PAYMENT: 'Pago de gasto',
+  SALE_CORRECTION: 'Corrección de medio de pago',
   REVERSAL: 'Reversión'
 }
 

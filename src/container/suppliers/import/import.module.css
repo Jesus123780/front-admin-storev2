@@ -1,0 +1,65 @@
+.modal[role='dialog'] { width: min(1180px, calc(100vw - 32px)); min-width: 0; }
+
+.questions {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 16px;
+  list-style: none;
+  border: 1px solid var(--color-neutral-gray-light, #ececec);
+  border-inline-start: 4px solid var(--color-feedback-warning-light, #f0a92e);
+  border-radius: 8px;
+}
+
+.question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+}
+.question + .question { border-top: 1px solid var(--color-neutral-gray-light, #ececec); }
+.question > :first-child { flex: 1 1 280px; width: auto; min-width: 0; }
+.question > .actions { width: auto; }
+
+/* Respuestas neutras: el rojo queda para la acción principal del paso. */
+.question .answer {
+  width: auto;
+  height: 36px;
+  padding: 0 14px;
+  font-size: .8125rem;
+  font-weight: 600;
+  color: var(--color-text-black, #1a1a1a) !important;
+  background: var(--color-base-white, #fff);
+  border: 1px solid var(--color-neutral-gray, #d6d6d6) !important;
+  border-radius: 8px;
+}
+.question .answer:hover:not(:disabled) { border-color: currentcolor; }
+
+.metrics { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+
+/* El reset global da width: 100% a los div: los botones quedan en línea. */
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.municipality { --ns-height: 44px; width: 260px; max-width: 100%; }
+
+.identity { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: .8125rem; color: var(--color-neutral-gray-dark, #6b6b6b); overflow-wrap: anywhere; }
+.identity strong { font-size: .875rem; color: var(--color-text-black, #1a1a1a); }
+
+.editor { display: flex; flex-direction: column; gap: 16px; padding: 8px 4px; }
+.editorGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.editorField { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: .8125rem; }
+.editorField input {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--color-text-black, #1a1a1a);
+  background: var(--color-base-white, #fff);
+  border: 1px solid var(--color-neutral-gray, #d6d6d6);
+  border-radius: 6px;
+}
+.editorField input:focus-visible { outline: 2px solid var(--color-secondary-blue, #2563eb); outline-offset: 0; }
+.editorField input[aria-invalid='true'] { border-color: var(--color-feedback-error-dark, #b42318); }
+.error { color: var(--color-feedback-error-dark, #b42318); }

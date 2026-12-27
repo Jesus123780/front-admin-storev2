@@ -18,7 +18,7 @@ export interface DashboardWidgetInfo {
 export const CATEGORY_ORDER: readonly DashboardWidgetCategory[] = ['Ventas', 'Comercio', 'Clientes', 'Catálogo', 'Equipo']
 
 export const DASHBOARD_WIDGETS: Record<string, DashboardWidgetInfo> = {
-  SalesDay: { title: 'Ventas del día', description: 'Total vendido hoy, actualizado al momento.', icon: 'IconSales', category: 'Ventas' },
+  SalesDay: { title: 'Ventas del día', description: 'Total vendido hoy y cuánto ganaste, actualizado al momento.', icon: 'IconSales', category: 'Ventas' },
   Goal: { title: 'Meta de ventas', description: 'Avance de las ventas del día frente a tu meta.', icon: 'IconGauge', iconInTitle: true, category: 'Ventas' },
   ChatStatistic: { title: 'Gráfico de ventas', description: 'Evolución de las ventas y tu mejor periodo.', icon: 'IconChart', category: 'Ventas' },
   SalesByCategory: { title: 'Ventas por categoría', description: 'Cuánto aporta cada categoría a las ventas.', icon: 'IconDonut', category: 'Ventas' },

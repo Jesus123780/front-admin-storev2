@@ -135,6 +135,44 @@ describe('LicenseGate', () => {
     expect(mockNotify).not.toHaveBeenCalled()
   })
 
+  it.each(['/dashboard', '/orders', '/products/create', '/configuration/profile'])('en prueba, el dueño ve los días que quedan en %s', path => {
+    mockPath = path
+    mockStatus = trialing
+    show()
+    expect(content()).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Te quedan 3 días de prueba gratis')
+    expect(screen.getByRole('link', { name: 'Elegir un plan' })).toHaveAttribute('href', '/plans')
+  })
+
+  it.each([
+    ['ya pagó', { ...trialing, coverageEndsAt: inDays(30) }, true, '/dashboard'],
+    ['tiene plan activo', { ...trialing, state: 'ACTIVE' }, true, '/dashboard'],
+    ['es empleado', trialing, false, '/dashboard'],
+    ['está en /plans, que ya lo dice', trialing, true, '/plans']
+  ])('no muestra la franja de prueba si %s', (_name, status, owner, path) => {
+    mockPath = path
+    mockOwner = owner
+    mockStatus = status
+    show()
+    expect(content()).toBeInTheDocument()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('con la app quieta la cuenta baja sola y el último día avisa', () => {
+    jest.useFakeTimers()
+    try {
+      mockStatus = { ...trialing, entitledUntil: inDays(1.5) }
+      show()
+      expect(screen.getByRole('status')).toHaveTextContent('Te quedan 2 días')
+      expect(screen.getByRole('status')).toHaveClass('trial')
+      act(() => { jest.advanceTimersByTime(DAY / 2 + 2_000) })
+      expect(screen.getByRole('status')).toHaveTextContent('Te queda 1 día')
+      expect(screen.getByRole('status')).not.toHaveClass('trial')
+      act(() => { jest.advanceTimersByTime(DAY + 2_000) })
+      expect(screen.queryByRole('status')).toBeNull()
+    } finally { jest.useRealTimers() }
+  })
+
   it('sin plan pero con trabajo abierto deja terminarlo, y al acabar vuelve a retener', () => {
     mockStatus = working
     const view = show()

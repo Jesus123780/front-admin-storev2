@@ -1,5 +1,6 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import {
   type ThirdParty, useThirdParty, useThirdPartyMutations, useUser
@@ -19,6 +20,9 @@ import { type SavedBurst, SupplierSavedBurst } from './components/SupplierSavedB
 import {
  type SupplierFormValues, toFlags, toInput 
 } from './form'
+import importStyles from './import/import.module.css'
+import { ImportWatch } from './import/ImportWatch'
+import { readSession } from './import/session'
 import { SupplierDetailsPanel } from './SupplierDetailsPanel'
 import {
  SupplierDialog, type SupplierDialogState, type SupplierSaveOutcome 
@@ -30,6 +34,9 @@ import { SuppliersTable } from './SuppliersTable'
 import { SuppliersToolbar } from './SuppliersToolbar'
 import { useSuppliersList } from './useSuppliersList'
 import { latestVersion } from './validation'
+
+/** Se carga al abrirlo: la mayoría de las visitas al directorio no importan nada. */
+const SupplierImportWizard = dynamic(async () => (await import('./import')).SupplierImportWizard, { ssr: false })
 
 const DESCRIPTION = 'Gestiona contactos, condiciones de pago y responsabilidades tributarias.'
 const TRAIL = [{ label: 'Proveedores' }]
@@ -50,6 +57,17 @@ const Directory = ({ storeId }: { storeId: string | null }) => {
   /** Lo que sigue abierto con el proveedor: al verlo, el segundo clic archiva de todas formas. */
   const [pendingNotice, setPendingNotice] = useState('')
   const canCreate = canOperation('createThirdParty')
+  const canImport = canOperation('createSupplierImport')
+  const [importing, setImporting] = useState(false)
+  const importScope = storeId && sessionUserId ? `${storeId}:${sessionUserId}` : null
+  const [importJobId, setImportJobId] = useState<string | null>(null)
+  useEffect(() => { setImportJobId(readSession(importScope).jobId) }, [importScope])
+  const closeImport = () => {
+    setImporting(false)
+    setImportJobId(readSession(importScope).jobId)
+    // Lo que alcanzó a guardarse mientras la ventana tapaba la lista.
+    void list.refetch().catch(() => undefined)
+  }
   const create = useCallback(() => setView({ mode: 'create' }), [])
   // `?supplier=<id>` (llegada desde una recepción, orden o factura): abre la ficha de ese proveedor una vez.
   // Se lee con window.location para no exigir Suspense en la página.
@@ -76,11 +94,16 @@ const Directory = ({ storeId }: { storeId: string | null }) => {
   const edit = (supplier: ThirdParty) => setView({ mode: 'edit', supplier })
   const products = (supplier: ThirdParty) => setView({ mode: 'products', supplier })
 
-  const actions = useMemo(() => canCreate && (
-    <Button primary type='button' iconName='IconPlus' iconSize={16} borderRadius='10px' padding='0 16px' onClick={create}>
-      Nuevo proveedor
-    </Button>
-  ), [canCreate, create])
+  const actions = useMemo(() => (canCreate || canImport) && (
+    <div className={styles.headingActions}>
+      {canImport && <Button className={styles.secondary} type='button' iconName='IconExcel' iconSize={16} borderRadius='10px' padding='0 16px' onClick={() => setImporting(true)}>Importar</Button>}
+      {canCreate && (
+        <Button primary type='button' iconName='IconPlus' iconSize={16} borderRadius='10px' padding='0 16px' onClick={create}>
+          Nuevo proveedor
+        </Button>
+      )}
+    </div>
+  ), [canCreate, canImport, create])
   // Encabezado propio a todo el ancho: título, descripción, ruta y acción en un solo bloque.
   useHideBreadcrumbs()
 
@@ -226,6 +249,12 @@ const Directory = ({ storeId }: { storeId: string | null }) => {
         submitting={mutations.saving}
       />
       <SupplierSavedBurst burst={savedBurst} />
+      {!importing && importJobId && canImport && <ImportWatch jobId={importJobId} key={importJobId} />}
+      {importing && (
+        <AwesomeModal show size={importStyles.modal} customHeight='auto' borderRadius='14px' padding={0} header footer={false} title='Importar proveedores' onHide={closeImport}>
+          <SupplierImportWizard userId={sessionUserId ?? null} onClose={closeImport} />
+        </AwesomeModal>
+      )}
     </>
   )
 }

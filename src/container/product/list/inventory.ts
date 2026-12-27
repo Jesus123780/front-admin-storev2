@@ -20,6 +20,7 @@ export interface InventoryProduct {
   ProDescription?: string | null
   vat?: number | null
   taxPreview?: { code: string, label: string } | null
+  measureUnit?: string | null
   stock?: number | null
   manageStock?: boolean | null
   minStock?: number | null

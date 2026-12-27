@@ -1,6 +1,7 @@
 import { buildProductTaxInput } from 'npm-pkg-hook'
 
 import { normalizeName, toAmount } from '../create/validation'
+import { toMeasureUnit } from '../measure-unit/measureUnit'
 import { toSupplyType } from '../supply-type/supplyType'
 import { buildStockLimits } from './stockLimits'
 
@@ -20,6 +21,8 @@ const buildInput = (values: ProductValues, withLimits: boolean): ProductValues =
   ...(values.ProBarCode ? { ProBarCode: values.ProBarCode } : {}),
   // Sin tipo elegido no se envía: no borra ni adivina.
   ...(toSupplyType(values.supplyType as string) ? { supplyType: values.supplyType } : {}),
+  // Opcional: null la quita.
+  measureUnit: toMeasureUnit(values.measureUnit),
   ...(withLimits ? buildStockLimits(values) : {}),
   // Impuesto: null explícito = hereda de la tienda.
   ...buildProductTaxInput(values)

@@ -5,6 +5,7 @@
  * mismo, así que hacer clic en un paso nunca se salta lo que valida «Continuar».
  */
 
+import { toMeasureUnit } from '../measure-unit/measureUnit'
 import {
  normalizeCode, normalizeName, toAmount 
 } from './validation'
@@ -190,6 +191,8 @@ export interface DetailsSnapshot {
     priceIncludesTax: string
     /** PREPARED | PURCHASED; '' = sin indicar. */
     supplyType: string
+    /** Opcional; '' = sin indicar. */
+    measureUnit: string
 }
 
 const amount = (value: unknown): number => {
@@ -209,7 +212,8 @@ export const snapshotDetails = ({ names, values, freeShipping = false }: Details
     ProBarCode: normalizeCode(values?.ProBarCode),
     taxCode: `${values?.taxCode ?? ''}`.trim(),
     priceIncludesTax: values?.priceIncludesTax === null || values?.priceIncludesTax === undefined ? '' : `${values.priceIncludesTax}`,
-    supplyType: `${values?.supplyType ?? ''}`
+    supplyType: `${values?.supplyType ?? ''}`,
+    measureUnit: toMeasureUnit(values?.measureUnit) ?? ''
 })
 
 /** Estado guardado de un producto tal como lo devuelve el servidor. */
@@ -270,6 +274,7 @@ export const buildDetailsUpdate = (
     if (changed.has('carProId') && current.carProId !== '') { input.carProId = current.carProId }
     if (changed.has('ProBarCode') && current.ProBarCode !== '') { input.ProBarCode = current.ProBarCode }
     if (changed.has('supplyType') && current.supplyType !== '') { input.supplyType = current.supplyType }
+    if (changed.has('measureUnit')) { input.measureUnit = current.measureUnit || null }
     if (changed.has('taxCode') || changed.has('priceIncludesTax')) { Object.assign(input, taxInput) }
     return Object.keys(input).length > 1 ? input : null
 }

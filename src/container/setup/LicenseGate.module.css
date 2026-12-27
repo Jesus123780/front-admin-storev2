@@ -44,6 +44,12 @@
   width: auto;
 }
 
+/* Trial running: informative. The last day keeps the warning colors. */
+.trial {
+  background-color: color-mix(in srgb, var(--color-feedback-success-dark) 10%, var(--color-base-white));
+  border-inline-start-color: var(--color-feedback-success-dark);
+}
+
 .ended_text {
   min-width: 0;
   overflow-wrap: anywhere;

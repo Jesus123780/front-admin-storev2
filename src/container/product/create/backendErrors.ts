@@ -34,6 +34,7 @@ const FIELD_LABELS: Record<string, string> = {
     taxCode: 'La categoría de impuesto',
     priceIncludesTax: 'La opción «el precio incluye impuesto»',
     supplyType: 'El tipo de producto',
+    measureUnit: 'La unidad de medida',
     itemType: 'El tipo de ítem',
     carProId: 'La categoría',
     vat: 'El impuesto'

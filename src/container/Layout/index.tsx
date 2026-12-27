@@ -63,6 +63,7 @@ import { AccessGuard } from './AccessGuard'
 import { AccessSync } from './AccessSync'
 import { buildAsideBadges } from './asideBadges'
 import EmployeeSignInListener from './EmployeeSignInListener'
+import { FinancialDayRollover } from './FinancialDayRollover'
 import { Footer } from './Footer/index'
 import { heights, widths } from './helpers'
 import {
@@ -930,6 +931,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
       <CatalogImagesLoader>
       {/* Store regional settings (date pattern, timezone) for every date in the app. */}
       <StoreDateFormatProvider skip={!idStore}>
+      {canSeeSales && <FinancialDayRollover />}
       <Head>
         <title>
           {countOrders > 0

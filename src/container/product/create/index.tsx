@@ -1225,6 +1225,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                             handleDecrement={usesEntry ? () => { changeShownStock?.(shownStock - 1); } : handleDecreaseStock}
                             handleIncrement={usesEntry ? () => { changeShownStock?.(shownStock + 1); } : handleIncreaseStock}
                             ProQuantity={shownStock}
+                            measureUnit={(values as { measureUnit?: string | null }).measureUnit}
                             pId=""
                             tag={tags}
                             ProImage={coverPreview ?? '/images/dish-image-placeholder.png'}

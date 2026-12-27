@@ -15,6 +15,7 @@ export const INVENTORY_PRODUCT_FIELDS = gql`
     ProPrice
     ProDescuento
     ProDescription
+    measureUnit
     ProOutstanding
     ProDelivery
     ValueDelivery

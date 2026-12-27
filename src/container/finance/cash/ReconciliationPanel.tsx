@@ -63,6 +63,8 @@ export const ReconciliationPanel = ({ report, unlinked, movements, varianceShown
   /** Sin cobros no hay nada que contrastar: «verificados» sería afirmar de más. */
   const idle = report.confirmedPayments === 0
   const verified = sound && !idle && report.paymentPostingVerification !== 'UNVERIFIABLE'
+  // El cierre no se reescribe: la parte que una corrección explicó después se dice aparte.
+  const explained = (report as { correctionExplainedMinor?: string }).correctionExplainedMinor ?? '0'
   return (
     <section aria-label='Conciliación del turno' className={styles.card}>
       <header className={styles.sectionHeader}>
@@ -74,6 +76,7 @@ export const ReconciliationPanel = ({ report, unlinked, movements, varianceShown
         {report.physicalRetainedMinor !== null && <FinancialMetricCard icon='IconLock' label='Quedó en caja' value={formatCashMinor(report.physicalRetainedMinor)} description='Efectivo real que se dejó al cerrar.' />}
       </div>
       {session.closingCountId && !varianceShown && <CashVarianceSummary expected={session.expectedAtCountMinor} counted={session.countAtCloseMinor} variance={session.varianceMinor} />}
+      {explained !== '0' && <p className={styles.mutedText}>Correcciones de ventas posteriores explican {formatCashMinor(explained)} de esa diferencia. Queda sin explicar {formatCashMinor((BigInt(session.varianceMinor ?? '0') - BigInt(explained)).toString())}.</p>}
       {!sound && <ul className={styles.issues} role='status'>{report.issues.map(code => <li key={code}>{reconciliationIssue(code)}</li>)}</ul>}
       {report.projectionDriftMinor !== '0' && <p className={styles.mutedText}>Diferencia entre el saldo guardado y los movimientos: {formatCashMinor(report.projectionDriftMinor)}.</p>}
 

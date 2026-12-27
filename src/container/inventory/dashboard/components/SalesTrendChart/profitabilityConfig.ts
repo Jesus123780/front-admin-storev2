@@ -28,10 +28,10 @@ export const PROFITABILITY_ORDERS: ReadonlyArray<{ value: DashboardProfitability
 export const PROFITABILITY_HINTS = {
   revenue: 'Ingreso sin impuestos: ventas netas del periodo sin impuestos.',
   cost: 'Costo de ventas neto: costo de las unidades vendidas menos devoluciones, según el costo registrado.',
-  profit: 'Utilidad bruta = ingreso sin impuestos − costo de ventas neto. No descuenta gastos operativos.',
-  margin: 'Margen bruto = utilidad bruta ÷ ingreso sin impuestos.',
+  profit: 'Utilidad bruta de los productos = ingreso sin impuestos − costo de ventas neto. No incluye domicilios ni descuenta gastos operativos.',
+  margin: 'Margen bruto = utilidad bruta de los productos ÷ ingreso sin impuestos. No incluye domicilios.',
   markup: 'Markup = utilidad bruta ÷ costo de ventas neto.',
-  share: 'Parte de la utilidad bruta total del periodo que aporta esta fila.',
+  share: 'Parte de la utilidad bruta de los productos en el periodo (sin domicilios) que aporta esta fila.',
   belowCost: 'El precio neto es menor que el costo: cada venta deja pérdida.',
   notComputable: 'No calculable: hay unidades vendidas sin costo registrado.'
 } as const

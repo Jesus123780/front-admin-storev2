@@ -1061,6 +1061,7 @@ const handleUpdateImageProduct = useCallback(
     ProQuantity: product?.ProQuantity,
     ProUniDisponibles: product?.ProUniDisponibles,
     ProWeight: product?.ProWeight,
+    measureUnit: (product as { measureUnit?: string | null } | null | undefined)?.measureUnit,
     ProWidth: product?.ProWidth,
     ProHeight: product?.ProHeight,
     ProLength: product?.ProLength,

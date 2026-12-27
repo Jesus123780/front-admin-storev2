@@ -1,9 +1,11 @@
 'use client'
 
 import { Icon } from 'pkg-components'
-import { type ComponentProps, type ReactNode, useEffect, useRef } from 'react'
+import {
+ type ComponentProps, type ReactNode, useEffect, useRef 
+} from 'react'
 
-import { WIZARD_STEPS } from './steps'
+import { WIZARD_STEPS, type WizardStep } from './steps'
 import styles from './styles.module.css'
 
 type IconName = ComponentProps<typeof Icon>['icon']
@@ -16,10 +18,12 @@ interface StepListProps {
   /** Resumen corto del estado de cada paso; se muestra en los ya completados. */
   summaries: readonly ReactNode[]
   onSelect: (index: number) => void
+  /** Pasos a mostrar; por defecto, los de productos. */
+  steps?: ReadonlyArray<Omit<WizardStep, 'id'> & { id: string }>
 }
 
-/** Pasos 01–06 en lista: vertical en pantallas anchas, fila compacta en estrechas. */
-export const StepList = ({ active, disabled, reachable, summaries, onSelect }: StepListProps) => {
+/** Pasos numerados en lista: vertical en pantallas anchas, fila compacta en estrechas. */
+export const StepList = ({ active, disabled, reachable, summaries, onSelect, steps = WIZARD_STEPS }: StepListProps) => {
   const listRef = useRef<HTMLOListElement>(null)
   // En estrecho la lista se desplaza en horizontal: se lleva al paso activo sin mover la página.
   useEffect(() => {
@@ -31,7 +35,7 @@ export const StepList = ({ active, disabled, reachable, summaries, onSelect }: S
   return (
     <nav aria-label='Pasos de la importación'>
       <ol className={styles.steps} ref={listRef}>
-        {WIZARD_STEPS.map((step, index) => {
+        {steps.map((step, index) => {
           const done = index < active
           const summary = summaries[index]
           return (

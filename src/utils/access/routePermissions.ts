@@ -26,6 +26,7 @@ export interface RouteRule {
 export const ROUTE_VIEWS: readonly RouteRule[] = [
   { prefix: '/finance/refunds', views: ['refunds'] },
   { prefix: '/finance/cancellations', views: ['refunds'] },
+  { prefix: '/finance/corrections', views: ['refunds'] },
   { prefix: '/finance', views: ['finance'] },
   { prefix: '/orders/reconciliation', views: ['orders'] },
   { prefix: '/orders', views: ['orders'] },

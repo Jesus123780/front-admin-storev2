@@ -151,7 +151,7 @@ export function ProfitTab ({ range }: { range: { from: string, to: string } }) {
             tone='neutral'
           />
           <Text as='p' color='gray-dark' size='xs'>
-            {pl.grossMargin !== null ? 'Utilidad bruta sobre ingresos netos' : pl.incomplete ? 'Requiere el costo de todas las unidades vendidas' : 'Sin ventas en el periodo'}
+            {pl.grossMargin !== null ? 'Utilidad bruta sobre ingresos netos' : pl.incomplete ? 'Requiere el costo de todas las unidades vendidas' : 'Sin ingresos netos en el periodo'}
           </Text>
         </div>
       </div>

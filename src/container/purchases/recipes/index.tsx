@@ -18,6 +18,7 @@ import {
   type TableTitleColumn,
   Text
 } from 'pkg-components'
+import { measureUnitInfo } from 'pkg-components/utils/measureUnit'
 import {
   type CSSProperties,
   useContext,
@@ -33,7 +34,7 @@ import { lineCostMinor } from './recipe-cost'
 import styles from './recipes.module.css'
 import { useUsesRecipes } from './useUsesRecipes'
 
-type Product = { pId: string, pName: string, manageStock?: boolean | null }
+type Product = { pId: string, pName: string, manageStock?: boolean | null, measureUnit?: string | null }
 type Draft = { ingredientId: string, qty: string }
 
 const ingredientColumns: TableTitleColumn[] = [
@@ -187,7 +188,7 @@ const RecipesWorkspace = () => {
                           disabled={!canChangeIngredients || saving}
                           emptyMessage='Ningún insumo coincide'
                           filterOption={() => true}
-                          getOptionLabel={product => product.pName}
+                          getOptionLabel={product => { const unit = measureUnitInfo(product.measureUnit); return unit ? `${product.pName} (${unit.short})` : product.pName }}
                           getOptionValue={product => product.pId}
                           loading={ingredientState.loading}
                           name={`recipe-ingredient-${row.index}`}

@@ -36,6 +36,7 @@ import {
   Text,
   ToggleSwitch
 } from 'pkg-components'
+import { perUnitSuffix, quantityWithUnit } from 'pkg-components/utils/measureUnit'
 import React, {
  useEffect, useMemo, useState 
 } from 'react'
@@ -48,6 +49,7 @@ import { useAccess } from '@/context/AccessContext'
 
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems'
 import { ProductInsights } from '../insights/ProductInsights'
+import { measureUnitOption } from '../measure-unit/measureUnit'
 import { ProductProfitabilityAlert } from '../profitability/ProductProfitabilityAlert'
 import { ProductProfitabilityPanel } from '../profitability/ProductProfitabilityPanel'
 import { ProductProfitabilityStock } from '../profitability/ProductProfitabilityStock'
@@ -98,6 +100,7 @@ interface IProductViewProps {
   ProQuantity?: number | string | null
   ProUniDisponibles?: string | null
   ProWeight?: string | number | null
+  measureUnit?: string | null
   ProWidth?: string | number | null
   ProHeight?: string | number | null
   ProLength?: string | number | null
@@ -193,6 +196,7 @@ export const ProductView: React.FC<IProductViewProps> = ({
   pCode = null,
   ProQuantity = null,
   ProWeight = null,
+  measureUnit = null,
   ProWidth = null,
   ProHeight = null,
   ProLength = null,
@@ -305,6 +309,7 @@ export const ProductView: React.FC<IProductViewProps> = ({
     { label: 'Valor de envío', value: present(ValueDelivery) ? numberFormat(ValueDelivery) : null },
     { label: 'Calificación', value: present(ProStar) ? `${ProStar} ★` : null },
     { label: 'Cantidad por unidad', value: present(ProQuantity) ? String(ProQuantity) : null },
+    { label: 'Unidad de medida', value: measureUnitOption(measureUnit)?.label ?? null },
     { label: 'Peso', value: present(ProWeight) ? `${ProWeight} kg` : null },
     { label: 'Dimensiones', value: dimensions },
     { label: 'Voltaje', value: present(ProVoltaje) ? ProVoltaje : null },
@@ -337,7 +342,7 @@ export const ProductView: React.FC<IProductViewProps> = ({
           </div>
         </div>
         <div className={styles.price}>
-          <span className={styles.priceNow}>{numberFormat(price)}</span>
+          <span className={styles.priceNow}>{numberFormat(price)}{perUnitSuffix(measureUnit)}</span>
           {before > 0 && before !== price && (
             <span className={styles.priceBefore}>
               <s>{numberFormat(before)}</s>
@@ -417,14 +422,14 @@ export const ProductView: React.FC<IProductViewProps> = ({
                 : (
                   <>
                     <div className={styles.fields4}>
-                      <Field label='En existencia'>{stockFloor}</Field>
+                      <Field label='En existencia'>{quantityWithUnit(stockFloor, measureUnit)}</Field>
                       <Field label='En pedidos'>
                         {ordered}
                         {' '}
                         <CommitmentsLocatorButton count={ordered} label='Ver dónde' name={pName} unitId={productId} />
                       </Field>
                       {setAside > 0 && <Field label='Apartadas'>{setAside}</Field>}
-                      <Field label='Disponible'>{available}</Field>
+                      <Field label='Disponible'>{quantityWithUnit(available, measureUnit)}</Field>
                       <Field label='Estado'><StatusTag label={stockTag.label} size='sm' tone={stockTag.tone} /></Field>
                     </div>
                     <StockLevel maxStock={Math.max(stockFloor, LOW_STOCK * 4)} minStock={LOW_STOCK} stock={available} />

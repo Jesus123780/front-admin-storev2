@@ -65,7 +65,7 @@ describe('ProfitTab (R3.04)', () => {
     expect(screen.queryByText(/^Resultado incompleto \(/)).toBeNull()
     expect(screen.queryByText('Sin costo registrado')).toBeNull()
     expect(screen.getByText('Utilidad del periodo', { selector: 'dl *' })).toBeInTheDocument()
-    expect(screen.getByRole('group', { name: 'Margen bruto' })).toHaveTextContent('Sin ventas en el periodo')
+    expect(screen.getByRole('group', { name: 'Margen bruto' })).toHaveTextContent('Sin ingresos netos en el periodo')
   })
   it('costo parcial: aviso, etiqueta de costo parcial y sin margen', () => {
     mockQuery.data = { profitAndLoss: { ...sale, costRecorded: true, costOfSales: '400.00', incomplete: true, incompleteReasons: ['unidades vendidas sin costo registrado'] } }

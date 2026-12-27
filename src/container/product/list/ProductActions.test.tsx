@@ -122,7 +122,7 @@ describe('ProductDetailDrawer sin productFoodsOne (producto eliminado)', () => {
     expect(screen.queryByText('Disponible todos los días.')).not.toBeInTheDocument()
     expect(screen.getByText('Vegano')).toBeInTheDocument()
     expect(screen.getByText('Destacado').nextSibling).toHaveTextContent('Sí')
-    expect(screen.getAllByText('No disponible para productos eliminados')).toHaveLength(2)
+    expect(screen.getAllByText('No disponible para productos eliminados')).toHaveLength(3)
   })
 })
 

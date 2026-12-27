@@ -189,6 +189,12 @@ export const OrderQuickActions: React.FC<Props> = ({
     }
     list.push(
       {
+        id: 'correct', placement: 'more', section: 'Gestionar', title: 'Corregir venta',
+        description: 'Medio de pago, productos o descuento. Autoriza el propietario.', icon: 'IconEdit',
+        // Devuelta por completo puede ser una venta corregida: la pantalla lleva a la vigente.
+        disabledReason: cancelled ? 'La venta está cancelada.' : null, run: () => { go(`/finance/corrections?sale=${code}`) }
+      },
+      {
         id: 'cancel', placement: 'more', section: 'Gestionar', title: 'Cancelar venta',
         description: 'Anula la venta y devuelve el dinero y el stock.', icon: 'IconCancel', tone: 'danger',
         disabledReason: lockedReason, run: () => { go(`/finance/cancellations?sale=${code}`) }

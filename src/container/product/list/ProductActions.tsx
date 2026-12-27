@@ -19,6 +19,7 @@ import {
   StockLevel,
   Text
 } from 'pkg-components'
+import { perUnitSuffix } from 'pkg-components/utils/measureUnit'
 import {
   useEffect, useId, useLayoutEffect, useRef, useState
 } from 'react'
@@ -26,6 +27,7 @@ import { createPortal } from 'react-dom'
 
 import { CommitmentsLocatorButton } from '@/components/CommitmentsLocatorButton'
 
+import { measureUnitOption, NO_MEASURE_UNIT_LABEL } from '../measure-unit/measureUnit'
 import { StockEntry } from '../stock-entry/StockEntry'
 import styles from './actions.module.css'
 import {
@@ -43,6 +45,7 @@ export interface InventoryProductDetail {
   ProDescription?: string | null
   vat?: number | null
   taxPreview?: { code: string, label: string } | null
+  measureUnit?: string | null
   stock?: number | null
   manageStock?: boolean | null
   minStock?: number | null
@@ -74,6 +77,7 @@ const PRODUCT_DETAIL = gql`
       ProOutstanding
       ProStar
       ProWeight
+      measureUnit
       ProHeight
       ProWidth
       ProLength
@@ -164,6 +168,7 @@ interface ProductDetailData {
     ProOutstanding?: number | null
     ProStar?: number | null
     ProWeight?: string | null
+    measureUnit?: string | null
     ProHeight?: number | null
     ProWidth?: number | null
     ProLength?: string | null
@@ -639,6 +644,7 @@ export const ProductDetailDrawer = ({ product: openProduct, onClose, lowStockThr
   ].filter(Boolean).join(' · ')
 
   const commercial: Array<[string, string]> = [
+    ['Unidad de medida', extra ? measureUnitOption(extra.measureUnit)?.label ?? NO_MEASURE_UNIT_LABEL : (missingDetail ? missingText : '—')],
     ['Valor en stock', product.manageStock === false ? '—' : formatMoney(inventoryValue)],
     ['Movimientos de stock', movements === null ? 'Sin registros' : formatCount(movements)],
     ['Domicilio', commercialSource.ValueDelivery ? formatMoney(commercialSource.ValueDelivery) : 'Sin costo adicional'],
@@ -681,7 +687,7 @@ export const ProductDetailDrawer = ({ product: openProduct, onClose, lowStockThr
             <div className={styles.hero_text}>
               <Text as='h3' customSize='1.125rem' weight={700}>{product.pName}</Text>
               <StatusTag label={statusLabel} size='sm' tone={statusTone} />
-              <strong className={styles.hero_price}>{formatMoney(finalPrice)}</strong>
+              <strong className={styles.hero_price}>{formatMoney(finalPrice)}{perUnitSuffix(product.measureUnit)}</strong>
               {discount ? <span className={styles.strike}>{formatMoney(price)}</span> : null}
             </div>
           </div>
