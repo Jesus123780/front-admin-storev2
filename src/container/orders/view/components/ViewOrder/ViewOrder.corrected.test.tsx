@@ -18,7 +18,7 @@ jest.mock('./order-header', () => ({ __esModule: true, default: mockSpy('header'
 jest.mock('./order-quick-actions', () => ({ FINANCIAL_HISTORY_ANCHOR: 'x', OrderQuickActions: mockSpy('actions') }))
 jest.mock('./refund-view/RefundStatus', () => ({ RefundStatus: mockSpy('refund') }))
 jest.mock('./refund-view/OrderRefundView', () => ({ RefundInventoryDetails: mockSpy('inventory') }))
-jest.mock('./refund-view/FinancialHistory', () => ({ FinancialHistory: mockNothing }))
+jest.mock('./refund-view/FinancialHistory', () => ({ FinancialHistory: mockSpy('history') }))
 jest.mock('./refund-view/StatusHistory', () => ({ StatusHistory: mockNothing }))
 jest.mock('./order-actions', () => ({ OrderActions: mockNothing }))
 jest.mock('./order-client-info', () => ({ __esModule: true, default: mockNothing }))
@@ -33,16 +33,16 @@ const order = { pCodeRef: 'T-1', settlement: { state: 'FULLY_REFUNDED', refundPe
 it.each([['corregida', 'T-1-V2'], ['devuelta de verdad', null]])('venta %s: toda la pantalla recibe la misma venta real', (_label, replacedBy) => {
   (useQuery as jest.Mock).mockReturnValue({ data: { saleVersionLinks: { replacedBy, replaces: null } } })
   render(<OrderDetail order={order} />)
-  expect(mockSeen).toEqual({ header: replacedBy, actions: replacedBy, refund: replacedBy, inventory: undefined })
+  expect(mockSeen).toEqual({ header: replacedBy, actions: replacedBy, refund: replacedBy, inventory: undefined, history: undefined })
   const corrected = replacedBy !== null
-  expect(mockCorrected).toEqual({ header: corrected, actions: corrected, refund: corrected, inventory: corrected })
+  expect(mockCorrected).toEqual({ header: corrected, actions: corrected, refund: corrected, inventory: corrected, history: corrected })
   expect(screen.queryByText(/La venta real es T-1-V2/) !== null).toBe(replacedBy !== null)
 })
 
 it('sin respuesta de versiones (cargando o fallida): la columna del pedido basta para decir «corregida»', () => {
   (useQuery as jest.Mock).mockReturnValue({ data: undefined })
   render(<OrderDetail order={{ ...(order as object), boardColumnId: 'CORRECTED' } as never} />)
-  expect(mockCorrected).toEqual({ header: true, actions: true, refund: true, inventory: true })
+  expect(mockCorrected).toEqual({ header: true, actions: true, refund: true, inventory: true, history: true })
   expect(mockSeen).toMatchObject({ header: null, actions: null, refund: null })
 })
 

@@ -115,7 +115,7 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
                   store={order?.store}
                   createdAt={order?.createdAt}
                 />
-                <FinancialHistory saleReference={orderCode} createdAt={order?.createdAt} id={FINANCIAL_HISTORY_ANCHOR} />
+                <FinancialHistory saleReference={orderCode} createdAt={order?.createdAt} id={FINANCIAL_HISTORY_ANCHOR} corrected={corrected} />
                 {!modalView && <StatusHistory saleReference={orderCode} id='order-status-history' />}
                 <OrderItems items={order?.shoppingCarts ?? []} financials={order?.financials} />
                 <SaleOrigins saleReference={orderCode} />

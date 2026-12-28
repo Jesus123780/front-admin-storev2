@@ -9,7 +9,7 @@ import React from 'react'
  * Same read model as the header notifications; always rendered so the history
  * is discoverable even when the sale has no movements.
  */
-export function FinancialHistory ({ saleReference, createdAt, id }: { saleReference: string, createdAt?: string | null, id?: string }) {
+export function FinancialHistory ({ saleReference, createdAt, id, corrected = false }: { saleReference: string, createdAt?: string | null, id?: string, corrected?: boolean }) {
   const [items, { loading }] = useFinancialActivity(50, saleReference.length > 0, saleReference)
-  return <FinancialHistoryCard collapsible id={id} items={items} loading={loading} createdAt={createdAt} />
+  return <FinancialHistoryCard collapsible id={id} items={items} loading={loading} createdAt={createdAt} corrected={corrected} />
 }
