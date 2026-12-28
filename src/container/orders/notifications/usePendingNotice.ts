@@ -4,6 +4,7 @@ import { useContext, useState } from 'react'
 
 import { Context } from '@/context/Context'
 
+import { noticeLink } from '../../../utils/routes/noticeLinks'
 import type { NoticePayload, OrderNotice } from './graphql'
 import { useOrderNoticesContext } from './useOrderNotices'
 
@@ -25,7 +26,7 @@ export function usePendingNotice () {
     setSaving(true)
     try {
       const result = await action(notice.id)
-      sendNotification({ title: result.success ? title.done : title.failed, description: result.success ? `${notice.pCodeRef} · ${notice.stageName}` : result.message, backgroundColor: result.success ? 'success' : 'warning' })
+      sendNotification({ title: result.success ? title.done : title.failed, description: result.success ? `${notice.pCodeRef} · ${notice.stageName}` : result.message, link: result.success ? { ...noticeLink.sale(notice.pCodeRef), text: notice.pCodeRef } : null, backgroundColor: result.success ? 'success' : 'warning' })
 
       // El estado que se mostraba ya no era cierto.
       if (result.code === 'CHANNEL_NOT_READY') { void refreshChannel() }

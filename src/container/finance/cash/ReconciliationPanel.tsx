@@ -41,7 +41,8 @@ const Reveal = ({ children }: { children: ReactNode }) => {
 
 interface ReconciliationPanelProps {
   report: CashReport
-  unlinked: { data?: CashUnlinkedSales, loading: boolean, error?: unknown }
+  /** Reúne ventas de todo el comercio: sin él (quien solo ve su turno) la sección no aparece. */
+  unlinked?: { data?: CashUnlinkedSales, loading: boolean, error?: unknown }
   movements: { rows: CashMovement[], loading: boolean, error?: unknown, onRetry: () => void, first: boolean, last: boolean, onFirst: () => void, onNext: () => void }
   /** El resultado del conteo ya se ve en el panel de cierre: aquí no se repite. */
   varianceShown?: boolean
@@ -52,13 +53,13 @@ interface ReconciliationPanelProps {
   onReverse: (input: { sessionId: string, movementId: string, reason: string, returnSessionId?: string }) => void
 }
 
-/** Conciliación de un turno: lo esencial arriba y el detalle por secciones. Solo la ve quien puede auditar. */
+/** Conciliación de un turno: lo esencial arriba y el detalle por secciones. La ve quien audita las cajas y, de su propio turno, quien lo trabajó. */
 export const ReconciliationPanel = ({ report, unlinked, movements, varianceShown = false, busy, canReverse, reversingId, onReversing, onReverse }: ReconciliationPanelProps) => {
   const { session } = report
   const reversing = movements.rows.find(row => row.id === reversingId)
   const cash = report.byPayment.filter(row => row.kind === 'CASH')
   const electronic = report.byPayment.filter(row => row.kind !== 'CASH')
-  const pendingSales = unlinked.data
+  const pendingSales = unlinked?.data
   const sound = report.issues.length === 0
   /** Sin cobros no hay nada que contrastar: «verificados» sería afirmar de más. */
   const idle = report.confirmedPayments === 0
@@ -128,21 +129,23 @@ export const ReconciliationPanel = ({ report, unlinked, movements, varianceShown
         </ul>
       </CollapsibleSection>
 
-      <CollapsibleSection appearance='plain' density='compact' headingLevel={3} title='Ventas sin pago registrado' summary={pendingSales ? `${pendingSales.count}` : undefined}>
-        {unlinked.error ? <AlertInfo type='error' message={describeQueryError(unlinked.error)} />
-          : !pendingSales ? <p className={styles.mutedText}>Consultando ventas…</p>
-          : pendingSales.count === 0 ? <p className={styles.mutedText}>Todas las ventas del horario del turno tienen pago.</p>
-          : (
-            <>
-              <p className={styles.mutedText}>{pendingSales.count} por {formatCashMinor(pendingSales.knownPayableMinor)}. Se hicieron en el horario del turno; eso no prueba que sean de esta caja ni que se haya recibido el dinero.</p>
-              <ul className={styles.ledger}>
-                {pendingSales.candidates.map(row => (
-                  <Row key={row.saleId} title={<Link href={`/orders/${encodeURIComponent(row.reference)}`}>{row.reference}</Link>} detail={row.paymentName ?? 'Sin medio'} value={formatCashMinor(row.payableMinor)} />
-                ))}
-              </ul>
-            </>
-          )}
-      </CollapsibleSection>
+      {unlinked && (
+        <CollapsibleSection appearance='plain' density='compact' headingLevel={3} title='Ventas sin pago registrado' summary={pendingSales ? `${pendingSales.count}` : undefined}>
+          {unlinked.error ? <AlertInfo type='error' message={describeQueryError(unlinked.error)} />
+            : !pendingSales ? <p className={styles.mutedText}>Consultando ventas…</p>
+            : pendingSales.count === 0 ? <p className={styles.mutedText}>Todas las ventas del horario del turno tienen pago.</p>
+            : (
+              <>
+                <p className={styles.mutedText}>{pendingSales.count} por {formatCashMinor(pendingSales.knownPayableMinor)}. Se hicieron en el horario del turno; eso no prueba que sean de esta caja ni que se haya recibido el dinero.</p>
+                <ul className={styles.ledger}>
+                  {pendingSales.candidates.map(row => (
+                    <Row key={row.saleId} title={<Link href={`/orders/${encodeURIComponent(row.reference)}`}>{row.reference}</Link>} detail={row.paymentName ?? 'Sin medio'} value={formatCashMinor(row.payableMinor)} />
+                  ))}
+                </ul>
+              </>
+            )}
+        </CollapsibleSection>
+      )}
     </section>
   )
 }

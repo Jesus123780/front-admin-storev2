@@ -210,6 +210,9 @@ header.heading { width: 100%; box-sizing: border-box; align-items: center; gap: 
 .registerIcon[data-off] { color: var(--cash-muted); opacity: .7; }
 :is([aria-checked='true'], [aria-pressed='true']) > .registerIcon { background: var(--cash-surface); color: var(--cash-info); }
 .registerText { display: grid; flex: 1 1 0; width: auto; min-width: 0; line-height: 1.35; }
+/* Un estado largo («Pendiente de aprobación») baja de línea en vez de estrechar el nombre y la fecha. */
+.registerCard { flex-wrap: wrap; }
+.registerCard > .registerText { flex-basis: 128px; }
 .registerText strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: 14px; font-weight: 700; }
 .registerText small { overflow-wrap: anywhere; color: var(--cash-muted); font-size: 12px; }
 
@@ -219,6 +222,7 @@ header.heading { width: 100%; box-sizing: border-box; align-items: center; gap: 
 .shiftTitle p { color: var(--cash-muted); font-size: 13px; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 20px; }
 .facts:not(.card) { padding-top: 14px; border-top: 1px solid var(--cash-border); }
+.shiftNotes { display: grid; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--cash-border); }
 .fact { min-width: 0; }
 .fact dt { color: var(--cash-muted); font-size: 12px; }
 .fact dd { margin-top: 2px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -344,7 +348,7 @@ header.heading { width: 100%; box-sizing: border-box; align-items: center; gap: 
 
 /* Confirmaciones */
 .confirm { width: min(460px, calc(100vw - 24px)) !important; }
-.confirm ul.consequences { display: grid; gap: 10px; margin: 0; padding: 0 0 0 18px; color: var(--cash-ink); font-size: 14px; list-style: disc; }
+.confirm ul.consequences { display: grid; gap: 10px; margin: 0 0 18px; padding: 0 0 0 18px; color: var(--cash-ink); font-size: 14px; list-style: disc; }
 .confirm .review { display: grid; gap: 8px; margin: 0 0 14px; }
 .confirm .review > div { display: flex; justify-content: space-between; gap: 16px; }
 .confirm .review dt { color: var(--cash-muted); }

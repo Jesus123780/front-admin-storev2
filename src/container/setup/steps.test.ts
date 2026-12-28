@@ -34,6 +34,14 @@ describe('buildSetupSteps', () => {
     expect(buildSetupSteps(status(), null).at(-1)?.done).toBe(false)
   })
 
+  it('taxes: shows the declared regime, what is missing and links to the settings card', () => {
+    const taxes = { key: 'taxes' as const, done: false, required: true, count: 1, missing: ['buyerDocument' as const] }
+    const [step] = buildSetupSteps(status({ steps: [taxes] }), null, 'Responsable de IVA.')
+    expect(step).toMatchObject({ required: true, state: 'progress', href: '/configuration/general#fiscal-setup' })
+    expect(step.detail).toBe('Régimen declarado: Responsable de IVA. Falta indicar qué documento recibe tu cliente.')
+    expect(buildSetupSteps(status({ steps: [{ ...taxes, done: true, missing: [] }] }))[0]).toMatchObject({ done: true, detail: null })
+  })
+
   it('describes counts', () => {
     const steps = buildSetupSteps(status())
     expect(steps.find(step => step.key === 'categories')?.detail).toBe('1 categoría')

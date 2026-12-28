@@ -10,6 +10,7 @@ const settings = {
   status: {},
   loading: false,
   customizedKeys: [] as string[],
+  storedKeys: ['taxEnabled'] as string[],
   resetting: false,
   onChange: jest.fn(),
   resetKeys: jest.fn(async () => undefined),
@@ -23,6 +24,13 @@ const unclassifiedProducts = jest.fn((): { unclassified: { total: number, inheri
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 jest.mock('@apollo/client', () => ({ ...jest.requireActual('@apollo/client'), useApolloClient: () => ({ query: impactQuery }) }))
 jest.mock('../hooks/useScopedSettings', () => ({ useScopedSettings: () => settings }))
+const fiscalSetup = { taxDecisionRequired: false, taxDecisionPending: false, buyerDocument: null, loading: false, failed: false, refetch: jest.fn(async () => undefined) }
+jest.mock('../../fiscal/useFiscalSetup', () => ({ useFiscalSetup: () => fiscalSetup }))
+jest.mock('../../fiscal/FiscalSetupCard', () => ({
+  FiscalSetupCard: ({ taxDecision, onTaxDecision }: { taxDecision: string | null, onTaxDecision: (decision: 'YES' | 'NO') => void }) => (
+    <div><output aria-label='definición'>{taxDecision ?? 'sin definir'}</output><button onClick={() => { onTaxDecision('NO') }}>definir no</button></div>
+  )
+}))
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ isOwner: true, ready: true, loading: false }) }))
 jest.mock('../../../context/Context', () => {
   const { createContext } = jest.requireActual('react')
@@ -167,5 +175,41 @@ describe('GeneralSettings: motivo visible cuando un ajuste no se guarda', () => 
   it('sin fallos no muestra avisos de error', () => {
     render(<GeneralSettings />)
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('GeneralSettings: definición de impuestos (H-04)', () => {
+  const initial = { ...settings.values }
+  afterEach(() => {
+    settings.values = { ...initial }
+    settings.storedKeys = ['taxEnabled']
+    fiscalSetup.taxDecisionRequired = false
+  })
+
+  it('«No» sin definir se guarda aunque coincida con el valor por defecto', () => {
+    settings.values = { ...initial, taxEnabled: false }
+    settings.storedKeys = []
+    settings.onChange.mockClear()
+    render(<GeneralSettings />)
+    expect(screen.getByLabelText('definición').textContent).toBe('sin definir')
+    fireEvent.click(screen.getByText('definir no'))
+    expect(settings.onChange).toHaveBeenCalledWith('taxEnabled', false)
+  })
+
+  it('un «no» guardado se distingue de «sin definir»', () => {
+    settings.values = { ...initial, taxEnabled: false }
+    render(<GeneralSettings />)
+    expect(screen.getByLabelText('definición').textContent).toBe('NO')
+  })
+
+  it('pasar de «sí» a «no» conserva la confirmación, y restablecer avisa a un responsable que no podrá cobrar', () => {
+    fiscalSetup.taxDecisionRequired = true
+    settings.onChange.mockClear()
+    render(<GeneralSettings />)
+    fireEvent.click(screen.getByText('definir no'))
+    expect(settings.onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Cancelar'))
+    fireEvent.click(screen.getByText('restablecer impuestos'))
+    expect(screen.getByRole('alertdialog').textContent).toContain('se registrarán sin impuesto y, si aún no has vendido, no podrás hacerlo')
   })
 })

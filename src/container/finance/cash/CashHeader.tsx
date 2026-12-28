@@ -14,10 +14,12 @@ interface CashHeaderProps {
   stale?: boolean
   refreshing?: boolean
   onRefresh?: () => void
+  /** La conciliación de ventas reúne todas las cajas: solo la abre quien puede auditarlas. */
+  canAudit?: boolean
 }
 
 /** Encabezado de la página: qué es, si los datos están al día y accesos secundarios. */
-export const CashHeader = ({ live, stale = false, refreshing = false, onRefresh }: CashHeaderProps) => {
+export const CashHeader = ({ live, stale = false, refreshing = false, onRefresh, canAudit = false }: CashHeaderProps) => {
   const state = !live ? 'off' : stale ? 'stale' : 'on'
   const label = { off: 'Sin conexión en tiempo real', stale: 'Datos por actualizar', on: 'En tiempo real' }[state]
   return (
@@ -36,10 +38,12 @@ export const CashHeader = ({ live, stale = false, refreshing = false, onRefresh 
               </button>
             </Tooltip>
           )}
-          <Link aria-label='Conciliación de ventas' className={styles.reconciliationLink} href='/orders/reconciliation'>
-            <Icon color='currentColor' icon='IconSalesReconciliation' size={18} />
-            <span>Conciliación de ventas</span>
-          </Link>
+          {canAudit && (
+            <Link aria-label='Conciliación de ventas' className={styles.reconciliationLink} href='/orders/reconciliation'>
+              <Icon color='currentColor' icon='IconSalesReconciliation' size={18} />
+              <span>Conciliación de ventas</span>
+            </Link>
+          )}
         </div>
       )}
     />

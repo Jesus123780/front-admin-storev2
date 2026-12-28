@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom'
 
 import { Context } from '@/context/Context'
 
+import { noticeLink } from '../../../utils/routes/noticeLinks'
 import { useModalLayer } from '../create/modalLayers'
 import { formatOrderDate } from '../utils/orders'
 import { ChannelNotice } from './ChannelNotice'
@@ -63,7 +64,7 @@ function SendNotice ({ code, onClose }: { code: string, onClose: () => void }) {
     try {
       const result = await mutateNotice(client, SEND_NOTICE, { pCodeRef: code, stageId: preview.stageId, requestId: request.current.id, seenNoticeId: preview.lastNotice?.id ?? null })
       if (result.success) {
-        sendNotification({ title: 'Enviando el aviso', description: `${code} · ${preview.stageName ?? ''}`, backgroundColor: 'success' })
+        sendNotification({ title: 'Enviando el aviso', description: `${code} · ${preview.stageName ?? ''}`, link: { ...noticeLink.sale(code), text: code }, backgroundColor: 'success' })
         onClose()
 
         return

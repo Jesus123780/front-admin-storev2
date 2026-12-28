@@ -79,7 +79,7 @@ export const InventoryAuditDetail = ({ line, kardexVerified }: { line: RefundLin
             <div className={styles.auditRow} role="row" key={row.key} data-main={row.main} data-status={row.status}>
               <span role="cell" className={styles.auditName}>
                 <span className={styles.auditIcon} aria-hidden="true">
-                  <Icon icon={row.main ? 'IconBox' : 'IconArrowRight'} size={row.main ? 14 : 12} />
+                  <Icon icon={row.main ? 'IconBox' : 'IconArrowRight'} size={row.main ? 14 : 12} color='currentColor' />
                 </span>
                 <span className={styles.auditNameText}>
                   {row.main ? 'Producto principal' : row.name}

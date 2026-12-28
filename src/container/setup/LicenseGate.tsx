@@ -10,6 +10,7 @@ import {
  type ReactNode, useContext, useEffect, useState 
 } from 'react'
 
+import { SupportContact } from '../../components/SupportContact'
 import { useAccess } from '../../context/AccessContext'
 import { Context } from '../../context/Context'
 import { onLicenseRequired } from '../../utils/license/licenseRequired'
@@ -104,6 +105,7 @@ export const LicenseGate = ({ idStore, children }: { idStore: string, children: 
         <p className={styles.muted}>
           El propietario debe iniciar sesión y activar la prueba gratis o elegir un plan. Después podrás trabajar con normalidad.
         </p>
+        <SupportContact topic='el plan del comercio' />
       </section>
     )
   }

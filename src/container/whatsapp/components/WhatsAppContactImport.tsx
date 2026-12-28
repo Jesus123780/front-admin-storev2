@@ -20,6 +20,7 @@ import {
 } from 'react'
 
 import { Context } from '@/context/Context'
+import { noticeLink } from '@/utils/routes/noticeLinks'
 import { isForbiddenError } from '@/utils/whatsapp/sessionStatus'
 
 import styles from './styles.module.css'
@@ -78,7 +79,7 @@ export default function WhatsAppContactImport({ open, onClose }: WhatsAppContact
       const result = await importContacts(selected)
       setOutcome({ tone: result.success ? 'success' : 'error', text: result.message })
       if (!result.success) {return}
-      sendNotification?.({ title: 'Clientes importados', description: result.message, backgroundColor: 'success' })
+      sendNotification?.({ title: 'Clientes importados', description: result.message, link: noticeLink.activeClients, backgroundColor: 'success' })
       setSelected([])
       await load()
     } catch (error) {

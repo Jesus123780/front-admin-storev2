@@ -24,6 +24,15 @@
   outline: 3px solid var(--color-secondary-blue, #0062ff);
   outline-offset: 2px;
 }
+/* En los campos el foco se marca en la caja: el anillo sobre el control tapaba el borde y el contador. */
+.page [data-density] > :is(input, textarea):focus-visible {
+  outline: none;
+}
+.page [data-density][data-focused="true"]:not([data-invalid="true"]) {
+  border-radius: 5px;
+  outline: 1px solid var(--refund-ink);
+  outline-offset: -1px;
+}
 .srOnly {
   position: absolute;
   width: 1px;

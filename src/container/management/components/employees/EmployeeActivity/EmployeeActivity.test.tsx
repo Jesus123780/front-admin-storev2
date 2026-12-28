@@ -19,6 +19,7 @@ jest.mock('pkg-components', () => ({
       {children}
     </button>
   ),
+  ContextualEmptyState: ({ title }: { title: string }) => <div role='status'>{title}</div>,
   Icon: () => <svg aria-hidden='true' />,
   Skeleton: () => <span aria-hidden='true' />,
   ActivityTimeline: ({ items, label }: import('pkg-components').ActivityTimelineProps) => (

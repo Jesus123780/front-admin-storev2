@@ -5,8 +5,9 @@ import {
   getGlobalStyle, 
   Icon
 } from 'pkg-components'
-import React, { useState } from 'react'
+import React, { useContext, useState } from 'react'
 
+import { Context } from '../../../context/Context'
 import { ExtraEditDialog } from './ExtraEditDialog'
 import Items from './Items'
 import { Optional } from './Optional'
@@ -82,8 +83,9 @@ export const ExtrasProductsItems = ({
     handleDecrementExtra
   }
 
+  const { setAlertBox } = useContext(Context)
   // eslint-disable-next-line
-  const [_, handleRemoveSubProductOptional] = useDeleteSubProductOptional()
+  const [_, handleRemoveSubProductOptional] = useDeleteSubProductOptional({ setAlertBox })
   // Imagen de cada complemento (subir, recortar, cambiar y quitar).
   // Complemento abierto en el diálogo de edición (imagen, nombre, precio, stock).
   const [editingExtra, setEditingExtra] = useState(null)

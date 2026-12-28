@@ -48,6 +48,10 @@ export interface OrchestratorDeps {
   }
   startNext?: (options: StartNextOptions) => Promise<NextServerHandle>
   startBackend?: (options: StartBackendOptions) => Promise<BackendHandle>
+  /** Receives every output line of the backend (local log file). */
+  backendOutput?: StartBackendOptions['onOutput']
+  /** The running backend went down and was not recovered (backendStartFailure() says why). Never called while stopping. */
+  onBackendLost?: () => void
   /** Returns the hub: it is closed before the listener (upgraded sockets keep server.close() pending). */
   attachRealtime?: (server: Server) => { close: () => Promise<void> }
   lanAddress?: () => string | null
@@ -154,6 +158,7 @@ export class ServiceOrchestrator {
     const pending = this.backendStart
     this.backendStart = (async () => {
       await pending?.catch(() => undefined)
+      await this.restarting
       // A concurrent start may have succeeded meanwhile: never launch a second backend.
       if (this.stopping || this.backend) {return this.endpoints()}
       return this.launchInitialBackend(true)
@@ -323,6 +328,7 @@ export class ServiceOrchestrator {
         const handle = await (this.deps.startBackend ?? startBackendProcess)({
           executable: this.deps.backendExecutable,
           env: this.backendEnv(port, port === 0 ? 0 : printPort),
+          onOutput: this.deps.backendOutput,
           signal: this.lifecycle.signal
         })
         this.backend = handle
@@ -358,7 +364,7 @@ export class ServiceOrchestrator {
   /** Bounded restarts (no infinite loop); concurrent requests share one restart. */
   restartBackend(reason: string): Promise<void> {
     if (this.stopping) {return Promise.resolve()}
-    this.restarting ??= (async () => {
+    this.restarting ??= (async (): Promise<boolean> => {
       const policy = this.deps.restartPolicy ?? { max: 3, windowMs: 5 * 60_000 }
       const now = Date.now()
       const recent = (this.restarts.get(reason) ?? []).filter((time) => now - time < policy.windowMs)
@@ -368,11 +374,12 @@ export class ServiceOrchestrator {
         if (reason === 'crash') {
           // The process is gone: stop publishing its URL and tell the window.
           this.backend = undefined
+          this.lastStartError = new Error('El servidor local se cerró varias veces seguidas')
           delete this.deps.runtimeEnv.POS_BACKEND_URL
           logEvent('backend', 'backend_unavailable', { reason: 'restart_limit_reached' })
           this.deps.onEndpointsChanged?.(this.endpoints())
         }
-        return
+        return reason === 'crash'
       }
       recent.push(now)
       logEvent('backend', 'restart', { reason })
@@ -387,7 +394,10 @@ export class ServiceOrchestrator {
         delete this.deps.runtimeEnv.POS_BACKEND_URL
       }
       this.deps.onEndpointsChanged?.(this.endpoints())
-    })().finally(() => { this.restarting = undefined })
+      return !this.backend
+    })().finally(() => { this.restarting = undefined }).then((lost) => {
+      if (lost && !this.stopping) {this.deps.onBackendLost?.()}
+    })
     return this.restarting
   }
 }

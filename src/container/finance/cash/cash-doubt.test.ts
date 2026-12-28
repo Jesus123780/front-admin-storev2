@@ -28,6 +28,7 @@ describe('operación en duda', () => {
     const moved = shift({ version: 6 })
     expect(resolveDoubt(doubt('begin'), view({ session: moved }))).toMatchObject({ confirmed: true })
     expect(resolveDoubt(doubt('begin'), view({ session: { ...moved, openedBy: 'otra' } }))).toMatchObject({ confirmed: false })
+    expect(resolveDoubt(doubt('begin'), view({ session: { ...moved, openedBy: 'otra', reason: '[CIERRE POR EL PROPIETARIO] No volvió' } }))).toMatchObject({ confirmed: true })
     expect(resolveDoubt(doubt('begin'), view({ registerId: 'B', session: { ...moved, id: 's2', registerId: 'B' } }))).toBeNull()
     expect(resolveDoubt(doubt('begin'), view({ session: { ...moved, id: 's2' } }))).toBeNull()
     expect(resolveDoubt(doubt('open'), view())).toMatchObject({ confirmed: true })

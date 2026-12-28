@@ -11,6 +11,10 @@ const push = jest.fn()
 const notify = jest.fn()
 const download = jest.fn()
 
+const mockAccess = { ready: false, views: [] as string[] }
+jest.mock('@/context/AccessContext', () => ({
+  useAccess: () => ({ ready: mockAccess.ready, canAny: (views: string[]) => views.some(view => mockAccess.views.includes(view)) })
+}))
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 jest.mock('pkg-components', () => ({
   Icon: () => null,
@@ -27,7 +31,7 @@ const renderActions = (state: State | null, extra: Partial<React.ComponentProps<
 )
 const openMenu = () => { fireEvent.click(screen.getByRole('button', { name: /Más acciones/ })) }
 
-beforeEach(() => { jest.clearAllMocks() })
+beforeEach(() => { jest.clearAllMocks(); mockAccess.ready = false; mockAccess.views = [] })
 
 describe('acciones del pedido: devolver y cancelar según el estado de la venta', () => {
   it.each<[string, State | null]>([['pagada', 'PAID'], ['con devolución parcial', 'PARTIALLY_REFUNDED'], ['sin liquidación', null]])(
@@ -120,4 +124,17 @@ describe('acciones del pedido: devolver y cancelar según el estado de la venta'
     expect(download).toHaveBeenCalledTimes(2)
     expect(notify).not.toHaveBeenCalled()
   })
+})
+
+it('un cajero no ve devolver, corregir, cancelar, libro ni conciliación; el atajo tampoco navega', () => {
+  Object.assign(mockAccess, { ready: true, views: ['orders', 'cash'] })
+  renderActions('PAID')
+  openMenu()
+  for (const name of [/Devolver/, /Corregir venta/, /Cancelar venta/, /Libro diario/, /Conciliación/]) {
+    expect(screen.queryByRole('button', { name })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name })).toBeNull()
+  }
+  expect(screen.getByRole('menuitem', { name: /Devoluciones y cancelaciones/ })).toBeInTheDocument()
+  fireEvent.keyDown(window, { key: 'r' })
+  expect(push).not.toHaveBeenCalled()
 })

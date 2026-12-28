@@ -82,10 +82,11 @@ const DevicesSettings = () => {
   const view = data ?? previousData
   const settings = view?.devicePairingSettings ?? null
 
-  const [createCode] = useMutation<{ createDevicePairingCode: CreatedPairingCode }>(CREATE_PAIRING_CODE)
-  const [renameDevice] = useMutation(RENAME_PAIRED_DEVICE)
-  const [revokeDevice] = useMutation(REVOKE_PAIRED_DEVICE)
-  const [setRequired] = useMutation<{ setDevicePairingRequired: DevicePairingSettings }>(SET_PAIRING_REQUIRED)
+  // El cliente usa `errorPolicy: 'all'` en mutaciones: un rechazo llegaría resuelto y se vería como éxito.
+  const [createCode] = useMutation<{ createDevicePairingCode: CreatedPairingCode }>(CREATE_PAIRING_CODE, { errorPolicy: 'none' })
+  const [renameDevice] = useMutation(RENAME_PAIRED_DEVICE, { errorPolicy: 'none' })
+  const [revokeDevice] = useMutation(REVOKE_PAIRED_DEVICE, { errorPolicy: 'none' })
+  const [setRequired] = useMutation<{ setDevicePairingRequired: DevicePairingSettings }>(SET_PAIRING_REQUIRED, { errorPolicy: 'none' })
 
   const [tab, setTab] = useState<'active' | 'revoked'>('active')
   const activeRows = useMemo(() => (view?.pairedDevices ?? []).filter(device => !device.revokedAt), [view])

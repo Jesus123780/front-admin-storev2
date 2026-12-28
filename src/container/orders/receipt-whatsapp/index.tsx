@@ -14,6 +14,7 @@ import {
 import { createPortal } from 'react-dom'
 
 import { Context } from '../../../context/Context'
+import { noticeLink } from '../../../utils/routes/noticeLinks'
 import { type SenderScope, WhatsappSenderPicker } from '../../management/components/employees/WhatsappSenderPicker'
 import { useModalLayer } from '../create/modalLayers'
 import styles from './styles.module.css'
@@ -96,6 +97,7 @@ export const SendReceiptWhatsapp = ({ saleCode, defaultPhone, clientName, onSent
       sendNotification({
         title: data.success ? 'Comprobante enviado' : 'No se envió el comprobante',
         description: data.message || (data.success ? `Comprobante #${saleCode} enviado por WhatsApp.` : 'Inténtalo de nuevo.'),
+        link: data.success ? null : noticeLink.whatsapp,
         backgroundColor: data.success ? 'success' : 'error'
       })
       if (data.success) {onSent?.(data)}

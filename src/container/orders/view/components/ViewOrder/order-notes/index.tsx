@@ -41,7 +41,7 @@ const OrderNotes: React.FC<Props> = ({ orderCode, defaultOpen = false }) => {
           aria-controls={bodyId}
           onClick={() => { setOpen(current => !current) }}
         >
-          <span className={styles.icon} aria-hidden='true'><Icon icon='IconComment' size={16} /></span>
+          <span className={styles.icon} aria-hidden='true'><Icon icon='IconComment' size={16} color='currentColor' /></span>
           <span id={headingId} className={styles.title}>Notas del pedido</span>
           <span className={styles.summary}>
             {/* Plegada, los avisos interiores quedan inertes: la cabecera señala el error. Abierta, el aviso
@@ -52,7 +52,7 @@ const OrderNotes: React.FC<Props> = ({ orderCode, defaultOpen = false }) => {
                 ? !open && 'Sin notas'
                 : notes.length > 0 && <span className={styles.count}>{notes.length}</span>}
           </span>
-          <span className={styles.chevron} data-open={open} aria-hidden='true'><Icon icon='IconArrowBottom' size={12} /></span>
+          <span className={styles.chevron} data-open={open} aria-hidden='true'><Icon icon='IconArrowBottom' size={12} color='currentColor' /></span>
         </button>
       </h2>
       <div id={bodyId} className={styles.collapse} data-open={open} inert={!open} aria-hidden={!open}>

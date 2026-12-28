@@ -15,7 +15,7 @@ export const CASH_ROUNDING_OPTIONS = [
 export const STORE_SETTINGS_COMPONENT = 'StoreSettings'
 
 export const STORE_SETTINGS_DEFAULTS: SettingsValues = {
-  currency: 'COP',
+  // Sin `currency`: el POS solo opera en pesos colombianos y el back rechaza otra moneda.
   numberFormat: 'es-CO',
   dateFormat: 'DD/MM/YYYY',
   timezone: 'America/Bogota',
@@ -31,21 +31,14 @@ export const STORE_SETTINGS_DEFAULTS: SettingsValues = {
   // D-12: mismo default que el back (DEFAULT_MAX_DISCOUNT_PERCENT).
   maxDiscountPercent: 10,
   suggestedTipPercent: 0,
-  autoAcceptOrders: false,
-  defaultPrepTimeMinutes: 20,
-  orderCancelWindowMinutes: 5,
   newOrderSound: true,
   lowStockThreshold: 5,
   notifyLowStock: true,
-  trackStockMovements: true,
   receiptShowLogo: true,
   receiptAutoPrint: false,
   receiptCopies: 1,
   receiptHeader: '',
   receiptFooter: '¡Gracias por tu compra!',
-  cashRequireOpening: true,
-  cashBlindClose: false,
-  cashMaxDifference: 0,
   // Mismo default que el back (ausente = DOWN): el redondeo de efectivo favorece al cliente.
   cashRoundingDirection: 'DOWN'
 }
@@ -54,21 +47,9 @@ export const STORE_SETTINGS_SECTIONS: SettingsSectionSchema[] = [
   {
     id: 'regional',
     title: 'Regional',
-    description: 'Moneda, formatos y zona horaria del comercio.',
+    description: 'Formatos y zona horaria del comercio. Los valores siempre están en pesos colombianos (COP).',
     icon: 'IconStore',
     fields: [
-      {
-        key: 'currency',
-        label: 'Moneda',
-        type: 'select',
-        options: [
-          { label: 'Peso colombiano (COP)', value: 'COP' },
-          { label: 'Dólar (USD)', value: 'USD' },
-          { label: 'Peso mexicano (MXN)', value: 'MXN' },
-          { label: 'Sol peruano (PEN)', value: 'PEN' },
-          { label: 'Euro (EUR)', value: 'EUR' }
-        ]
-      },
       {
         key: 'numberFormat',
         label: 'Formato numérico',
@@ -134,9 +115,6 @@ export const STORE_SETTINGS_SECTIONS: SettingsSectionSchema[] = [
     description: 'Comportamiento de los pedidos entrantes.',
     icon: 'IconNotification',
     fields: [
-      { key: 'autoAcceptOrders', label: 'Aceptar pedidos automáticamente', type: 'toggle' },
-      { key: 'defaultPrepTimeMinutes', label: 'Tiempo de preparación estimado', type: 'number', min: 1, max: 240, suffix: 'min' },
-      { key: 'orderCancelWindowMinutes', label: 'Ventana para cancelar', description: 'Minutos en que el cliente puede cancelar tras pedir.', type: 'number', min: 0, max: 60, suffix: 'min' },
       { key: 'newOrderSound', label: 'Sonido al recibir pedido', type: 'toggle' }
     ]
   },
@@ -145,7 +123,6 @@ export const STORE_SETTINGS_SECTIONS: SettingsSectionSchema[] = [
     title: 'Inventario',
     icon: 'IconBox',
     fields: [
-      { key: 'trackStockMovements', label: 'Registrar movimientos de stock', type: 'toggle' },
       { key: 'notifyLowStock', label: 'Avisar stock bajo', type: 'toggle' },
       {
         key: 'lowStockThreshold',
@@ -173,11 +150,10 @@ export const STORE_SETTINGS_SECTIONS: SettingsSectionSchema[] = [
   {
     id: 'cash',
     title: 'Caja',
+    description: 'La base de apertura, el arqueo ciego y la tolerancia del cierre se definen en cada caja.',
+    descriptionLink: { href: '/finance/cash', label: 'Ir a las cajas' },
     icon: 'IconWallet',
     fields: [
-      { key: 'cashRequireOpening', label: 'Exigir apertura de caja para vender', type: 'toggle' },
-      { key: 'cashBlindClose', label: 'Cierre ciego', description: 'El cajero cuenta sin ver el total esperado.', type: 'toggle' },
-      { key: 'cashMaxDifference', label: 'Diferencia tolerada al cerrar', type: 'number', min: 0, step: 100 },
       {
         key: 'cashRoundingDirection',
         label: 'Redondeo de efectivo',

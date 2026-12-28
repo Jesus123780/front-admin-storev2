@@ -294,12 +294,23 @@ export const SalesTrendChart = ({
     // A deduction of zero is shown as zero, not as "− 0".
     const minus = (value: number) => (value > 0 ? `− ${money(value)}` : money(value))
     const cents = (value: number) => Math.round(value * 100)
+    const corrected = trend.totalCorrectedSales ?? 0
+    const corrections = trend.totalCorrections ?? 0
     const listPrice = (cents(trend.totalGrossRevenue) + cents(trend.totalDiscounts)) / 100
 
     return [
       { id: 'list', label: 'Ventas a precio de lista', value: money(listPrice), formula: 'Ventas brutas + descuentos: valor de lo vendido antes de descontar.' },
       { id: 'discounts', label: 'Descuentos', value: minus(trend.totalDiscounts), formula: metrics.discounts.formula, tone: 'negative' },
       { id: 'gross', label: 'Ventas brutas', value: money(trend.totalGrossRevenue), formula: metrics.gross.formula },
+      ...(corrected > 0
+        ? [{
+            id: 'corrections',
+            label: `Correcciones de ventas (${count(corrected)}), ya incluidas`,
+            value: corrections < 0 ? `− ${money(-corrections)}` : money(corrections),
+            formula: 'Valor final menos valor anterior de las ventas cuyo contenido se corrigió en el periodo. No son devoluciones.',
+            tone: 'muted' as const
+          }]
+        : []),
       { id: 'refunds', label: `Devoluciones confirmadas (${count(trend.totalRefundCount)})`, value: minus(trend.totalRefunds), formula: metrics.refunds.formula, tone: 'negative' },
       { id: 'net', label: 'Ventas netas', value: money(trend.totalRevenue), formula: metrics.net.formula, tone: 'total' },
       { id: 'taxes', label: 'Impuestos recaudados', value: minus(trend.totalTaxes), formula: metrics.taxes.formula, tone: 'negative' },

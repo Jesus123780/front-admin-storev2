@@ -29,14 +29,14 @@ export const CodeDisplay: React.FC<CodeDisplayProps> = React.memo(({ pCodeRef, d
         aria-controls={bodyId}
         onClick={() => { setOpen(current => !current) }}
       >
-        <span className={styles.icon} aria-hidden="true"><Icon icon="IconQrCode" size={16} /></span>
+        <span className={styles.icon} aria-hidden="true"><Icon icon="IconQrCode" size={16} color="currentColor" /></span>
         <span className={styles.headingBody}>
           <span id={headingId} className={styles.title}>Código QR de la orden</span>
           <span className={styles.subtitle}>Identifica esta orden fácilmente.</span>
         </span>
         <span className={styles.meta}>
           {code && <span className={styles.metaCode}>{code}</span>}
-          <span className={styles.chevron} data-open={open} aria-hidden="true"><Icon icon="IconArrowBottom" size={12} /></span>
+          <span className={styles.chevron} data-open={open} aria-hidden="true"><Icon icon="IconArrowBottom" size={12} color="currentColor" /></span>
         </span>
       </button>
 

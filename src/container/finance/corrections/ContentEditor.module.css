@@ -1,0 +1,422 @@
+/* Editor de productos y descuento. La línea es la del carrito de la caja (OrderProductDetail); aquí solo se pinta lo propio de corregir. */
+.editor {
+  --line-control: 38px;
+  --editor-line: var(--color-neutral-gray, #e5e5e5);
+  --editor-surface: var(--color-background-white, #fff);
+  --editor-muted: var(--color-text-gray-light, #666);
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+.group {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.groupHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.125rem 0.75rem;
+  min-width: 0;
+}
+.groupHeader > * {
+  width: auto;
+}
+.groupTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.groupTitle > * {
+  width: auto;
+}
+.muted {
+  margin: 0;
+  color: var(--editor-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.lines {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.line {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--editor-line);
+  border-radius: 12px;
+  background: var(--editor-surface);
+  transition: border-color 150ms ease;
+}
+.line[data-state='changed'] {
+  border-color: var(--color-secondary-blue, #0062ff);
+}
+.line[data-state='added'] {
+  border-color: var(--color-state-success, #16834a);
+}
+.line[data-state='removed'] {
+  border-style: dashed;
+}
+/* El carrito recorta el nombre a una línea; aquí se decide sobre una venta cobrada y debe leerse completo. */
+.line article[data-actions] h4[title] {
+  overflow: visible;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.line article[data-actions] p[title] {
+  overflow: visible;
+  line-height: 1.2;
+  white-space: normal;
+}
+.line[data-state='removed'] article h4 {
+  color: var(--editor-muted);
+  text-decoration: line-through;
+}
+
+/* Controles: cantidad y cortesía a la izquierda, acciones al borde derecho. Mismas medidas que la línea del carrito. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.bar > * {
+  flex: 0 0 auto;
+  width: auto;
+}
+/* QuantityButtonFloat nace desplazado -5px. */
+.quantity {
+  display: inline-flex;
+  width: auto;
+  height: var(--line-control);
+  margin-right: -5px;
+  margin-left: 5px;
+}
+.quantity button:disabled,
+.quantity button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.courtesy,
+.restore {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-width: 6.5rem;
+  min-height: var(--line-control);
+  padding: 0 0.75rem;
+  border: 1px solid var(--editor-line);
+  border-radius: 999px;
+  background: var(--editor-surface);
+  color: var(--editor-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+.courtesy > *,
+.restore > * {
+  width: auto;
+}
+.courtesy[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--color-state-success, #16834a);
+  color: var(--color-neutral-white, #fff);
+}
+.restore {
+  color: var(--color-secondary-blue, #0062ff);
+}
+.tools {
+  display: inline-flex;
+  gap: 0.375rem;
+  margin-left: auto;
+}
+.tool {
+  display: inline-grid;
+  place-items: center;
+  width: var(--line-control);
+  height: var(--line-control);
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-neutral-gray-white, #fafafa);
+  color: var(--color-text-black, #282828);
+  cursor: pointer;
+}
+.tool[aria-expanded='true'] {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.tool[data-tone='delete'] {
+  background: var(--color-primary-red-bg, #fff4f4);
+}
+.courtesy:disabled,
+.restore:disabled,
+.tool:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Complementos: cuelgan del centro de la miniatura (3rem). */
+.line > .extras {
+  container-type: inline-size;
+  width: auto;
+  margin-left: 1.5rem;
+}
+.extra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(6rem, auto);
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.extraText {
+  display: grid;
+  min-width: 0;
+}
+.extraName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.extraName > * {
+  width: auto;
+}
+.extraAmount {
+  width: auto;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.extra[data-off='true'] .extraName,
+.extra[data-off='true'] .extraAmount {
+  color: var(--editor-muted);
+  text-decoration: line-through;
+}
+.picker {
+  min-width: 0;
+}
+.fate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--editor-line);
+}
+.fate > span,
+.fate > [role='radiogroup'] {
+  width: auto;
+}
+.fateLabel {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* Opciones de los buscadores */
+.option {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-width: 0;
+}
+.optionName {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.option > .muted,
+.optionPrice {
+  flex: 0 0 auto;
+  width: auto;
+}
+.optionPrice {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.discount {
+  container-type: inline-size;
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.discount > .groupHeader {
+  min-height: 2.75rem;
+}
+.discountFields {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 8rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.625rem 0.75rem;
+}
+.percents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.percents > button {
+  width: auto;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  justify-content: center;
+  gap: 0.25rem;
+  font: inherit;
+  font-size: 0.875rem;
+}
+.percents > button > * {
+  width: auto;
+}
+
+/* Manda el ancho del bloque y no el de la pantalla: a 1024 px, entre el menú y el panel, queda tan angosto como en un teléfono. */
+@container (max-width: 640px) {
+  .discountFields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 8rem);
+  }
+  .percents {
+    grid-column: 1 / -1;
+  }
+  .percents > button {
+    flex: 1 1 auto;
+    padding-inline: 0.375rem;
+  }
+}
+@container (max-width: 420px) {
+  .discountFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .extra {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .extraText {
+    grid-column: 1 / -1;
+  }
+  .extra > .extraAmount {
+    grid-column: 2;
+  }
+}
+@media (max-width: 480px) {
+  .line > .extras {
+    margin-left: 0.25rem;
+  }
+}
+@media (pointer: coarse) {
+  .editor {
+    --line-control: 44px;
+  }
+  .quantity > div {
+    height: var(--line-control);
+  }
+  .courtesy {
+    min-width: 5.5rem;
+  }
+  /* Tres botones de 44 px de ancho. */
+  .quantity {
+    --quantity-float-width: 132px;
+    --quantity-float-action-width: 44px;
+  }
+  .picker .retry {
+    min-height: 44px;
+  }
+  /* `.line` hace falta: los chips fijan su alto con tres selectores de clase. */
+  .line .fate > [role='radiogroup'] > [role='radio'],
+  .discountFields [role='radio'] {
+    min-height: 44px;
+  }
+}
+/* Línea angosta (el contenedor es OrderProductDetail): los cuatro controles siguen en una fila. */
+@container (max-width: 325px) {
+  .bar,
+  .bar > .tools {
+    gap: 0.25rem;
+  }
+  .bar > .courtesy {
+    min-width: 0;
+    padding-inline: 0.5rem;
+  }
+}
+/* En la barra de un teléfono angosto no caben de 44: 40 px, y a 320 px el ancho de siempre. */
+@media (pointer: coarse) {
+  @container (max-width: 325px) {
+    .bar > .quantity {
+      --quantity-float-width: 120px;
+      --quantity-float-action-width: 40px;
+    }
+  }
+  @container (max-width: 290px) {
+    .bar > .quantity {
+      --quantity-float-width: 100px;
+      --quantity-float-action-width: 30px;
+    }
+  }
+}
+@media (max-width: 340px) {
+  .bar > .tools > .tool {
+    width: 38px;
+  }
+  .line {
+    padding-inline: 0.5rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .line,
+  .courtesy,
+  .restore {
+    transition: none;
+  }
+}
+
+/* Mismo enlace que «Ver producto original» en la línea. */
+.catalogLink {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 0.25rem;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--editor-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.catalogLink > * {
+  width: auto;
+}
+.catalogLink:hover {
+  color: var(--color-text-black, #282828);
+}
+.catalogLink:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
+}

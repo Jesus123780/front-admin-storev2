@@ -36,7 +36,6 @@
 .section legend { padding: 0 0 8px; font-weight: 600; }
 .legendHint { margin-inline-start: 6px; }
 .grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 12px; }
-.dateField :global([aria-haspopup='dialog']) label { position: static; font-size: .875rem; }
 .lines, .field, .summary { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .lines { gap: 10px; container: po-lines / inline-size; }
 

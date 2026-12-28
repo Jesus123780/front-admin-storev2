@@ -68,7 +68,7 @@ export const RefundStatus = React.memo(function RefundStatus({
           onClick={() => { setOpen(current => !current) }}
         >
           <span className={styles.iconShell} aria-hidden="true">
-            <Icon icon={visual.icon} size={18} />
+            <Icon icon={visual.icon} size={18} color="currentColor" />
           </span>
           <span className={styles.intro}>
             <span id={headingId} className={styles.title}>{visual.title}</span>
@@ -80,7 +80,7 @@ export const RefundStatus = React.memo(function RefundStatus({
             <span className={styles.headSummaryValue}>{minorCOP(summary.effectiveMerchandiseMinor)}</span>
           </span>
           <span className={styles.chevron} data-open={open} aria-hidden="true">
-            <Icon icon="IconArrowBottom" size={12} />
+            <Icon icon="IconArrowBottom" size={12} color="currentColor" />
           </span>
         </button>
       </h2>
@@ -91,7 +91,7 @@ export const RefundStatus = React.memo(function RefundStatus({
 
       {pending !== null && pending > BigInt(0) && (
         <p className={styles.pending} role="status">
-          <Icon icon="IconWallet" size={16} />
+          <Icon icon="IconWallet" size={16} color="currentColor" />
           <span>
             Hay <strong>{minorCOP(summary.pendingRefundMinor)}</strong> pendiente de confirmación.
             No se ha descontado del neto.

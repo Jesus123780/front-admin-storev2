@@ -1,7 +1,7 @@
 import type { CashRegister, CashSession } from 'npm-pkg-hook'
 
 import {
- canApproveSession, cashGuide, closeSteps 
+ canApproveSession, cashGuide, closesSession, closeSteps 
 } from './cash-guide'
 
 const access = { canManage: true, canOpen: true, canClose: true, canApprove: true, actorId: 'yo', allowSelfApproval: false, isSuperAdmin: false }
@@ -49,6 +49,29 @@ describe('guía de caja', () => {
   })
   it('la guía del arqueo ciego no menciona importes', () => {
     expect(guide({ session: shift({ status: 'CLOSING', expectedBalanceMinor: '12300000' }) }).description).not.toMatch(/\d/)
+  })
+})
+
+describe('turno de otra persona', () => {
+  const owner = { ...access, isSuperAdmin: true }
+  const taken = { reason: '[CIERRE POR EL PROPIETARIO] No volvió' }
+  it('solo el propietario puede tomarlo, en cualquier etapa sin cerrar', () => {
+    for (const status of ['OPEN', 'CLOSING', 'PENDING_APPROVAL'] as const) {
+      const session = shift({ status, openedBy: 'otra', closingCountId: status === 'PENDING_APPROVAL' ? 'a' : null })
+      expect([status, guide({ access: owner, session }).action]).toEqual([status, 'TAKE_OVER'])
+      expect(guide({ session }).action).not.toBe('TAKE_OVER')
+    }
+    expect(guide({ access: owner, session: shift() }).action).toBeUndefined()
+  })
+  it('una vez tomado, sigue el conteo y el cierre como si fuera suyo, sin llamarlo arqueo ciego', () => {
+    const counting = shift({ status: 'CLOSING', openedBy: 'otra', ...taken })
+    expect(guide({ access: owner, session: counting })).toMatchObject({ stage: 'COUNT' })
+    expect(guide({ access: owner, session: counting }).description).not.toContain('ciego')
+    expect(guide({ access: owner, session: { ...counting, closingCountId: 'a' } as CashSession }).stage).toBe('FINISH')
+    expect(guide({ session: counting }).stage).toBe('OTHER_CLOSING')
+  })
+  it('las notas de un turno abierto no cuentan como tomado', () => {
+    expect(closesSession({ access: owner, session: shift({ openedBy: 'otra', ...taken }) })).toBe(false)
   })
 })
 

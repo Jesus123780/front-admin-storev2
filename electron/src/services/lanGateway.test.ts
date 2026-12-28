@@ -90,6 +90,25 @@ it('serves invite pages, auth, GraphQL and its socket through one dynamic LAN or
   }
 })
 
+it('tells Next the real address of the device and drops a forged one', async () => {
+  const seen: IncomingHttpHeaders[] = []
+  const frontend = createServer((req, res) => { seen.push(req.headers); res.end('ok') }).listen(0, host)
+  await once(frontend, 'listening')
+  const gateway = await startLanGateway({
+    address: host, frontendPort: portOf(frontend), backendPort: () => undefined, proxyKey: 'test-only'
+  })
+  try {
+    await fetch(gateway.url + '/api/reports/download/a.xlsx', {
+      headers: { 'x-pos-lan-ip': '127.0.0.2', 'x-pos-lan-key': 'forged' }
+    })
+    expect(seen[0]).toMatchObject({ 'x-pos-lan-ip': host, 'x-pos-lan-key': 'test-only' })
+  } finally {
+    await gateway.close()
+    frontend.closeAllConnections()
+    frontend.close()
+  }
+})
+
 describe('https en la red local', () => {
   // Node valida el certificado contra la IP: la prueba confía en el propio certificado.
   const secureRequest = async (

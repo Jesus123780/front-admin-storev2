@@ -27,8 +27,11 @@ export const ROUTE_VIEWS: readonly RouteRule[] = [
   { prefix: '/finance/refunds', views: ['refunds'] },
   { prefix: '/finance/cancellations', views: ['refunds'] },
   { prefix: '/finance/corrections', views: ['refunds'] },
+  // The cashier works their own shift with `cash`; everything else in finance needs `finance`.
+  { prefix: '/finance/cash', views: ['finance', 'cash'] },
   { prefix: '/finance', views: ['finance'] },
-  { prefix: '/orders/reconciliation', views: ['orders'] },
+  // The backend only answers it to whoever audits every cash shift.
+  { prefix: '/orders/reconciliation', views: ['finance'] },
   { prefix: '/orders', views: ['orders'] },
   { prefix: '/categories', views: ['categories'] },
   { prefix: '/products/create', views: ['products'], action: 'create' },

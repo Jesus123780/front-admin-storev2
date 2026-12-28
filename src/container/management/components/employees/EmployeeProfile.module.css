@@ -1,14 +1,13 @@
 .profile {
   width: 100%;
-  max-width: 60rem;
+  max-width: 80rem;
   margin-inline: auto;
   padding: clamp(1rem, 3vw, 2rem);
   box-sizing: border-box;
   text-align: start;
 }
 
-.profile h1,
-.profile h2 {
+.profile h1 {
   margin: var(--spacing-md) 0;
   overflow-wrap: anywhere;
 }
@@ -18,8 +17,7 @@
   color: var(--color-text-primary);
 }
 
-.details,
-.activity {
+.details {
   padding: var(--spacing-lg);
   border: var(--border-width-xs) solid var(--color-neutral-gray);
   border-radius: var(--border-radius-md);
@@ -30,7 +28,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: var(--spacing-lg);
-  margin-block: var(--spacing-lg);
+  margin-block: var(--spacing-xl);
 }
 
 .details dt {
@@ -47,11 +45,31 @@
   min-width: 0;
 }
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm);
-  margin-bottom: var(--spacing-lg);
+.operations {
+  display: grid;
+  align-items: start;
+  gap: var(--spacing-xl);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  margin-top: var(--spacing-xl);
+}
+
+.views {
+  max-width: 24rem;
+}
+
+/* Touch: 44px targets. The attributes outrank the 32px of the control's `sm` size. */
+@media (pointer: coarse) {
+  .views[role='radiogroup'] > [role='radio'][type='button'] {
+    min-height: 44px;
+  }
+}
+
+/* Phones: both names are read whole, on two lines if needed. */
+@media (max-width: 26rem) {
+  .views button > span {
+    line-height: 1.25;
+    white-space: normal;
+  }
 }
 
 .control {
@@ -63,12 +81,6 @@
   font: inherit;
   min-height: 44px;
   padding: var(--spacing-sm) var(--spacing-md);
-}
-
-.control[aria-pressed='true'] {
-  background: var(--color-background-primary-light);
-  border-color: var(--color-text-primary);
-  color: var(--color-text-primary);
 }
 
 .control:focus-visible {

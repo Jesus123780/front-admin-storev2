@@ -25,7 +25,7 @@ export const RefundChecks = ({ checks }: { checks: RefundCheck[] }) => {
         <ul className={styles.checks} aria-label="Verificaciones de la devolución">
           {checks.map(check => (
             <li className={styles.check} data-valid={check.valid ? 'true' : 'false'} key={check.id}>
-              <Icon icon={check.valid ? 'IconMiniCheck' : 'IconWarning'} size={14} />
+              <Icon icon={check.valid ? 'IconMiniCheck' : 'IconWarning'} size={14} color='currentColor' />
               {check.label}
               <Hint text={check.hint} />
             </li>
@@ -39,7 +39,7 @@ export const RefundChecks = ({ checks }: { checks: RefundCheck[] }) => {
           onClick={() => { setOpen(current => !current) }}
         >
           {open ? 'Ocultar detalle' : 'Ver detalle'}
-          <span className={styles.chevron} aria-hidden="true"><Icon icon="IconArrowBottom" size={12} /></span>
+          <span className={styles.chevron} aria-hidden="true"><Icon icon="IconArrowBottom" size={12} color="currentColor" /></span>
         </button>
       </div>
 

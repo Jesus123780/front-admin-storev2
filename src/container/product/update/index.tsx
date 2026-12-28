@@ -37,6 +37,7 @@ import { useShareOrigin } from '@/utils/network/shareOrigin'
 import { useAccess } from '../../../context/AccessContext'
 import { useBreadcrumbLabel } from '../../../context/BreadcrumbContext'
 import { Context } from '../../../context/Context'
+import { noticeLink } from '../../../utils/routes/noticeLinks'
 import {
  type DetailsField, unchangedAmounts, validateDetails 
 } from '../create/validation'
@@ -324,7 +325,8 @@ export const Update = ({ id = '' } = { id: null }) => {
   }
   const { categories: taxCategories } = useTaxCategories()
   const [editProductFoods] = useEditProduct({
-    sendNotification
+    // Ya está en la edición: el enlace lleva a verlo en el listado.
+    sendNotification: notice => { sendNotification({ ...notice, link: notice.backgroundColor === 'success' && id ? noticeLink.productInCatalog(String(id)) : null }) }
   })
   const {
     getStore,

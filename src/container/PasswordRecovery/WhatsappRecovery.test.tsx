@@ -48,7 +48,7 @@ describe('WhatsappRecovery', () => {
   beforeEach(() => { jest.clearAllMocks() })
 
   it('no solicita un código si el correo tiene solo números', () => {
-    render(<WhatsappRecovery next={null} />)
+    render(<WhatsappRecovery emailLink={false} next={null} />)
 
     fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: '2353452345325423' } })
     fireEvent.change(screen.getByLabelText('Tu número de WhatsApp'), { target: { value: '300 123 4567' } })
@@ -62,7 +62,7 @@ describe('WhatsappRecovery', () => {
     verifyWhatsappRecovery.mockResolvedValue({ status: 'VERIFIED', resetToken: 'r'.repeat(43), expiresAt: '' })
     resetPassword.mockResolvedValue(undefined)
 
-    render(<WhatsappRecovery next={null} />)
+    render(<WhatsappRecovery emailLink={false} next={null} />)
     fillIdentity()
 
     expect(await screen.findByText('+57 ••• 4567')).toBeInTheDocument()
@@ -91,7 +91,7 @@ describe('WhatsappRecovery', () => {
     [{ status: 'NO_SENDER', storeName: 'Remo' }, 'Remo no tiene su WhatsApp conectado']
   ])('informa el caso %j', async (result, text) => {
     startWhatsappRecovery.mockResolvedValue(result)
-    render(<WhatsappRecovery next={null} />)
+    render(<WhatsappRecovery emailLink={false} next={null} />)
     fillIdentity()
     expect(await screen.findByText(text)).toBeInTheDocument()
     expect(screen.queryByLabelText('código')).toBeNull()
@@ -101,23 +101,30 @@ describe('WhatsappRecovery', () => {
     startWhatsappRecovery.mockResolvedValue({ status: 'CODE_SENT', challenge: 'c'.repeat(43), maskedPhone: '+57 ••• 4567', storeName: 'Remo', expiresAt: '' })
     verifyWhatsappRecovery.mockResolvedValue({ status: 'INVALID_CODE', attemptsLeft: 2 })
 
-    render(<WhatsappRecovery next={null} />)
+    render(<WhatsappRecovery emailLink={false} next={null} />)
     fillIdentity()
     fireEvent.change(await screen.findByLabelText('código'), { target: { value: '000000' } })
     fireEvent.click(screen.getByText('Verificar código'))
 
     expect(await screen.findByText('Te quedan 2 intentos.')).toBeInTheDocument()
   })
+  it.each([true, false])('orienta al propietario; el enlace por correo solo se nombra si se ofrece (%s)', async emailLink => {
+    startWhatsappRecovery.mockResolvedValue({ status: 'NOT_MATCHED' }); render(<WhatsappRecovery emailLink={emailLink} next={null} />)
+    expect(screen.getByText(/Si el comercio es tuyo, entra con Google/).textContent?.includes('enlace por correo')).toBe(emailLink)
+    fillIdentity(); const body = await screen.findByText(/propietario.*Entra con Google.*crear tu contraseña en Configuración → Mi perfil/)
+    expect(body.textContent?.includes('«Prefiero recibir un enlace por correo»')).toBe(emailLink)
+  })
+
   it('NOT_MATCHED orienta a quien aún no activó su cuenta hacia el enlace de invitación', async () => {
     startWhatsappRecovery.mockResolvedValue({ status: 'NOT_MATCHED' })
-    render(<WhatsappRecovery next={null} />)
+    render(<WhatsappRecovery emailLink={false} next={null} />)
     fillIdentity()
     expect(await screen.findByText(/Si aún no activas tu cuenta, usa el enlace de invitación/)).toBeInTheDocument()
   })
 
   it('marca el paso actual con aria-current y mueve el foco al cambiar de paso, no al montar', async () => {
     startWhatsappRecovery.mockResolvedValue({ status: 'CODE_SENT', challenge: 'c'.repeat(43), maskedPhone: '+57 ••• 4567', storeName: 'Remo', expiresAt: '' })
-    render(<WhatsappRecovery next={null} />)
+    render(<WhatsappRecovery emailLink={false} next={null} />)
 
     expect(screen.getByText('Tus datos').closest('li')).toHaveAttribute('aria-current', 'step')
     expect(screen.getByText('Código').closest('li')).not.toHaveAttribute('aria-current')
@@ -139,7 +146,7 @@ describe('WhatsappRecovery', () => {
   it('muestra el vencimiento que informa el servidor y cae a 5 minutos si falta', async () => {
     const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString()
     startWhatsappRecovery.mockResolvedValue({ status: 'CODE_SENT', challenge: 'c'.repeat(43), maskedPhone: '+57 ••• 4567', storeName: 'Remo', expiresAt })
-    render(<WhatsappRecovery next={null} />)
+    render(<WhatsappRecovery emailLink={false} next={null} />)
     fillIdentity()
     expect(await screen.findByText(/Vence en 10 minutos\./)).toBeInTheDocument()
 

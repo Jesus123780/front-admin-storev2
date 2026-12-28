@@ -3,7 +3,6 @@
 import {
   DEFAULT_NUMBER_CURRENCY,
   DEFAULT_NUMBER_LOCALE,
-  isNumberCurrency,
   isNumberLocale,
   setNumberCurrency,
   setNumberLocale
@@ -16,7 +15,7 @@ import { useStoreSettings } from '../../hooks/useAppSettings'
 
 const CACHE_KEY = 'app.numberFormat'
 
-interface Cached { locale?: string, currency?: string }
+interface Cached { locale?: string }
 
 const readCached = (): Cached => {
   try {
@@ -27,8 +26,8 @@ const readCached = (): Cached => {
 }
 
 /**
- * Aplica a toda la app el "Formato numérico" y la "Moneda" de la configuración
- * de la tienda. Los fija en pkg-components antes de que rendericen los hijos,
+ * Aplica a toda la app el "Formato numérico" de la configuración de la tienda y la
+ * moneda, que siempre es COP: un valor antiguo guardado con otra se ignora. Los fija en pkg-components antes de que rendericen los hijos,
  * así todos los `numberFormat` / `formatNumber` los usan. Mientras carga la
  * configuración usa el último valor conocido (localStorage, leído tras montar).
  * @param idStore tienda activa; vacío = no consulta
@@ -42,20 +41,19 @@ export const useNumberLocaleSync = (idStore?: string | null): string => {
   const [cached, setCached] = useState<Cached>({})
   useEffect(() => { setCached(readCached()) }, [])
   const localeSource = ready ? settings.numberFormat : cached.locale ?? DEFAULT_NUMBER_LOCALE
-  const currencySource = ready ? settings.currency : cached.currency ?? DEFAULT_NUMBER_CURRENCY
 
   // Se fija durante el render (antes que los hijos). En el servidor no se toca el
   // estado global: el proceso de Next es compartido entre peticiones y tiendas.
   const key = useMemo(() => {
     if (typeof window === 'undefined') {
-      return `${isNumberLocale(localeSource) ? localeSource : DEFAULT_NUMBER_LOCALE}|${isNumberCurrency(currencySource) ? currencySource : DEFAULT_NUMBER_CURRENCY}`
+      return `${isNumberLocale(localeSource) ? localeSource : DEFAULT_NUMBER_LOCALE}|${DEFAULT_NUMBER_CURRENCY}`
     }
-    return `${setNumberLocale(localeSource)}|${setNumberCurrency(currencySource)}`
-  }, [localeSource, currencySource])
+    return `${setNumberLocale(localeSource)}|${setNumberCurrency(DEFAULT_NUMBER_CURRENCY)}`
+  }, [localeSource])
 
   useEffect(() => {
-    const [locale, currency] = key.split('|')
-    try { window.localStorage.setItem(CACHE_KEY, JSON.stringify({ locale, currency })) } catch { /* modo privado */ }
+    const [locale] = key.split('|')
+    try { window.localStorage.setItem(CACHE_KEY, JSON.stringify({ locale })) } catch { /* modo privado */ }
   }, [key])
 
   return key

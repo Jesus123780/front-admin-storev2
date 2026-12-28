@@ -6,12 +6,13 @@ import {
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
- ProductStatus, useRefreshOnSales,useStore, useUnprofitableProducts, useUpdateManageStock, useUpdateStatusProduct 
+ ProductStatus, useInactiveInventory, useRefreshOnSales,useStore, useUnprofitableProducts, useUpdateManageStock, useUpdateStatusProduct 
 } from 'npm-pkg-hook'
 import {
   EmptyData,
   getGlobalStyle,
   Icon,
+  type MessageLink,
   MiniCardProduct,
   type ModalOrigin,
   Pagination,
@@ -25,9 +26,11 @@ import {
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import { usePosEmbed } from '../../../context/PosEmbedContext'
+import { noticeLink } from '../../../utils/routes/noticeLinks'
 import { buildPaginationItems } from '../../management/helpers'
 import { DisableProductDialog } from '../disable/DisableProductDialog'
 import { StopCountingDialog } from '../update/StopCountingDialog'
+import { HeldValueCell, InactiveInventoryNotice } from './InactiveInventory'
 import {
   inventoryColumns, type InventoryProduct, STATUS_INFO, statusOf
 } from './inventory'
@@ -125,6 +128,8 @@ interface InventoryResult {
 
 /** Columnas del listado general (todas, en el orden canónico). */
 const COLUMNS = inventoryColumns()
+/** Lo eliminado no se vende: su valor es el del libro, no el del precio de venta. */
+const DISABLED_COLUMNS = inventoryColumns(undefined, { value: { name: 'Valor en libros' } })
 
 type StockFilter = StockFilterValue
 
@@ -194,7 +199,7 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     ? `/dashboard/${encodeURIComponent(storeSlug)}/${encodeURIComponent(String(storeId))}?food=${encodeURIComponent(pId)}`
     : null
   const { sendNotification, setSalesOpen } = useContext(Context) as unknown as {
-    sendNotification: (payload: { title: string, description: string, backgroundColor: string }) => void
+    sendNotification: (payload: { title: string, description: string, backgroundColor: string, link?: MessageLink | null }) => void
     setSalesOpen?: (open: boolean) => void
   }
 
@@ -209,6 +214,8 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
   /** Producto que se dejará de contar, a la espera de confirmación. */
   const [stopCountingTarget, setStopCountingTarget] = useState<InventoryProduct | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<InventoryProduct | null>(null)
+  /** Producto eliminado cuyas existencias se darán de baja. */
+  const [writeOffTarget, setWriteOffTarget] = useState<InventoryProduct | null>(null)
   const [restoringId, setRestoringId] = useState<string | null>(null)
   // Código de barras ampliado y el punto desde donde se abrió (anima el modal).
   const [zoom, setZoom] = useState<{ product: InventoryProduct, origin: ModalOrigin | null } | null>(null)
@@ -299,6 +306,7 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
   /** Descarta los indicadores en caché (todas las combinaciones de filtros); la vista activa se vuelve a pedir. */
   const evictSummary = useCallback(() => {
     apolloClient.cache.evict({ id: 'ROOT_QUERY', fieldName: 'productInventorySummary' })
+    apolloClient.cache.evict({ id: 'ROOT_QUERY', fieldName: 'inactiveInventory' })
     apolloClient.cache.gc()
   }, [apolloClient])
 
@@ -322,6 +330,11 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
   // Conserva el resultado anterior mientras llega otra página o búsqueda (sin parpadeo).
   const source = data ?? previousData
   const products = useMemo(() => source?.productFoodsAll?.data ?? [], [source])
+  // Lo que conservan los eliminados: sigue siendo inventario del negocio hasta darlo de baja.
+  const visibleIds = useMemo(() => isDisabledView ? products.map(product => product.pId) : null, [isDisabledView, products])
+  const inactive = useInactiveInventory(visibleIds)
+  const heldByProduct = useMemo(() => new Map((inactive?.items ?? []).map(item => [item.pId, item])), [inactive])
+  const canWriteOffDeleted = canWriteOff && canDeleteProduct
   const pagination = source?.productFoodsAll?.pagination ?? {}
   const totalPages = Math.max(1, Number(pagination.totalPages) || 1)
   // Tras eliminar/restaurar el último producto de la última página, vuelve a la última página con datos.
@@ -389,8 +402,8 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     router.push(`/products/edit?pId=${encodeURIComponent(pId)}`)
   }
 
-  const notify = (ok: boolean, description: string) => {
-    sendNotification({ title: ok ? 'Productos' : 'Error', description, backgroundColor: ok ? 'success' : 'error' })
+  const notify = (ok: boolean, description: string, link: MessageLink | null = null) => {
+    sendNotification({ title: ok ? 'Productos' : 'Error', description, link, backgroundColor: ok ? 'success' : 'error' })
   }
 
   const addToCart = (product: InventoryProduct) => {
@@ -421,14 +434,15 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
 
   /** El servidor ya desactivó el producto (y dio de baja su inventario si se pidió): solo se refresca la vista. */
   const onProductDisabled = (result: { message: string }) => {
-    const target = deleteTarget
+    const target = deleteTarget ?? writeOffTarget
     setDeleteTarget(null)
+    setWriteOffTarget(null)
     if (target && detailId === target.pId) {setDetailId(null)}
     // La lista se refresca con la invalidación de caché de useDisableProduct (queries activas);
     // las demás páginas en caché y los indicadores quedan obsoletos.
     productPagesFreshness.invalidateAll()
     evictSummary()
-    notify(true, result.message)
+    notify(true, result.message, target ? noticeLink.disabledProduct(target.pId) : null)
   }
 
   const restoreProduct = async (product: InventoryProduct) => {
@@ -436,7 +450,7 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
     try {
       const response = await updateStatusProduct({ pId: product.pId, pState: ProductStatus.ACTIVE, expectedState: product.pState })
       const ok = Boolean(response?.success)
-      notify(ok, response?.message || (ok ? `${product.pName} restaurado.` : 'No se pudo restaurar el producto.'))
+      notify(ok, response?.message || (ok ? `${product.pName} restaurado.` : 'No se pudo restaurar el producto.'), ok ? noticeLink.product(product.pId) : null)
       if (ok) {
         if (detailId === product.pId) {setDetailId(null)}
         await refetch()
@@ -468,6 +482,14 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
           icon: 'IconReload',
           hidden: !canRestore,
           onSelect: () => { if (restoringId === null) {void restoreProduct(product)} }
+        },
+        {
+          id: 'write-off',
+          label: 'Dar de baja existencias',
+          icon: 'IconBoxes',
+          tone: 'danger',
+          hidden: !canWriteOffDeleted || !heldByProduct.get(product.pId)?.units,
+          onSelect: () => setWriteOffTarget(product)
         }
       ]
     : [
@@ -518,6 +540,7 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
       formatDateTime,
       onExpandBarcode: (product, origin) => setZoom({ product, origin })
     }),
+    ...(isDisabledView && { value: (product: InventoryProduct) => <HeldValueCell held={heldByProduct.get(product.pId)} /> }),
     actions: (product: InventoryProduct) => (
         <div className={tableStyles.row_actions}>
           {!isDisabledView && canEditProduct && (
@@ -550,6 +573,17 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
           >
             <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconArrowRight' size={18} />
           </button>
+          {isDisabledView && canWriteOffDeleted && Boolean(heldByProduct.get(product.pId)?.units) && (
+            <button
+              aria-label={`Dar de baja existencias de ${product.pName}`}
+              className={tableStyles.icon_action}
+              title='Dar de baja existencias'
+              type='button'
+              onClick={() => setWriteOffTarget(product)}
+            >
+              <Icon color={getGlobalStyle('--color-icons-gray')} icon='IconBoxes' size={18} />
+            </button>
+          )}
           {isDisabledView
             ? canRestore && (
               <button
@@ -576,12 +610,14 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
             <Text as='h1' customSize='1.375rem' weight={700}>{isDisabledView ? 'Productos eliminados' : 'Productos'}</Text>
             <Text as='p' color='gray-dark' customSize='0.8125rem'>
               {isDisabledView
-                ? 'Productos dados de baja. Restáuralos para que vuelvan al catálogo.'
+                ? 'Productos fuera del catálogo. Restáuralos para volver a venderlos.'
                 : 'Todos los productos de tu catálogo, con o sin control de stock.'}
             </Text>
           </div>
         </header>
       )}
+
+      {isDisabledView && <InactiveInventoryNotice inactive={inactive} />}
 
       {!isDisabledView && (
         <ProductListKpis
@@ -712,7 +748,7 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
             : (
           <InventoryTable
             cells={cells}
-            columns={COLUMNS}
+            columns={isDisabledView ? DISABLED_COLUMNS : COLUMNS}
             initialLoading={initialLoading}
             rowKey={product => product.pId}
             rows={visibleProducts}
@@ -781,6 +817,14 @@ export const ListProducts = ({ embedded = false, onGoToPos, mode = 'active' }: L
         product={deleteTarget}
         zIndex={DETAIL_CHILD_MODAL_Z_INDEX}
         onClose={() => setDeleteTarget(null)}
+        onDisabled={onProductDisabled}
+      />
+      <DisableProductDialog
+        canWriteOff={canWriteOff}
+        product={writeOffTarget}
+        writeOffOnly
+        zIndex={DETAIL_CHILD_MODAL_Z_INDEX}
+        onClose={() => setWriteOffTarget(null)}
         onDisabled={onProductDisabled}
       />
       {canReadFinance && (

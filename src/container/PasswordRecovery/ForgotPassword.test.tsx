@@ -14,7 +14,7 @@ jest.mock('../../utils/session/passwordReset', () => ({
 jest.mock('../../utils/session/nextPath', () => ({ safeNextPath: () => null, withNext: (path: string) => path }))
 jest.mock('@/components/AuthBackButton', () => ({ AuthBackButton: () => null }))
 jest.mock('./AuthNextSteps', () => ({ AuthNextSteps: () => null }))
-jest.mock('./WhatsappRecovery', () => ({ WhatsappRecovery: () => <p>flujo whatsapp</p> }))
+jest.mock('./WhatsappRecovery', () => ({ WhatsappRecovery: ({ emailLink }: { emailLink: boolean }) => <p data-email-link={emailLink}>flujo whatsapp</p> }))
 jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href }: { children: React.ReactNode, href: string }) => <a href={href}>{children}</a> }))
 jest.mock('pkg-components', () => ({
   Button: ({ children, type = 'button' }: { children: React.ReactNode, type?: 'button' | 'submit' }) => <button type={type}>{children}</button>,
@@ -37,15 +37,26 @@ describe('ForgotPassword', () => {
     await act(async () => { await Promise.resolve() })
     expect(fetchRecoveryOptions).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('Prefiero recibir un enlace por correo')).toBeNull()
+    expect(screen.getByText('flujo whatsapp')).toHaveAttribute('data-email-link', 'false')
     expect(screen.getByText(/WhatsApp que el comercio registró para tu cuenta/)).toBeInTheDocument()
   })
 
   it('con proveedor de correo: ofrece alternar a enlace por correo', async () => {
     fetchRecoveryOptions.mockResolvedValue({ email: true, whatsapp: true })
     render(<ForgotPassword />)
-    fireEvent.click(await screen.findByText('Prefiero recibir un enlace por correo'))
+    const link = await screen.findByText('Prefiero recibir un enlace por correo')
+    expect(screen.getByText('flujo whatsapp')).toHaveAttribute('data-email-link', 'true')
+    fireEvent.click(link)
     expect(screen.queryByText('flujo whatsapp')).toBeNull()
     expect(screen.getByText('Enviar enlace')).toBeInTheDocument()
     expect(screen.getByText('Prefiero recibir un código por WhatsApp')).toBeInTheDocument()
+  })
+
+  it('orienta al propietario a entrar con Google antes de intentar', async () => {
+    fetchRecoveryOptions.mockResolvedValue({ email: false, whatsapp: true })
+    render(<ForgotPassword />)
+    await act(async () => { await Promise.resolve() })
+    expect(screen.getByRole('complementary', { name: '¿Eres el propietario?' })).toHaveTextContent(/Entra con Google.*Configuración → Mi perfil/)
+    expect(screen.getByRole('link', { name: 'Entrar con Google' })).toHaveAttribute('href', '/login')
   })
 })

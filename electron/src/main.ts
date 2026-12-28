@@ -5,7 +5,7 @@ import {
  existsSync, readFileSync, writeFileSync 
 } from 'node:fs'
 import { createServer, type Server } from 'node:http'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { is } from '@electron-toolkit/utils'
 import dotenv from 'dotenv'
@@ -16,6 +16,7 @@ import {
   ipcMain,
   Menu,
   MenuItem,
+  Notification,
   powerMonitor,
   safeStorage,
   shell
@@ -25,6 +26,7 @@ import log from 'electron-log'
 import { attachRealtimeHub } from '../../src/server/realtime/realtimeHub'
 import { readRuntimeConfig } from '../../src/server/runtime/runtimeConfig'
 import { BRAND_NAME } from '../../src/utils/brand'
+import { backendLog } from './runtime/backendLog'
 import { logEvent } from './runtime/log'
 import { type RuntimeEndpoints, ServiceOrchestrator } from './runtime/serviceOrchestrator'
 import { ServiceRegistry } from './runtime/serviceRegistry'
@@ -34,6 +36,8 @@ import {
 } from './runtime/windowReloader'
 import { authCallbackPage, type AuthCallbackStatus } from './services/authCallbackPage'
 import { initializeAutoUpdater } from './services/autoUpdater'
+import { createBackendRecovery } from './services/backendRecovery'
+import { registerBackupFolderChannel } from './services/backupFolder'
 import { resolveDbLock } from './services/dbLockRecovery'
 import {
   findProtocolUrl, HANDOFF_PROTOCOL, handoffPageUrl, parseHandoffUrl
@@ -45,14 +49,22 @@ import {
   askSecret, fiscalMasterKey, loadFiscalCredential, registerFiscalChannels
 } from './services/fiscalCredentials'
 import { ensureLanCertificate } from './services/lanCertificate'
+import { registerLogsFolderChannel } from './services/logsFolder'
+import {
+  NativeNotices, NOTICE_CHANNELS, NoticePreference, registerNoticeChannels
+} from './services/nativeNotices'
 import { QUIT_CHANNEL, requestQuit } from './services/quitRequest'
-import { backendExecutable, DB_LOCKED_CODE } from './services/startBackend'
+import { backendExecutable, withoutPlanEnv } from './services/startBackend'
 
 // Main-process console (runtime/log events, orchestrator, services) also goes to main.log:
 // without this, start failures such as a locked database left no trace in the log file.
 Object.assign(console, log.functions)
 
-dotenv.config()
+// Solo en desarrollo: la app instalada no toma configuración de un .env del directorio desde donde se abre.
+if (!app.isPackaged) {dotenv.config()}
+
+/** Carpeta de main.log (electron-log); el registro del backend queda al lado. */
+const logsFolder = (): string => dirname(log.transports.file.getFile().path)
 
 declare const __AUTH_BROKER_SIGNING_PUBLIC_KEY__: string
 
@@ -199,7 +211,7 @@ const startServices = async (): Promise<void> => {
   }
   const registry = new ServiceRegistry(join(dataDir, 'runtime', 'services.json'))
   backendBaseEnv = {
-    ...process.env,
+    ...(app.isPackaged ? withoutPlanEnv(process.env) : process.env),
     AUTH_BROKER_URL: process.env.AUTH_BROKER_URL || 'https://auth-broker-service.vercel.app',
     AUTH_BROKER_ENABLED: process.env.AUTH_BROKER_ENABLED ?? 'true',
     AUTH_BROKER_SIGNING_PUBLIC_KEY: process.env.AUTH_BROKER_SIGNING_PUBLIC_KEY || __AUTH_BROKER_SIGNING_PUBLIC_KEY__,
@@ -217,6 +229,8 @@ const startServices = async (): Promise<void> => {
     backendExecutable: backendExecutable(),
     baseEnv: backendBaseEnv,
     runtimeEnv: process.env,
+    backendOutput: backendLog(join(logsFolder(), 'backend.log')),
+    onBackendLost: () => { void recoverBackend() },
     // https side of the LAN gateway: phones need a secure context for the live camera.
     lanCertificate: address => ensureLanCertificate(join(dataDir, 'lan-https'), address),
     whatsapp,
@@ -241,31 +255,55 @@ const startServices = async (): Promise<void> => {
       backendUrl: ready.backendUrl,
       lanUrl: ready.lanUrl
     })
-    await recoverLockedDatabase()
+    await recoverBackend()
   })
+}
+
+/** Aviso sobre la ventana principal si existe; devuelve el botón elegido. */
+const askUser = async (options: Electron.MessageBoxOptions): Promise<number> => {
+  const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
+  const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options)
+  return response
+}
+
+/** Sin backend la página no puede avisar ni llegar a los registros. Devuelve true para volver a iniciarlo. */
+const reportStartFailure = async (detail: string): Promise<boolean> => {
+  for (;;) {
+    const response = await askUser({
+      type: 'error',
+      message: 'El servidor local no está funcionando',
+      detail: `${detail}.\n\nMientras tanto no se pueden registrar ventas. Pulsa «Reintentar». Si se repite, no borres nada: escribe a soporte y adjunta los registros.`,
+      buttons: ['Reintentar', 'Abrir carpeta de registros', 'Cerrar'],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true
+    })
+    if (response !== 1 || shuttingDown) {return response === 0}
+    // Abrir los registros no quita la opción de reintentar.
+    await shell.openPath(logsFolder())
+  }
+}
+
+/** La app se cierra a continuación: sin este aviso, para la persona simplemente no abre. */
+const reportFatalStart = (error: unknown): void => {
+  if (shuttingDown) {return}
+  dialog.showErrorBox(`${BRAND_NAME} no pudo abrir`, `${error instanceof Error ? error.message : 'Error desconocido'}\n\nVuelve a abrir la aplicación. Si se repite, escribe a soporte y adjunta los registros de esta carpeta:\n${logsFolder()}`)
 }
 
 /**
  * The backend refuses to start while another live server uses the same SQLite file
- * (typically a development server). Instead of leaving the window without a backend,
- * tell the user which process it is and offer to stop it and start again.
+ * (typically a development server): the user is told which process it is and offered to stop it.
+ * Any other failure, at startup or after a crash, is reported with a retry.
  */
-const recoverLockedDatabase = async (): Promise<void> => {
-  for (;;) {
-    const failure = orchestrator?.backendStartFailure()
-    if (shuttingDown || !orchestrator || failure?.code !== DB_LOCKED_CODE || !failure.lockOwner) {return}
-    const retry = await resolveDbLock(failure.lockOwner, {
-      ask: async (prompt) => {
-        const options = { type: 'warning' as const, ...prompt, defaultId: 0, cancelId: prompt.buttons.length - 1, noLink: true }
-        const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
-        const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options)
-        return response
-      }
-    })
-    if (!retry || shuttingDown) {return}
-    await orchestrator.retryBackend()
-  }
-}
+const recoverBackend = createBackendRecovery({
+  failure: () => orchestrator?.backendStartFailure(),
+  stopping: () => shuttingDown,
+  resolveLock: async owner => await resolveDbLock(owner, {
+    ask: async prompt => await askUser({ type: 'warning', ...prompt, defaultId: 0, cancelId: prompt.buttons.length - 1, noLink: true })
+  }),
+  reportFailure: reportStartFailure,
+  retry: async () => { await orchestrator?.retryBackend() }
+})
 
 const installLanMenu = (): void => {
   const menu = Menu.getApplicationMenu()
@@ -340,6 +378,8 @@ if (!primaryInstance) {
   app.quit()
 } else if (process.env.NODE_ENV !== 'test') {
   if (app.isPackaged) {app.setAsDefaultProtocolClient(HANDOFF_PROTOCOL)}
+  // Windows descarta los avisos si este id no es el del acceso directo del instalador (build.appId).
+  if (app.isPackaged && process.platform === 'win32') {app.setAppUserModelId('com.saybackend.nextjs-electronJ')}
 
   // window.open / target=_blank never create a second window (single-window app): internal routes navigate the
   // window that asked; other http(s) pages go to the system browser so they never get the preload bridge;
@@ -392,6 +432,53 @@ if (!primaryInstance) {
       ask: async (prompt) => (await dialog.showMessageBox(window, prompt)).response,
       quit: () => app.quit()
     })
+  })
+
+  // Referencias vivas: sin ellas el recolector descarta el aviso y se pierde el clic.
+  const liveNotices = new Set<Notification>()
+  const nativeNotices = new NativeNotices({
+    supported: () => Notification.isSupported(),
+    preference: new NoticePreference(app.getPath('userData')),
+    windowFocused: () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()),
+    show: ({ title, body, onClick }) => {
+      // Sin sonido del sistema: la página ya reproduce el suyo según volumen y horario de silencio.
+      const notice = new Notification({ title, body, silent: true })
+      const release = (): void => { liveNotices.delete(notice) }
+      liveNotices.add(notice)
+      notice.on('click', () => { release(); onClick() })
+      notice.on('close', release)
+      notice.on('failed', () => { release(); logEvent('notices', 'show_failed') })
+      notice.show()
+    },
+    open: path => {
+      const window = mainWindow
+      if (!window || window.isDestroyed()) {return}
+      if (window.isMinimized()) {window.restore()}
+      window.show()
+      window.focus()
+      if (path) {window.webContents.send(NOTICE_CHANNELS.OPEN, path)}
+    }
+  })
+  registerNoticeChannels(ipcMain, nativeNotices, {
+    mainPage: () => mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null,
+    frontendUrl: () => is.dev ? devUrl() : endpoints?.frontendUrl
+  })
+
+  registerBackupFolderChannel(ipcMain, {
+    mainPage: () => mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null,
+    frontendUrl: () => is.dev ? devUrl() : endpoints?.frontendUrl,
+    pick: async () => {
+      const window = mainWindow
+      if (!window) {return null}
+      const title = 'Elige la carpeta para las copias de seguridad'
+      return (await dialog.showOpenDialog(window, { title, message: title, buttonLabel: 'Usar esta carpeta', properties: ['openDirectory', 'createDirectory'] })).filePaths[0] ?? null
+    }
+  })
+
+  registerLogsFolderChannel(ipcMain, {
+    mainPage: () => mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null,
+    frontendUrl: () => is.dev ? devUrl() : endpoints?.frontendUrl,
+    open: async () => await shell.openPath(logsFolder())
   })
 
   registerFiscalChannels(ipcMain, {
@@ -533,10 +620,12 @@ if (!primaryInstance) {
       })
     } catch (error) {
       console.error('Error starting app:', error)
+      reportFatalStart(error)
       app.quit()
     }
   }).catch((error: unknown) => {
     console.error('Electron app.whenReady failed:', error)
+    reportFatalStart(error)
     app.quit()
   })
 

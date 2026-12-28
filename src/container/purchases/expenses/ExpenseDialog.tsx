@@ -14,6 +14,7 @@ import { Context } from '../../../context/Context'
 import { decimalText } from '../payables/allocation'
 import styles from '../styles.module.css'
 import { amountText } from './amount-text'
+import { PRIOR_REGISTERED } from './messages'
 
 const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date())
 const DOC_KINDS: Array<[ExpenseDocKind, string]> = [
@@ -67,14 +68,13 @@ export const ExpenseDialog = ({ show, onClose }: { show: boolean, onClose: () =>
       thirdPartyId: thirdPartyId || null, docKind, docPrefix: docPrefix || null, docNumber: docNumber || null, issueDate, paymentMode,
       sessionId: paymentMode === 'CASH' ? sessionId : null, reference: reference || null,
       lines: lines.map(line => ({ categoryKey: line.categoryKey, description: line.description, amount: decimalText(line.amount), taxAmount: decimalText(line.taxAmount), taxTreatment: supportsVat ? line.taxTreatment : 'NON_RECOVERABLE' }))
-    })
+    }).catch(() => null)
     sendNotification({
       title: result?.success ? 'Gasto registrado' : 'No se pudo registrar',
-      description: result?.success ? `Gasto #${result.expense?.number ?? ''} por ${result.expense?.total ?? ''}` : (result?.message ?? 'Error inesperado'),
+      description: result?.success ? `Gasto #${result.expense?.number ?? ''} por ${result.expense?.total ?? ''}` : (result?.code === 'EXPENSE_IDEMPOTENCY_CONFLICT' ? PRIOR_REGISTERED : result?.message ?? 'No se pudo confirmar. Reintenta sin cambiar los datos: si ya quedó registrado, no se duplica.'),
       backgroundColor: result?.success ? 'success' : 'error'
     })
     if (result?.success) {onClose()}
-    else if (result?.code === 'EXPENSE_IDEMPOTENCY_CONFLICT') {requestKey.current = newPurchaseRequestKey()}
   }
 
   return (

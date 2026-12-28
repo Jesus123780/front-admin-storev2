@@ -96,7 +96,9 @@ export function MappingsTable ({ accounts }: { accounts: AccountingAccount[] }) 
   const save = async (concept: string, expectedAccountId: string) => {
     setMessage('')
     try {
-      await update({ variables: { input: { concept, accountId: draft[concept], reason: reason.trim(), expectedAccountId } } })
+      const result = await update({ variables: { input: { concept, accountId: draft[concept], reason: reason.trim(), expectedAccountId } } })
+      // El cliente usa `errorPolicy: 'all'`: un rechazo llega resuelto, con `errors` y sin datos.
+      if (result.errors?.length || !result.data) {throw new Error(result.errors?.[0]?.message || 'El servidor no confirmó el cambio. Revisa el mapeo antes de repetir.')}
       setDraft(prev => { const next = { ...prev }; delete next[concept]; return next })
       setMessage('Mapeo actualizado. Aplica a los asientos nuevos.')
     } catch (error) {

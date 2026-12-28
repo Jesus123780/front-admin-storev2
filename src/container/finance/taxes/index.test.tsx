@@ -36,6 +36,7 @@ const report = {
   from: '2026-11-01',
   to: '2026-11-30',
   refundsIncluded: true,
+  unclassified: { label: 'Sin clasificar', base: '0', lineCount: 0, saleCount: 0 },
   rows: [
     { taxCode: 'INC_8', label: 'Impuesto al consumo 8%', family: 'INC', kind: 'PERCENT', rate: 8, salesBase: '1000', salesTax: '80', refundBase: '100', refundTax: '8', netBase: '900', netTax: '72', saleCount: 4 },
     { taxCode: 'IVA_19', label: 'IVA 19%', family: 'IVA', kind: 'PERCENT', rate: 19, salesBase: '500', salesTax: '95', refundBase: '0', refundTax: '0', netBase: '500', netTax: '95', saleCount: 2 }
@@ -51,7 +52,7 @@ describe('TaxesPage', () => {
   it('muestra resumen, filas por tarifa y leyendas', () => {
     mockState.report = report
     render(<TaxesPage />)
-    expect(screen.getByText('IVA neto por pagar').nextSibling).toHaveTextContent('$95')
+    expect(screen.getByText('IVA generado neto').nextSibling).toHaveTextContent('$95')
     expect(screen.getByText('INC neto').nextSibling).toHaveTextContent('$72')
     expect(screen.getByText('Base gravada').nextSibling).toHaveTextContent('$1400')
     const rows = screen.getAllByRole('row')
@@ -68,7 +69,7 @@ describe('TaxesPage', () => {
     unmount()
     mockState.report = { ...report, rows: [{ ...report.rows[1], netTax: 'abc' }, report.rows[0]], totals: { ...report.totals, byFamily: [{ family: 'IVA', netTax: null }, { family: 'INC', netTax: '72' }] } }
     render(<TaxesPage />)
-    expect(screen.getByText('IVA neto por pagar').nextSibling).toHaveTextContent('—')
+    expect(screen.getByText('IVA generado neto').nextSibling).toHaveTextContent('—')
     expect(screen.getByText('INC neto').nextSibling).toHaveTextContent('$72')
     expect(screen.getByText(/Hay montos inválidos en el reporte/)).toHaveAttribute('role', 'alert')
   })
@@ -134,6 +135,31 @@ describe('TaxesPage', () => {
     expect(screen.getByText('Los conceptos comparten cuenta.')).toHaveAttribute('role', 'note')
     const incRow = screen.getAllByRole('row').find(row => row.textContent?.includes('2408 · INC')) as HTMLElement
     expect(incRow).toHaveTextContent('$72$0$72——')
+  })
+
+  it('H8: el IVA generado neto no se presenta como lo que se paga y dice dónde está el descontable', () => {
+    mockState.report = report
+    render(<TaxesPage />)
+    expect(screen.queryByText(/neto por pagar/i)).toBeNull()
+    const note = screen.getByRole('note', { name: 'Alcance del IVA generado neto' })
+    expect(note).toHaveTextContent('no resta el IVA descontable de compras ni de gastos')
+    expect(screen.getByRole('link', { name: 'centro de reportes' })).toHaveAttribute('href', '/analytics/export')
+  })
+
+  it('H15: avisa de las ventas sin clasificar con base, número y enlace; calla si no hay; null = no se pudo comprobar', () => {
+    mockState.report = { ...report, unclassified: { label: 'Sin clasificar', base: '45000.50', lineCount: 4, saleCount: 3 } }
+    const { unmount } = render(<TaxesPage />)
+    expect(screen.getByText(/3 ventas tienen productos/)).toHaveTextContent('por $45000.5 de base')
+    expect(screen.getByRole('link', { name: 'Clasificar productos' })).toHaveAttribute('href', '/products/view?all=true&taxUnclassified=1')
+    unmount()
+    mockState.report = report
+    const clean = render(<TaxesPage />)
+    expect(screen.queryByText(/sin categoría de impuesto/)).toBeNull()
+    clean.unmount()
+    mockState.report = { ...report, unclassified: null }
+    render(<TaxesPage />)
+    expect(screen.getByText('No se pudo comprobar si hay ventas de productos sin categoría de impuesto.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Clasificar productos' })).toBeNull()
   })
 
   it('estado vacío', () => {

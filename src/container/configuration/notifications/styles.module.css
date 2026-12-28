@@ -36,4 +36,8 @@
 .actions button.secondary { background: transparent; color: var(--nt-ink); border: 1px solid var(--nt-border); }
 .actions button:disabled { opacity: .55; cursor: not-allowed; }
 .actions button:focus-visible { outline: 2px solid var(--color-secondary-blue, #0062ff); outline-offset: 2px; }
+.kinds { display: grid; margin: 0; padding: 0; list-style: none; }
+.kinds li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--nt-border); }
+.kinds li > div { flex: 1 1 auto; width: auto; min-width: 0; }
+.kinds h3 { margin: 0; font-size: .875rem; font-weight: 600; }
 .note { font-size: .85rem; }

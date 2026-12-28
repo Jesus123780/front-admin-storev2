@@ -1,4 +1,4 @@
-export type SetupStepKey = 'schedules' | 'categories' | 'products' | 'storeProfile' | 'tables' | 'printer'
+export type SetupStepKey = 'schedules' | 'categories' | 'products' | 'storeProfile' | 'taxes' | 'tables' | 'printer'
 
 export interface StoreSetupStep {
   key: Exclude<SetupStepKey, 'printer'>
@@ -11,9 +11,9 @@ export interface StoreSetupStep {
   missing?: StoreSetupMissing[]
 }
 
-export type StoreSetupMissing = 'logo' | 'phone' | 'address'
+export type StoreSetupMissing = 'logo' | 'phone' | 'address' | 'taxDecision' | 'buyerDocument'
 
-const MISSING_LABEL: Record<StoreSetupMissing, string> = { logo: 'logo', phone: 'teléfono', address: 'dirección' }
+const MISSING_LABEL: Record<StoreSetupMissing, string> = { logo: 'logo', phone: 'teléfono', address: 'dirección', taxDecision: 'definir los impuestos', buyerDocument: 'indicar qué documento recibe tu cliente' }
 
 const listOf = (items: string[]): string =>
   items.length > 1 ? `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}` : items[0] ?? ''
@@ -57,7 +57,7 @@ export interface SetupStepView {
   icon: string
   required: boolean
   done: boolean
-  /** Started but not finished: only the store profile reports partial data. */
+  /** Started but not finished: only the store profile and taxes report partial data. */
   state: SetupTaskState
   detail: string | null
   /** Done with the default the system created: the merchant may keep it or edit it. */
@@ -67,7 +67,7 @@ export interface SetupStepView {
 export type SetupTaskState = 'pending' | 'progress' | 'done'
 
 const stateOf = (step: StoreSetupStep): SetupTaskState =>
-  step.done ? 'done' : step.key === 'storeProfile' && step.count > 0 ? 'progress' : 'pending'
+  step.done ? 'done' : (step.key === 'storeProfile' || step.key === 'taxes') && step.count > 0 ? 'progress' : 'pending'
 
 const COPY: Record<SetupStepKey, Pick<SetupStepView, 'title' | 'description' | 'href' | 'icon'>> = {
   schedules: {
@@ -87,6 +87,12 @@ const COPY: Record<SetupStepKey, Pick<SetupStepView, 'title' | 'description' | '
     description: 'Crea al menos un producto con su precio para empezar a vender.',
     href: '/products/create',
     icon: 'IconBoxes'
+  },
+  taxes: {
+    title: 'Impuestos y facturación',
+    description: 'El propietario confirma si las ventas cobran impuestos y qué documento recibe el cliente.',
+    href: '/configuration/general#fiscal-setup',
+    icon: 'IconInvoice'
   },
   storeProfile: {
     title: 'Datos del negocio',
@@ -110,7 +116,15 @@ const COPY: Record<SetupStepKey, Pick<SetupStepView, 'title' | 'description' | '
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
 
-const detailOf = (step: StoreSetupStep): string | null => {
+/** Régimen declarado y lo que falta; sin perfil legal lo dice el propio texto del régimen. */
+const taxesDetail = (step: StoreSetupStep, regimeText?: string | null): string | null => {
+  const missing = (step.missing ?? []).map(key => MISSING_LABEL[key])
+  const pending = missing.length > 0 ? `Falta ${listOf(missing)}.` : null
+  return [regimeText ? `Régimen declarado: ${regimeText.replace(/\.$/, '')}.` : null, pending].filter(Boolean).join(' ') || null
+}
+
+const detailOf = (step: StoreSetupStep, regimeText?: string | null): string | null => {
+  if (step.key === 'taxes') {return taxesDetail(step, regimeText)}
   if (step.key === 'schedules' && step.isDefault) {return 'Marcado como siempre abierto (24 h, todos los días). Puedes dejarlo así o editarlo.'}
   if (step.key === 'schedules') {return step.done && step.count === 0 ? 'Abierto todo el día' : step.count > 0 ? plural(step.count, 'día configurado', 'días configurados') : null}
   if (step.key === 'categories') {return step.count > 0 ? plural(step.count, 'categoría', 'categorías') : null}
@@ -135,7 +149,7 @@ const printerStep = (printer: PrinterStatus | null | undefined): SetupStepView =
 }
 
 /** Required steps first (server order), then optional ones, then the printer. */
-export const buildSetupSteps = (status: StoreSetupStatus, printer?: PrinterStatus | null): SetupStepView[] => {
+export const buildSetupSteps = (status: StoreSetupStatus, printer?: PrinterStatus | null, regimeText?: string | null): SetupStepView[] => {
   const known = status.steps.filter(step => step.key in COPY)
   const views = known.map<SetupStepView>(step => ({
     ...COPY[step.key],
@@ -144,7 +158,7 @@ export const buildSetupSteps = (status: StoreSetupStatus, printer?: PrinterStatu
     required: step.required,
     done: step.done,
     state: stateOf(step),
-    detail: detailOf(step),
+    detail: detailOf(step, regimeText),
     isDefault: Boolean(step.isDefault)
   }))
   return [

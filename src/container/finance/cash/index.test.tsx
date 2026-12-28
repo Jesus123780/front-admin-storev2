@@ -12,6 +12,7 @@ const mockServer = {
   sessions: {} as Record<string, Record<string, unknown> | null>,
   history: [] as Array<Record<string, unknown>>,
   finalize: async (): Promise<unknown> => { throw new Error('Failed to fetch') },
+  begin: (async () => { throw new Error('Failed to fetch') }) as (input: unknown) => Promise<unknown>,
   hold: Promise.resolve(),
   signal: (() => undefined) as (event: unknown) => void,
   cursors: [] as Array<string | undefined>,
@@ -20,10 +21,15 @@ const mockServer = {
   /** El servidor contesta la consulta del turno con error y `null`. */
   failing: false,
   afters: [] as Array<[string, number]>,
-  audited: [] as Array<[string, boolean]>
+  audited: [] as Array<[string, boolean]>,
+  unlinked: [] as boolean[],
+  /** Lo que responde el servidor sobre el rol y los permisos de la persona. */
+  access: {} as Record<string, unknown>,
+  views: [] as string[]
 }
 jest.mock('next/navigation', () => ({ useSearchParams: () => null }))
 jest.mock('../../../context/BreadcrumbContext', () => ({ useHideBreadcrumbs: () => undefined }))
+jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ can: (view: string) => mockServer.views.includes(view) }) }))
 jest.mock('../shared/useFinancialLeaveGuard', () => ({ useFinancialLeaveGuard: () => ({ requestLeave: (proceed: () => void) => proceed(), leaveDialog: null }) }))
 jest.mock('./CashHeader', () => ({ CashHeader: ({ onRefresh }: { onRefresh: () => void }) => jest.requireActual('react').createElement('button', { onClick: onRefresh }, 'actualizar') }))
 jest.mock('./ReconciliationPanel', () => ({ ReconciliationPanel: ({ canReverse }: { canReverse: boolean }) => `revertir: ${canReverse}` }))
@@ -50,22 +56,23 @@ jest.mock('npm-pkg-hook', () => {
     return { data, loading: false, refetch: async () => { mockServer.refetches += 1; onRefetch(); again(); await mockServer.hold; return {} } }
   }
   const lost = () => [async () => { throw new Error('Failed to fetch') }]
-  const mutations = ['useApproveCashClose', 'useBeginCashClose', 'useCashCount', 'useOpenCashSession', 'useRecordCashMovement', 'useRecordDeliveryCashPayout', 'useRecountCashClose', 'useReverseCashMovement', 'useSaveCashRegister', 'useSetPaymentFinancialKind']
+  const mutations = ['useApproveCashClose', 'useCashCount', 'useOpenCashSession', 'useRecordCashMovement', 'useRecordDeliveryCashPayout', 'useRecountCashClose', 'useReverseCashMovement', 'useSaveCashRegister', 'useSetPaymentFinancialKind']
   return {
   ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useKeptAnswer'),
   ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useReportDirty'),
     ...Object.fromEntries(mutations.map(name => [name, lost])),
     getDateFormatter: () => ({ formatDateTime: String }),
     useMobile: () => ({ isTablet: false }),
+    useBeginCashClose: () => [(input: unknown) => mockServer.begin(input)],
     useCloseCashSession: () => [() => mockServer.finalize()],
     useStore: () => [{ idStore: 's' }],
-    useCashContext: () => ({ data: { cashManagementContext: { storeId: 's', enabled: true, canRead: true, canClose: true, canOpen: true, canMove: true, canAudit: true, canManage: true, actorId: 'yo' } } }),
+    useCashContext: () => ({ data: { cashManagementContext: { storeId: 's', enabled: true, canRead: true, canClose: true, canOpen: true, canMove: true, canAudit: true, canManage: true, actorId: 'yo', ...mockServer.access } } }),
     useCashRegisters: () => useAnswer({ getCashRegisters: mockServer.registers }),
     useCashSessions: (_enabled: boolean, before?: string) => useAnswer({ getCashSessions: mockServer.history }, () => { mockServer.cursors.push(before) }),
     useCurrentCashSession: (id: string) => ({ ...useAnswer({ getCurrentCashSession: mockServer.failing ? null : mockServer.sessions[id] ?? null }), error: mockServer.failing ? new Error('ocupado') : undefined }),
     useCashReconciliation: (id: string, enabled: boolean) => { mockServer.audited.push([id, enabled]); return useAnswer(mockServer.report) },
     useCashMovements: (id: string, _enabled: boolean, after: number) => { mockServer.afters.push([id, after]); return useAnswer(undefined) },
-    useCashUnlinkedSales: () => useAnswer(undefined),
+    useCashUnlinkedSales: (_id: string, enabled: boolean) => { mockServer.unlinked.push(enabled); return useAnswer(undefined) },
     useFinancialPaymentMethods: () => useAnswer({ getFinancialPaymentMethods: [] }),
     usePreviousCashFloat: () => useAnswer({ getPreviousCashFloat: null }),
     useCashRealtime: (_store: string, _enabled: boolean, onSignal: (event: unknown) => void) => { mockServer.signal = onSignal }
@@ -84,6 +91,9 @@ beforeEach(() => {
   mockServer.history = []
   mockServer.finalize = async () => { throw new Error('Failed to fetch') }
   mockServer.audited = []
+  mockServer.unlinked = []
+  mockServer.access = {}
+  mockServer.views = []
   mockServer.cursors = []
   mockServer.report = undefined
   mockServer.hold = Promise.resolve()
@@ -222,4 +232,89 @@ it('un turno abierto por otra persona descarta la apertura que estaba a medias',
   expect(screen.queryByLabelText('referencia')).toBeNull()
   await press('Abrir turno')
   expect(screen.getByLabelText('referencia')).toHaveValue('')
+})
+
+describe('Cajero: solo su caja', () => {
+  beforeEach(() => {
+    mockServer.access = { canAudit: false, canManage: false, canApprove: false }
+    mockServer.views = ['cash']
+  })
+
+  it('ve «Mis turnos», cierra el suyo y no consulta las ventas del comercio ni configura', async () => {
+    mockServer.history = [{ ...shift, id: 'sV', status: 'CLOSED' }]
+    mockServer.report = { getCashSessionReconciliation: { session: { ...shift } } }
+    show()
+    expect(screen.queryByText('Configuración')).toBeNull()
+    expect(screen.queryByText('Medios de pago')).toBeNull()
+    expect(screen.queryByText('Historial y conciliación')).toBeNull()
+    expect(screen.getByText('cerrar')).toBeInTheDocument()
+    await press('Mis turnos')
+    await press('ver sV')
+    expect(mockServer.audited).toContainEqual(['sV', true])
+    expect(mockServer.unlinked).not.toContain(true)
+  })
+
+  it('con su turno abierto no se le ofrece revertir: el servidor lo exige con finance', () => {
+    const open = { ...shift, status: 'OPEN', closingCountId: null }
+    mockServer.sessions = { A: open }
+    mockServer.report = { getCashSessionReconciliation: { session: open } }
+    show()
+    expect(screen.getByText('revertir: false')).toBeInTheDocument()
+  })
+
+  it('de un turno ajeno en cierre no consulta la conciliación ni muestra su resultado', () => {
+    mockServer.registers = [box('A', 'OCCUPIED')]
+    mockServer.sessions = { A: { ...shift, openedBy: 'otra' } }
+    show()
+    expect(screen.queryByText('cerrar')).toBeNull()
+    expect(mockServer.audited.some(([, enabled]) => enabled)).toBe(false)
+  })
+
+  it('sin la vista cash ni auditoría no hay historial', () => {
+    mockServer.views = []
+    show()
+    expect(screen.queryByText('Mis turnos')).toBeNull()
+    expect(mockServer.audited.some(([, enabled]) => enabled)).toBe(false)
+  })
+})
+
+describe('el cajero no volvió: cierra el propietario', () => {
+  beforeEach(() => {
+    mockServer.access = { isSuperAdmin: true }
+    mockServer.registers = [box('A', 'OCCUPIED')]
+    mockServer.sessions = { A: { ...shift, status: 'OPEN', openedBy: 'otra', closingCountId: null } }
+  })
+  it('pide el motivo antes de enviar y lo manda con la versión que vio', async () => {
+    const begin = jest.fn(async () => ({ data: { beginCashClose: { id: 'sA' } } }))
+    mockServer.begin = begin
+    show()
+    await press('Cerrar este turno')
+    await press('Continuar al conteo')
+    expect(begin).not.toHaveBeenCalled()
+    fireEvent.change(document.querySelector('[name="ownerCloseReason"]') as HTMLElement, { target: { value: ' No volvió ' } })
+    await press('Continuar al conteo')
+    expect(begin).toHaveBeenCalledWith({ variables: { sessionId: 'sA', version: 1, reason: 'No volvió' } })
+    expect(document.querySelector('[name="ownerCloseReason"]')).toBeNull()
+  })
+  it('si el turno cambió mientras escribía, conserva el motivo para reintentar', async () => {
+    mockServer.begin = async () => { throw Object.assign(new Error('La sesión cambió'), { graphQLErrors: [{ message: 'La sesión cambió', extensions: { code: 'SESSION_CHANGED' } }] }) }
+    show()
+    await press('Cerrar este turno')
+    fireEvent.change(document.querySelector('[name="ownerCloseReason"]') as HTMLElement, { target: { value: 'No volvió' } })
+    await press('Continuar al conteo')
+    expect(document.querySelector('[name="ownerCloseReason"]')).toHaveValue('No volvió')
+  })
+  it('sin respuesta del servidor cierra el diálogo: la salida está en el aviso de la página', async () => {
+    mockServer.begin = async () => { throw new Error('Failed to fetch') }
+    show()
+    await press('Cerrar este turno')
+    fireEvent.change(document.querySelector('[name="ownerCloseReason"]') as HTMLElement, { target: { value: 'No volvió' } })
+    await press('Continuar al conteo')
+    expect(document.querySelector('[name="ownerCloseReason"]')).toBeNull()
+  })
+  it('a otra persona no se le ofrece', () => {
+    mockServer.access = { isSuperAdmin: false }
+    show()
+    expect(screen.queryByText('Cerrar este turno')).toBeNull()
+  })
 })

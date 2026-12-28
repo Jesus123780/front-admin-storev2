@@ -34,6 +34,7 @@ jest.mock('../../utils/session/identityBroker', () => ({ requestLicenseEnrollIde
 jest.mock('../setup/queries', () => ({
   LICENSE_STATUS: 'status', LICENSE_PLANS: 'plans', STORE_SETUP_STATUS: 'setup', START_LICENSE_CHECKOUT: 'checkout', LICENSE_CHECKOUT_ATTEMPT: 'attempt'
 }))
+jest.mock('./RenewalSection', () => ({ RenewalSection: () => <p>renovación</p> }))
 jest.mock('@apollo/client', () => ({
   useQuery: (query: string, options?: { skip?: boolean }) => {
     if (options?.skip) {return { data: undefined, refetch: mockRefetch }}
@@ -154,6 +155,20 @@ describe('/plans', () => {
     expect(screen.queryByText(/pasarela/)).toBeNull()
     expect(screen.getByText('Ventas, caja y arqueos')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Elegir y pagar' })).toBeNull()
+    expect(screen.getByText('renovación')).toBeInTheDocument()
+  })
+
+  it('la renovación solo aparece con un periodo pagado y para el propietario; soporte, siempre', () => {
+    mockStatus = trialing
+    const { unmount } = render(<PlansPage />)
+    expect(screen.queryByText('renovación')).toBeNull()
+    expect(screen.getByRole('complementary', { name: 'Soporte' })).toBeInTheDocument()
+    unmount()
+    mockOwner = false
+    mockStatus = { ...trialing, state: 'ACTIVE', coverageEndsAt: new Date(Date.now() + 35 * 86_400_000).toISOString() }
+    render(<PlansPage />)
+    expect(screen.queryByText('renovación')).toBeNull()
+    expect(screen.getByRole('complementary', { name: 'Soporte' })).toBeInTheDocument()
   })
 
   it.each([

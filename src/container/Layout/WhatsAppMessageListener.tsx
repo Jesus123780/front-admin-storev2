@@ -15,6 +15,7 @@ import {
  clientName, extractSale, FALLBACK_ORDER_STATUSES, formatCOP, formatOrderTime, orderAmount, orderStatusName 
 } from '@/container/orders/utils/orders'
 import { useAccess } from '@/context/AccessContext'
+import { notifyDesktop } from '@/hooks/useDesktopNotices'
 import { displayWhatsappPhone, saleDetailHref } from '@/utils/whatsapp/incomingMessage'
 
 /** How long a notice stays: longer when it mentions a sale someone may want to open. */
@@ -94,6 +95,14 @@ export default function WhatsAppMessageListener({ idStore }: WhatsAppMessageList
         ? (canViewSales ? { code, state: 'loading' } : { code, state: 'missing', reason: `Menciona la venta ${code}. No tienes permiso para ver ventas.` })
         : null
     }
+    // Sin el texto: el aviso del sistema puede quedar visible con la pantalla bloqueada.
+    notifyDesktop({
+      kind: 'whatsapp',
+      key: message.id,
+      title: 'Nuevo mensaje de WhatsApp',
+      body: `${notice.sender.slice(0, 120)}${code ? ` · Venta ${code}` : ''}`,
+      path: code && canViewSales ? saleDetailHref(code) : '/whatsapp'
+    })
     setNotices(previous => {
       const next = [notice, ...previous]
       for (const dropped of next.slice(MAX_NOTICES)) {

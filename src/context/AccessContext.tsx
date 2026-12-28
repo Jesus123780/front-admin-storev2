@@ -7,8 +7,11 @@ import {
   createContext,
   type ReactNode,
   useContext,
+  useEffect,
   useMemo
 } from 'react'
+
+import { publishLinkAccess } from '../utils/routes/noticeLinks'
 
 export type PermissionAction = 'read' | 'create' | 'update' | 'delete' | 'approve' | 'cancel' | 'export' | 'read_all'
 
@@ -71,6 +74,12 @@ export const AccessProvider = ({
     },
     refetch
   }), [access, can, loading, operations, refetch, storeId])
+
+  const { ready, canAny } = value
+  useEffect(() => {
+    publishLinkAccess(ready ? canAny : null)
+    return () => { publishLinkAccess(null) }
+  }, [ready, canAny])
 
   return <AccessContext.Provider value={value}>{children}</AccessContext.Provider>
 }

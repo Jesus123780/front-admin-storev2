@@ -6,7 +6,7 @@ import { Categories } from './index'
 jest.mock('@apollo/client', () => ({ gql: () => null, useApolloClient: () => ({ refetchQueries: jest.fn() }), useMutation: () => [jest.fn(), { loading: false }] }))
 jest.mock('npm-pkg-hook', () => ({
   getDateFormatter: () => ({ yyyyMMDD: () => '' }),
-  usePaginatedCategories: () => ({ data: [], loading: false, pagination: {}, refetch: jest.fn() })
+  usePaginatedCategories: () => ({ categories: [], loading: false, page: 1, pagination: { totalPages: 1, totalRecords: 0 }, previous: null, stateCounts: null, goToPage: jest.fn(), refetch: jest.fn() })
 }))
 jest.mock('../../components/CatalogGallery', () => ({ CatalogGallery: () => null }))
 jest.mock('../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: () => true }) }))

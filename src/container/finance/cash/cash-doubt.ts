@@ -1,5 +1,6 @@
 import type { CashRegister, CashSession } from 'npm-pkg-hook'
 
+import { isTakenByOwner } from './cash-guide'
 import type { CashOperationName } from './cash-operation-result'
 import {
  type RegisterForm, registerToForm, sameRegisterForm 
@@ -64,7 +65,7 @@ export const resolveDoubt = ({ operation, target }: Doubt, view: ServerView): Do
   if (!session || session.id !== target.sessionId || session.version <= target.version) {return null}
   const counted = Boolean(session.closingCountId) && session.closingCountId !== target.closingCountId
   switch (operation) {
-    case 'begin': return session.openedBy === view.actorId && session.status !== 'OPEN' ? { confirmed: true, message: 'El cierre sí quedó iniciado. Cuenta el efectivo.' } : { confirmed: false, message: NEUTRAL }
+    case 'begin': return (session.openedBy === view.actorId || isTakenByOwner(session)) && session.status !== 'OPEN' ? { confirmed: true, message: 'El cierre sí quedó iniciado. Cuenta el efectivo.' } : { confirmed: false, message: NEUTRAL }
     case 'count': return counted ? { confirmed: true, message: 'El conteo de cierre ya está guardado. Revisa el resultado.' } : { confirmed: false, message: NEUTRAL }
     case 'recount': return counted ? { confirmed: true, message: 'El reconteo ya está guardado. Revisa el resultado.' } : { confirmed: false, message: NEUTRAL }
     case 'approve': return session.approvedBy ? { confirmed: true, message: 'La diferencia ya está aprobada.' } : { confirmed: false, message: NEUTRAL }

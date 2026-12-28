@@ -21,6 +21,7 @@ import React, {
 } from 'react'
 
 import { SecurityNote } from '@/components/SecurityNote'
+import { SupportContact } from '@/components/SupportContact'
 
 import { getDeviceId } from '../../../apollo/getDeviceId'
 import pkg from '../../../package.json'
@@ -31,14 +32,14 @@ import { DEVICE_NOT_PAIRED, pairHref } from '../../utils/session/devicePairing'
 import { clearNextPath, DEAD_INVITATION_MESSAGE, isDeadInvitationCode, safeNextPath, withNext } from '../../utils/session/nextPath'
 import { queueSessionNotice } from '../../utils/session/sessionNotice'
 import { useSetSession } from '../../utils/session/useSetSession'
+import { legalLinks } from '../../utils/support/legalLinks'
 import { waitForBroker } from './brokerPopup'
 import styles from './styles.module.css'
 
 const AUTH_ENDPOINT = '/api/auth'
 const AUTH_BROKER_ENABLED = process.env.NEXT_PUBLIC_AUTH_BROKER_ENABLED === 'true'
 
-const TERMS_URL = process.env.NEXT_PUBLIC_TERMS_URL
-const PRIVACY_URL = process.env.NEXT_PUBLIC_PRIVACY_URL
+const LEGAL_LINKS = legalLinks()
 
 /**
  * Indicates whether the app runs in a development environment.
@@ -138,7 +139,7 @@ const getFriendlyErrorMessage = (error: unknown): string => {
 
   if (/backend url is not configured/i.test(message)) {
     return isDesktopBackendUnavailable()
-      ? 'El servidor local de la aplicación no está disponible. Cierra otros servidores que usen la misma base de datos y vuelve a abrir la aplicación.'
+      ? 'El servidor local de la aplicación aún no está disponible. Si acabas de abrirla o actualizarla, puede estar preparando la base de datos: espera unos minutos sin cerrarla. Si no entra, cierra la aplicación y vuelve a abrirla.'
       : 'El servicio de autenticación no está configurado correctamente.'
   }
 
@@ -674,23 +675,26 @@ return (
             </div>
           )}
 
-          {/* Employees activated by invitation */}
-          <Link
-            className={styles.password_link}
-            href={safeNextPath() ? withNext('/login/password', safeNextPath() as string) : '/login/password'}
-          >
-            Ingresar con correo y contraseña
-          </Link>
+          {/* Alternatives: invited employees, temporary access and stores that require paired devices */}
+          <nav aria-label='Otras formas de ingresar' className={styles.alternatives}>
+            <Link
+              className={styles.alternative}
+              href={safeNextPath() ? withNext('/login/password', safeNextPath() as string) : '/login/password'}
+            >
+              <Icon color='currentColor' icon='IconLock' size={14} />
+              <span>Correo y contraseña</span>
+            </Link>
 
-          {/* Temporary employee access (camera or direct link) */}
-          <Link className={styles.password_link} href='/login/qr'>
-            Ingresar con código QR
-          </Link>
+            <Link className={styles.alternative} href='/login/qr'>
+              <Icon color='currentColor' icon='IconQrCode' size={14} />
+              <span>Código QR</span>
+            </Link>
 
-          {/* Stores that require paired devices: the administrator gives a pairing code */}
-          <Link className={styles.password_link} href={pairHref(safeNextPath() ?? '/login')}>
-            Vincular este dispositivo
-          </Link>
+            <Link className={styles.alternative} href={pairHref(safeNextPath() ?? '/login')}>
+              <Icon color='currentColor' icon='IconLink' size={14} />
+              <span>Vincular dispositivo</span>
+            </Link>
+          </nav>
 
           {/* Configuration error */}
 
@@ -760,42 +764,23 @@ return (
           Versión {pkg?.version ?? ''}
         </span>
 
+        <SupportContact topic='el ingreso' />
+
+        {/* Without both documents published nothing is said to be accepted. */}
         <p className={styles.legal}>
-          Al continuar, aceptas los{' '}
-
-          {TERMS_URL ? (
-            <Link
-              href={TERMS_URL}
-              target='_blank'
-              rel='noopener noreferrer'
-              className={styles.legal_link}
-            >
-              Términos y Condiciones
-            </Link>
-          ) : (
-            <span className={styles.legal_unavailable}>
-              Términos y Condiciones
-            </span>
-          )}
-
-          {' '}y la{' '}
-
-          {PRIVACY_URL ? (
-            <Link
-              href={PRIVACY_URL}
-              target='_blank'
-              rel='noopener noreferrer'
-              className={styles.legal_link}
-            >
-              Política de Privacidad
-            </Link>
-          ) : (
-            <span className={styles.legal_unavailable}>
-              Política de Privacidad
-            </span>
-          )}
-
-          {' '}del software.
+          {LEGAL_LINKS ? (
+            <>
+              Al continuar, aceptas los{' '}
+              <Link className={styles.legal_link} href={LEGAL_LINKS.terms} rel='noopener noreferrer' target='_blank'>
+                Términos y Condiciones
+              </Link>
+              {' '}y la{' '}
+              <Link className={styles.legal_link} href={LEGAL_LINKS.privacy} rel='noopener noreferrer' target='_blank'>
+                Política de Privacidad
+              </Link>
+              {' '}del software.
+            </>
+          ) : 'Los términos y la política de privacidad de esta versión no están publicados.'}
         </p>
       </footer>
     </Column>

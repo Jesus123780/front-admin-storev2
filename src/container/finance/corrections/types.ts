@@ -15,7 +15,8 @@ export interface CorrectionDraftInput {
   externalReference?: string | null
 }
 
-export interface Notice { code: string, message: string }
+/** `productId` y `extraId`: de qué producto o complemento habla el aviso, para poder abrirlo. */
+export interface Notice { code: string, message: string, productId?: string | null, extraId?: string | null }
 export interface QuoteSide {
   methodName: string, paymentKind: string, netMinor: string, taxMinor: string, discountMinor: string, settledMinor: string
   lines: Array<{ name: string, quantity: number, free: boolean, extras: string[], amountMinor: string }>
@@ -38,12 +39,14 @@ export interface SaleCorrection {
 // `type` y no `interface`: NewSelect exige un registro indexable.
 // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
 export type CatalogExtra = { extraId: string, name: string, unitPrice: number }
-export interface SoldLine { lineId: string, productId: string, name: string, quantity: number, free: boolean, unitPrice: number, extras: Array<CatalogExtra & { quantity: number }> }
+/** Cómo está hoy en el catálogo. `catalogState`: 1 activo, 0 desactivado o eliminado, -1 archivado; null si ya no existe. */
+export interface CatalogStatus { catalogState?: number | null, image?: string | null }
+export interface SoldLine extends CatalogStatus { lineId: string, productId: string, name: string, quantity: number, free: boolean, unitPrice: number, reference?: string | null, barcode?: string | null, extras: Array<CatalogExtra & CatalogStatus & { quantity: number }> }
 export interface CorrectionSale {
   saleReference: string, soldAt: string, netMinor: string, discountMinor: string, discountType: 'PERCENT' | 'AMOUNT' | null, discountValue: number | null, lines: SoldLine[]
   paymentMethodId: string | null, paymentMethodName: string | null, paymentKind: string | null, settledMinor: string | null
   registerName: string | null, sessionId: string | null, sessionStatus: string | null, sessionMine: boolean
   ownSessions: Array<{ id: string, registerName: string }>
-  methods: Array<{ payId: string, name: string, kind: string, rejection: string | null }>
+  methods: Array<{ payId: string, name: string, kind: string, icon: string | null, rejection: string | null }>
   open: SaleCorrection | null, versions: SaleCorrection[]
 }

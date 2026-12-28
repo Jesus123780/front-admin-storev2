@@ -18,8 +18,6 @@ export const USER_PREFERENCES_DEFAULTS: SettingsValues = {
   fontScale: 'md',
   density: 'comfortable',
   reduceMotion: false,
-  tablePageSize: '20',
-  confirmBeforeDelete: true,
   keyboardShortcuts: true,
   soundEnabled: true,
   soundVolume: 70,
@@ -103,13 +101,6 @@ export const USER_PREFERENCES_SECTIONS: SettingsSectionSchema[] = [
     id: 'workflow',
     title: 'Flujo de trabajo',
     fields: [
-      {
-        key: 'tablePageSize',
-        label: 'Filas por página',
-        type: 'select',
-        options: ['10', '20', '50', '100'].map((value) => ({ label: value, value }))
-      },
-      { key: 'confirmBeforeDelete', label: 'Confirmar antes de eliminar', type: 'toggle' },
       { key: 'keyboardShortcuts', label: 'Atajos de teclado', type: 'toggle' }
     ]
   },

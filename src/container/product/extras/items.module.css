@@ -185,7 +185,7 @@
 }
 
 .unitPrice {
-  color: var(--color-text-inactive);
+  color: var(--color-text-gray);
 
   font-size: 0.6875rem;
   font-weight: 400;
@@ -221,7 +221,7 @@
 }
 
 .priceSuffix {
-  color: var(--color-text-inactive);
+  color: var(--color-text-gray);
 
   font-size: 0.625rem;
   font-weight: 500;
@@ -297,7 +297,7 @@
 ========================================= */
 
 .stockHint {
-  color: var(--color-text-inactive);
+  color: var(--color-text-gray);
 
   font-size: 0.6875rem;
   font-weight: 500;
@@ -317,7 +317,7 @@
 }
 
 .itemSoldOut .title {
-  color: var(--color-text-inactive);
+  color: var(--color-text-gray);
 }
 
 .soldOutBadge {
@@ -399,7 +399,7 @@
 }
 
 .editorLabel {
-  color: var(--color-text-inactive);
+  color: var(--color-text-gray);
 
   font-size: 0.6875rem;
   font-weight: 600;

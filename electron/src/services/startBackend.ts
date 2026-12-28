@@ -8,6 +8,10 @@ import { logEvent } from '../runtime/log'
 export const READY_PREFIX = 'POS_READY '
 /** Must match front-back-server/src/shared/infrastructure/runtime/orchestration.ts */
 export const DB_LOCKED_PREFIX = 'POS_DB_LOCKED '
+/** Must match front-back-server/src/shared/infrastructure/runtime/orchestration.ts */
+export const STARTING_PREFIX = 'POS_STARTING '
+/** Error code of a start that never confirmed readiness in time. */
+export const START_TIMEOUT_CODE = 'POS_START_TIMEOUT'
 /** Error code of a start refused because another live server holds the database. */
 export const DB_LOCKED_CODE = 'POS_DB_LOCKED'
 
@@ -38,7 +42,12 @@ export interface BackendHandle extends BackendReady {
 export interface StartBackendOptions {
   executable: string
   env: NodeJS.ProcessEnv
+  /** Longest silence allowed before READY: every POS_STARTING line restarts it. */
   readyTimeoutMs?: number
+  /** Hard limit for the whole start, however much progress is reported. */
+  maxStartMs?: number
+  /** Receives every stdout/stderr line of the backend (local log file). */
+  onOutput?: (line: string) => void
   spawnProcess?: typeof spawn
   /**
    * Cancels a start in progress (e.g. the app is quitting): the process is
@@ -104,6 +113,22 @@ export const parseDbLockedLine = (line: string): DbLockOwner | null => {
   }
 }
 
+/** Phase the backend reports while it copies or migrates the database; null for any other line. */
+export const parseStartingLine = (line: string): string | null => {
+  if (!line.startsWith(STARTING_PREFIX)) {return null}
+  try {
+    const { phase } = JSON.parse(line.slice(STARTING_PREFIX.length)) as { phase?: unknown }
+    return typeof phase === 'string' && /^[\p{L}\d _-]{1,40}$/u.test(phase) ? phase : null
+  } catch {
+    return null
+  }
+}
+
+/** Plan and billing settings come only from the config inside the backend binary, never from this machine. */
+export const withoutPlanEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  // Windows treats variable names as case-insensitive.
+  Object.fromEntries(Object.entries(env).filter(([name]) => !/^POS_(LICENSING_MODE$|BILLING_)/i.test(name))) as NodeJS.ProcessEnv
+
 /** Only error codes of backend diagnostics are surfaced (no payloads, no secrets). */
 const DIAGNOSTIC = /\b(EADDRINUSE|EACCES|ECONNREFUSED|ENOENT|SQLITE_[A-Z]+)\b/
 
@@ -114,6 +139,7 @@ const DIAGNOSTIC = /\b(EADDRINUSE|EACCES|ECONNREFUSED|ENOENT|SQLITE_[A-Z]+)\b/
  */
 export function startBackendProcess(options: StartBackendOptions): Promise<BackendHandle> {
   const readyTimeoutMs = options.readyTimeoutMs ?? 120_000
+  const startDeadline = Date.now() + (options.maxStartMs ?? 30 * 60_000)
   // Never spawn once shutdown started.
   if (options.signal?.aborted) {return Promise.reject(new BackendStartAbortedError())}
   const child: ChildProcessWithoutNullStreams = (options.spawnProcess ?? spawn)(options.executable, [], {
@@ -142,6 +168,7 @@ export function startBackendProcess(options: StartBackendOptions): Promise<Backe
     void exited.then(() => setTimeout(resolve, 500).unref())
   })
   stderr.on('line', (line) => {
+    options.onOutput?.(line)
     const owner = parseDbLockedLine(line)
     if (owner) {
       lockOwner = owner
@@ -177,6 +204,8 @@ export function startBackendProcess(options: StartBackendOptions): Promise<Backe
 
   return new Promise<BackendHandle>((resolve, reject) => {
     let settled = false
+    let phase: string | null = null
+    let timeout: NodeJS.Timeout | undefined
     const settle = (): void => {
       settled = true
       clearTimeout(timeout)
@@ -196,11 +225,30 @@ export function startBackendProcess(options: StartBackendOptions): Promise<Backe
       logEvent('backend', 'start_aborted', { servicePid: child.pid })
       void stop().finally(() => reject(new BackendStartAbortedError()))
     }
-    const timeout = setTimeout(() => fail(new Error('El backend no confirmó disponibilidad a tiempo')), readyTimeoutMs)
+    const expire = (): void => {
+      logEvent('backend', 'start_timeout', { phase })
+      const error: BackendStartError = new Error(phase
+        ? `El servidor estaba preparando la base de datos (${phase}) y no terminó a tiempo`
+        : 'El backend no confirmó disponibilidad a tiempo')
+      error.code = START_TIMEOUT_CODE
+      fail(error)
+    }
+    const armTimeout = (): void => {
+      clearTimeout(timeout)
+      timeout = setTimeout(expire, Math.max(0, Math.min(readyTimeoutMs, startDeadline - Date.now())))
+    }
+    armTimeout()
     options.signal?.addEventListener('abort', onAbort, { once: true })
 
     stdout.on('line', (line) => {
+      options.onOutput?.(line)
       if (settled) {return}
+      const starting = parseStartingLine(line)
+      if (starting) {
+        phase = starting
+        armTimeout()
+        return
+      }
       const ready = parseReadyLine(line)
       if (!ready) {return}
       settle()

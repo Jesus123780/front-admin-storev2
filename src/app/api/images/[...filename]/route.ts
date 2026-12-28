@@ -151,7 +151,10 @@ export const GET = async (
 
     const headers = new Headers({
       'Content-Type': mimeMap[ext] || defaultImageMime,
-      'Cache-Control': 'public, max-age=31536000, immutable'
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'X-Content-Type-Options': 'nosniff',
+      // Un SVG abierto directamente ejecutaría sus scripts con la sesión de quien lo abre.
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox"
     })
 
     return new Response(stream as unknown as BodyInit, {

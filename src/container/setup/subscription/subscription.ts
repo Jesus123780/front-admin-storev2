@@ -60,6 +60,10 @@ export const formatDate = (iso: string | null): string => {
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
+/** A paid term is running: only then is there a renewal to cancel. */
+export const hasPaidTerm = (status: Pick<LicenseStatus, 'enrolled' | 'coverageEndsAt'>, now: Date): boolean =>
+  status.enrolled && Date.parse(status.coverageEndsAt ?? '') > now.getTime()
+
 /** Copy and affordances of the subscription card, from the license state only (no invented data). */
 export const describeSubscription = (status: LicenseStatus, now: Date): SubscriptionView => {
   if (!status.enrolled || status.state === 'BLOCKED_NO_LICENSE') {

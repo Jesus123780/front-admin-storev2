@@ -424,4 +424,11 @@ describe('Login', () => {
             jest.useRealTimers()
         }
     })
+
+    it('sin documentos publicados no afirma que se aceptan y ofrece soporte', () => {
+        renderLogin()
+        expect(screen.queryByText(/Al continuar, aceptas/)).not.toBeInTheDocument()
+        expect(screen.getByText(/no están publicados/)).toBeInTheDocument()
+        expect(screen.getByRole('complementary', { name: 'Soporte' })).toBeInTheDocument()
+    })
 })

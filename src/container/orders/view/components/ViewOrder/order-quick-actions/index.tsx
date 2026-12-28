@@ -7,7 +7,9 @@ import React, {
   useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState
 } from 'react'
 
+import { useAccess } from '@/context/AccessContext'
 import { Context } from '@/context/Context'
+import { ruleForPath } from '@/utils/access/routePermissions'
 
 import { SendReceiptWhatsappModal } from '../../../../receipt-whatsapp'
 import { useOrderReceiptPdf } from '../../../../report/useOrderReceiptPdf'
@@ -26,6 +28,8 @@ const ITEM_GAP = 8
 
 interface QuickAction {
   id: string
+  /** Pantalla de destino: la acción se oculta a quien no puede abrirla. */
+  route?: string
   /** `bar`: visible en la barra. `more`: dentro del menú "Más acciones". */
   placement: 'bar' | 'more'
   section?: string
@@ -148,6 +152,7 @@ export const OrderQuickActions: React.FC<Props> = ({
     router.push(path)
   }, [router])
 
+  const { ready, canAny } = useAccess()
   const lockedReason = cancelled
     ? 'La venta está cancelada.'
     : fullyRefunded ? 'La venta ya fue devuelta por completo.' : null
@@ -176,7 +181,7 @@ export const OrderQuickActions: React.FC<Props> = ({
         description: 'Link directo a esta orden.', icon: 'IconLink', shortcut: 'L', run: copyLink
       },
       {
-        id: 'refund', placement: 'bar', title: 'Devolver productos', short: 'Devolver',
+        id: 'refund', route: '/finance/refunds', placement: 'bar', title: 'Devolver productos', short: 'Devolver',
         description: 'Reembolso total o parcial y ajuste de inventario.', icon: 'IconRefund', shortcut: 'R', tone: 'danger',
         disabledReason: lockedReason, run: () => { go(`/finance/refunds?sale=${code}`) }
       }
@@ -189,13 +194,13 @@ export const OrderQuickActions: React.FC<Props> = ({
     }
     list.push(
       {
-        id: 'correct', placement: 'more', section: 'Gestionar', title: 'Corregir venta',
+        id: 'correct', route: '/finance/corrections', placement: 'more', section: 'Gestionar', title: 'Corregir venta',
         description: 'Medio de pago, productos o descuento. Autoriza el propietario.', icon: 'IconEdit',
         // Devuelta por completo puede ser una venta corregida: la pantalla lleva a la vigente.
         disabledReason: cancelled ? 'La venta está cancelada.' : null, run: () => { go(`/finance/corrections?sale=${code}`) }
       },
       {
-        id: 'cancel', placement: 'more', section: 'Gestionar', title: 'Cancelar venta',
+        id: 'cancel', route: '/finance/cancellations', placement: 'more', section: 'Gestionar', title: 'Cancelar venta',
         description: 'Anula la venta y devuelve el dinero y el stock.', icon: 'IconCancel', tone: 'danger',
         disabledReason: lockedReason, run: () => { go(`/finance/cancellations?sale=${code}`) }
       },
@@ -205,17 +210,18 @@ export const OrderQuickActions: React.FC<Props> = ({
         run: () => { setMenuOpen(false); showHistory() }
       },
       {
-        id: 'journal', placement: 'more', section: 'Contabilidad', title: 'Libro diario',
+        id: 'journal', route: '/finance/accounting', placement: 'more', section: 'Contabilidad', title: 'Libro diario',
         description: 'Asientos contables del comercio.', icon: 'IconListBullet', run: () => { go('/finance/accounting') }
       },
       {
-        id: 'reconciliation', placement: 'more', section: 'Contabilidad', title: 'Conciliación',
+        id: 'reconciliation', route: '/orders/reconciliation', placement: 'more', section: 'Contabilidad', title: 'Conciliación',
         description: 'Cuadra ventas contra cobros recibidos.', icon: 'IconSalesReconciliation',
         run: () => { go('/orders/reconciliation') }
       }
     )
-    return list
-  }, [canShare, code, copyLink, downloadPdf, downloading, go, handlePrint, lockedReason, print, shareLink, showHistory])
+    // Sin permiso para la pantalla de destino, la acción solo llevaría a un aviso de acceso.
+    return list.filter(({ route }) => !route || !ready || canAny(ruleForPath(route)?.views ?? []))
+  }, [canAny, canShare, code, copyLink, downloadPdf, downloading, go, handlePrint, lockedReason, print, ready, shareLink, showHistory])
 
   // Atajos: una tecla sin modificadores, ignorados mientras se escribe o con el modal abierto.
   useEffect(() => {

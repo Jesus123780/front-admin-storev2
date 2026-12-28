@@ -1,6 +1,7 @@
 import type { FiscalAttention, PurchaseAttention } from 'npm-pkg-hook'
 import type { AsideBadge, AsideBadges } from 'pkg-components'
 
+import { pendingCorrectionsLabel } from '../finance/corrections/pendingCorrections'
 
 interface AsideBadgesInput {
   canSeeOrders: boolean
@@ -16,6 +17,8 @@ interface AsideBadgesInput {
   purchases?: PurchaseAttention | null
   /** Facturación electrónica por atender; null sin permiso, sin respuesta o sin el módulo. */
   fiscal?: FiscalAttention | null
+  /** Correcciones de venta sin resolver; 0 sin permiso. */
+  pendingCorrections?: number
 }
 
 const plural = (count: number, one: string, many: string): string => count === 1 ? one : many
@@ -56,7 +59,8 @@ const NOTIFICATION_BADGE_LABEL: Partial<Record<NotificationPermission, string>> 
  * Contadores del menú lateral. Claves = rutas del menú (mPath/smPath).
  * Solo arma los badges; la frescura depende de cada fuente (ver Layout): pedidos en
  * vivo por suscripción; ventas de hoy solo con la señal financiera (si canSeeFinance);
- * notificaciones según el permiso del navegador; compras al navegar dentro de /purchases; facturación electrónica cada pocos minutos.
+ * notificaciones según el permiso del navegador; compras al navegar dentro de /purchases; facturación electrónica cada pocos minutos;
+ * correcciones de venta cada minuto y tras cada acción.
  * El aviso de notificaciones solo aparece con un permiso conocido y no concedido:
  * mientras se inicializa (`undefined`) no se muestra, para que no parpadee.
  */
@@ -69,7 +73,8 @@ export const buildAsideBadges = ({
   pushNotificationSupported,
   userConsent,
   purchases = null,
-  fiscal = null
+  fiscal = null,
+  pendingCorrections = 0
 }: AsideBadgesInput): AsideBadges => {
   const notificationLabel = userConsent ? NOTIFICATION_BADGE_LABEL[userConsent] : undefined
   return {
@@ -83,6 +88,9 @@ export const buildAsideBadges = ({
       ? { dot: true, tone: 'warning', label: notificationLabel }
       : undefined,
     'finance/electronic-invoicing': fiscal ? fiscalBadge(fiscal) : undefined,
+    'finance/corrections': pendingCorrections > 0
+      ? { count: pendingCorrections, tone: 'brand', label: pendingCorrectionsLabel(pendingCorrections) }
+      : undefined,
     ...(purchases ? purchaseBadges(purchases) : {})
   }
 }

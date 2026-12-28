@@ -91,3 +91,28 @@ contextBridge.exposeInMainWorld('posFiscal', {
   loadCredential: (request: { kind: string, storeId: string, rangeId?: string, grant: string }) =>
     ipcRenderer.invoke('fiscal:load-credential', request) as Promise<{ ok: boolean, message: string, cancelled?: boolean }>
 })
+
+/** Selector de carpeta del sistema para las copias de seguridad; la ruta la valida el backend. */
+contextBridge.exposeInMainWorld('posBackups', {
+  pickFolder: () => ipcRenderer.invoke('backups:pick-folder') as Promise<string | null>
+})
+
+/** Abre la carpeta de registros locales para soporte; la página no recibe su ruta ni su contenido. */
+contextBridge.exposeInMainWorld('posLogs', {
+  openFolder: () => ipcRenderer.invoke('logs:open-folder') as Promise<boolean>
+})
+
+/** Avisos nativos del negocio: la página informa el hecho; el proceso principal valida, decide y muestra. */
+contextBridge.exposeInMainWorld('posNotices', {
+  getState: () => ipcRenderer.invoke('notices:get-state') as Promise<unknown>,
+  setEnabled: (enabled: boolean) => ipcRenderer.invoke('notices:set-enabled', enabled) as Promise<unknown>,
+  setKind: (kind: string, enabled: boolean) => ipcRenderer.invoke('notices:set-kind', { kind, enabled }) as Promise<unknown>,
+  notify: (notice: { kind: string, key: string, title: string, body: string, path: string }) =>
+    ipcRenderer.invoke('notices:notify', notice) as Promise<boolean>,
+  test: () => ipcRenderer.invoke('notices:test') as Promise<boolean>,
+  onOpen: (callback: (path: string) => void) => {
+    const listener = (_event: IpcRendererEvent, path: string): void => { callback(path) }
+    ipcRenderer.on('notices:open', listener)
+    return () => ipcRenderer.removeListener('notices:open', listener)
+  }
+})

@@ -36,7 +36,7 @@ export const StopCountingDialog: React.FC<StopCountingDialogProps> = ({ show, st
     <div aria-labelledby='stock-mode-title' role='alertdialog'>
       <Text as='h2' id='stock-mode-title' size='xl' weight='bold'>¿Dejar de contar las unidades?</Text>
       <Text as='p' color='gray-dark' size='sm'>
-        {`Tienes ${stock} ${stock === 1 ? 'unidad' : 'unidades'}${name ? ` de ${name}` : ''}. El producto se venderá sin límite y quedará en 0. Si vuelves a contarlas, se recupera esa cantidad.`}
+        {`Tienes ${stock} ${stock === 1 ? 'unidad' : 'unidades'}${name ? ` de ${name}` : ''}. El producto se venderá sin límite y quedará en 0. Si vuelves a contarlas, se recupera esa cantidad. Su costo sigue en la contabilidad como inventario: si ya no las tienes, dalas de baja con un ajuste antes de dejar de contar.`}
       </Text>
     </div>
   </AwesomeModal>

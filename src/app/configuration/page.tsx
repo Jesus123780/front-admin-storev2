@@ -3,7 +3,10 @@
 import { SettingsHub,type SettingsHubGroup } from 'pkg-components'
 import React, { useMemo } from 'react'
 
+import { SupportContact } from '@/components/SupportContact'
 import { useAccess } from '@/context/AccessContext'
+
+import styles from './page.module.css'
 
 const Configuration = () => {
   const { isOwner, can, canAny } = useAccess()
@@ -53,6 +56,12 @@ const Configuration = () => {
               description: 'Conexión con la DIAN: datos fiscales, numeración y activación.',
               icon: 'IconInvoice',
               href: '/configuration/electronic-invoicing',
+              badge: 'Solo propietario'
+            }, {
+              title: 'Copias de seguridad',
+              description: 'Última copia, segunda carpeta (USB o nube) y cómo recuperar tus datos.',
+              icon: 'IconFolder',
+              href: '/configuration/backups',
               badge: 'Solo propietario'
             }, {
               title: 'Plan y pagos',
@@ -127,10 +136,13 @@ const Configuration = () => {
   ], [can, canAny, isOwner])
 
   return (
-    <SettingsHub
-      description='Administra tus preferencias y los datos de tu tienda.'
-      groups={groups}
-    />
+    <>
+      <SettingsHub
+        description='Administra tus preferencias y los datos de tu tienda.'
+        groups={groups}
+      />
+      <div className={styles.support}><SupportContact topic='la aplicación' /></div>
+    </>
   )
 }
 

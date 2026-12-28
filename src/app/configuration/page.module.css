@@ -1,0 +1,11 @@
+.support {
+  box-sizing: border-box;
+  margin: 0 auto;
+  max-width: 64rem;
+  padding: 0 24px 32px;
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .support { padding: 0 16px 24px; }
+}

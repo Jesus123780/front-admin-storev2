@@ -39,9 +39,15 @@ import { usePosEmbed } from '../../../context/PosEmbedContext'
 import { useTableCharge } from '../../../context/TableChargeContext'
 import { useStoreSettings } from '../../../hooks/useAppSettings'
 import { TOTAL_VOICE_SETTLE_MS, useCheckoutVoice } from '../../../hooks/useCheckoutVoice'
+import { desktopNotices } from '../../../hooks/useDesktopNotices'
+import { noticeLink, withSaleLink } from '../../../utils/routes/noticeLinks'
+import { useOffersTables } from '../../../utils/store/tableService'
 import { SALE_PRINTER_DESTINATION } from '../../configuration/printers/queries'
 import { CheckoutFiscalCustomer } from '../../fiscal/CheckoutFiscalCustomer'
+import { ExternalInvoiceReminder } from '../../fiscal/ExternalInvoiceReminder'
 import { SaleFiscalSection } from '../../fiscal/SaleFiscalSection'
+import { TaxDecisionNotice } from '../../fiscal/TaxDecisionNotice'
+import { useFiscalSetup } from '../../fiscal/useFiscalSetup'
 import { ModalScanner } from '../../ModalScanner'
 import { type SaleOriginLine, SaleOriginPicker } from '../../product/origins/SaleOriginPicker'
 import { checkoutFiscalNotes, checkoutTaxLine } from '../tax/taxDisplay'
@@ -216,6 +222,9 @@ export const CreateSales = ({
     handleClick
   } = useContext(Context)
 
+  type SaleNotice = Parameters<typeof sendNotification>[0] & { saleReference?: string | null }
+  const notifySale = useCallback((notice: SaleNotice) => { sendNotification(withSaleLink(notice)) }, [sendNotification])
+
   // Explicit, app-owned signal for the post-sale success UX. Decoupled from the
   // hook's internal `openCurrentSale` so the Success modal has a single source
   // of truth and no competing states.
@@ -307,6 +316,8 @@ export const CreateSales = ({
         const first = seen.values().next().value
         if (first !== undefined) { seen.delete(first) }
       }
+      // En escritorio avisa el proceso principal, según el interruptor de este equipo.
+      if (desktopNotices()) { return }
       void Promise.resolve().then(() => onClickShowLocalNotification({
         title: 'Nueva venta',
         description: `Venta ${saleCode}`,
@@ -327,6 +338,8 @@ export const CreateSales = ({
   // QUERIES
 
   const access = useAccess()
+  // H-04/H-02: el backend decide; aquí solo se explica por qué no se puede cobrar y qué documento expide otro sistema.
+  const { taxDecisionPending, taxDecisionBlocksSales, buyerDocument, refetch: refetchFiscalSetup } = useFiscalSetup()
   const { settings: storeSettings, loading: loadingStoreSettings } = useStoreSettings()
   const storeAutoPrint = loadingStoreSettings ? null : storeSettings.receiptAutoPrint
   const printPlan = receiptPrintPlan(storeAutoPrint, printOverride, loadingStoreSettings ? null : storeSettings.receiptCopies)
@@ -467,12 +480,14 @@ export const CreateSales = ({
     cashRoundingDirection: loadingStoreSettings ? null : storeSettings.cashRoundingDirection,
     disabled: false,
     router,
-    sendNotification,
+    sendNotification: notifySale,
     setAlertBox,
     // Rechazo definitivo del cobro controlado: nada se cobró con esa referencia.
     onSaleRejected: ({ reference }) => {
       submittedVoiceRef.current = null
       checkoutVoice.announceRejection(reference, paymentAlternativesRef.current)
+      // El rechazo puede deberse a impuestos sin definir: se vuelve a consultar para mostrar el aviso y su enlace.
+      void refetchFiscalSetup().catch(() => undefined)
     },
     onSaleSuccess: (payload) => {
       const saleCode = typeof payload?.code === 'string' ? payload.code.trim() : ''
@@ -742,7 +757,8 @@ export const CreateSales = ({
         sendNotification({
           title: 'Producto creado sin unidades',
           backgroundColor: 'warning',
-          description: `${createdProduct?.pName ?? 'El producto'} quedó en 0 y no se agregó al carrito. Registra su compra o sus existencias para venderlo.`
+          description: `${createdProduct?.pName ?? 'El producto'} quedó en 0 y no se agregó al carrito. Registra su compra o sus existencias para venderlo.`,
+          link: noticeLink.product(String(pId), 'Registra su compra o sus existencias')
         })
       }, 0)
       return
@@ -759,7 +775,8 @@ export const CreateSales = ({
     sendNotification({
       title: 'Producto creado',
       backgroundColor: 'success',
-      description: `${createdProduct?.pName ?? 'El producto'} se creó y se agregó al carrito.`
+      description: `${createdProduct?.pName ?? 'El producto'} se creó y se agregó al carrito.`,
+      link: noticeLink.product(String(pId))
     })
   }
 
@@ -1002,23 +1019,28 @@ export const CreateSales = ({
       const { downloadConfirmedReceipt } = await import('./receipt/download-pdf')
       await downloadConfirmedReceipt(invoice, { header: storeSettings.receiptHeader, footer: storeSettings.receiptFooter })
     } catch (error) {
-      sendNotification({ title: 'Comprobante no disponible', description: error instanceof Error ? error.message : 'Consulta el detalle de la venta registrada.', backgroundColor: 'warning' })
+      sendNotification({ title: 'Comprobante no disponible', description: error instanceof Error ? error.message : 'Consulta el detalle de la venta registrada.', link: noticeLink.sale(confirmedCode), backgroundColor: 'warning' })
     } finally { downloadLockRef.current = false }
   }
 
   const existComment = Boolean(oneProductToComment?.comment?.length)
 
-  const handleCloseModal = () => {
-    if (submitLockRef.current || loadingRegisterSale || pendingCashReference || cashStorageIssue || isOpeningCash) {
-      sendNotification({ title: 'Operación pendiente', backgroundColor: 'warning', description: 'Termina la apertura o verifica el cobro antes de cerrar la venta.' })
-      return false
-    }
+  /** Lo que ya se cobró sale del carrito: reabrir el punto de venta no debe ofrecer cobrarlo otra vez. */
+  const clearFinishedSale = () => {
     dispatch({ type: SalesActionTypes.REMOVE_ALL_PRODUCTS })
     setValues({ change: '', cliId: '', comment: '', tableId: '', valueDelivery: '' })
     setPreviewDate(null)
     setPrintOverride(null)
     submittedPrintPlan.current = null
     submittedVoiceRef.current = null
+  }
+
+  const handleCloseModal = () => {
+    if (submitLockRef.current || loadingRegisterSale || pendingCashReference || cashStorageIssue || isOpeningCash) {
+      sendNotification({ title: 'Operación pendiente', backgroundColor: 'warning', description: 'Termina la apertura o verifica el cobro antes de cerrar la venta.' })
+      return false
+    }
+    clearFinishedSale()
     onCloseModalSale()
     return true
   }
@@ -1067,12 +1089,13 @@ export const CreateSales = ({
       updateStatus(result?.success ? 'sent' : 'unconfirmed')
       sendNotification({
         title: result?.success ? 'Impresión enviada' : 'Error al imprimir',
-        description: result?.success ? result.message ?? 'Enviado a la impresora.' : 'No se pudo confirmar el envío. Revisa la impresora antes de repetir.',
+        description: result?.message || (result?.success ? 'Enviado a la impresora.' : 'No se pudo confirmar el envío. Revisa la impresora antes de repetir.'),
+        link: result?.success ? null : { ...noticeLink.printers, text: 'Revisa la impresora' },
         backgroundColor: result?.success ? 'success' : 'error'
       })
     } catch {
       updateStatus('unconfirmed')
-      sendNotification({ title: 'Error al imprimir', description: 'No se pudo confirmar el envío del comprobante.', backgroundColor: 'error' })
+      sendNotification({ title: 'Error al imprimir', description: 'No se pudo confirmar el envío del comprobante.', link: noticeLink.printers, backgroundColor: 'error' })
     } finally {
       printLockRef.current.delete(saleCode)
       setIsPrinting(printLockRef.current.size > 0)
@@ -1194,6 +1217,7 @@ export const CreateSales = ({
       <CashPOSPanel control={cashControl} disabled={paymentBusy || pendingRecovery} onOpeningChange={setIsOpeningCash} />
     </>
   ) : null
+  const offersTables = useOffersTables((dataStore as { cateStore?: { cName?: string | null } | null } | undefined)?.cateStore?.cName)
   const saleOverview = useMemo(() => buildSaleOverview({
     known: cashControl.known,
     enabled: cashControl.enabled,
@@ -1201,7 +1225,7 @@ export const CreateSales = ({
     registers: cashControl.registers,
     session: cashControl.session,
     actorId: cashControl.access?.actorId
-  }, canAny), [canAny, cashControl.access?.actorId, cashControl.enabled, cashControl.known, cashControl.registerId, cashControl.registers, cashControl.session])
+  }, (views, action) => (offersTables || !views.includes('tables')) && canAny(views, action)), [canAny, offersTables, cashControl.access?.actorId, cashControl.enabled, cashControl.known, cashControl.registerId, cashControl.registers, cashControl.session])
   const ownCashSessionOpen = cashControl.session?.status === 'OPEN' &&
     cashControl.session.openedBy === cashControl.access?.actorId
   const cashSectionSummary = !cashControl.known ? 'Consultando…'
@@ -1281,7 +1305,7 @@ export const CreateSales = ({
   }, [saleSuccess, tableMode, tableCharge])
 
   // "Enviar a mesa" from the POS: pick a table on the floor; the cart is kept and goes to its tab.
-  const canSendToTable = can('tables', 'read') && can('tables', 'update')
+  const canSendToTable = offersTables && can('tables', 'read') && can('tables', 'update')
   const canOpenTable = can('tables', 'create')
   const [tablePickerOpen, setTablePickerOpen] = useState(false)
   // What a tab cannot carry (resumed pending order, courtesies, discount, delivery, fractional
@@ -1396,9 +1420,19 @@ export const CreateSales = ({
   }, [tableMode, clearCart, tableCharge, tableSendKeys])
 
   // El gesto «atrás» cierra el POS por la URL: la confirmación no debe quedar abierta sola encima de la página.
-  useEffect(() => { if (!show) { setSaleSuccess(false) } }, [show])
+  // Se sale también por un enlace («Ver venta» del aviso): la venta confirmada se cierra igual que con «Cerrar».
+  useEffect(() => {
+    if (show) { return }
+    if (saleSuccess) { clearFinishedSale() }
+    setSaleSuccess(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al ocultarse: una venta recuperada con el POS oculto conserva su confirmación.
+  }, [show])
 
   const asideVisible = getAsideVisibility({ openAside, show, print, saleSuccess })
+  // Al volver al cobro después de definir los impuestos en otra pantalla, el aviso no debe seguir ahí.
+  useEffect(() => {
+    if (asideVisible && taxDecisionPending) { void refetchFiscalSetup().catch(() => undefined) }
+  }, [asideVisible, refetchFiscalSetup, taxDecisionPending])
   // Lo que realmente se cobra, con centavos: igual al total salvo redondeo de efectivo aceptado
   // (entonces el efectivo redondeado, que es la cifra grande de la caja).
   const voiceTotal = asideVisible && !saleSuccess && cashCheckout?.amountsValid && cashCheckout?.hasItems && typeof cashCheckout?.payable === 'number'
@@ -1492,7 +1526,7 @@ export const CreateSales = ({
   // La configuración de filtros solo se usa dentro del modal de filtros: se pide al abrirlo.
   const [filtersRequested, setFiltersRequested] = useState(false)
   const handleOpenFilters = useCallback(() => { setFiltersRequested(true) }, [])
-  const { data: dataFilter, buildVariables } = useFilterConfigs({ skip: !filtersRequested })
+  const { data: dataFilter, loading: loadingFilter, error: errorFilter, buildVariables } = useFilterConfigs({ skip: !filtersRequested })
   const [activeFilter, setActiveFilter] = useState(0)
   const commentZIndex = useModalLayer(Boolean(openCommentModal))
   const [originLine, setOriginLine] = useState<SaleOriginLine | null>(null)
@@ -1524,6 +1558,8 @@ export const CreateSales = ({
     onOpenFilters: handleOpenFilters,
     setActiveFilter,
     dataFilter,
+    loadingFilter,
+    errorFilter,
     onApplyFilters: handleApplyFiltersFromModal,
     onClearFilters: handleClearFiltersFromModal
   }
@@ -1810,7 +1846,8 @@ export const CreateSales = ({
         pagination={pagination}
         paymentMethods={paymentMethods}
         customerSection={values?.cliId ? <CheckoutFiscalCustomer client={{ ...client, cliId: String(values.cliId) }} /> : null}
-        paymentSettingsSection={
+        paymentSettingsSection={<>
+          <TaxDecisionNotice blocking={taxDecisionBlocksSales} isOwner={access.isOwner} pending={taxDecisionPending} />
           <PaymentSetupNotice
             cashEnabled={cashControl.enabled}
             cashKnown={cashControl.known}
@@ -1823,7 +1860,7 @@ export const CreateSales = ({
             unclassifiedCount={cashControl.methods.filter(m => m.financialKind === 'UNKNOWN' && m.state === 'active').length}
             issue={sessionPaymentSelection.issue}
           />
-        }
+        </>}
         paymentKind={paymentKind}
         deliverySection={deliverySection}
         deliverySectionSummary={deliverySectionSummary}
@@ -1892,7 +1929,7 @@ export const CreateSales = ({
         printerUnavailable={printerOverview?.available === false}
         canViewPrinters={access.can('settings', 'read')}
         canEditReceiptSettings={access.isOwner}
-        fiscalSection={saleSuccess && confirmedCode ? <SaleFiscalSection key={confirmedCode} reference={confirmedCode} /> : null}
+        fiscalSection={saleSuccess && confirmedCode ? <><SaleFiscalSection key={confirmedCode} reference={confirmedCode} /><ExternalInvoiceReminder buyerDocument={buyerDocument} /></> : null}
         compact={posComposition === 'compact'}
         openCurrentSale={saleSuccess}
         router={router}

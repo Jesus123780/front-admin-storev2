@@ -18,7 +18,7 @@ import type {
 import styles from './PermissionMatrix.module.css'
 import {
  ACTION_META, type ActionFamily, applyPreset, DEFAULT_ICON, FAMILY_LABELS, LEGACY_ICON, matchesFilter, PRESETS, ROW_FILTERS,
- type RowFilter, rowStatus, VIEW_ICONS
+ type RowFilter, rowStatus, VIEW_HINTS, VIEW_ICONS
 } from './presentation'
 import {
  allRange, applyRange, containsCell, countRangeChanges, filterRows, matrixRows, selectedFor
@@ -313,6 +313,7 @@ export function PermissionMatrix({ catalog, value, disabled = false, onChange, i
                           </span>
                           <span className={styles.module_text}>
                             <span className={styles.module_name}>{row.label}</span>
+                            {!row.legacy && VIEW_HINTS[row.subject] && <small className={styles.module_hint}>{VIEW_HINTS[row.subject]}</small>}
                             {unknown.length > 0 && (
                               <small className={styles.module_key}>Conservados: {unknown.map(actionLabel).join(', ')}</small>
                             )}
@@ -415,6 +416,7 @@ function PermissionModule({ id, row, selected, icon, disabled, onToggleAll, onTo
               </div>
             </>
           )}
+          {!row.legacy && VIEW_HINTS[row.subject] && <p className={styles.module_hint}>{VIEW_HINTS[row.subject]}</p>}
           {retained.length > 0 && <p className={styles.retained}>Permisos conservados: {retained.map(actionLabel).join(', ')}</p>}
           {!row.actions.length && !retained.length && <p className={styles.retained}>No hay permisos disponibles para este módulo.</p>}
         </div>

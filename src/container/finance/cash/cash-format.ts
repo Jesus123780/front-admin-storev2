@@ -93,6 +93,19 @@ const PAYMENT_POSTING: Record<string, string> = {
 }
 export const paymentPostingName = (code: string): string => PAYMENT_POSTING[code] ?? code
 
+const CLOSE_NOTE: Array<[string, string]> = [
+  ['[CIERRE POR EL PROPIETARIO] ', 'El propietario tomó el cierre'],
+  ['[OPERADOR ÚNICO] ', 'Diferencia aprobada'],
+  ['[SUPERVISOR] ', 'Diferencia aprobada'],
+  ['[CIERRE] ', 'Nota del cierre']
+]
+/** El servidor guarda las notas del turno en un solo texto, cada una con su marca: aquí se separan para leerlas. */
+export const closeNotes = (reason: string | null): Array<{ label: string, text: string }> =>
+  (reason ?? '').split(' | ').filter(part => part.trim() !== '').map(part => {
+    const known = CLOSE_NOTE.find(([mark]) => part.startsWith(mark))
+    return known ? { label: known[1], text: part.slice(known[0].length) } : { label: 'Nota', text: part }
+  })
+
 /** Excedente que se traslada al dejar una base. `null` si la base supera lo contado o no se arma con monedas. */
 export const closingTransfer = (retained: string, session: Pick<CashSession, 'countAtCloseMinor' | 'roundingUnitMinor'>): string | null => {
   const keep = decimalToMinor(retained)

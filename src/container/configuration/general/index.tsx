@@ -26,6 +26,9 @@ import React, {
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { FiscalSetupCard, type TaxDecision } from '../../fiscal/FiscalSetupCard'
+import { useFiscalSetup } from '../../fiscal/useFiscalSetup'
+import { describeRegime } from '../../product/tax/taxPreview'
 import { type RawConfigurationEvent, toHistoryEntries } from '../history'
 import { useScopedSettings } from '../hooks/useScopedSettings'
 import {
@@ -71,7 +74,7 @@ const fieldLabel = (sections: ReadonlyArray<{ fields: ReadonlyArray<{ key: strin
 export default function GeneralSettings () {
   const router = useRouter()
   const { isOwner, ready, loading: accessLoading } = useAccess()
-  const { values, status, loading, onChange, customizedKeys, resetting, resetKeys, failures, dismissFailure } = useScopedSettings({
+  const { values, status, loading, onChange, customizedKeys, storedKeys, resetting, resetKeys, failures, dismissFailure } = useScopedSettings({
     scope: ConfigurationScope.STORE,
     componentName: STORE_SETTINGS_COMPONENT,
     defaults: STORE_SETTINGS_DEFAULTS,
@@ -89,6 +92,8 @@ export default function GeneralSettings () {
   const { sendNotification } = useContext(Context)
   const { categories } = useTaxCategories({ skip: !isOwner })
   const { profile, refetch: refetchTaxProfile } = useStoreTaxProfile({ skip: !isOwner })
+  // H-02/H-04: qué falta definir y la declaración del documento al comprador.
+  const { taxDecisionRequired, taxDecisionBlocksSales, buyerDocument, failed: fiscalSetupFailed, refetch: refetchFiscalSetup } = useFiscalSetup({ skip: !isOwner })
   // R4.01 (PRD-19): productos que heredan la categoría por defecto sin haberla elegido.
   const { unclassified } = useUnclassifiedProducts({ skip: !isOwner })
   const unclassifiedNotice = unclassifiedProductsNotice(unclassified?.total, unclassified?.inheritedTaxCode, categories)
@@ -190,9 +195,18 @@ export default function GeneralSettings () {
       void resetKeys(toReset)
       return
     }
-    setPendingChange({ resetKeys: toReset, message })
+    // H-04: restablecer deja los impuestos sin definir; un responsable no puede hacer así su primera venta.
+    const leavesUndefined = taxDecisionRequired && toReset.includes('taxEnabled')
+    setPendingChange({ resetKeys: toReset, message: leavesUndefined ? `${message} Quedarán sin definir: las ventas se registrarán sin impuesto y, si aún no has vendido, no podrás hacerlo hasta definirlos.` : message })
     requestImpact(Object.fromEntries(toReset.map(key => [key, STORE_SETTINGS_DEFAULTS[key] ?? null])))
-  }, [categories, requestImpact, resetKeys, taxSectionKeys, values])
+  }, [categories, requestImpact, resetKeys, taxDecisionRequired, taxSectionKeys, values])
+
+  const taxDecision = values.taxEnabled === true ? 'YES' : storedKeys.includes('taxEnabled') ? 'NO' : null
+  const decideTaxes = (decision: TaxDecision) => {
+    // «No» sin definir coincide con el valor por defecto: se guarda directo para que quede escrito.
+    if (decision === 'NO' && taxDecision === null) {onChange('taxEnabled', false)}
+    else {handleChange('taxEnabled', decision === 'YES')}
+  }
 
   const confirmPendingChange = () => {
     if (pendingChange !== null) {
@@ -213,8 +227,9 @@ export default function GeneralSettings () {
     if (isOwner && (savedCount > 0 || !resetting)) {
       void refetchHistory()
       void refetchTaxProfile()
+      void refetchFiscalSetup()
     }
-  }, [isOwner, refetchHistory, refetchTaxProfile, resetting, savedCount])
+  }, [isOwner, refetchHistory, refetchTaxProfile, refetchFiscalSetup, resetting, savedCount])
 
   if (ready && !isOwner) {
     return (
@@ -252,6 +267,17 @@ export default function GeneralSettings () {
           type='error'
         />
       ))}
+      <FiscalSetupCard
+        buyerDocument={buyerDocument}
+        blocksSales={taxDecisionBlocksSales}
+        decisionRequired={taxDecisionRequired}
+        loadFailed={fiscalSetupFailed}
+        regimeText={describeRegime(profile?.regime, vatResponsible)}
+        saving={status.taxEnabled === 'saving'}
+        taxDecision={taxDecision}
+        onDeclared={() => { void refetchFiscalSetup() }}
+        onTaxDecision={decideTaxes}
+      />
       {unclassifiedNotice && (
         <Text role='status'>
           {unclassifiedNotice}{' '}

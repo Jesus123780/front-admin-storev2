@@ -61,7 +61,8 @@ const fromFirstMove = (totals: number[], first: number): number[] =>
 
 /** Ventas netas acumuladas, desde la hora anterior al primer movimiento. */
 const accumulateSales = (points: SalesTrend['points']): number[] => {
-  const first = points.findIndex(point => point.orders > 0 || point.refundCount > 0)
+  // Una corrección de una venta anterior mueve las ventas sin sumar pedidos ni devoluciones.
+  const first = points.findIndex(point => point.orders > 0 || point.refundCount > 0 || (known(point.revenue) ?? 0) !== 0)
   if (first === -1) { return [] }
   let running = 0
   const totals = points.map(point => (running = cents(running + (known(point.revenue) ?? 0))))

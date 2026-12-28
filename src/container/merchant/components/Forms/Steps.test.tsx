@@ -43,3 +43,28 @@ describe('alta del comercio: responsabilidades opcionales', () => {
     expect(valueOf('¿Cobras impuesto al consumo?')).toBe('Sin declarar')
   })
 })
+
+describe('alta del comercio: aceptación de documentos', () => {
+  const saved = { terms: process.env.NEXT_PUBLIC_TERMS_URL, privacy: process.env.NEXT_PUBLIC_PRIVACY_URL }
+  const set = (terms: string, privacy: string) => {
+    process.env.NEXT_PUBLIC_TERMS_URL = terms
+    process.env.NEXT_PUBLIC_PRIVACY_URL = privacy
+  }
+  afterAll(() => { set(saved.terms ?? '', saved.privacy ?? '') })
+
+  it.each([['', ''], ['#', '#'], ['https://sitio.co/terminos', '']])('con «%s» y «%s» no deja aceptar y dice cómo seguir', (terms, privacy) => {
+    set(terms, privacy)
+    render(<StepThree />)
+    expect(document.getElementById('merchant-acceptAll')).toBeNull()
+    expect(screen.getByRole('alert')).toHaveTextContent('no están publicados')
+    expect(screen.getByRole('link', { name: /WhatsApp/ })).toHaveAttribute('href', expect.stringMatching(/^https:\/\/wa\.me\/\d+\?text=/))
+  })
+
+  it('con las dos direcciones enlaza los documentos y deja aceptar', () => {
+    set('https://sitio.co/terminos', 'https://sitio.co/privacidad')
+    render(<StepThree />)
+    expect(document.getElementById('merchant-acceptAll')).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'términos y condiciones de uso' })).toHaveAttribute('href', 'https://sitio.co/terminos')
+    expect(screen.getByRole('link', { name: 'política de privacidad' })).toHaveAttribute('href', 'https://sitio.co/privacidad')
+  })
+})

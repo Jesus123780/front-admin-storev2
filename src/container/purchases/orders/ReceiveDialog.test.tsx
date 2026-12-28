@@ -9,6 +9,7 @@ import { unitsIn } from '@/components/UnitIdentity/__mocks__'
 import { ReceiveDialog } from './ReceiveDialog'
 
 const mockReceive = jest.fn()
+const mockNotify = jest.fn()
 let mockKeys = 0
 let mockValuations: unknown[] = []
 
@@ -20,7 +21,7 @@ jest.mock('npm-pkg-hook', () => ({
 }))
 jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href }: { children: React.ReactNode, href: string }) => <a href={href}>{children}</a> }))
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: () => true }) }))
-jest.mock('../../../context/Context', () => ({ Context: jest.requireActual('react').createContext({ sendNotification: () => undefined }) }))
+jest.mock('../../../context/Context', () => ({ Context: jest.requireActual('react').createContext({ sendNotification: (notice: unknown) => { mockNotify(notice) } }) }))
 jest.mock('../invoices/register/ValuationRequiredNotice', () => ({ ValuationRequiredNotice: ({ products }: { products: unknown[] }) => <output data-testid='unvalued'>{products.length}</output> }))
 jest.mock('pkg-components', () => {
   const h = jest.requireActual('react').createElement
@@ -58,7 +59,7 @@ it('la celda de producto pide la portada de la unidad de la orden', () => {
 
 describe('ReceiveDialog: idempotencia de la recepción', () => {
   it('sin respuesta del servidor congela la recepción y reintenta con la misma clave y los mismos datos', async () => {
-    mockReceive.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValueOnce({ success: true, receipt: { number: 3 } })
+    mockReceive.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValueOnce({ success: true, receipt: { id: 'r3', number: 3 } })
     const onClose = jest.fn()
     render(<ReceiveDialog onClose={onClose} order={order} />)
 
@@ -75,6 +76,7 @@ describe('ReceiveDialog: idempotencia de la recepción', () => {
     expect(mockReceive.mock.calls[0]).toEqual(['key-1', expectedInput])
     expect(mockReceive.mock.calls[1]).toEqual(['key-1', expectedInput])
     expect(onClose).toHaveBeenCalledTimes(1)
+    expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ link: { text: 'Registrar factura', href: '/purchases/invoices?supplier=s1&receipt=r3' } }))
   })
 
   it('editar cantidades, lotes o notas no cambia la clave del diálogo', async () => {

@@ -54,6 +54,7 @@ test-results/
 /test-results-flows/
 /playwright-report-flows/
 /.next-orders-dev/
+/.next-cat/
 
 
 /docs

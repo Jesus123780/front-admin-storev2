@@ -1,11 +1,5 @@
-import React from 'react'
+import { CategoriesPage } from '@/container/categories'
 
-import { Categories } from '@/container/categories'
-
-const categories = () => {
-  return (
-    <Categories />
-  )
+export default function Page () {
+  return <CategoriesPage />
 }
-
-export default categories

@@ -2,12 +2,16 @@
 
 import { gql, useQuery } from '@apollo/client'
 import Link from 'next/link'
-import { AlertInfo, formatExactMoney } from 'pkg-components'
+import { getDateFormatter } from 'npm-pkg-hook'
+import {
+  AlertInfo, ContextualEmptyState, FinancialMetricCard, formatExactMoney, Icon, Options, Skeleton, StatusTag, type StatusTone
+} from 'pkg-components'
 import { useState } from 'react'
 
 import styles from './EmployeeCashSessions.module.css'
 import salesStyles from './EmployeeSalesPanel.module.css'
 import { formatDateTime } from './labels'
+import { ProfilePanel } from './ProfilePanel'
 
 const SESSION_FIELDS = `
   id registerName status businessDate openedAt closedAt
@@ -69,8 +73,12 @@ interface SessionDetail {
   events: TraceEvent[]
 }
 
-const sessionStatus: Record<string, string> = {
-  OPEN: 'Abierta', CLOSING: 'En cierre', PENDING_APPROVAL: 'Por aprobar', CLOSED: 'Cerrada'
+// Same tones as Caja (finance/cash/cash-format.ts).
+const sessionStatus: Record<string, { label: string, tone: StatusTone }> = {
+  OPEN: { label: 'Abierta', tone: 'progress' },
+  CLOSING: { label: 'En cierre', tone: 'review' },
+  PENDING_APPROVAL: { label: 'Por aprobar', tone: 'pending' },
+  CLOSED: { label: 'Cerrada', tone: 'expired' }
 }
 const eventLabel: Record<string, string> = {
   OPEN: 'Abrió la caja', APPROVE: 'Aprobó el arqueo', CLOSE: 'Cerró la caja',
@@ -84,6 +92,8 @@ const eventStatus: Record<string, string> = {
   CONFIRMED: 'Confirmado', PENDING: 'Pendiente', FAILED: 'Fallido', CANCELLED: 'Cancelado',
   ACCEPTED: 'Aceptado', SUBMITTED: 'Entregado'
 }
+// Civil date of the shift (AAAA-MM-DD): it never moves with the timezone.
+const shiftDate = (date: string) => getDateFormatter().formatDateIntl(date, { day: 'numeric', month: 'short', year: 'numeric' })
 const money = (minor: string) => formatExactMoney(BigInt(minor), { currency: 'COP' })
 const queryOptions = { fetchPolicy: 'no-cache' as const, context: { queryDeduplication: false } }
 
@@ -106,33 +116,40 @@ function SessionTrace({ eId, sessionId }: { eId: string, sessionId: string }) {
     ...queryOptions,
     variables: { eId, sessionId, page }
   })
-  if (loading) { return <p role='status'>Cargando detalle del turno…</p> }
+  if (loading) {
+    return (
+      <div className={styles.detail} role='status'>
+        <span className={salesStyles.caption}>Cargando detalle del turno…</span>
+        <div aria-hidden='true'><Skeleton borderRadius='var(--border-radius-sm)' height={56} /></div>
+      </div>
+    )
+  }
   if (error) {
     return <button type='button' className={styles.retry} onClick={() => { void refetch().catch(() => undefined) }}>Reintentar detalle del turno</button>
   }
   const detail = data?.employeeCashSession
-  if (!detail) { return <AlertInfo type='info' message='El turno no está disponible para este empleado.' /> }
+  if (!detail) { return <ContextualEmptyState icon='IconInfo' title='El turno no está disponible para este empleado.' /> }
   if (!detail.traceAvailable || !detail.summary) {
-    return <AlertInfo type='info' message='Los importes y movimientos se reservan durante el arqueo ciego.' />
+    return <ContextualEmptyState icon='IconLock' title='Los importes y movimientos se reservan durante el arqueo ciego.' />
   }
 
   return (
     <div className={styles.detail}>
-      <dl className={salesStyles.metrics}>
-        <div><dt>Ventas atribuidas</dt><dd>{detail.summary.count}</dd></div>
-        <div><dt>Mercancía antes de devoluciones</dt><dd>{money(detail.summary.merchandiseMinor)}</dd></div>
-        <div><dt>Cobrado por el empleado</dt><dd>{money(detail.summary.collectedMinor)}</dd></div>
-        <div><dt>Reembolsado por el empleado</dt><dd>{money(detail.summary.refundedMinor)}</dd></div>
-      </dl>
+      <div className={salesStyles.metrics}>
+        <FinancialMetricCard className={salesStyles.metric} label='Ventas atribuidas' value={String(detail.summary.count)} />
+        <FinancialMetricCard className={salesStyles.metric} label='Mercancía antes de devoluciones' value={money(detail.summary.merchandiseMinor)} />
+        <FinancialMetricCard className={salesStyles.metric} label='Cobrado por el empleado' value={money(detail.summary.collectedMinor)} />
+        <FinancialMetricCard className={salesStyles.metric} label='Reembolsado por el empleado' value={money(detail.summary.refundedMinor)} />
+      </div>
       <h3>Productos vendidos en el turno</h3>
       {detail.products.length ? (
         <>
           <ul className={styles.products}>
-            {detail.products.map(product => <li key={product.label}><span>{product.label}</span><strong>{product.count} unidades</strong></li>)}
+            {detail.products.map(product => <li key={product.label}><span>{product.label}</span><strong>{product.count} {product.count === 1 ? 'unidad' : 'unidades'}</strong></li>)}
           </ul>
           {detail.productsTruncated && <p className={salesStyles.caption}>Se muestran los 20 productos con más unidades.</p>}
         </>
-      ) : <p>Sin productos asociados a ventas atribuidas en este turno.</p>}
+      ) : <p className={salesStyles.caption}>Sin productos asociados a ventas atribuidas en este turno.</p>}
 
       <h3>Registro de acciones</h3>
       {detail.events.length ? (
@@ -161,7 +178,7 @@ function SessionTrace({ eId, sessionId }: { eId: string, sessionId: string }) {
             )
           })}
         </ol>
-      ) : <p>Sin acciones registradas en esta página.</p>}
+      ) : <p className={salesStyles.caption}>Sin acciones registradas en esta página.</p>}
       <Pages page={page} onChange={setPage} hasMore={detail.hasMore} label='Páginas de acciones del turno' />
     </div>
   )
@@ -176,51 +193,70 @@ export function EmployeeCashSessions({ eId }: { eId: string }) {
 
   const sessions = data?.employeeCashSessions
   return (
-    <section className={salesStyles.sales} aria-labelledby='employee-cash-sessions-title'>
-      <h2 id='employee-cash-sessions-title'>Turnos de caja</h2>
-      <p className={salesStyles.caption}>Turnos en los que el empleado registró una operación de caja.</p>
-      {loading && <p role='status'>Cargando turnos…</p>}
+    <ProfilePanel
+      caption='Turnos en los que el empleado registró una operación de caja.'
+      icon='IconCashRegister'
+      title='Turnos de caja'
+      titleId='employee-cash-sessions-title'
+    >
+      {loading && (
+        <div className={salesStyles.skeleton} role='status'>
+          <span className={salesStyles.caption}>Cargando turnos…</span>
+          <div aria-hidden='true' className={styles.placeholders}><Skeleton borderRadius='var(--border-radius-sm)' height={56} numberObject={2} /></div>
+        </div>
+      )}
       {error && (
-        <>
+        <div className={salesStyles.error}>
           <AlertInfo type='error' message='No se pudieron cargar los turnos de caja.' />
           <button type='button' className={styles.retry} onClick={() => { void refetch().catch(() => undefined) }}>Reintentar</button>
-        </>
+        </div>
       )}
       {!loading && !error && sessions && (
-        <>
-          {sessions.sessions.length === 0 && <AlertInfo type='info' message='Este empleado no tiene participación registrada en turnos de caja.' />}
-          <ul className={styles.sessions}>
-            {sessions.sessions.map(session => {
-              const open = selected === session.id
-              const panelId = `employee-cash-trace-${session.id}`
-              const roles = [
-                session.openedByEmployee && 'Abrió',
-                session.approvedByEmployee && 'Aprobó',
-                session.closedByEmployee && 'Cerró'
-              ].filter(Boolean).join(' · ')
-              return (
-                <li key={session.id}>
-                  <button type='button' className={styles.session} aria-expanded={open} aria-controls={panelId}
-                    onClick={() => setSelected(open ? null : session.id)}>
-                    <span>
-                      <strong>{session.registerName} · {session.businessDate}</strong>
-                      <span className={styles.eventDetails}>
-                        {formatDateTime(session.openedAt)}{session.closedAt ? ` – ${formatDateTime(session.closedAt)}` : ''}
-                      </span>
-                      {roles && <span className={styles.eventDetails}>{roles}</span>}
-                    </span>
-                    <span>{sessionStatus[session.status] ?? session.status}</span>
-                  </button>
-                  <div id={panelId} hidden={!open}>
-                    {open && <SessionTrace key={session.id} eId={eId} sessionId={session.id} />}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+        <div className={styles.body}>
+          {sessions.sessions.length === 0
+            ? <ContextualEmptyState icon='IconCashRegister' title='Sin turnos de caja' description='Este empleado no tiene participación registrada en turnos de caja.' />
+            : (
+              <ul className={styles.sessions}>
+                {sessions.sessions.map(session => {
+                  const open = selected === session.id
+                  const status = sessionStatus[session.status]
+                  const roles = [
+                    session.openedByEmployee && 'Abrió',
+                    session.approvedByEmployee && 'Aprobó',
+                    session.closedByEmployee && 'Cerró'
+                  ].filter(Boolean).join(' · ')
+                  return (
+                    <li key={session.id}>
+                      <Options
+                        active={open}
+                        endAdornment={<StatusTag label={status?.label ?? session.status} size='sm' tone={status?.tone ?? 'expired'} />}
+                        handleClick={() => setSelected(open ? null : session.id)}
+                        label={(
+                          <span className={styles.session}>
+                            <span className={styles.sessionTitle}>
+                              <strong>{session.registerName}</strong>
+                              <span>{shiftDate(session.businessDate)}</span>
+                            </span>
+                            <span className={styles.sessionMeta}>
+                              <span><Icon color='currentColor' icon='time' size={14} />
+                                {formatDateTime(session.openedAt)}{session.closedAt ? ` – ${formatDateTime(session.closedAt)}` : ''}
+                              </span>
+                              {roles && <span><Icon color='currentColor' icon='IconUser' size={14} />Participación: {roles}</span>}
+                            </span>
+                          </span>
+                        )}
+                        variant='ghost'
+                      >
+                        <div>{open && <SessionTrace key={session.id} eId={eId} sessionId={session.id} />}</div>
+                      </Options>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
           <Pages page={page} onChange={next => { setSelected(null); setPage(next) }} hasMore={sessions.hasMore} label='Páginas de turnos de caja' />
-        </>
+        </div>
       )}
-    </section>
+    </ProfilePanel>
   )
 }

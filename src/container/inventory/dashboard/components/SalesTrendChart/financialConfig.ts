@@ -17,6 +17,7 @@ const KNOWN_STYLE: Readonly<Record<string, { color: string, dash: Dash }>> = {
   revenue_ex_tax: { color: TREND_COLORS.navy, dash: 'solid' },
   discounts: { color: TREND_COLORS.amber, dash: 'dashed' },
   refunds: { color: TREND_COLORS.red, dash: 'dotted' },
+  sale_corrections: { color: TREND_COLORS.pink, dash: 'dotted' },
   orders: { color: TREND_COLORS.slate, dash: 'solid' },
   units_sold: { color: TREND_COLORS.sky, dash: 'dashed' },
   average_ticket: { color: TREND_COLORS.navy, dash: 'solid' },

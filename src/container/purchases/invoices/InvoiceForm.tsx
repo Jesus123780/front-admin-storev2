@@ -14,6 +14,7 @@ import {
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { noticeLink } from '../../../utils/routes/noticeLinks'
 import { QuickSupplierDialog } from '../components/QuickSupplierDialog'
 import { businessToday, money } from './invoice-format'
 import { DocumentStep } from './register/DocumentStep'
@@ -322,7 +323,7 @@ export const InvoiceForm = ({ show, onClose, prefill }: { show: boolean, onClose
     }
     submitting.current = false
     if (result?.success) {
-      sendNotification({ title: 'Factura registrada', description: `Total ${money(result.invoice?.total)} · IVA descontable ${money(result.invoice?.deductible)}`, backgroundColor: 'success' })
+      sendNotification({ title: 'Factura registrada', description: `Total ${money(result.invoice?.total)} · IVA descontable ${money(result.invoice?.deductible)}`, link: noticeLink.payables(result.invoice?.thirdPartyId), backgroundColor: 'success' })
       onClose()
       return
     }

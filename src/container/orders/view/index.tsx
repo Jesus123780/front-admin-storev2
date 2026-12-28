@@ -17,6 +17,7 @@ import {
 } from 'react'
 
 import { Context } from '@/context/Context'
+import { noticeLink } from '../../../utils/routes/noticeLinks'
 
 import { useAccess } from '../../../context/AccessContext'
 import {
@@ -396,7 +397,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
       if (!response?.success) { throw new Error(response?.message || 'No se pudo enviar la orden a la impresora.') }
       sendNotification({ title: 'Impresión enviada', description: response.message || `Orden ${code} enviada a imprimir.`, backgroundColor: 'success' })
     } catch (error) {
-      sendNotification({ title: 'Error al imprimir', description: error instanceof Error ? error.message : 'No se pudo imprimir la orden.', backgroundColor: 'error' })
+      sendNotification({ title: 'Error al imprimir', description: error instanceof Error ? error.message : 'No se pudo imprimir la orden.', link: noticeLink.printers, backgroundColor: 'error' })
     }
   }, [handlePrintSale, sendNotification])
 

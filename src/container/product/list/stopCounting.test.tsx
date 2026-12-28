@@ -9,6 +9,7 @@ import { ListProducts } from './index'
 const mockNotify = jest.fn()
 const mockManage = jest.fn()
 let mockItem: Record<string, unknown>
+let mockInactive: Record<string, unknown> | null = null
 
 jest.mock('@apollo/client', () => ({
   ...jest.requireActual('@apollo/client'),
@@ -22,22 +23,24 @@ jest.mock('../../../context/Context', () => ({ Context: jest.requireActual('reac
 jest.mock('../../../context/PosEmbedContext', () => ({ usePosEmbed: () => ({ cart: null }) }))
 jest.mock('npm-pkg-hook', () => ({
   ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useLastShown'),
-  ProductStatus: { ACTIVE: 1 }, useRefreshOnSales: () => undefined, useStore: () => [null], useUnprofitableProducts: () => [null, {}], useUpdateManageStock: () => [mockManage], useUpdateStatusProduct: () => [() => undefined]
+  ProductStatus: { ACTIVE: 1 }, useInactiveInventory: (pIds: string[] | null) => pIds && mockInactive, useRefreshOnSales: () => undefined, useStore: () => [null], useUnprofitableProducts: () => [null, {}], useUpdateManageStock: () => [mockManage], useUpdateStatusProduct: () => [() => undefined]
 }))
 jest.mock('pkg-components', () => {
   const h = jest.requireActual('react').createElement
   return {
     AwesomeModal: ({ children, show, onConfirm, onCancel, confirm, cancel }: { children: ReactNode, show: boolean, onConfirm: () => void, onCancel: () => void, confirm: string, cancel: string }) =>
       show ? h('div', null, children, h('button', { onClick: onConfirm, type: 'button' }, confirm), h('button', { onClick: onCancel, type: 'button' }, cancel)) : null,
-    EmptyData: () => null, getGlobalStyle: () => '', Icon: () => null, MiniCardProduct: () => null, Pagination: () => null,
+    AlertInfo: ({ message }: { message: string }) => h('p', null, message), EmptyData: () => null, getGlobalStyle: () => '', Icon: () => null, MiniCardProduct: () => null, Pagination: () => null,
     Text: ({ children }: { children: ReactNode }) => h('p', null, children), useDateFormatter: () => ({ formatDateTime: () => '' })
   }
 })
 jest.mock('pkg-components/stories/organisms/AwesomeModal/constanst', () => ({ MODAL_SIZES: {} }))
-jest.mock('../disable/DisableProductDialog', () => ({ DisableProductDialog: () => null }))
+jest.mock('../disable/DisableProductDialog', () => ({
+  DisableProductDialog: ({ product, writeOffOnly }: { product: { pName: string } | null, writeOffOnly?: boolean }) => product && writeOffOnly ? <p>{`Baja de ${product.pName}`}</p> : null
+}))
 jest.mock('./InventoryCells', () => ({ inventoryCells: () => ({}) }))
 jest.mock('./InventoryTable', () => ({
-  InventoryTable: ({ rows, cells }: { rows: unknown[], cells: { actions: (row: unknown) => ReactNode } }) => rows.map((row, index) => <div key={index}>{cells.actions(row)}</div>),
+  InventoryTable: ({ rows, cells }: { rows: unknown[], cells: { actions: (row: unknown) => ReactNode, value?: (row: unknown) => ReactNode } }) => rows.map((row, index) => <div key={index}>{cells.value?.(row)}{cells.actions(row)}</div>),
   InventoryTableCard: ({ children }: { children: ReactNode }) => children,
   InventoryTableEmpty: () => null
 }))
@@ -79,5 +82,41 @@ describe('Dejar de contar desde la lista', () => {
     await click(label)
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(mockManage).toHaveBeenCalledWith(expect.objectContaining({ pId: 'cafe', manageStock }))
+  })
+})
+
+describe('Existencias de los productos eliminados', () => {
+  const held = { units: 10, bookValue: '1000.00', uncontrolledValue: '0.00', uncostedUnits: 0 }
+  beforeEach(() => { mockItem = { ...mockItem, pState: 0 } })
+  afterEach(() => { mockInactive = null })
+
+  it('muestra lo que conservan y abre la baja del producto', async () => {
+    mockInactive = { products: 1, ...held, items: [{ pId: 'cafe', ...held }] }
+    render(<ListProducts mode='disabled' />)
+    expect(screen.getByText('1 producto eliminado conserva 10 unidades y 1000.00 en libros. Sigue siendo inventario del negocio: da de baja lo que ya no tengas.')).toBeInTheDocument()
+    await click('Dar de baja existencias de Café')
+    expect(screen.getByText('Baja de Café')).toBeInTheDocument()
+  })
+
+  it('sin costos visibles solo dice las unidades; valor sin control de stock no ofrece baja', () => {
+    mockInactive = { products: 2, ...held, bookValue: null, uncontrolledValue: null, items: [{ pId: 'cafe', ...held, units: 0, bookValue: '40.00', uncontrolledValue: '40.00' }] }
+    render(<ListProducts mode='disabled' />)
+    expect(screen.getByText(/^2 productos eliminados conservan 10 unidades\. /)).toBeInTheDocument()
+    expect(screen.getByText('40.00 sin control de stock')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Dar de baja/ })).toBeNull()
+  })
+
+  it('si no conservan nada, ni aviso ni acción; y el catálogo activo no lo consulta', () => {
+    mockInactive = { products: 0, ...held, units: 0, bookValue: '0.00', items: [] }
+    const { unmount } = render(<ListProducts mode='disabled' />)
+    expect(screen.queryByText(/eliminados? conserva/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Dar de baja/ })).toBeNull()
+    unmount()
+    mockInactive = { products: 1, ...held, units: 0, uncontrolledValue: '1000.00', items: [] }
+    const uncontrolled = render(<ListProducts mode='disabled' />)
+    expect(screen.getByText(/1000\.00 es de unidades sin control de stock: para retirarlo, restaura el producto/)).toBeInTheDocument()
+    uncontrolled.unmount()
+    render(<ListProducts />)
+    expect(screen.queryByText(/eliminados? conserva/)).toBeNull()
   })
 })

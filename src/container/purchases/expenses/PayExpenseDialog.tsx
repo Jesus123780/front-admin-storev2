@@ -14,6 +14,7 @@ import { Context } from '../../../context/Context'
 import { decimalText } from '../payables/allocation'
 import styles from '../styles.module.css'
 import { amountText } from './amount-text'
+import { PRIOR_REGISTERED } from './messages'
 
 /** Pago (total o parcial) de un gasto a crédito, por banco o desde una caja abierta. */
 export const PayExpenseDialog = ({ expense, onClose }: { expense: Expense, onClose: () => void }) => {
@@ -31,14 +32,13 @@ export const PayExpenseDialog = ({ expense, onClose }: { expense: Expense, onClo
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (saving) {return}
-    const result = await payExpense(requestKey.current, expense.id, { amount: decimalText(amount), method, sessionId: method === 'CASH' ? sessionId : null, reference: reference || null })
+    const result = await payExpense(requestKey.current, expense.id, { amount: decimalText(amount), method, sessionId: method === 'CASH' ? sessionId : null, reference: reference || null }).catch(() => null)
     sendNotification({
       title: result?.success ? 'Pago registrado' : 'No se pudo pagar',
-      description: result?.success ? `Saldo pendiente ${result.expense?.balance ?? ''}` : (result?.message ?? 'Error inesperado'),
+      description: result?.success ? `Saldo pendiente ${result.expense?.balance ?? ''}` : (result?.code === 'EXPENSE_IDEMPOTENCY_CONFLICT' ? PRIOR_REGISTERED : result?.message ?? 'No se pudo confirmar. Reintenta sin cambiar los datos: si ya quedó registrado, no se duplica.'),
       backgroundColor: result?.success ? 'success' : 'error'
     })
     if (result?.success) {onClose()}
-    else {requestKey.current = result?.code === 'EXPENSE_IDEMPOTENCY_CONFLICT' ? newPurchaseRequestKey() : requestKey.current}
   }
 
   return (

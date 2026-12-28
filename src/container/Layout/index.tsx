@@ -50,8 +50,11 @@ import { TableChargeProvider } from '../../context/TableChargeContext'
 import {
  isWithinQuietHours, useStoreSettings, useUserPreferences
 } from '../../hooks/useAppSettings'
+import { desktopNotices, notifyDesktop, useDesktopNotices } from '../../hooks/useDesktopNotices'
 import { storeImageUrl } from '../../utils/images/storeImageUrl'
 import { playChime } from '../../utils/preferences/notificationSound'
+import { useOffersTables } from '../../utils/store/tableService'
+import { usePendingCorrections } from '../finance/corrections/pendingCorrections'
 import { useCatalogReference } from '../orders/catalog-reference/useCatalogReference'
 import { MerchantLevelHeader } from '../rewards/MerchantLevelHeader'
 import { RewardsCelebrationHost } from '../rewards/RewardsCelebrationHost'
@@ -62,7 +65,9 @@ import { mustChoosePlan } from '../setup/subscription/subscription'
 import { AccessGuard } from './AccessGuard'
 import { AccessSync } from './AccessSync'
 import { buildAsideBadges } from './asideBadges'
+import { BackupNotice } from './BackupNotice'
 import EmployeeSignInListener from './EmployeeSignInListener'
+import DesktopNoticeListener from './DesktopNoticeListener'
 import { FinancialDayRollover } from './FinancialDayRollover'
 import { Footer } from './Footer/index'
 import { heights, widths } from './helpers'
@@ -71,6 +76,7 @@ import {
 } from './inventoryResync'
 import { PageBreadcrumbs } from './PageBreadcrumbs'
 import { getQuickShortcutOptions, QuickShortcuts } from './QuickShortcuts'
+import { SchemaNotice } from './SchemaNotice'
 import { StoreMembershipCheck } from './StoreMembershipCheck'
 import { StoreSwitcher } from './StoreSwitcher'
 import styles from './styles.module.css'
@@ -360,6 +366,12 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // --------------------------------------------------
 
   const [dataStore] = useStore()
+  // Only the menu: the route stays open, so the tables can be created and the entry comes back.
+  const offersTables = useOffersTables((dataStore as { cateStore?: { cName?: string | null } | null } | undefined)?.cateStore?.cName)
+  const menuModules = useMemo<Module[]>(() => offersTables ? modulesOrder : modulesOrder.map(module => ({
+    ...module,
+    subModules: module.subModules?.filter(item => item.smPath.replace(/^\//, '') !== 'tables')
+  })), [modulesOrder, offersTables])
 
   const idStore = dataStore?.idStore ?? ''
   const temporaryStoreSession = isTemporaryStoreSession(idStore)
@@ -389,7 +401,8 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   // Without a chosen plan the register is not offered; with an ended one it stays, to charge what was open.
   const storeLicense = useStoreLicense({ skip: !idStore || !access })
   const canCreateSale = canAccess('orders', 'create') && !mustChoosePlan(storeLicense)
-  const canSeeSales = canAccess('orders', 'read') || canAccess('dashboard', 'read')
+  // Totales de ventas del comercio: misma regla del servidor. Ver pedidos no basta.
+  const canSeeSales = canAccess('dashboard', 'read') || canAccess('reports', 'read') || canAccess('finance', 'read')
   const canSeeFinance = canAccess('finance', 'read') || canAccess('dashboard', 'read')
   // Orders bell, pending-orders panel, live order alerts and push: only for roles that read orders.
   const canSeeOrders = canAccess('orders', 'read')
@@ -419,7 +432,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
 
   // Refunds and cancellations: notifications panel + live refresh of every
   // financial view (indicators, orders, dashboard) after committed changes.
-  const [financialActivity, { loading: financialActivityLoading }] =
+  const [financialActivity, { loading: financialActivityLoading, error: financialActivityError }] =
     useFinancialActivity(20, Boolean(idStore) && canSeeFinance)
   useFinancialRealtime(idStore, Boolean(idStore) && canSeeFinance)
   // Charging a table tab opens the layout's single POS (it loads the tab itself).
@@ -472,6 +485,10 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     error: errorPush,
     loading: loadingPush
   } = usePushNotifications()
+
+  // Escritorio: Electron no admite Web Push; los avisos son nativos y los muestra el proceso principal.
+  const desktopNoticeControl = useDesktopNotices()
+  useEffect(() => desktopNotices()?.onOpen(path => { router.push(path) }), [router])
 
   // --------------------------------------------------
   // Initial layout setup
@@ -553,9 +570,11 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
   //   (permiso purchases:read, el mismo que exigen esas consultas); se refrescan al navegar en /purchases.
   const purchaseAttention = usePurchaseAttention({ skip: !idStore || !canAccess('purchases', 'read'), pathname })
   const fiscalAttention = useFiscalAttention({ skip: !idStore || !canAccess('finance', 'read') })
+  // Correcciones de venta por resolver: cada minuto y tras cada acción en la pantalla.
+  const pendingCorrections = usePendingCorrections({ skip: !idStore || !canAccess('refunds', 'read'), pollMs: 60_000 })
   const asideBadges = useMemo<AsideBadges>(() => buildAsideBadges({
-    canSeeOrders, countOrders, canSeeSales, salesCount: count, canSeeNotifications, pushNotificationSupported, userConsent, purchases: purchaseAttention, fiscal: fiscalAttention
-  }), [canSeeOrders, countOrders, canSeeSales, count, canSeeNotifications, pushNotificationSupported, userConsent, purchaseAttention, fiscalAttention])
+    canSeeOrders, countOrders, canSeeSales, salesCount: count, canSeeNotifications, pushNotificationSupported, userConsent, purchases: purchaseAttention, fiscal: fiscalAttention, pendingCorrections
+  }), [canSeeOrders, countOrders, canSeeSales, count, canSeeNotifications, pushNotificationSupported, userConsent, purchaseAttention, fiscalAttention, pendingCorrections])
 
   const client = useApolloClient()
 
@@ -626,10 +645,17 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     }): void => {
       handleNewOrder(order)
 
+      // El evento se emite al registrar una venta desde cualquier dispositivo del comercio.
+      if (order.idStore === idStore && order.pCodeRef) {
+        notifyDesktop({
+          kind: 'sales', key: order.pCodeRef, title: 'Nueva venta', body: `Venta ${order.pCodeRef}`, path: `/orders/${encodeURIComponent(order.pCodeRef)}`
+        })
+      }
       notifyNewOrderPush(order.pCodeRef)
     },
     [
       handleNewOrder,
+      idStore,
       notifyNewOrderPush
     ]
   )
@@ -705,7 +731,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
     1: <ScheduleTimings isChart />,
     2: <Clients />,
     3: <Product />,
-    4: <Categories isDragDisabled />
+    4: <Categories />
   }
 
   const handleOpenMenu = (): void => {
@@ -1015,12 +1041,13 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
         `}
       >
         <Header
-          count={count}
+          count={canSeeSales ? count : null}
           financialActivity={financialActivity}
           financialActivityLoading={financialActivityLoading}
           onOpenSale={handleOpenSale}
           activitySeenKey={`pos:financial-activity:seen:${idStore}:${dataUser?.id ?? ''}`}
           countOrders={countOrders}
+          desktopNotices={desktopNoticeControl.isDesktop ? desktopNoticeControl : undefined}
           errorPush={errorPush}
           handleOpenMenu={handleOpenMenu}
           isMobile={isTablet}
@@ -1078,7 +1105,7 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           isMobile={isTablet}
           loading={false}
           logicalVersion={logicalVersion}
-          modules={modulesOrder}
+          modules={menuModules}
           can={asideActions}
           badges={asideBadges}
           renderQuickShortcuts={shortcutOptions.length > 0
@@ -1114,6 +1141,14 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
           <UserPreferencesSync />
           {idStore && <WhatsAppMessageListener idStore={idStore} />}
           {idStore && <EmployeeSignInListener idStore={idStore} />}
+          {idStore && desktopNoticeControl.isDesktop && (
+            <DesktopNoticeListener
+              key={idStore}
+              financialActivity={financialActivity}
+              financialActivityReady={canSeeFinance && !financialActivityLoading && !financialActivityError}
+              idStore={idStore}
+            />
+          )}
           {idStore && <RewardsCelebrationHost storeId={idStore} paused={salesOpen || searchParams.has('upload_product_file')} />}
           <BreadcrumbProvider>
             <PageBreadcrumbs modules={modulesOrder} />
@@ -1121,6 +1156,8 @@ export const MemoLayout: React.FC<MemoLayoutProps> = ({
               <AccessGuard modules={modulesOrder}>
                 {/* key: al cambiar el formato numérico se vuelve a pintar la página con el nuevo formato. */}
                 <React.Fragment key={numberLocale}>
+                  <SchemaNotice />
+                  <BackupNotice idStore={idStore} />
                   <LicenseGate idStore={idStore}>{children}</LicenseGate>
                 </React.Fragment>
               </AccessGuard>

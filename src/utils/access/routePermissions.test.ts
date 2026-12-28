@@ -25,3 +25,12 @@ describe('ruleForPath — configuration area', () => {
     expect(ruleForPath('/merchant')?.views).toEqual(['settings'])
   })
 })
+
+describe('ruleForPath — own cash shift', () => {
+  it('cash opens only its own screen of finance', () => {
+    expect(ruleForPath('/finance/cash')?.views).toEqual(['finance', 'cash'])
+    for (const path of ['/finance', '/finance/accounting', '/finance/fiscal', '/orders/reconciliation']) {
+      expect(ruleForPath(path)?.views).toEqual(['finance'])
+    }
+  })
+})

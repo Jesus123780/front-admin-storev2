@@ -14,6 +14,7 @@ import { newIdempotencyKey } from '@/utils/session/idempotencyKey'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { noticeLink } from '../../../utils/routes/noticeLinks'
 import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard'
 import { PendingRefundsPanel } from './PendingRefundsPanel'
 import { cashName, RefundCashPicker } from './RefundCashPicker'
@@ -286,6 +287,7 @@ export default function RefundsPage () {
     sendNotification({
       title: refund.status === 'COMPLETED' ? 'Devolución confirmada' : 'Devolución solicitada',
       description: refund.status === 'COMPLETED' ? 'El dinero y el inventario se registraron.' : 'Pendiente de comprobar el abono externo.',
+      link: noticeLink.sale(refund.saleReference),
       backgroundColor: 'success'
     })
   }
@@ -382,8 +384,11 @@ export default function RefundsPage () {
       setFailure(previous => previous !== null && previous.marker !== null
         ? { ...previous, alert: describeRefundFailure(previous.marker, previous.message, true) }
         : previous)
-    } catch {
-      setVerifyError('No se pudo verificar el estado. Revisa la conexión y vuelve a intentarlo.')
+    } catch (cause) {
+      // Con código respondió el servidor: el motivo es suyo, no de la conexión.
+      setVerifyError(cause instanceof Error && refundErrorCode(cause) !== null
+        ? `No se pudo verificar el estado. ${cause.message}`
+        : 'No se pudo verificar el estado. Revisa la conexión y vuelve a intentarlo.')
     } finally {
       setVerifying(false)
     }

@@ -16,6 +16,7 @@ import React, {
 import { useAccess } from '@/context/AccessContext'
 import { Context } from '@/context/Context'
 
+import { UNCLASSIFIED_PRODUCTS_HREF } from '../../configuration/general/taxSettings'
 import styles from '../accounting/styles.module.css'
 import cash from '../cash/styles.module.css'
 import {
@@ -130,11 +131,28 @@ export default function TaxesPage () {
                   <p className={cash.error} role='alert'>Hay montos inválidos en el reporte: se muestran como “—” y no se suman. Revisa los datos antes de declarar.</p>
                 )}
                 <section className={cash.metrics} aria-label='Resumen del periodo'>
-                  <div><small>IVA neto por pagar</small><strong>{money(summary.ivaNetTax)}</strong></div>
+                  <div><small>IVA generado neto</small><strong>{money(summary.ivaNetTax)}</strong></div>
                   <div><small>INC neto</small><strong>{money(summary.incNetTax)}</strong></div>
                   <div><small>Bolsas (DIAN 22)</small><strong>{money(summary.bagNetTax)}</strong></div>
                   <div><small>Base gravada</small><strong>{money(summary.taxedBase)}</strong></div>
                 </section>
+
+                <p className={styles.note} role='note' aria-label='Alcance del IVA generado neto'>
+                  El IVA generado neto son las ventas menos las devoluciones: no es lo que debes pagar, porque no resta el IVA
+                  descontable de compras ni de gastos. El de compras está en el reporte «IVA descontable en compras» del{' '}
+                  <Link href='/analytics/export'>centro de reportes</Link>.
+                </p>
+
+                {report.unclassified
+                  ? report.unclassified.lineCount > 0 && (
+                    <p className={cash.error} role='status'>
+                      {report.unclassified.saleCount === 1 ? '1 venta tiene' : `${report.unclassified.saleCount} ventas tienen`} productos
+                      sin categoría de impuesto, por {money(report.unclassified.base)} de base sin restar devoluciones: se registraron sin
+                      impuesto. Clasificarlos corrige las ventas nuevas, no las anteriores.{' '}
+                      <Link href={UNCLASSIFIED_PRODUCTS_HREF}>Clasificar productos</Link>
+                    </p>
+                  )
+                  : <p className={styles.note} role='note'>No se pudo comprobar si hay ventas de productos sin categoría de impuesto.</p>}
 
                 {!report.refundsIncluded && (
                   <p className={styles.note} role='note'>

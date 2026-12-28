@@ -10,7 +10,7 @@ import {
 } from 'react'
 
 import { closingTransfer, suggestedRetained } from './cash-format'
-import { canApproveSession } from './cash-guide'
+import { canApproveSession, closesSession } from './cash-guide'
 import styles from './cash-management.layout.module.css'
 import { type FieldProblem, focusField } from './form-errors'
 
@@ -122,8 +122,8 @@ const FinalizeForm = ({ session, register, busy, onFinalize, onDirty }: Omit<Ste
 
 /** Resultado del conteo de cierre: diferencia, aprobación si hace falta y cierre definitivo. */
 export const ClosePanel = ({ session, register, access, busy, onRecount, onApprove, onFinalize, onDirty }: ClosePanelProps) => {
-  const own = session.openedBy === access.actorId
-  const canRecount = own && access.canClose && !session.approvedBy
+  const closes = closesSession({ access, session })
+  const canRecount = closes && access.canClose && !session.approvedBy
   return (
     <section aria-label='Verificación y cierre' className={styles.card} data-panel>
       <header className={styles.sectionHeader}>
@@ -133,7 +133,7 @@ export const ClosePanel = ({ session, register, access, busy, onRecount, onAppro
       <CashVarianceSummary expected={session.expectedAtCountMinor} counted={session.countAtCloseMinor} variance={session.varianceMinor} />
       {session.status === 'PENDING_APPROVAL'
         ? canApproveSession({ access, session }) && <ApprovalForm access={access} busy={busy} onApprove={onApprove} onDirty={onDirty} session={session} />
-        : own && access.canClose && <FinalizeForm key={session.closingCountId} busy={busy} onDirty={onDirty} onFinalize={onFinalize} register={register} session={session} />}
+        : closes && access.canClose && <FinalizeForm key={session.closingCountId} busy={busy} onDirty={onDirty} onFinalize={onFinalize} register={register} session={session} />}
     </section>
   )
 }

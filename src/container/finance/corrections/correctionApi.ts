@@ -5,9 +5,13 @@ import {
 } from '@apollo/client'
 import { FINANCIAL_QUERY_NAMES } from 'npm-pkg-hook'
 import {
-  useCallback, useEffect, useState
+  useCallback, useEffect, useRef, useState
 } from 'react'
 
+import { confirmWithGoogle, fetchAccountSecurity } from '../../../utils/session/accountSecurity'
+import { googleConfirmationEnabled } from '../../../utils/session/identityBroker'
+import { errorText } from './correctionFailure'
+import { refreshPendingCorrections } from './pendingCorrections'
 import type {
   CatalogExtra, CorrectionDraftInput, CorrectionPreview, CorrectionSale, SaleCorrection
 } from './types'
@@ -18,7 +22,7 @@ const QUOTE = gql`
     before { methodName paymentKind netMinor taxMinor discountMinor settledMinor lines { name quantity free extras amountMinor } }
     after { methodName paymentKind netMinor taxMinor discountMinor settledMinor lines { name quantity free extras amountMinor } }
     differenceMinor cashDeltaMinor customerDeltaMinor inventory { name delta } profitDeltaMinor
-    fiscal { code message } roundingOptions { lowerMinor upperMinor } warnings { code message } blockers { code message }
+    fiscal { code message } roundingOptions { lowerMinor upperMinor } warnings { code message } blockers { code message productId extraId }
   }
 `
 const CORRECTION = gql`
@@ -33,10 +37,10 @@ const SALE = gql`
   query SaleForCorrection($saleReference: String!) {
     saleForCorrection(saleReference: $saleReference) {
       saleReference soldAt netMinor discountMinor discountType discountValue
-      lines { lineId productId name quantity free unitPrice extras { extraId name quantity unitPrice } }
+      lines { lineId productId name quantity free unitPrice reference barcode catalogState image extras { extraId name quantity unitPrice catalogState image } }
       paymentMethodId paymentMethodName paymentKind settledMinor registerName sessionId sessionStatus sessionMine
       ownSessions { id registerName }
-      methods { payId name kind rejection }
+      methods { payId name kind icon rejection }
       open { ...SaleCorrectionFields }
       versions { ...SaleCorrectionFields }
     }
@@ -63,14 +67,19 @@ const EXTRAS = gql`query CorrectionProductExtras($pId: ID) { ExtProductFoodsAll(
 const WAITING_POLL_MS = 5000
 const PENDING_POLL_MS = 15_000
 const QUOTE_DELAY_MS = 600
+/** Reintentos para saber con qué autoriza el propietario si el servidor no respondió. Al agotarse, solo al volver a la ventana o tras un rechazo. */
+const METHOD_RETRY_MS = [2000, 5000, 15_000, 30_000]
 const QUOTE_RETRY_MS = 1500
 const wasReplaced = (error: unknown): boolean => error instanceof ApolloError && error.graphQLErrors.some(({ extensions }) => extensions?.code === 'CORRECTION_PREVIEW_REPLACED')
 const fresh = { fetchPolicy: 'network-only', nextFetchPolicy: 'network-only', notifyOnNetworkStatusChange: true } as const
-export const errorText = (error: unknown): string => error instanceof Error && error.message ? error.message : 'No se pudo conectar con el servidor. Inténtalo de nuevo.'
+/** El cliente usa `errorPolicy: 'all'`: un rechazo llegaría resuelto y parecería hecho. Aquí un rechazo siempre lanza. */
+const STRICT = { fetchPolicy: 'no-cache', errorPolicy: 'none' } as const
 
 export function useSaleForCorrection (saleReference: string, enabled: boolean) {
   const query = useQuery<{ saleForCorrection: CorrectionSale }>(SALE, { ...fresh, variables: { saleReference }, skip: !enabled || saleReference === '' })
-  const sale = query.data?.saleForCorrection ?? null
+  // Con un error del servidor Apollo vacía `data`: se conserva la venta para no perder lo escrito ni el aviso en pantalla.
+  const last = (query.data ?? query.previousData)?.saleForCorrection ?? null
+  const sale = last?.saleReference === saleReference ? last : null
   const waiting = Boolean(sale?.open)
   const { startPolling, stopPolling } = query
   useEffect(() => {
@@ -79,7 +88,7 @@ export function useSaleForCorrection (saleReference: string, enabled: boolean) {
     return () => { stopPolling() }
   }, [waiting, startPolling, stopPolling])
 
-  return { sale: sale?.saleReference === saleReference ? sale : null, loading: query.loading, error: query.error, refetch: query.refetch }
+  return { sale, loading: query.loading, error: query.error, refetch: query.refetch }
 }
 
 export function useSaleCorrections (open: boolean) {
@@ -106,7 +115,7 @@ export function useCorrectionPreview (input: { saleReference: string, cashSessio
     let alive = true
     // El mismo usuario en otra pestaña o equipo puede haber pedido otra: el servidor atiende la última y esta se repite sola.
     let timer = setTimeout(function preview () {
-      client.query<{ quoteSaleCorrection: CorrectionPreview }>({ query: PREVIEW, variables: { input: JSON.parse(key) as unknown }, fetchPolicy: 'no-cache' })
+      client.query<{ quoteSaleCorrection: CorrectionPreview }>({ query: PREVIEW, variables: { input: JSON.parse(key) as unknown }, fetchPolicy: 'no-cache', errorPolicy: 'none' })
         .then(({ data }) => { if (alive) {setState({ key, preview: data.quoteSaleCorrection, error: null })} })
         .catch((error: unknown) => {
           if (!alive) {return}
@@ -123,20 +132,73 @@ export function useCorrectionPreview (input: { saleReference: string, cashSessio
   }
 }
 
-export function useCorrectionActions () {
+/** Con qué autoriza el propietario desde su sesión. `unknown`: aún no se sabe, o no se pudo consultar. */
+export type OwnerMethod = 'google' | 'password' | 'unknown'
+
+export function useCorrectionActions (idStore: string, isOwner: boolean) {
   const client = useApolloClient()
-  const [request, requesting] = useMutation<{ requestSaleCorrection: SaleCorrection }>(REQUEST, { fetchPolicy: 'no-cache' })
-  const [approve, approving] = useMutation<{ approveSaleCorrection: SaleCorrection }>(APPROVE, { fetchPolicy: 'no-cache' })
-  const [reject, rejecting] = useMutation<{ rejectSaleCorrection: SaleCorrection }>(REJECT, { fetchPolicy: 'no-cache' })
-  const [apply, applying] = useMutation<{ applySaleCorrection: SaleCorrection }>(APPLY, { fetchPolicy: 'no-cache' })
+  const [confirmingId, setConfirmingId] = useState<string | null>(null)
+  const waiting = useRef<AbortController | null>(null)
+  const [ownerMethod, setOwnerMethod] = useState<OwnerMethod>(() => googleConfirmationEnabled() ? 'unknown' : 'password')
+  const [failedChecks, setFailedChecks] = useState(0)
+  const lastCheck = useRef(0)
+  const checkOwnerMethod = useCallback(() => {
+    // Mientras se espera a Google no se cambia lo que está en pantalla: se perdería «Cancelar la espera».
+    if (!isOwner || !googleConfirmationEnabled() || waiting.current !== null) {return}
+    const check = ++lastCheck.current
+    // Si la consulta falla queda lo último que se supo; el servidor decide de todas formas.
+    fetchAccountSecurity().then(({ hasPassword }) => {
+      if (check === lastCheck.current && waiting.current === null) {setOwnerMethod(hasPassword ? 'password' : 'google')}
+    }).catch(() => { if (check === lastCheck.current) {setFailedChecks(count => count + 1)} })
+  }, [isOwner])
+  // Pudo crear su contraseña en otra pestaña: se vuelve a consultar al regresar.
+  useEffect(() => {
+    checkOwnerMethod()
+    window.addEventListener('focus', checkOwnerMethod)
+    return () => { window.removeEventListener('focus', checkOwnerMethod); lastCheck.current += 1 }
+  }, [checkOwnerMethod])
+  // Sin saberlo se pide la contraseña, y quien entra con Google no tiene: se insiste unas pocas veces.
+  useEffect(() => {
+    const delay = METHOD_RETRY_MS[failedChecks - 1]
+    if (ownerMethod !== 'unknown' || delay === undefined) {return undefined}
+    const timer = setTimeout(checkOwnerMethod, delay)
+    return () => { clearTimeout(timer) }
+  }, [ownerMethod, failedChecks, checkOwnerMethod])
+  // Al salir se deja de esperar a Google: nada se autoriza sin que alguien vea el resultado.
+  useEffect(() => () => { waiting.current?.abort() }, [])
+  const [request, requesting] = useMutation<{ requestSaleCorrection: SaleCorrection }>(REQUEST, STRICT)
+  const [approve, approving] = useMutation<{ approveSaleCorrection: SaleCorrection }>(APPROVE, STRICT)
+  const [reject, rejecting] = useMutation<{ rejectSaleCorrection: SaleCorrection }>(REJECT, STRICT)
+  const [apply, applying] = useMutation<{ applySaleCorrection: SaleCorrection }>(APPLY, STRICT)
 
   return {
-    busy: requesting.loading || approving.loading || rejecting.loading || applying.loading,
-    request: async (input: { saleReference: string, cashSessionId: string, draft: CorrectionDraftInput, reasonCode: string, reason: string, quoteHash: string, idempotencyKey: string }) => { await request({ variables: { input } }) },
-    approve: async (input: { id: string, quoteHash: string, login: string | null, password: string }) => { await approve({ variables: { input } }) },
-    reject: async (id: string, reason: string) => { await reject({ variables: { id, reason } }) },
+    /** Google autoriza solo mientras la cuenta no tenga contraseña: después, la contraseña es la única prueba. */
+    ownerMethod,
+    /** Corrección que espera a Google. Bloquea las demás: solo puede haber una ventana a la vez. */
+    confirmingId,
+    cancelGoogle: () => { waiting.current?.abort() },
+    busy: confirmingId !== null || requesting.loading || approving.loading || rejecting.loading || applying.loading,
+    request: async (input: { saleReference: string, cashSessionId: string, draft: CorrectionDraftInput, reasonCode: string, reason: string, quoteHash: string, idempotencyKey: string }) => { await request({ variables: { input } }); refreshPendingCorrections(client) },
+    approve: async (input: { id: string, quoteHash: string, login: string | null, password: string }) => {
+      await approve({ variables: { input } })
+        // Solo la clave del propietario en su propia sesión: si su cuenta entra con Google, aparece ese botón.
+        .catch((error: unknown) => { if (input.login === null) {checkOwnerMethod()} throw error })
+    },
+    /** El propietario, desde su sesión: Google confirma exactamente esta corrección, con lo que vio en pantalla. */
+    approveWithGoogle: async ({ id, quoteHash }: { id: string, quoteHash: string }) => {
+      const controller = new AbortController()
+      waiting.current = controller
+      setConfirmingId(id)
+      const identityProof = await confirmWithGoogle({ action: 'APPROVE_CORRECTION', resource: `${id}:${quoteHash}` }, idStore, controller.signal)
+        .finally(() => { waiting.current = null; setConfirmingId(null) })
+        .catch((error: unknown) => { checkOwnerMethod(); throw error })
+      await approve({ variables: { input: { id, quoteHash, identityProof } } })
+        .catch((error: unknown) => { checkOwnerMethod(); throw error })
+    },
+    reject: async (id: string, reason: string) => { await reject({ variables: { id, reason } }); refreshPendingCorrections(client) },
     apply: async (id: string, moneyConfirmed: boolean): Promise<SaleCorrection | null> => {
       const { data } = await apply({ variables: { id, moneyConfirmed } })
+      refreshPendingCorrections(client)
       const names: ReadonlySet<string> = new Set([...FINANCIAL_QUERY_NAMES, 'CashSession', 'CashSessions', 'CurrentCashSession', 'CashMovements', 'SalePaymentEvidence'])
       // Refrescar lo que esté en pantalla nunca convierte en error una corrección que ya se aplicó.
       void Promise.resolve(client.refetchQueries({ include: 'active', onQueryUpdated: query => names.has(query.queryName ?? '') })).catch(() => undefined)
@@ -146,10 +208,14 @@ export function useCorrectionActions () {
   }
 }
 
-/** Complementos activos de un producto, consultados una vez al abrir su lista. */
+/** Complementos activos de un producto, consultados al abrir su lista. Sin `error`, un fallo parecería «no tiene complementos». */
 export function useCatalogExtras (productId: string | null) {
-  const query = useQuery<{ ExtProductFoodsAll: Array<{ exPid: string, extraName: string, extraPrice: number }> | null }>(EXTRAS, { variables: { pId: productId }, skip: !productId, fetchPolicy: 'cache-and-network' })
+  const query = useQuery<{ ExtProductFoodsAll: Array<{ exPid: string, extraName: string, extraPrice: number }> | null }>(EXTRAS, { variables: { pId: productId }, skip: !productId, fetchPolicy: 'cache-and-network', notifyOnNetworkStatusChange: true })
   const load = useCallback((): CatalogExtra[] => (query.data?.ExtProductFoodsAll ?? []).map(extra => ({ extraId: extra.exPid, name: extra.extraName, unitPrice: Number(extra.extraPrice) })), [query.data])
 
-  return { extras: load(), loading: query.loading }
+  // Un reintento fallido queda en `error`: la promesa no necesita otro aviso.
+  const { refetch } = query
+  const retry = useCallback(() => { void refetch().catch(() => undefined) }, [refetch])
+
+  return { extras: load(), loading: query.loading, error: query.error ? errorText(query.error) : null, retry }
 }

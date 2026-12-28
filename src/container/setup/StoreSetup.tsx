@@ -2,7 +2,9 @@
 
 import { useMutation, useQuery } from '@apollo/client'
 import { useRouter } from 'next/navigation'
-import { ConfigurationScope, useStore } from 'npm-pkg-hook'
+import {
+  ConfigurationScope, useStore, useStoreTaxProfile
+} from 'npm-pkg-hook'
 import {
   Button, getGlobalStyle, Icon, Text
 } from 'pkg-components'
@@ -17,6 +19,7 @@ import { useUserPreferences } from '../../hooks/useAppSettings'
 import { playVoiceSample } from '../../hooks/useCheckoutVoice'
 import { STORE_SETTINGS_COMPONENT, STORE_SETTINGS_DEFAULTS } from '../configuration/general/schema'
 import { useScopedSettings } from '../configuration/hooks/useScopedSettings'
+import { describeRegime } from '../product/tax/taxPreview'
 import { NextStep } from './components/NextStep'
 import { RECIPES_PREFERENCE_ID, RecipesPreference } from './components/RecipesPreference'
 import { SetupProgress } from './components/SetupProgress'
@@ -141,7 +144,9 @@ export const StoreSetup = () => {
   }, [showModalComponent, refetch])
 
   const status = data?.storeSetupStatus
-  const steps = useMemo(() => (status ? buildSetupSteps(status, printerData?.printerOverview) : []), [status, printerData])
+  const { profile: taxProfile } = useStoreTaxProfile()
+  const regimeText = taxProfile ? describeRegime(taxProfile.regime, (taxProfile as { vatResponsible?: boolean | null }).vatResponsible) : null
+  const steps = useMemo(() => (status ? buildSetupSteps(status, printerData?.printerOverview, regimeText) : []), [status, printerData, regimeText])
   const summary = useMemo(() => summarizeSetup(steps), [steps])
   const { justCompleted, fromPercent } = useCompletionMemory(idStore, steps, summary.percent)
 

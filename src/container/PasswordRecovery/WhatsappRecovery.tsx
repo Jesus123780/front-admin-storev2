@@ -33,15 +33,19 @@ interface Notice {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const RESEND_SECONDS = 60
 
+/** Quien tiene un comercio no recupera por WhatsApp. `emailLink`: la pantalla ofrece el enlace por correo. */
+const ownerHint = (emailLink: boolean): string =>
+  `¿Eres propietario de un comercio? Entra con Google; después puedes crear tu contraseña en Configuración → Mi perfil.${emailLink ? ' También te sirve «Prefiero recibir un enlace por correo».' : ''}`
+
 /** Mensaje claro por cada caso que devuelve el servidor. */
-export const noticeFor = (result: Exclude<StartRecoveryResponse, { status: 'CODE_SENT' }>): Notice => {
+export const noticeFor = (result: Exclude<StartRecoveryResponse, { status: 'CODE_SENT' }>, emailLink: boolean): Notice => {
   const store = 'storeName' in result ? result.storeName : ''
   switch (result.status) {
     case 'NOT_MATCHED':
       return {
         tone: 'error',
         title: 'No encontramos una cuenta con esos datos',
-        body: 'Revisa el correo y usa el número de WhatsApp con el que te invitaron (si eres dueño, el de tu perfil). Si aún no activas tu cuenta, usa el enlace de invitación que te llegó o pide al administrador que te lo reenvíe.'
+        body: 'Revisa el correo y usa el número de WhatsApp con el que te invitaron. Si aún no activas tu cuenta, usa el enlace de invitación que te llegó o pide al administrador que te lo reenvíe. ' + ownerHint(emailLink)
       }
     case 'SUSPENDED':
       return {
@@ -117,7 +121,7 @@ const NoticeBox = ({ notice }: { notice: Notice }) => (
  * Recuperación sin correo: correo + WhatsApp registrado → código de 6
  * dígitos enviado desde el WhatsApp del comercio → nueva contraseña.
  */
-export const WhatsappRecovery = ({ next }: { next: string | null }) => {
+export const WhatsappRecovery = ({ next, emailLink }: { next: string | null, emailLink: boolean }) => {
   const [step, setStep] = useState<Step>('identify')
   const [email, setEmail] = useState('')
   const [emailInvalid, setEmailInvalid] = useState(false)
@@ -183,7 +187,7 @@ export const WhatsappRecovery = ({ next }: { next: string | null }) => {
         setCooldown(RESEND_SECONDS)
         setStep('code')
       } else {
-        setNotice(noticeFor(result))
+        setNotice(noticeFor(result, emailLink))
       }
     } catch (cause) {
       fail(cause, 'No pudimos enviar el código.')
@@ -286,7 +290,7 @@ export const WhatsappRecovery = ({ next }: { next: string | null }) => {
                 setPhone(details.internationalNumber)
               }}
             />
-            <small>El número con el que te invitaron (si eres dueño, el de tu perfil).</small>
+            <small>El número con el que te invitaron. Si el comercio es tuyo, entra con Google{emailLink ? ' o pide el enlace por correo' : ''}.</small>
           </div>
           {notice && <NoticeBox notice={notice} />}
           <Button loading={loading} primary type='submit' width='100%'>

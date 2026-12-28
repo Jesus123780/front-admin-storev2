@@ -15,6 +15,7 @@ import { UnitCardsProvider, UnitIdentity } from '@/components/UnitIdentity'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { noticeLink } from '../../../utils/routes/noticeLinks'
 import { money } from '../invoices/invoice-format'
 import { type UnvaluedProduct, ValuationRequiredNotice } from '../invoices/register/ValuationRequiredNotice'
 import { fromMinor } from '../payables/allocation'
@@ -148,6 +149,7 @@ export const ReceiveDialog = ({ order, onClose, onUncertainOutcome }: { order: P
         description: summary.pendingAfter > 0
           ? `Tus existencias ya suben. La orden queda esperando ${summary.pendingAfter} ${summary.pendingAfter === 1 ? 'unidad' : 'unidades'}.`
           : 'Tus existencias ya suben. Llegó todo lo pedido: registra la factura cuando la tengas.',
+        link: result.receipt?.id && canOperation('registerSupplierInvoice') ? noticeLink.registerInvoice(order.thirdPartyId, result.receipt.id) : null,
         backgroundColor: 'success'
       })
       onClose()

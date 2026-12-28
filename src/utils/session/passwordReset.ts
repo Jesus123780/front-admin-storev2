@@ -39,10 +39,10 @@ const post = async (path: string, body: Record<string, unknown>): Promise<ApiRes
   }) as ApiResponse
 }
 
-/** Always resolves with the same generic message (no account enumeration). */
+/** Same answer for every address (no account enumeration). Rejects, saying what to do, when no mail can be sent. */
 export const requestPasswordReset = async (email: string, next?: string | null): Promise<string> => {
   const response = await post('forgot', { email: email.trim().toLowerCase(), next: next ?? undefined })
-  return response.message ?? 'Si el correo está registrado, te enviamos un enlace.'
+  return response.message ?? 'Si el correo está registrado, recibirás un enlace.'
 }
 
 export const checkResetToken = async (token: string): Promise<boolean> => {

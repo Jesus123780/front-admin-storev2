@@ -27,12 +27,19 @@ export const FAMILY_LABELS: Record<ActionFamily, string> = {
 }
 
 /** Same icons the side menu seeds for each module; used until (or when) the menu modules are not loaded. */
+/** Module names that look alike: what each one really opens. */
+export const VIEW_HINTS: Readonly<Record<string, string>> = {
+  cash: '«Crear» permite abrir, agregar dinero, contar y cerrar el turno propio. «Editar» permite además sacar dinero: retiros, gastos, propinas y pagos a proveedores. No muestra otros turnos, costos ni contabilidad.',
+  finance: 'Todas las cajas, libro contable, impuestos y utilidad.'
+}
+
 export const VIEW_ICONS: Readonly<Record<string, string>> = {
   dashboard: 'home',
   orders: 'IconTicket',
   tables: 'IconChair',
   refunds: 'IconRefund',
   finance: 'IconCashRegister',
+  cash: 'IconWallet',
   products: 'IconBox',
   categories: 'IconCategorie',
   inventory: 'IconInventory',

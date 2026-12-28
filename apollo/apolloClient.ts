@@ -434,7 +434,8 @@ function createApolloClient() {
 
   return new ApolloClient({
     ssrMode,
-    connectToDevTools: true,
+    // Expone el cliente en `window.__APOLLO_CLIENT__` con las variables de las mutaciones, claves incluidas: nunca en producción.
+    connectToDevTools: process.env.NODE_ENV !== 'production',
     link: splitLink,
     cache,
     typeDefs,

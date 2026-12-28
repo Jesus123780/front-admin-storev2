@@ -3,6 +3,7 @@ jest.mock('../../../apollo/getDeviceId', () => ({ getDeviceId: async () => 'devi
 jest.mock('../network/backendUrl', () => ({ backendBaseUrl: () => 'http://192.168.1.10:4000' }))
 
 import {
+  requestAccountConfirmIdentity,
   requestAccountLinkIdentity,
   requestAccountSwitchIdentity
 } from './identityBroker'
@@ -71,6 +72,47 @@ describe('identity broker helper', () => {
     popup.closed = true
 
     await expect(resultPromise).rejects.toThrow('La confirmación fue cancelada o venció')
+    expect(popup.close).toHaveBeenCalled()
+  })
+
+  it('manda qué se confirma para que el backend ligue la prueba', async () => {
+    const resultPromise = requestAccountConfirmIdentity({ action: 'APPROVE_CORRECTION', resource: 'c-1:h1' }, 'store-1')
+    await flushPromises()
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ purpose: 'ACCOUNT_CONFIRM', action: 'APPROVE_CORRECTION', resource: 'c-1:h1', idStore: 'store-1' })
+    emitBrokerResult(popup, 'tx-1')
+    await expect(resultPromise).resolves.toEqual({ transactionId: 'tx-1', assertion: 'signed-assertion' })
+  })
+
+  it('cancelar corta la espera, cierra la ventana y, si aún se preparaba, no abre Google', async () => {
+    const waiting = new AbortController()
+    const first = requestAccountConfirmIdentity({ action: 'PASSWORD' }, undefined, waiting.signal)
+    await flushPromises()
+    expect(popup.location.replace).toHaveBeenCalledTimes(1)
+    waiting.abort()
+    await expect(first).rejects.toThrow('cancelada')
+    expect(popup.close).toHaveBeenCalled()
+
+    const early = new AbortController()
+    const second = requestAccountConfirmIdentity({ action: 'PASSWORD' }, undefined, early.signal)
+    early.abort()
+    await expect(second).rejects.toThrow('cancelada')
+    expect(popup.location.replace).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancelar corta la petición aunque el servidor no responda', async () => {
+    fetchMock.mockImplementation(async (_url: string, { signal }: RequestInit) => await new Promise((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new DOMException('The operation was aborted.', 'AbortError')) }) }))
+    const waiting = new AbortController()
+    const pending = requestAccountConfirmIdentity({ action: 'PASSWORD' }, undefined, waiting.signal)
+    await flushPromises()
+    waiting.abort()
+    await expect(pending).rejects.toThrow('La confirmación fue cancelada')
+    expect(popup.close).toHaveBeenCalled()
+  })
+
+  it('si el servidor rechaza el inicio, conserva mensaje, código y estado', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 403, json: async () => ({ success: false, code: 'PASSWORD_REQUIRED', error: 'Tu cuenta ya tiene contraseña' }) })
+    await expect(requestAccountConfirmIdentity({ action: 'APPROVE_CORRECTION', resource: 'c-1:h1' }, 'store-1'))
+      .rejects.toMatchObject({ message: 'Tu cuenta ya tiene contraseña', code: 'PASSWORD_REQUIRED', status: 403 })
     expect(popup.close).toHaveBeenCalled()
   })
 

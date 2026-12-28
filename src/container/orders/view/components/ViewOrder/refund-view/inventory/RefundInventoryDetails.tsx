@@ -55,7 +55,7 @@ export const RefundInventoryDetails = React.memo(function RefundInventoryDetails
         aria-controls={bodyId}
         onClick={() => { setOpen(current => !current) }}
       >
-        <span className={styles.headerIcon} aria-hidden="true"><Icon icon="IconBoxes" size={16} /></span>
+        <span className={styles.headerIcon} aria-hidden="true"><Icon icon="IconBoxes" size={16} color="currentColor" /></span>
         <span className={styles.headerCopy}>
           <span id={headingId} className={styles.title}>Devoluciones e inventario</span>
           <span className={styles.subtitle}>Reintegros al inventario comparados con el kardex.</span>
@@ -75,7 +75,7 @@ export const RefundInventoryDetails = React.memo(function RefundInventoryDetails
           {!loading && (
             <StatusTag size="sm" tone={verified ? 'success' : 'failed'} label={verified ? 'Kardex verificado' : 'Revisar kardex'} />
           )}
-          <span className={styles.headerChevron} data-open={open} aria-hidden="true"><Icon icon="IconArrowBottom" size={12} /></span>
+          <span className={styles.headerChevron} data-open={open} aria-hidden="true"><Icon icon="IconArrowBottom" size={12} color="currentColor" /></span>
         </span>
       </button>
 

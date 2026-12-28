@@ -56,6 +56,8 @@ jest.mock('npm-pkg-hook', () => ({
   useSupplierPaymentMutations: () => ({ applySupplierAdvance: apply, saving: false })
 }))
 jest.mock('pkg-components', () => ({
+  AmountInput: ({ value, onValueChange, disabled, 'aria-label': label }: { value: string, onValueChange: (value: string) => void, disabled?: boolean, 'aria-label'?: string }) => <input aria-label={label} disabled={disabled} value={value} onChange={event => onValueChange(event.target.value)} />,
+  getCurrencySymbol: () => '$',
   AwesomeModal: ({ children, confirm, onConfirm }: { children: React.ReactNode, confirm?: string, onConfirm?: () => void }) => <div>{children}{confirm && <button onClick={onConfirm}>{confirm}</button>}</div>,
   SearchBar: ({ ariaLabel, value, handleChange }: { ariaLabel: string, value: string, handleChange: (value: string) => void }) => <input aria-label={ariaLabel} value={value} onChange={event => handleChange(event.target.value)} />,
   Section: ({ children }: { children: React.ReactNode }) => <div role='row'>{children}</div>,
@@ -457,7 +459,7 @@ describe('Aplicación de anticipo', () => {
   it('envía la aplicación con clave de reintento y cierra solo tras éxito', async () => {
     const close = jest.fn()
     render(<ApplyAdvanceDialog payment={payment as Parameters<typeof ApplyAdvanceDialog>[0]['payment']} onClose={close} />)
-    fireEvent.change(screen.getByLabelText('Aplicar a factura 1'), { target: { value: '5,25' } })
+    fireEvent.change(screen.getByLabelText('Aplicar a factura 1'), { target: { value: '5.25' } })
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar anticipo' }))
     await waitFor(() => expect(apply).toHaveBeenCalledWith('payment-1', [{ invoiceId: 'invoice-1', amount: '5.25' }], 'advance-ui-001'))
     expect(close).toHaveBeenCalledTimes(1)

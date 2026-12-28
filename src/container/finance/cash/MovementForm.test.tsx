@@ -7,7 +7,7 @@ import { MovementForm } from './MovementForm'
 
 it('cada dato que falta se marca en su campo y recibe el foco', () => {
   const onSubmit = jest.fn(async () => true)
-  render(<MovementForm busy={false} onCancel={jest.fn()} onDirty={jest.fn()} onSubmit={onSubmit} sessionId='s1' />)
+  render(<MovementForm busy={false} canSpend onCancel={jest.fn()} onDirty={jest.fn()} onSubmit={onSubmit} sessionId='s1' />)
   const field = (name: string) => document.querySelector(`[name="${name}"]`) as HTMLInputElement
   const send = () => fireEvent.submit(screen.getByRole('form'))
   send()

@@ -4,7 +4,7 @@ import { gql, useQuery } from '@apollo/client'
 import Link from 'next/link'
 import { getDateFormatter } from 'npm-pkg-hook'
 import {
- ActivityTimeline, type ActivityTimelineItem, AlertInfo, Button, Icon, Skeleton, Text
+ ActivityTimeline, type ActivityTimelineItem, AlertInfo, Button, ContextualEmptyState, Icon, Skeleton, Text
 } from 'pkg-components'
 import React, {
  useMemo, useRef, useState 
@@ -361,7 +361,12 @@ function EmployeeActivityHistory({ eId, performedBy, onFocusEmployee }: HistoryP
   }
 
   if (!items.length) {
-    return <AlertInfo message={performedBy ? 'Todavía no hay acciones registradas de este empleado.' : 'Todavía no hay cambios registrados.'} size='sm' type='info' />
+    return (
+      <ContextualEmptyState
+        icon={performedBy ? 'IconActivity' : 'IconHistory'}
+        title={performedBy ? 'Todavía no hay acciones registradas de este empleado.' : 'Todavía no hay cambios registrados.'}
+      />
+    )
   }
 
   const busy = pageState === 'loading'

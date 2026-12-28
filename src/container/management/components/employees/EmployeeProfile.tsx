@@ -4,7 +4,7 @@ import { gql, useQuery } from '@apollo/client'
 import Link from 'next/link'
 import { type EmployeeMember, useStore } from 'npm-pkg-hook'
 import {
- AlertInfo, CopyToClipboard, StatusTag 
+  AlertInfo, CopyToClipboard, SegmentedControl, StatusTag
 } from 'pkg-components'
 import { useState } from 'react'
 
@@ -14,6 +14,12 @@ import { EmployeeCashSessions } from './EmployeeCashSessions'
 import styles from './EmployeeProfile.module.css'
 import { EmployeeSalesPanel } from './EmployeeSalesPanel'
 import { EMPLOYEE_STATUS_LABEL, formatDateTime } from './labels'
+import { ProfilePanel } from './ProfilePanel'
+
+const ACTIVITY_VIEWS = [
+  { value: 'access', label: 'Cambios en su acceso' },
+  { value: 'performed', label: 'Acciones realizadas' }
+]
 
 export const EMPLOYEE_PROFILE = gql`
   query EmployeeProfile($eId: ID!) {
@@ -78,19 +84,25 @@ function ProfileContent({ eId, idStore }: { eId: string, idStore: string }) {
           {canReadSales && (
             <EmployeeSalesPanel eId={employee.eId} />
           )}
-          {canReadSales && can('finance', 'read') && <EmployeeCashSessions eId={employee.eId} />}
-          <section className={styles.activity} aria-labelledby='employee-profile-activity'>
-            <h2 id='employee-profile-activity'>Actividad del empleado</h2>
-            <div className={styles.controls} role='group' aria-label='Vista de actividad'>
-              <button type='button' className={styles.control} aria-pressed={!performedBy} onClick={() => setPerformedBy(false)}>
-                Cambios en su acceso
-              </button>
-              <button type='button' className={styles.control} aria-pressed={performedBy} onClick={() => setPerformedBy(true)}>
-                Acciones realizadas
-              </button>
-            </div>
-            <EmployeeActivity eId={employee.eId} storeId={idStore} performedBy={performedBy} />
-          </section>
+          <div className={styles.operations}>
+            {canReadSales && can('finance', 'read') && <EmployeeCashSessions eId={employee.eId} />}
+            <ProfilePanel
+              caption='Historial de accesos y acciones registradas en este comercio.'
+              icon='IconActivity'
+              title='Actividad del empleado'
+              titleId='employee-profile-activity'
+            >
+              <SegmentedControl
+                ariaLabel='Vista de actividad'
+                className={styles.views}
+                onChange={view => { setPerformedBy(view === 'performed') }}
+                options={ACTIVITY_VIEWS}
+                size='sm'
+                value={performedBy ? 'performed' : 'access'}
+              />
+              <EmployeeActivity eId={employee.eId} storeId={idStore} performedBy={performedBy} />
+            </ProfilePanel>
+          </div>
         </>
       )}
     </section>

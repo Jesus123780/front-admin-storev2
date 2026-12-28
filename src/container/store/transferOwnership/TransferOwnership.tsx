@@ -84,7 +84,8 @@ export const TransferOwnership = ({
     employees: { data: Candidate[] }
     getRoles: { data: RoleOption[] }
   }>(TRANSFER_CANDIDATES, { variables: { search: '' }, fetchPolicy: 'network-only', errorPolicy: 'all' })
-  const [transfer] = useMutation(TRANSFER_STORE_OWNERSHIP)
+  // El cliente usa `errorPolicy: 'all'` en mutaciones: un rechazo llegaría resuelto y se anunciaría como hecho.
+  const [transfer] = useMutation(TRANSFER_STORE_OWNERSHIP, { errorPolicy: 'none' })
 
   const [eId, setEId] = useState('')
   const [keepRole, setKeepRole] = useState(NO_ACCESS)
@@ -127,6 +128,7 @@ export const TransferOwnership = ({
         }
       })
       const payload = result.data?.transferStoreOwnership
+      if (!payload) {throw new Error('El servidor no confirmó la transferencia. Revisa quién es el propietario antes de reintentar.')}
       setDone(payload?.previousOwnerKeepsAccess
         ? `Listo. ${target.name ?? target.email} es el nuevo propietario. Sigues en el comercio como empleado.`
         : `Listo. ${target.name ?? target.email} es el nuevo propietario. Ya no tienes acceso a este comercio.`)

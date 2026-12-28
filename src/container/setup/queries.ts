@@ -99,3 +99,17 @@ export const LICENSE_CHECKOUT_ATTEMPT = gql`
     }
   }
 `
+
+const LICENSE_RENEWAL_FIELDS = 'renews coverageEndsAt accessEndsAt'
+
+export const LICENSE_RENEWAL = gql`
+  query licenseRenewal {
+    licenseRenewal { ${LICENSE_RENEWAL_FIELDS} }
+  }
+`
+
+export const SET_LICENSE_RENEWAL = gql`
+  mutation setLicenseRenewal($renew: Boolean!, $idempotencyKey: String!) {
+    setLicenseRenewal(renew: $renew, idempotencyKey: $idempotencyKey) { ${LICENSE_RENEWAL_FIELDS} }
+  }
+`

@@ -23,6 +23,7 @@ import React, {
 } from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
+import { noticeLink } from '../../../utils/routes/noticeLinks'
 import { DisableProductDialog } from '../../product/disable/DisableProductDialog'
 import styles from './styles.module.css'
 
@@ -103,7 +104,7 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
     const food = pendingDelete
     setPendingDelete(null)
     if (food?.pId) {handleRemoveProductToCookieCart(food as unknown as Parameters<typeof handleRemoveProductToCookieCart>[0])}
-    sendNotification({ title: 'Producto eliminado', description: result.message, backgroundColor: 'success' })
+    sendNotification({ title: 'Producto eliminado', description: result.message, link: food?.pId ? noticeLink.disabledProduct(String(food.pId)) : null, backgroundColor: 'success' })
   }, [handleRemoveProductToCookieCart, pendingDelete, sendNotification])
 
   const twoColumns = useMediaQuery(TWO_COLUMNS_QUERY)

@@ -14,6 +14,8 @@ import { advanceOnEnter } from './count-keys'
 import { type FieldProblem, focusField } from './form-errors'
 
 type ManualMovement = typeof MANUAL_MOVEMENTS[number]
+/** Mismo conjunto que exige permiso de salidas en el servidor. */
+const SPENDING: readonly ManualMovement[] = ['MANUAL_OUT', 'EXPENSE', 'SUPPLIER_PAYMENT', 'TIP_PAYOUT', 'CASH_DROP']
 type MovementField = 'amount' | 'notes' | 'reference' | 'supplierClass' | 'deliveryReference' | 'confirmed'
 
 const HELP: Record<ManualMovement, string> = {
@@ -32,6 +34,8 @@ export type MovementInput =
 
 interface MovementFormProps {
   sessionId: string
+  /** Sin el permiso de salidas solo agrega dinero o paga al domiciliario de una venta. */
+  canSpend: boolean
   busy: boolean
   onSubmit: (input: MovementInput) => Promise<boolean>
   onCancel: () => void
@@ -39,7 +43,7 @@ interface MovementFormProps {
 }
 
 /** Entrada o salida de efectivo del turno. Los importes y permisos los valida el servidor. */
-export const MovementForm = ({ sessionId, busy, onSubmit, onCancel, onDirty }: MovementFormProps) => {
+export const MovementForm = ({ sessionId, canSpend, busy, onSubmit, onCancel, onDirty }: MovementFormProps) => {
   const [type, setType] = useState<ManualMovement>('MANUAL_IN')
   const [concept, setConcept] = useState('')
   const [sale, setSale] = useState('')
@@ -77,7 +81,7 @@ export const MovementForm = ({ sessionId, busy, onSubmit, onCancel, onDirty }: M
       <div className={styles.formGrid}>
         <NewSelect density='compact'
           title='Tipo de movimiento' name='movementType' value={type} autoSelectDefault={false} clearable={false} disabled={busy}
-          options={MANUAL_MOVEMENTS.map(id => ({ id, name: MOVEMENT_NAME[id] }))} getOptionValue={option => option.id} getOptionLabel={option => option.name}
+          options={MANUAL_MOVEMENTS.filter(id => canSpend || !SPENDING.includes(id)).map(id => ({ id, name: MOVEMENT_NAME[id] }))} getOptionValue={option => option.id} getOptionLabel={option => option.name}
           onValueChange={value => { const next = MANUAL_MOVEMENTS.find(id => id === value); if (next) {setType(next); setAttempted(false)} }}
         />
         <div className={styles.amountField}><AmountInput density='compact'

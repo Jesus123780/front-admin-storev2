@@ -11,6 +11,7 @@ import {
 } from 'react'
 
 import { Context } from '../../../context/Context'
+import { noticeLink } from '../../../utils/routes/noticeLinks'
 import styles from './components/credit-note.module.css'
 import { CreditProduct } from './components/CreditProduct'
 import layout from './components/invoice-detail.module.css'
@@ -61,6 +62,7 @@ export const CreditNoteForm = ({ invoice, today, onCancel, onDone, onSaving }: C
         sendNotification({
           title: 'Nota crédito registrada',
           description: `Total acreditado ${money(result.creditNote?.total)}`,
+          link: noticeLink.payables(invoice.thirdPartyId),
           backgroundColor: 'success'
         })
         onDone()

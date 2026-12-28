@@ -222,21 +222,20 @@ export const PurchaseOrderForm = ({ order, show, submitting, onClose, onSubmit, 
                 title='Proveedor'
                 value={thirdPartyId || null}
               />
-              <div className={formStyles.dateField}>
-                <InputDate
-                  date={date}
-                  disabled={submitting}
-                  floating
-                  id={dateId}
-                  label='Fecha esperada'
-                  onChange={value => setExpectedDate(value.toLocaleDateString('sv-SE'))}
-                  onCleanValue={() => setExpectedDate('')}
-                  placeholder='Sin fecha'
-                  showClearButton={Boolean(date)}
-                  style={{ width: '100%', height: 56 }}
-                  value={date}
-                />
-              </div>
+              <InputDate
+                date={date}
+                disabled={submitting}
+                floating
+                id={dateId}
+                label='Fecha esperada'
+                labelPlacement='inside'
+                onChange={value => setExpectedDate(value.toLocaleDateString('sv-SE'))}
+                onCleanValue={() => setExpectedDate('')}
+                placeholder='Sin fecha'
+                showClearButton={Boolean(date)}
+                style={{ width: '100%' }}
+                value={date}
+              />
             </div>
             {thirdPartyId && <SelectedSupplierCard loading={supplierInfo.loading} productCount={supplierLinks.loading || supplierLinks.errorMessage ? null : supplierLinks.total} supplier={supplier} />}
             <Options active={showNotes} density='compact' handleClick={() => setShowNotes(current => !current)} label='Notas para el proveedor' variant='ghost'>
@@ -325,7 +324,7 @@ export const PurchaseOrderForm = ({ order, show, submitting, onClose, onSubmit, 
                       </div>
                       <div className={formStyles.field}>
                         <Text as='span' className={formStyles.fieldLabel} id={`${base}-tax`} size='sm'>Impuesto de compra</Text>
-                        <NewSelect ariaDescribedBy={base} ariaLabel={`Impuesto de compra de ${line.name}`} autoSelectDefault={false} clearable={Boolean(line.taxCode)} disabled={submitting} getOptionLabel={option => option.label} getOptionValue={option => option.value} name={`tax-${index}`} onValueChange={value => setLine(index, { taxCode: value ? String(value) : null })} options={TAX_OPTIONS.slice(1)} placeholder='Sin impuesto' style={lineSelectStyle} value={line.taxCode ?? ''} />
+                        <NewSelect ariaDescribedBy={base} ariaLabel={`Impuesto de compra de ${line.name}`} autoSelectDefault={false} clearable={Boolean(line.taxCode)} disabled={submitting} floatingList getOptionLabel={option => option.label} getOptionValue={option => option.value} name={`tax-${index}`} onValueChange={value => setLine(index, { taxCode: value ? String(value) : null })} options={TAX_OPTIONS.slice(1)} placeholder='Sin impuesto' style={lineSelectStyle} value={line.taxCode ?? ''} />
                       </div>
                     </div>
                     {line.unitType === 'PRODUCT' && linkedLineIds && !linkedLineIds.has(line.unitId) && <Text color='gray-dark' size='sm'>No está asociado a este proveedor: confirma la referencia y el precio.</Text>}

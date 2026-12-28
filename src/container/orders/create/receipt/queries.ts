@@ -53,6 +53,7 @@ query getOneSalesStore($pCodeRef: String) {
         id direction status paymentKind amountAppliedMinor settlementAmountMinor
         roundingDeltaMinor cashTenderedMinor cashChangeMinor
       }
+      nonFiscalLegend
       createdAt change channel pCodeRef id idStore payId locationUser pdpId ppState
       shoppingCartRefCode pSState totalProductsPrice discountType discountValue
       discountAmount netTotal valueDelivery tip unidProducts updatedAt

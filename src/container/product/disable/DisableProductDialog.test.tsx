@@ -20,6 +20,7 @@ jest.mock('pkg-components', () => ({
   Button: ({ children, disabled, onClick }: { children: ReactNode, disabled?: boolean, onClick?: () => void }) => (
     <button disabled={disabled} type='button' onClick={onClick}>{children}</button>
   ),
+  numberFormat: (value: number) => `$${value}`,
   Text: ({ children }: { children: ReactNode }) => <p>{children}</p>
 }))
 
@@ -103,7 +104,7 @@ describe('DisableProductDialog', () => {
   it('con permiso permite dar de baja y enfoca el motivo', () => {
     setup()
     fireEvent.click(screen.getByLabelText(/Dar de baja el inventario/))
-    expect(screen.getByPlaceholderText(/descontinuado/)).toBeTruthy()
+    expect(screen.getByPlaceholderText(/merma/)).toBeTruthy()
   })
 
   it('el error del servidor se anuncia con role alert', async () => {
@@ -134,5 +135,52 @@ describe('cuentas sin existencias y platos que lo usan', () => {
     fireEvent.click(screen.getByLabelText(/Dar de baja el inventario/))
     expect(screen.queryByText(/se seguirá vendiendo/)).toBeNull()
     expect(screen.getByText(/ese plato no se podrá vender hasta que restaures este producto y registres una entrada, o lo quites de la receta/)).toBeTruthy()
+  })
+})
+
+describe('valor en libros y baja desde Productos eliminados', () => {
+  const held = (over: Record<string, unknown> = {}) => ({ units: 5, bookValue: '5000.00', uncontrolledValue: '0.00', uncostedUnits: 0, ...over })
+  const writeOffButton = () => screen.getByText('Dar de baja', { selector: 'button' }) as HTMLButtonElement
+
+  it('solo ofrece dar de baja, exige motivo y envía el estado que vio', async () => {
+    mockImpact = impact({ state: 0, held: held() })
+    mockDisable.mockResolvedValue({ success: true, message: 'ok' })
+    const { onDisabled } = setup({ writeOffOnly: true })
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(screen.getByText('Inventario registrado (5 unidades · $5000 al costo):')).toBeTruthy()
+    expect(writeOffButton().disabled).toBe(true)
+    fireEvent.change(screen.getByPlaceholderText(/merma/), { target: { value: ' Vencido ' } })
+    await act(async () => { fireEvent.click(writeOffButton()) })
+    expect(mockDisable).toHaveBeenCalledWith({ pId: 'p1', inventory: 'WRITE_OFF', reason: 'Vencido', expectedState: 0 })
+    expect(onDisabled).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['sin existencias', { totalUnits: 0 }, true, /ya no tiene existencias/],
+    ['sin permiso de inventario', {}, false, /requiere permiso de inventario/]
+  ])('%s no deja confirmar', (_name, over, canWriteOff, message) => {
+    mockImpact = impact({ state: 0, held: held(), ...over })
+    setup({ writeOffOnly: true, canWriteOff })
+    expect(screen.getByText(message)).toBeTruthy()
+    const reason = screen.queryByPlaceholderText(/merma/)
+    if (reason) {fireEvent.change(reason, { target: { value: 'x' } })}
+    expect(writeOffButton().disabled).toBe(true)
+  })
+
+  it('avisa del valor que quedó sin control de stock y no lo suma a lo que se da de baja', () => {
+    mockImpact = impact({ held: held({ bookValue: '6800.00', uncontrolledValue: '1800.00' }) })
+    setup()
+    expect(screen.getByText(/5 unidades · \$5000 al costo/)).toBeTruthy()
+    expect(screen.getByText(/^La contabilidad conserva \$1800 de unidades que dejaste de contar/)).toBeTruthy()
+  })
+
+  it('al eliminar conservando no envía estado esperado; al dar de baja remite lo devuelto a la nota crédito', async () => {
+    mockImpact = impact({ held: held({ uncostedUnits: 2 }) })
+    mockDisable.mockResolvedValue({ success: true, message: 'ok' })
+    setup()
+    await act(async () => { fireEvent.click(screen.getByText('Eliminar', { selector: 'button' })) })
+    expect(mockDisable.mock.calls[0][0]).toEqual({ pId: 'p1', inventory: 'KEEP', reason: undefined, expectedState: undefined })
+    fireEvent.click(screen.getByLabelText(/Dar de baja el inventario/))
+    expect(screen.getByText(/2 unidades sin costo conocido salen del inventario sin asiento contable.*nota crédito en Compras/)).toBeTruthy()
   })
 })

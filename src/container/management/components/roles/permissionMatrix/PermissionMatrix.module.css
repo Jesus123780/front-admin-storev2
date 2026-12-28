@@ -162,6 +162,14 @@
   font-weight: var(--font-weight-normal);
 }
 
+/* What a module really opens, under names that look alike. */
+.module_hint {
+  color: var(--color-text-gray-light);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-md);
+}
+
 /* Cell = touch target (44px row); the 16px box stays small. */
 .permission_table td {
   background: var(--color-background-white);

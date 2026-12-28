@@ -46,3 +46,16 @@ it('sin cobros no afirma que los movimientos estén verificados', () => {
   expect(screen.queryByText('Movimientos verificados')).toBeNull()
   expect(screen.getByText('Sin cobros por verificar')).toBeInTheDocument()
 })
+
+it('sin las ventas del comercio (quien solo ve su turno) no aparece esa sección', () => {
+  const panel = (unlinked?: { loading: boolean }) => (
+    <ReconciliationPanel
+      busy={false} canReverse={false} movements={{ rows: [], loading: false, first: true, last: true, onFirst: jest.fn(), onNext: jest.fn(), onRetry }}
+      onReverse={jest.fn()} onReversing={jest.fn()} report={report} reversingId='' unlinked={unlinked}
+    />
+  )
+  const { rerender } = render(panel({ loading: true }))
+  expect(screen.getByText('Ventas sin pago registrado')).toBeInTheDocument()
+  rerender(panel())
+  expect(screen.queryByText('Ventas sin pago registrado')).toBeNull()
+})

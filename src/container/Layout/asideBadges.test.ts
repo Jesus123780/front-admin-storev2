@@ -15,6 +15,13 @@ describe('contadores del menú lateral', () => {
     expect(buildAsideBadges({ ...base, userConsent: undefined })['configuration/notifications']).toBeUndefined()
   })
 
+  it('cuenta las correcciones de venta sin resolver', () => {
+    const key = 'finance/corrections'
+    expect(buildAsideBadges(base)[key]).toBeUndefined()
+    expect(buildAsideBadges({ ...base, pendingCorrections: 1 })[key]).toEqual({ count: 1, tone: 'brand', label: 'corrección pendiente' })
+    expect(buildAsideBadges({ ...base, pendingCorrections: 4 })[key]).toEqual({ count: 4, tone: 'brand', label: 'correcciones pendientes' })
+  })
+
   it('no muestra el aviso con el permiso concedido', () => {
     expect(buildAsideBadges(base)['configuration/notifications']).toBeUndefined()
   })

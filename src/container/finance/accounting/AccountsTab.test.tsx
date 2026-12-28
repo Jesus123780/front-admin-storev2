@@ -6,7 +6,7 @@ import React from 'react'
 
 import { MappingsTable } from './AccountsTab'
 
-const mockUpdate = jest.fn(async () => ({ data: {} }))
+const mockUpdate = jest.fn(async (): Promise<{ data: object | null, errors?: Array<{ message: string }> }> => ({ data: {} }))
 jest.mock('npm-pkg-hook', () => ({
   useAccountingAccounts: () => ({ data: null, error: null }),
   useUpdateAccountingMapping: () => [mockUpdate, { loading: false }]
@@ -40,6 +40,17 @@ describe('MappingsTable (R7.10)', () => {
     fireEvent.click(save)
     expect(mockUpdate).toHaveBeenCalledWith({ variables: { input: { concept: 'SALES_REVENUE', accountId: 'a-4295', reason: 'Plan del contador', expectedAccountId: 'a-4135' } } })
     expect(await screen.findByRole('status')).toHaveTextContent('Aplica a los asientos nuevos')
+  })
+
+  it.each([
+    ['con el motivo del servidor', { data: null, errors: [{ message: 'La cuenta cambió' }] }, 'La cuenta cambió'],
+    ['sin datos ni motivo', { data: null }, 'El servidor no confirmó el cambio']
+  ])('un rechazo resuelto %s no se anuncia como hecho y conserva lo elegido', async (_name, answer, text) => {
+    mockUpdate.mockResolvedValueOnce(answer); render(<MappingsTable accounts={accounts} />)
+    const select = screen.getByLabelText('Cuenta de Ventas') as HTMLSelectElement
+    fireEvent.change(select, { target: { value: 'a-4295' } }); fireEvent.change(screen.getByLabelText('Motivo del cambio'), { target: { value: 'Plan' } })
+    fireEvent.click(within(select.closest('tr') as HTMLElement).getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByRole('status')).toHaveTextContent(text); expect(screen.queryByText(/Mapeo actualizado/)).not.toBeInTheDocument(); expect(select).toHaveValue('a-4295')
   })
 
   it('muestra la cuenta de inventario como protegida y rotula el costo de ventas', () => {

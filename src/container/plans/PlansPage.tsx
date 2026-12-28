@@ -7,16 +7,18 @@ import {
   Button, getGlobalStyle, Icon
 } from 'pkg-components'
 
+import { SupportContact } from '../../components/SupportContact'
 import { useAccess } from '../../context/AccessContext'
 import { STORE_SETUP_STATUS } from '../setup/queries'
 import type { StoreSetupStatus } from '../setup/steps'
 import { PaymentProgress } from '../setup/subscription/PaymentProgress'
 import { formatPrice, TONE_ICON } from '../setup/subscription/presentation'
 import {
-  dailyCostCeiling, featuredPlan, intervalSuffix, type LicensePlanPrice, mustChoosePlan, TRIAL_DAYS
+  dailyCostCeiling, featuredPlan, hasPaidTerm, intervalSuffix, type LicensePlanPrice, mustChoosePlan, TRIAL_DAYS
 } from '../setup/subscription/subscription'
 import { useSubscription } from '../setup/subscription/useSubscription'
 import styles from './PlansPage.module.css'
+import { RenewalSection } from './RenewalSection'
 
 /** The catalog sells one plan without limits (api_transactions docs/billing/POS-CATALOG.md). */
 const INCLUDED = [
@@ -50,6 +52,7 @@ export const PlansPage = () => {
         <p className={styles.note} role='status'>
           {statusError ? 'No pudimos consultar tu plan. Comprueba la conexión y recarga la página.' : 'Cargando tu plan…'}
         </p>
+        {statusError && <SupportContact topic='mi plan' />}
       </section>
     )
   }
@@ -172,6 +175,8 @@ export const PlansPage = () => {
             </ul>
           </section>
 
+          {hasPaidTerm(status, new Date()) && <RenewalSection />}
+
           {showPrices && <p className={styles.note}>
             {firstTime && 'Confirmas con tu cuenta de Google. Una sola prueba por comercio. Si pagas durante la prueba, no pierdes los días gratis. '}
             Pagas en la página segura de la pasarela. Precios en pesos colombianos.
@@ -184,6 +189,8 @@ export const PlansPage = () => {
           {firstTime ? 'Decidir después' : nextPath === '/setup' ? 'Continuar con la configuración' : 'Ir al panel'}
         </Button>
       )}
+
+      <SupportContact topic='mi plan' />
     </section>
   )
 }

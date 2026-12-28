@@ -83,9 +83,9 @@
 }
 
 .action.tone_primary .kbd {
-  border-color: rgb(255 255 255 / 28%);
-  background: rgb(255 255 255 / 12%);
-  color: rgb(255 255 255 / 80%);
+  border-color: color-mix(in srgb, currentColor 28%, transparent);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
 }
 
 /* Destructiva: contorno neutro con texto rojo; el rojo se intensifica solo en hover. */

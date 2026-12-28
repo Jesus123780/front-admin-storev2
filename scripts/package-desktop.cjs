@@ -186,6 +186,15 @@ if (onlyWhatsapp) {
   process.exit(0)
 }
 
+// Sin estos enlaces nadie puede terminar el registro de un comercio nuevo (StepThree). En otro proceso: next lee los
+// mismos archivos y aquí no deben quedar cargados.
+const legalReady = require('node:child_process').spawnSync(process.execPath, ['-e',
+  `require('@next/env').loadEnvConfig(process.cwd(), false, { info() {}, error() {} });
+   process.exit(process.env.NEXT_PUBLIC_TERMS_URL && process.env.NEXT_PUBLIC_PRIVACY_URL ? 0 : 1)`], { cwd: root, stdio: 'ignore' }).status === 0
+if (!legalReady) {
+  console.warn('\n⚠ Faltan NEXT_PUBLIC_TERMS_URL o NEXT_PUBLIC_PRIVACY_URL: esta versión no permitirá registrar comercios nuevos.')
+}
+
 run('Frontend: next build', 'npm', ['run', 'next:build'], root, {
   NEXT_PUBLIC_WHATSAPP_API_URL: whatsappPath,
   NEXT_PUBLIC_WHATSAPP_WS_URL: whatsappPath

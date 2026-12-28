@@ -8,8 +8,10 @@ import { PayExpenseDialog } from './PayExpenseDialog'
 
 const mockRegister = jest.fn()
 const mockPay = jest.fn()
+const mockSend = jest.fn()
+let mockKeys = 0
 jest.mock('npm-pkg-hook', () => ({
-  newPurchaseRequestKey: () => 'key-1',
+  newPurchaseRequestKey: () => `key-${++mockKeys}`,
   useCashSessions: () => ({ data: { getCashSessions: [{ id: 'sesion-1', status: 'OPEN', businessDate: '2026-12-27' }, { id: 'sesion-2', status: 'CLOSED', businessDate: '2026-12-26' }] } }),
   useExpenseCategories: () => ({ items: [{ key: 'RENT', label: 'Arriendo', description: '' }] }),
   useExpenseMutations: () => ({ registerExpense: mockRegister, payExpense: mockPay, saving: false }),
@@ -32,7 +34,7 @@ jest.mock('pkg-components', () => {
     Text: ({ children }: { children: unknown }) => h('span', null, children)
   }
 })
-jest.mock('../../../context/Context', () => ({ Context: jest.requireActual('react').createContext({ sendNotification: jest.fn() }) }))
+jest.mock('../../../context/Context', () => ({ Context: jest.requireActual('react').createContext({ sendNotification: (notice: unknown) => { mockSend(notice) } }) }))
 
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const confirm = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
@@ -57,10 +59,26 @@ describe('Formularios de gastos', () => {
     type('IVA de la línea 1', '190000')
     type('Tratamiento del IVA de la línea 1', 'DEDUCTIBLE')
     await confirm('Registrar gasto')
-    expect(mockRegister).toHaveBeenCalledWith('key-1', expect.objectContaining({
+    expect(mockRegister).toHaveBeenCalledWith(expect.stringMatching(/^key-/), expect.objectContaining({
       issueDate: '2026-12-20', paymentMode: 'CASH', sessionId: 'sesion-1', docNumber: 'F-9',
       lines: [{ categoryKey: 'RENT', description: 'Arriendo diciembre', amount: '1000000.50', taxAmount: '190000.00', taxTreatment: 'DEDUCTIBLE' }]
     }))
+  })
+
+  it('gasto: sin respuesta reintenta con la misma clave y el conflicto no la cambia', async () => {
+    mockRegister.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue({ success: false, code: 'EXPENSE_IDEMPOTENCY_CONFLICT', message: 'x' })
+    render(<ExpenseDialog onClose={jest.fn()} show />)
+    type('Número*', 'F-9')
+    type('Categoría de la línea 1', 'RENT')
+    type('Descripción de la línea 1', 'Arriendo')
+    type('Valor de la línea 1', '1000')
+    await confirm('Registrar gasto')
+    expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ description: expect.stringContaining('no se duplica') }))
+    type('Valor de la línea 1', '2000')
+    await confirm('Registrar gasto')
+    expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ description: expect.stringContaining('sí quedó registrado') }))
+    await confirm('Registrar gasto')
+    expect(new Set(mockRegister.mock.calls.map(([key]) => key)).size).toBe(1)
   })
 
   it('a crédito exige proveedor', () => {
@@ -73,9 +91,32 @@ describe('Formularios de gastos', () => {
     expect(screen.getByRole('button', { name: 'Registrar gasto' })).toBeEnabled()
   })
 
+  it('sin respuesta del servidor avisa, no cierra y reintenta con la misma clave', async () => {
+    mockPay.mockRejectedValueOnce(new Error('Failed to fetch'))
+    const onClose = jest.fn()
+    render(<PayExpenseDialog expense={{ id: 'g1', number: 4, balance: '900.00' } as never} onClose={onClose} />)
+    await confirm('Registrar pago')
+    expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se pudo pagar', backgroundColor: 'error', description: expect.stringContaining('no se duplica') }))
+    expect(onClose).not.toHaveBeenCalled()
+    await confirm('Registrar pago')
+    expect(mockPay.mock.calls[1]).toEqual(mockPay.mock.calls[0])
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('si el intento sin respuesta sí quedó registrado, otro clic con datos cambiados no lo duplica', async () => {
+    mockPay.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue({ success: false, code: 'EXPENSE_IDEMPOTENCY_CONFLICT', message: 'La clave ya se usó con otro contenido' })
+    render(<PayExpenseDialog expense={{ id: 'g1', number: 4, balance: '900.00' } as never} onClose={jest.fn()} />)
+    await confirm('Registrar pago')
+    type('Valor*', '500')
+    await confirm('Registrar pago')
+    expect(mockSend).toHaveBeenLastCalledWith(expect.objectContaining({ description: expect.stringContaining('sí quedó registrado') }))
+    await confirm('Registrar pago')
+    expect(new Set(mockPay.mock.calls.map(([key]) => key)).size).toBe(1)
+  })
+
   it('paga el saldo propuesto', async () => {
     render(<PayExpenseDialog expense={{ id: 'e1', number: 9, supplierName: 'Arriendos SAS', balance: '60.00' } as never} onClose={jest.fn()} />)
     await confirm('Registrar pago')
-    expect(mockPay).toHaveBeenCalledWith('key-1', 'e1', { amount: '60.00', method: 'BANK', sessionId: null, reference: null })
+    expect(mockPay).toHaveBeenCalledWith(expect.stringMatching(/^key-/), 'e1', { amount: '60.00', method: 'BANK', sessionId: null, reference: null })
   })
 })

@@ -30,6 +30,7 @@ import {
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { noticeLink } from '../../../utils/routes/noticeLinks'
 import type { InventoryProduct } from '../../product/list/inventory'
 import { PRODUCT_CATEGORIES } from '../../product/list/inventory.queries'
 import {
@@ -220,6 +221,7 @@ export const InventoryValuationView = () => {
       description: result?.success
         ? `${result.units ?? readyUnits} unidades valoradas. Ya puedes recibir y comprar estos productos.`
         : (result?.message ?? 'Error inesperado'),
+      link: result?.success ? noticeLink.purchaseOrders : null,
       backgroundColor: result?.success ? 'success' : 'error'
     })
     setConfirming(false)

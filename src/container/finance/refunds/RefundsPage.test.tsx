@@ -694,6 +694,16 @@ describe('RefundsPage', () => {
       expect(main(/Solicitar devolución externa/).disabled).toBe(false)
     })
 
+    it('incierto: si el servidor rechaza la verificación dice por qué y no deja descartar', async () => {
+      request.mockImplementation(rejectWith(null))
+      findRefundByKey.mockRejectedValue(Object.assign(new Error('Tu rol no puede consultar devoluciones.'), { graphQLErrors: [{ extensions: { code: 'FORBIDDEN' } }] }))
+      renderPage(); search(); add(); writeReason()
+      await click('Solicitar devolución externa')
+      await click('Verificar estado')
+      expect(screen.getByText(/Tu rol no puede consultar devoluciones/)).toBeTruthy()
+      expect(screen.queryByText('Descartar intento')).toBeNull()
+    })
+
     it('incierto: buscar de nuevo la misma venta conserva el intento y su llave', async () => {
       request.mockImplementationOnce(rejectWith(null)).mockResolvedValueOnce({ id: 'r-1', status: 'PENDING_EXTERNAL', amountMinor: '1000000', cashSessionId: null })
       findRefundByKey.mockResolvedValue(null)

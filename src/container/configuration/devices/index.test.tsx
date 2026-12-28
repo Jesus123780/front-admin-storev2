@@ -28,14 +28,18 @@ const deferred = <T,>() => {
   return { promise, resolve, reject }
 }
 
+/** Igual que el cliente de la aplicación (`mutate.errorPolicy: 'all'`): sin `errorPolicy: 'none'`, un rechazo se resuelve con `errors`. */
+const mockLikeClient = (call: (...args: unknown[]) => Promise<unknown>, options?: { errorPolicy?: string }) => async (...args: unknown[]): Promise<unknown> =>
+  await call(...args).catch((error: unknown) => { if (options?.errorPolicy === 'none') {throw error} return { data: null, errors: [error] } })
+
 jest.mock('@apollo/client', () => ({
   ...jest.requireActual('@apollo/client'),
   useQuery: () => ({ ...query, refetch }),
   useSubscription: (_doc: unknown, opts: { onData: (arg: unknown) => void, skip?: boolean }) => { onDevicePaired = opts.skip === true ? null : opts.onData },
-  useMutation: (doc: { definitions: Array<{ kind: string, name?: { value: string } }> }) => {
+  useMutation: (doc: { definitions: Array<{ kind: string, name?: { value: string } }> }, options?: { errorPolicy?: string }) => {
     const name = doc.definitions.find(d => d.kind === 'OperationDefinition')?.name?.value ?? ''
     mutations[name] ??= jest.fn(async () => ({ data: {} }))
-    return [(...args: unknown[]) => mutations[name](...args), { loading: false }]
+    return [mockLikeClient((...args) => mutations[name](...args), options), { loading: false }]
   }
 }))
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ can: () => canEdit, storeId: 'store-1' }) }))

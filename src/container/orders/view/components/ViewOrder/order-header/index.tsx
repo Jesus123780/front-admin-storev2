@@ -108,7 +108,7 @@ const OrderHeader: React.FC<Props> = ({
         <p className={styles.meta}>
           {createdAt && (
             <span className={styles.metaItem}>
-              <Icon icon="IconSimpleCalendar" size={14} />
+              <Icon icon="IconSimpleCalendar" size={14} color="currentColor" />
               <time dateTime={validCreatedAt?.toISOString()}>{formatOrderDate(createdAt)}</time>
             </span>
           )}

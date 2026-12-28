@@ -7,6 +7,7 @@ import { documentStatus, intentStatus } from '../../fiscal/presentation'
 import {
   arr, formatReceiptMoney, paymentRows, rec, receiptRows, str
 } from '../create/receipt/financial-receipt'
+import { NON_FISCAL_RECEIPT_LEGEND } from '../create/receipt/nonFiscalLegend'
 import type { InvoiceSnapshot } from '../create/sale-invoice-snapshot'
 
 /**
@@ -47,6 +48,8 @@ export interface OrderReport {
   headerNote: string | null
   generatedLabel: string
   footer: string
+  /** null: la venta tiene documento electrónico expedido. */
+  nonFiscalLegend: string | null
   sections: ReportSection[]
   /** Avisos que afectan a todo el informe (p. ej. la venta no concilia). */
   warnings: string[]
@@ -460,6 +463,7 @@ export function buildOrderReport (input: OrderReportInput): OrderReport {
     headerNote: input.texts.header?.trim() || null,
     generatedLabel: dateTime(input.generatedAt.toISOString()),
     footer: input.texts.footer?.trim() || 'Gracias por su compra',
+    nonFiscalLegend: snapshot ? snapshot.nonFiscalLegend : NON_FISCAL_RECEIPT_LEGEND,
     sections,
     warnings: [...new Set(warnings.filter(Boolean))]
   }

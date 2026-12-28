@@ -6,7 +6,8 @@
 #
 # Repos hermanos (públicos, sin token): foodi-app-org/front-back-server (backend local)
 # y Jesus123780/ms-whatsapp-notifications (servicio de WhatsApp embebido).
-# Variable opcional BACKEND_REF: rama o tag del backend (por defecto main).
+# Variable opcional BACKEND_REF: rama o tag del backend (por defecto main). `preflight` la resuelve a un
+# commit una sola vez: los tres instaladores llevan el mismo backend y el mismo servicio de WhatsApp.
 name: Release
 
 on:
@@ -34,6 +35,9 @@ env:
   # El servicio de WhatsApp se sirve a través de Next (igual que scripts/package-desktop.cjs).
   NEXT_PUBLIC_WHATSAPP_API_URL: /api/desktop-whatsapp
   NEXT_PUBLIC_WHATSAPP_WS_URL: /api/desktop-whatsapp
+  # Páginas publicadas de pos-landing (/terminos y /privacidad). Sin ellas no se publica.
+  NEXT_PUBLIC_TERMS_URL: ${{ vars.NEXT_PUBLIC_TERMS_URL }}
+  NEXT_PUBLIC_PRIVACY_URL: ${{ vars.NEXT_PUBLIC_PRIVACY_URL }}
 
 jobs:
   preflight:
@@ -42,6 +46,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       product: ${{ steps.version.outputs.product }}
+      backend_sha: ${{ steps.sources.outputs.backend_sha }}
+      whatsapp_sha: ${{ steps.sources.outputs.whatsapp_sha }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -69,6 +75,11 @@ jobs:
             exit 1
           fi
 
+      # Una ejecución manual no publica: solo avisa, para poder probar el instalador.
+      - name: Verificar términos y privacidad
+        continue-on-error: ${{ github.ref_type != 'tag' }}
+        run: node scripts/ci/check-legal-links.cjs
+
       - name: Verificar que la release no exista
         if: github.ref_type == 'tag'
         env:
@@ -78,6 +89,70 @@ jobs:
             echo "::error::La release $GITHUB_REF_NAME ya existe. Bórrala (ver README) o publica otra versión."
             exit 1
           fi
+
+      - uses: actions/checkout@v5
+        with:
+          repository: foodi-app-org/front-back-server
+          ref: ${{ env.BACKEND_REF }}
+          path: backend-source
+          persist-credentials: false
+
+      - uses: actions/checkout@v5
+        with:
+          repository: Jesus123780/ms-whatsapp-notifications
+          ssh-key: ${{ secrets.WHATSAPP_DEPLOY_KEY }}
+          path: whatsapp-source
+          persist-credentials: false
+
+      - name: Fijar los commits de los repos hermanos
+        id: sources
+        run: |
+          set -euo pipefail
+          backend="$(git -C backend-source rev-parse HEAD)"
+          whatsapp="$(git -C whatsapp-source rev-parse HEAD)"
+          echo "backend_sha=$backend" >> "$GITHUB_OUTPUT"
+          echo "whatsapp_sha=$whatsapp" >> "$GITHUB_OUTPUT"
+          printf 'Backend: `%s`\n\nWhatsApp: `%s`\n' "$backend" "$whatsapp" >> "$GITHUB_STEP_SUMMARY"
+
+  # Los instaladores se compilan en paralelo, pero sin pruebas en verde no se publica.
+  verify-frontend:
+    name: Pruebas del frontend
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run type-check:ratchet
+      - run: npm test
+
+  verify-backend:
+    name: Pruebas del backend (${{ matrix.shard }}/3)
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: foodi-app-org/front-back-server
+          ref: ${{ needs.preflight.outputs.backend_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - run: npx jest --shard=${{ matrix.shard }}/3
 
   windows:
     name: Windows x64
@@ -97,13 +172,14 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: foodi-app-org/front-back-server
-          ref: ${{ env.BACKEND_REF }}
+          ref: ${{ needs.preflight.outputs.backend_sha }}
           path: backend-source
           persist-credentials: false
 
       - uses: actions/checkout@v5
         with:
           repository: Jesus123780/ms-whatsapp-notifications
+          ref: ${{ needs.preflight.outputs.whatsapp_sha }}
           # Repositorio privado: llave de despliegue de solo lectura.
           ssh-key: ${{ secrets.WHATSAPP_DEPLOY_KEY }}
           path: whatsapp-source
@@ -255,13 +331,14 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: foodi-app-org/front-back-server
-          ref: ${{ env.BACKEND_REF }}
+          ref: ${{ needs.preflight.outputs.backend_sha }}
           path: backend-source
           persist-credentials: false
 
       - uses: actions/checkout@v5
         with:
           repository: Jesus123780/ms-whatsapp-notifications
+          ref: ${{ needs.preflight.outputs.whatsapp_sha }}
           # Repositorio privado: llave de despliegue de solo lectura.
           ssh-key: ${{ secrets.WHATSAPP_DEPLOY_KEY }}
           path: whatsapp-source
@@ -378,8 +455,8 @@ jobs:
 
   publish:
     name: Publicar release
-    if: github.ref_type == 'tag'
-    needs: [preflight, windows, macos]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [preflight, verify-frontend, verify-backend, windows, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -389,6 +466,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PRODUCT_NAME: ${{ needs.preflight.outputs.product }}
       LEGACY_DOWNLOAD_PREFIX: ${{ vars.LEGACY_DOWNLOAD_PREFIX }}
+      BACKEND_SHA: ${{ needs.preflight.outputs.backend_sha }}
+      WHATSAPP_SHA: ${{ needs.preflight.outputs.whatsapp_sha }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -444,7 +523,7 @@ jobs:
           # Borrador primero: latest solo cambia cuando todos los archivos están subidos.
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "$PRODUCT_NAME $VERSION" \
-            --notes "Instaladores sin firma de código. En macOS la actualización es manual. Commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA" \
+            --notes "Instaladores sin firma de código. En macOS la actualización es manual. Commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA · Backend: $BACKEND_SHA · WhatsApp: $WHATSAPP_SHA" \
             "${assets[@]}"
           gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft=false --latest
           gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'

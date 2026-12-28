@@ -46,6 +46,7 @@ import { CatalogGallery, type CatalogGalleryHandle } from '@/components/CatalogG
 
 import { useAccess } from '../../../context/AccessContext';
 import { Context } from '../../../context/Context';
+import { noticeLink } from '../../../utils/routes/noticeLinks'
 import { Categories } from '../../categories';
 import { ExtrasProductsItems } from '../extras/ExtrasProductsItems';
 import { useOpenPurchase } from '../stock-entry/useOpenPurchase';
@@ -474,6 +475,8 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
             const result = response?.data?.registerAvailableProduct;
 
             if (result?.success) {
+                // Al cerrar el flujo se olvida el producto: se toma antes para el enlace.
+                const savedProduct = productId ? String(productId) : null;
                 sendSuccessNotification();
 
                 sendNotification({
@@ -481,6 +484,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                     description: input.length === 0 ? 'Producto guardado. Está disponible todos los días.' : result.message,
                     title: 'Éxito',
                     backgroundColor: 'success',
+                    link: savedProduct ? noticeLink.product(savedProduct) : null,
                 });
 
                 return;
@@ -583,6 +587,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                     backgroundColor: 'warning',
                     title: 'Falta registrar la compra',
                     description: `«${purchase.name}» quedó en 0. Registra su factura en Compras para sumar las unidades.`,
+                    link: { ...noticeLink.invoices, text: 'Registra su factura' },
                 });
             }
             return;
@@ -760,16 +765,19 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
 
         setAttempted(false);
         const replayed = result.replayed === true;
+        const newId = result.data?.pId ? String(result.data.pId) : null;
         sendNotification(replayed
             ? {
                 backgroundColor: 'warning',
                 title: 'El producto ya estaba creado',
                 description: 'El intento anterior sí lo guardó y no se creó otro. Revisa sus existencias al editarlo.',
+                link: newId ? noticeLink.product(newId, 'editarlo') : null,
             }
             : {
                 backgroundColor: 'success',
                 title: 'Éxito',
                 description: translateProductResult(result, 'Producto creado correctamente.'),
+                link: newId ? noticeLink.product(newId) : null,
             });
 
         const created = result?.data ?? {};
@@ -842,6 +850,7 @@ export const FoodComponentMemo: React.FC<FoodComponentMemoProps> = ({
                 backgroundColor: 'success',
                 title: 'Éxito',
                 description: 'Cambios guardados.',
+                link: noticeLink.product(id),
             });
             return true;
         } catch (error) {

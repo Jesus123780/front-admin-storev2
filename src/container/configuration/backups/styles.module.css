@@ -1,0 +1,159 @@
+/* Configuración › Copias de seguridad. Solo tokens del tema (claro y oscuro). */
+.page {
+  box-sizing: border-box;
+  color: var(--color-neutral-black);
+  display: flex;
+  flex-direction: column;
+  font-size: 0.875rem;
+  gap: 20px;
+  line-height: 1.5;
+  margin-inline: auto;
+  max-width: 1080px;
+  min-width: 0;
+  padding: clamp(16px, 3vw, 36px);
+  width: 100%;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.muted {
+  color: var(--color-neutral-gray-dark);
+  margin: 0;
+}
+
+.columns {
+  align-items: stretch;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+
+.card {
+  background: var(--color-neutral-white);
+  border: 1px solid var(--color-neutral-gray-silver);
+  border-radius: 16px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 20px;
+}
+
+.cardHead {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.cardHead h2 {
+  flex: 1 1 120px;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.35;
+  margin: 0;
+  width: auto;
+}
+
+.cardIcon {
+  align-items: center;
+  background: var(--color-background-gray-light);
+  border-radius: 12px;
+  color: var(--color-neutral-black);
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+
+.state {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  justify-content: space-between;
+}
+
+.facts dt {
+  color: var(--color-neutral-gray-dark);
+}
+
+.facts dd {
+  font-weight: 600;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.path {
+  font-size: 0.8125rem;
+  user-select: all;
+}
+
+.hint {
+  background: var(--color-background-gray-light);
+  border-radius: 10px;
+  color: var(--color-neutral-black);
+  font-size: 0.8125rem;
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.error {
+  color: var(--color-text-error);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+
+.form,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: decimal;
+  margin: 0 0 12px;
+  padding-inline-start: 20px;
+}
+
+.steps li {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .form > button,
+  .actions > button {
+    min-height: 44px;
+    width: 100%;
+  }
+}

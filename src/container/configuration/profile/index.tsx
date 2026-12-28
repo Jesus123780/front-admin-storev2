@@ -9,6 +9,7 @@ import {
   publishVisualPreferences
 } from '../../../utils/preferences/userPreferences'
 import { useScopedSettings } from '../hooks/useScopedSettings'
+import { AccountSecurityPanel } from './AccountSecurityPanel'
 import {
   USER_PREFERENCES_COMPONENT,
   USER_PREFERENCES_DEFAULTS,
@@ -43,6 +44,8 @@ export default function ProfileSettings () {
       sections={USER_PREFERENCES_SECTIONS}
       status={status}
       values={values}
-    />
+    >
+      <AccountSecurityPanel />
+    </SettingsPanel>
   )
 }

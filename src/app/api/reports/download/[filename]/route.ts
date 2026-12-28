@@ -6,6 +6,8 @@ import { promisify } from 'node:util'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 
+import { deviceHeadersOf, lookupReportFile } from '../../../../../server/reports/reportFileLookup'
+
 const stat = promisify(fs.stat)
 
 /**
@@ -14,6 +16,8 @@ const stat = promisify(fs.stat)
  */
 // Mismo directorio de datos que el backend (PATH_EXTERNAL_OS); antes estaba fijo en ~/app_data.
 const baseFilePath = path.join(os.homedir(), process.env.PATH_EXTERNAL_OS || 'app_data')
+
+const unquote = (value: string | undefined): string => (value ?? '').replace(/^"+|"+$/g, '')
 
 interface RouteParams {
   filename: string
@@ -36,23 +40,24 @@ const MIME_TYPES: MimeTypesMap = {
 /**
  * Serves a generated report file for download.
  *
- * Unlike the generic `/api/files/[filename]` proxy, this route is dedicated to
- * report exports and does NOT delete the file after serving, so the user can
+ * Does NOT delete the file after serving, so the user can
  * re-download a report from the history while it remains valid. File retention
  * and cleanup are owned by the backend worker (per-job `expiresAt`).
  *
  * Security:
- * - Requires a `session` cookie.
+ * - The storage directory also holds the database and its keys: only report
+ *   extensions are served, and only when the backend confirms that the file is a
+ *   finished report of this session, store and permissions.
  * - Resolves the file strictly inside the storage directory (rejects path
  *   traversal); a manipulated `..`/absolute name cannot escape the sandbox.
  *
- * @param _ - The incoming request (unused).
+ * @param request - The incoming request (origin of the device).
  * @param context - Route params carrying the file name.
  * @returns The file stream with the correct content type, or an error response.
  */
-export async function GET(_: Request, context: RouteContext): Promise<Response> {
+export async function GET(request: Request, context: RouteContext): Promise<Response> {
   const cookie = await cookies()
-  const session = cookie.get('session')
+  const session = unquote(cookie.get('session')?.value)
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized: Missing session token' }, { status: 401 })
   }
@@ -70,10 +75,25 @@ export async function GET(_: Request, context: RouteContext): Promise<Response> 
       return NextResponse.json({ error: 'Invalid file name' }, { status: 400 })
     }
 
+    const contentType = MIME_TYPES[path.extname(filename).toLowerCase()]
+    if (!contentType) {
+      return NextResponse.json({ error: 'Invalid file name' }, { status: 400 })
+    }
+
+    const access = await lookupReportFile({
+      token: session,
+      restaurant: unquote(cookie.get('restaurant')?.value),
+      fileName: filename,
+      deviceHeaders: deviceHeadersOf(request, cookie.get('pos_device')?.value)
+    })
+    if (access !== 'allowed') {
+      return access === 'denied'
+        ? NextResponse.json({ error: 'You cannot download this report' }, { status: 403 })
+        : NextResponse.json({ error: 'The server could not confirm the download' }, { status: 503 })
+    }
+
     await stat(resolved)
 
-    const ext = path.extname(filename).toLowerCase()
-    const contentType = MIME_TYPES[ext] ?? 'application/octet-stream'
     const fileBuffer = await fs.promises.readFile(resolved)
 
     return new Response(new Uint8Array(fileBuffer), {

@@ -37,12 +37,13 @@ const authUrl = (path: string): string =>
 /** 401s that mean "the session token is no longer valid" (refresh and retry). */
 const SESSION_401_CODES = new Set([undefined, 'NOT_LINKED'])
 
-const send = async <T>(path: string, init: { method?: 'GET' | 'POST', body?: unknown }) => {
+const send = async <T>(path: string, init: { method?: 'GET' | 'POST', body?: unknown, signal?: AbortSignal }) => {
   const token = getAccessToken()
   const response = await fetch(authUrl(path), {
     method: init.method ?? 'GET',
     credentials: 'include',
     cache: 'no-store',
+    signal: init.signal,
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {})
@@ -60,7 +61,7 @@ const send = async <T>(path: string, init: { method?: 'GET' | 'POST', body?: unk
  * Credentials are included so the backend can rotate the HttpOnly refresh
  * cookie on account switch.
  */
-const request = async <T>(path: string, init: { method?: 'GET' | 'POST', body?: unknown } = {}): Promise<T> => {
+export const authRequest = async <T>(path: string, init: { method?: 'GET' | 'POST', body?: unknown, signal?: AbortSignal } = {}): Promise<T> => {
   if (shouldProactivelyRefresh()) {await refreshSession().catch(() => null)}
 
   let { response, payload } = await send<T>(path, init)
@@ -80,7 +81,7 @@ const request = async <T>(path: string, init: { method?: 'GET' | 'POST', body?: 
 }
 
 export const fetchLinkedAccounts = async (): Promise<LinkedAccount[]> =>
-  await request<LinkedAccount[]>('/links')
+  await authRequest<LinkedAccount[]>('/links')
 
 /** Se emite en `window` cuando cambia la lista de cuentas vinculadas (vincular/desvincular). */
 export const LINKED_ACCOUNTS_CHANGED = 'linked-accounts:changed'
@@ -90,26 +91,26 @@ const notifyLinkedAccountsChanged = (): void => {
 }
 
 export const linkAccountWithGoogle = async (idToken: string): Promise<LinkedAccount> => {
-  const linked = await request<LinkedAccount>('/links/google', { method: 'POST', body: { idToken } })
+  const linked = await authRequest<LinkedAccount>('/links/google', { method: 'POST', body: { idToken } })
   notifyLinkedAccountsChanged()
   return linked
 }
 
 /** Completes a broker transaction bound to the authenticated linking account. */
 export const completeBrokerAccountLink = async (transactionId: string, assertion: string): Promise<LinkedAccount> => {
-  const linked = await request<LinkedAccount>('/identity/complete', { method: 'POST', body: { transactionId, assertion } })
+  const linked = await authRequest<LinkedAccount>('/identity/complete', { method: 'POST', body: { transactionId, assertion } })
   notifyLinkedAccountsChanged()
   return linked
 }
 
 export const linkAccountWithPassword = async (email: string, password: string): Promise<LinkedAccount> => {
-  const linked = await request<LinkedAccount>('/links/password', { method: 'POST', body: { email, password } })
+  const linked = await authRequest<LinkedAccount>('/links/password', { method: 'POST', body: { email, password } })
   notifyLinkedAccountsChanged()
   return linked
 }
 
 export const unlinkAccount = async (userId: string): Promise<boolean> => {
-  const { removed } = await request<{ removed: boolean }>('/links/unlink', { method: 'POST', body: { userId } })
+  const { removed } = await authRequest<{ removed: boolean }>('/links/unlink', { method: 'POST', body: { userId } })
   notifyLinkedAccountsChanged()
   return removed
 }
@@ -126,12 +127,12 @@ export interface SwitchProof {
  * call again with a `proof` (Google ID token or its password).
  */
 export const switchToLinkedAccount = async (userId: string, idStore?: string, proof: SwitchProof = {}): Promise<SessionResponseData> =>
-  await request<SessionResponseData>('/switch', { method: 'POST', body: { userId, idStore, ...proof } })
+  await authRequest<SessionResponseData>('/switch', { method: 'POST', body: { userId, idStore, ...proof } })
 
 /** Completes a broker transaction whose target account and store were bound by the local backend. */
 export const completeBrokerAccountSwitch = async (transactionId: string, assertion: string): Promise<SessionResponseData> =>
-  await request<SessionResponseData>('/identity/complete', { method: 'POST', body: { transactionId, assertion } })
+  await authRequest<SessionResponseData>('/identity/complete', { method: 'POST', body: { transactionId, assertion } })
 
 /** Completes the LICENSE_ENROLL broker transaction: the backend links the store and starts the trial. */
 export const completeBrokerLicenseEnrollment = async (transactionId: string, assertion: string): Promise<unknown> =>
-  await request<unknown>('/identity/complete', { method: 'POST', body: { transactionId, assertion } })
+  await authRequest<unknown>('/identity/complete', { method: 'POST', body: { transactionId, assertion } })

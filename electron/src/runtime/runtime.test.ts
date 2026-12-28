@@ -14,8 +14,9 @@ import { WebSocket } from 'ws'
 import {
  attachRealtimeHub, closeRealtimeHub, REALTIME_PATH 
 } from '../../../src/server/realtime/realtimeHub'
+import { createBackendRecovery } from '../services/backendRecovery'
 import {
- type BackendHandle, BackendStartAbortedError, DB_LOCKED_CODE, parseDbLockedLine, parseReadyLine, startBackendProcess 
+ type BackendHandle, BackendStartAbortedError, DB_LOCKED_CODE, parseDbLockedLine, parseReadyLine, parseStartingLine, START_TIMEOUT_CODE, startBackendProcess, withoutPlanEnv 
 } from '../services/startBackend'
 import { startNextJSServer } from '../services/startNextServer'
 import { lanIpv4, watchLanAddress } from './networkDiscovery'
@@ -220,6 +221,43 @@ describe('backend process lifecycle', () => {
     await expect(starting).rejects.toBeInstanceOf(BackendStartAbortedError)
     expect(() => process.kill(spawned[0], 0)).toThrow()
   }, 15_000)
+
+  it('lee la fase solo de una línea POS_STARTING válida', () => {
+    expect(parseStartingLine('POS_STARTING {"phase":"copia"}')).toBe('copia')
+    expect(parseStartingLine('POS_STARTING {"phase":"<b>"}')).toBeNull()
+    expect(parseStartingLine('POS_STARTING {oops')).toBeNull()
+    expect(parseStartingLine('otra línea {"phase":"copia"}')).toBeNull()
+  })
+
+  it('cada línea POS_STARTING reinicia el plazo: una migración larga llega a READY y su salida se guarda', async () => {
+    const lines: string[] = []
+    const handle = await startBackendProcess({
+      executable: node, env: { ...process.env }, readyTimeoutMs: 1000, onOutput: line => { lines.push(line) },
+      spawnProcess: spawnFake(env({ FAKE_READY_DELAY_MS: '2500', FAKE_STARTING_EVERY_MS: '200' }))
+    })
+    expect(handle.port).toBeGreaterThan(0)
+    expect(lines).toContain('POS_STARTING {"phase":"migraciones"}')
+    expect(lines.at(-1)).toMatch(/^POS_READY /)
+    await handle.stop()
+  }, 15_000)
+
+  it('sin progreso vence en el plazo corto', async () => {
+    await expect(startBackendProcess({
+      executable: node, env: { ...process.env }, readyTimeoutMs: 300, spawnProcess: spawnFake(env({ FAKE_READY_DELAY_MS: '60000' }))
+    })).rejects.toMatchObject({ code: START_TIMEOUT_CODE, message: 'El backend no confirmó disponibilidad a tiempo' })
+  })
+
+  it('el tope absoluto vence aunque siga informando progreso, y dice que preparaba la base', async () => {
+    await expect(startBackendProcess({
+      executable: node, env: { ...process.env }, readyTimeoutMs: 5000, maxStartMs: 1500,
+      spawnProcess: spawnFake(env({ FAKE_READY_DELAY_MS: '60000', FAKE_STARTING_EVERY_MS: '100' }))
+    })).rejects.toMatchObject({ code: START_TIMEOUT_CODE, message: 'El servidor estaba preparando la base de datos (migraciones) y no terminó a tiempo' })
+  }, 15_000)
+
+  it('la configuración del plan de este equipo no llega al backend instalado; el resto sí', () => {
+    expect(withoutPlanEnv(env({ POS_LICENSING_MODE: 'off', pos_licensing_mode: 'off', POS_BILLING_URL: 'http://x', POS_BILLING_KEY: 'k', POS_LAN_ENABLED: '1', PATH: '/bin' })))
+      .toEqual({ POS_LAN_ENABLED: '1', PATH: '/bin' })
+  })
 
   it('never spawns once the start was cancelled', async () => {
     const controller = new AbortController()
@@ -553,6 +591,128 @@ describe('ServiceOrchestrator', () => {
     await orchestrator.retryBackend()
     expect(startBackend).toHaveBeenCalledTimes(2)
     await orchestrator.stop()
+  })
+
+  describe('caída del backend en plena jornada', () => {
+    const boom = (): Promise<BackendHandle> => Promise.reject(new Error('El backend terminó antes de estar disponible'))
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+    /** Orquestador y recuperación conectados como en main.ts; `starts` son los arranques, en orden. */
+    const setup = async (starts: Array<() => Promise<BackendHandle>>, max = 3) => {
+      const startBackend = jest.fn(() => starts[startBackend.mock.calls.length - 1]())
+      const state = { stopping: false }
+      const lost = jest.fn()
+      const resolveLock = jest.fn(async (_owner: { pid: number }) => false)
+      const reportFailure = jest.fn(async (_detail: string) => false)
+      const orchestrator = makeOrchestrator(join(mkdtempSync(join(tmpdir(), 'pos-orch-')), 'services.json'), env({}), {
+        startNext: stubNext, startBackend, restartPolicy: { max, windowMs: 60_000 },
+        onBackendLost: () => { lost(); void recover() }
+      })
+      const recover = createBackendRecovery({
+        failure: () => orchestrator.backendStartFailure(), stopping: () => state.stopping, resolveLock, reportFailure,
+        retry: () => orchestrator.retryBackend()
+      })
+      await orchestrator.start()
+      return { orchestrator, recover, startBackend, reportFailure, resolveLock, lost, state }
+    }
+
+    it('si el reinicio falla avisa una sola vez y «Reintentar» lo vuelve a iniciar', async () => {
+      const first = fakeHandle(4141)
+      const app = await setup([async () => first.handle, boom, async () => fakeHandle(4142).handle])
+      let answer: (retry: boolean) => void = () => undefined
+      app.reportFailure.mockImplementation(() => new Promise<boolean>((resolve) => { answer = resolve }))
+      first.exit(1)
+      await waitFor(() => app.reportFailure.mock.calls.length === 1)
+      expect(app.reportFailure).toHaveBeenCalledWith('El backend terminó antes de estar disponible')
+      // Con el aviso abierto, otra llamada no abre un segundo ni el de base bloqueada.
+      await app.recover()
+      expect(app.startBackend).toHaveBeenCalledTimes(2)
+      answer(true)
+      await waitFor(() => app.orchestrator.endpoints().backendUrl === 'http://localhost:4142')
+      await settle()
+      expect(app.lost).toHaveBeenCalledTimes(1)
+      expect(app.reportFailure).toHaveBeenCalledTimes(1)
+      expect(app.resolveLock).not.toHaveBeenCalled()
+      expect(app.startBackend).toHaveBeenCalledTimes(3)
+      await app.orchestrator.stop()
+    })
+
+    it('si el reinicio automático funciona no avisa', async () => {
+      const first = fakeHandle(4143)
+      const app = await setup([async () => first.handle, async () => fakeHandle(4144).handle])
+      first.exit(1)
+      await waitFor(() => app.orchestrator.endpoints().backendUrl === 'http://localhost:4144')
+      await settle()
+      expect(app.lost).not.toHaveBeenCalled()
+      await app.orchestrator.stop()
+    })
+
+    it('al llegar al límite de reinicios avisa; sin reintento no arranca nada', async () => {
+      const handles = [fakeHandle(4145), fakeHandle(4146)]
+      const app = await setup(handles.map(({ handle }) => async () => handle), 1)
+      handles[0].exit(1)
+      await waitFor(() => app.orchestrator.endpoints().backendUrl === 'http://localhost:4146')
+      handles[1].exit(1)
+      await waitFor(() => app.reportFailure.mock.calls.length === 1)
+      await settle()
+      expect(app.reportFailure.mock.calls).toEqual([['El servidor local se cerró varias veces seguidas']])
+      expect(app.startBackend).toHaveBeenCalledTimes(2)
+      await app.orchestrator.stop()
+    })
+
+    it('si al reiniciar otro servidor tiene la base, solo sale el diálogo de base bloqueada', async () => {
+      const first = fakeHandle(4147)
+      const locked = Object.assign(new Error('locked'), { code: DB_LOCKED_CODE, lockOwner: { pid: 87253, startedAt: null } })
+      const app = await setup([async () => first.handle, () => Promise.reject(locked)])
+      first.exit(1)
+      await waitFor(() => app.resolveLock.mock.calls.length === 1)
+      await settle()
+      expect(app.resolveLock).toHaveBeenCalledWith({ pid: 87253, startedAt: null })
+      expect(app.reportFailure).not.toHaveBeenCalled()
+      await app.orchestrator.stop()
+    })
+
+    it('durante el cierre no avisa: ni si cae al cerrar, ni si el reinicio se corta', async () => {
+      const first = fakeHandle(4148)
+      let failRestart: () => void = () => undefined
+      const app = await setup([async () => first.handle, () => new Promise((_resolve, reject) => { failRestart = () => reject(new Error('cancelado')) })])
+      first.exit(1)
+      await waitFor(() => app.startBackend.mock.calls.length === 2)
+      const stopped = app.orchestrator.stop()
+      failRestart()
+      await stopped
+      await settle()
+      expect(app.lost).not.toHaveBeenCalled()
+    })
+
+    it('si la app se cierra con el aviso abierto, «Reintentar» ya no arranca nada', async () => {
+      const first = fakeHandle(4149)
+      const app = await setup([async () => first.handle, boom])
+      app.reportFailure.mockImplementation(async () => { app.state.stopping = true; return true })
+      const retry = jest.spyOn(app.orchestrator, 'retryBackend')
+      first.exit(1)
+      await waitFor(() => app.reportFailure.mock.calls.length === 1)
+      await settle()
+      expect(retry).not.toHaveBeenCalled()
+      await app.recover()
+      expect(app.reportFailure).toHaveBeenCalledTimes(1)
+      await app.orchestrator.stop()
+    })
+
+    it('un reintento mientras se reinicia solo espera: nunca dos backends', async () => {
+      const first = fakeHandle(4150)
+      let ready: () => void = () => undefined
+      const second = fakeHandle(4151)
+      const app = await setup([async () => first.handle, () => new Promise((resolve) => { ready = () => resolve(second.handle) }), async () => fakeHandle(4152).handle])
+      first.exit(1)
+      await waitFor(() => app.startBackend.mock.calls.length === 2)
+      const retried = app.orchestrator.retryBackend()
+      await settle()
+      expect(app.startBackend).toHaveBeenCalledTimes(2)
+      ready()
+      expect((await retried).backendUrl).toBe('http://localhost:4151')
+      expect(app.startBackend).toHaveBeenCalledTimes(2)
+      await app.orchestrator.stop()
+    })
   })
 
   it('stop() resolves while a WebSocket client is connected (Cmd+Q / quitAndInstall)', async () => {

@@ -109,6 +109,7 @@ export const OrderReportDocument = ({ report }: { report: OrderReport }): React.
         </View>
       )}
       {report.sections.map(section => <Section key={section.id} section={section} />)}
+      {report.nonFiscalLegend !== null && <Text style={[styles.muted, { textAlign: 'center', marginTop: 16 }]}>{report.nonFiscalLegend}</Text>}
       <Text style={[styles.muted, { textAlign: 'center', marginTop: 16 }]}>{report.footer} · {BRAND_NAME} POS</Text>
       <View style={styles.footer} fixed>
         <Text>{report.reference}</Text>

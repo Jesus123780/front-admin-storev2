@@ -120,7 +120,7 @@ export const InventoryRow = React.memo(function InventoryRow({
               onClick={event => { event.stopPropagation(); toggle() }}
             >
               <span className={styles.chevron} data-open={open} aria-hidden="true">
-                <Icon icon="IconArrowBottom" size={12} />
+                <Icon icon="IconArrowBottom" size={12} color="currentColor" />
               </span>
             </button>
           </TableCell>

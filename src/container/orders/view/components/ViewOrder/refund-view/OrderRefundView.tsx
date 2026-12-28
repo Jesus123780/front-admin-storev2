@@ -99,7 +99,7 @@ export const RefundFinancialSummary = React.memo(function RefundFinancialSummary
   return (
     <section className={styles.card} aria-labelledby={headingId}>
       <div className={styles.cardHeading}>
-        <div className={styles.headingIcon} aria-hidden="true"><Icon icon="IconWallet" size={20} /></div>
+        <div className={styles.headingIcon} aria-hidden="true"><Icon icon="IconWallet" size={20} color="currentColor" /></div>
         <div className={styles.headingCopy}>
           <h2 id={headingId} className={styles.title}>Conciliación de la devolución</h2>
           <p className={styles.subtitle}>Importes de mercancía, sin modificar la venta original.</p>
@@ -138,7 +138,7 @@ export const RefundFinancialSummary = React.memo(function RefundFinancialSummary
 
       {!summary.verified && (
         <p className={styles.alert} role="alert">
-          <Icon icon="IconWarning" size={17} />
+          <Icon icon="IconWarning" size={17} color="currentColor" />
           Hay diferencias en la evidencia interna de pagos. Revisa la conciliación antes de utilizar este neto como confirmado.
         </p>
       )}

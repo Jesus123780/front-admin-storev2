@@ -8,7 +8,7 @@ export const TAX_REPORT_TIME_ZONE = 'America/Bogota'
 
 /** H11: null = algún monto del agregado no es parseable (se muestra "—", nunca 0). */
 export interface TaxReportSummary {
-  /** IVA neto por pagar (ventas − devoluciones) del periodo. */
+  /** IVA generado neto (ventas − devoluciones) del periodo; no resta el IVA descontable de compras ni de gastos. */
   ivaNetTax: number | null
   /** INC de consumo neto del periodo (sin bolsas). */
   incNetTax: number | null

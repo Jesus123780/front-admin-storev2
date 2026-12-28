@@ -16,6 +16,8 @@ export interface PrintsMemoProps {
   persistedView?: ReceiptView
   persistedStore?: ReceiptStore
   persistedClient?: ReceiptClient | null
+  /** Rótulo del comprobante registrado; null si hay documento electrónico expedido. La vista previa siempre lo muestra. */
+  nonFiscalLegend?: string | null
   checkoutBlocked?: boolean
   dataClientes?: unknown
   values: unknown

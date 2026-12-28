@@ -1,17 +1,14 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import {
+ act, fireEvent, render, screen 
+} from '@testing-library/react'
 import { CatalogImagesProvider } from 'pkg-components/stories/molecules/HoverGallery'
 import React from 'react'
 
-import { type Category, CategoryIdentity } from './index'
+import { CategoryIdentity } from './CategoryIdentity'
+import type { Category } from './model'
 
-jest.mock('npm-pkg-hook', () => ({ getDateFormatter: jest.fn(), usePaginatedCategories: jest.fn() }))
-jest.mock('../../components/CatalogGallery', () => ({ CatalogGallery: () => null }))
-jest.mock('../../context/AccessContext', () => ({ useAccess: jest.fn() }))
-jest.mock('../../context/Context', () => ({ Context: jest.requireActual<typeof React>('react').createContext({}) }))
-jest.mock('pkg-components', () => ({
-  Icon: () => null,
-  Text: ({ children }: { children: React.ReactNode }) => <span>{children}</span>
-}))
+jest.mock('npm-pkg-hook', () => ({ getDateFormatter: jest.fn() }))
+jest.mock('pkg-components', () => ({ Icon: () => null }))
 
 const category = (ProImage: string | null) => ({ carProId: 'c1', pName: 'General', ProImage }) as Category
 

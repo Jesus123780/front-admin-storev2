@@ -36,6 +36,8 @@ export type ToastMessage = {
   id: string
   title?: string
   description?: string
+  /** Convierte en enlace la parte `text` de la descripción; si no está en ella, se agrega al final. */
+  link?: { text: string, href: string } | null
   backgroundColor?: string
 
   position?:
@@ -455,6 +457,8 @@ const Provider = ({ children }: ProviderProps) => {
         title: String(opts.title ?? ''),
 
         description: String(opts.description ?? ''),
+
+        link: opts.link ?? null,
 
         backgroundColor: opts.backgroundColor ?? '',
 

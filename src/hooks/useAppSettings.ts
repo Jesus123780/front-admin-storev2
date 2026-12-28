@@ -18,7 +18,6 @@ import {
 export const DEFAULT_TIME_ZONE = 'America/Bogota'
 
 export interface StoreSettings {
-  currency: string
   numberFormat: string
   dateFormat: string
   timezone: string
@@ -35,23 +34,16 @@ export interface StoreSettings {
   suggestedTipPercent: number
   /** Sentido que la caja propone al redondear efectivo: DOWN a favor del cliente, UP a favor del comercio. */
   cashRoundingDirection: 'DOWN' | 'UP'
-  autoAcceptOrders: boolean
-  defaultPrepTimeMinutes: number
-  orderCancelWindowMinutes: number
   newOrderSound: boolean
   /** Interruptor del comercio para los anuncios por voz de la caja. */
   checkoutVoice: boolean
   lowStockThreshold: number
   notifyLowStock: boolean
-  trackStockMovements: boolean
   receiptShowLogo: boolean
   receiptAutoPrint: boolean
   receiptCopies: number
   receiptHeader: string
   receiptFooter: string
-  cashRequireOpening: boolean
-  cashBlindClose: boolean
-  cashMaxDifference: number
 }
 
 /** Personal preferences of the signed-in user. */
@@ -62,8 +54,6 @@ export interface UserPreferences {
   fontScale: string
   density: string
   reduceMotion: boolean
-  tablePageSize: string
-  confirmBeforeDelete: boolean
   keyboardShortcuts: boolean
   soundEnabled: boolean
   soundVolume: number

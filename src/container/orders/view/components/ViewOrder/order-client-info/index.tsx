@@ -28,7 +28,7 @@ function Detail({ icon, label, value, href }: DetailProps) {
   return (
     <div className={styles.detail}>
       <span className={styles.detailIcon} aria-hidden="true">
-        <Icon icon={icon} size={19} />
+        <Icon icon={icon} size={19} color="currentColor" />
       </span>
       <div className={styles.detailBody}>
         <dt className={styles.label}>{label}</dt>
@@ -63,14 +63,14 @@ const OrderClientInfo: React.FC<Props> = ({ client, store, createdAt, defaultOpe
           aria-controls={bodyId}
           onClick={() => { setOpen(current => !current) }}
         >
-          <span className={styles.toggleIcon} aria-hidden="true"><Icon icon="IconUser" size={16} /></span>
+          <span className={styles.toggleIcon} aria-hidden="true"><Icon icon="IconUser" size={16} color="currentColor" /></span>
           <span className={styles.toggleCopy}>
             <span id={headingId} className={styles.toggleTitle}>Cliente</span>
             <span className={styles.subtitle}>Información de contacto y entrega</span>
           </span>
           {/* Plegada: el nombre identifica al cliente sin abrir. */}
           <span className={styles.summary} aria-hidden={open}>{formatText(fullName, 'Cliente no identificado')}</span>
-          <span className={styles.chevron} data-open={open} aria-hidden="true"><Icon icon="IconArrowBottom" size={12} /></span>
+          <span className={styles.chevron} data-open={open} aria-hidden="true"><Icon icon="IconArrowBottom" size={12} color="currentColor" /></span>
         </button>
       </h2>
 
@@ -90,7 +90,7 @@ const OrderClientInfo: React.FC<Props> = ({ client, store, createdAt, defaultOpe
 
       <div className={styles.storeSection}>
         <div className={styles.sectionHeading}>
-          <span className={styles.headingIcon} aria-hidden="true"><Icon icon="IconStore" size={20} /></span>
+          <span className={styles.headingIcon} aria-hidden="true"><Icon icon="IconStore" size={20} color="currentColor" /></span>
           <div>
             <h3 className={styles.headingSmall}>Comercio</h3>
             <p className={styles.subtitle}>Datos del establecimiento</p>

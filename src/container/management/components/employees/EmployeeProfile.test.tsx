@@ -16,6 +16,18 @@ jest.mock('npm-pkg-hook', () => ({
 }))
 jest.mock('pkg-components', () => ({
   AlertInfo: ({ message }: { message: string }) => <p>{message}</p>,
+  Icon: () => <svg aria-hidden='true' />,
+  SegmentedControl: ({ options, value, onChange }: {
+    options: Array<{ value: string, label: string }>, value: string, onChange: (value: string) => void
+  }) => (
+    <div role='radiogroup'>
+      {options.map(option => (
+        <button aria-checked={option.value === value} key={option.value} role='radio' type='button' onClick={() => { onChange(option.value) }}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  ),
   StatusTag: ({ label }: { label: string }) => <span>{label}</span>
 }))
 jest.mock('./EmployeeCashSessions', () => ({ EmployeeCashSessions: () => <div>Turnos de caja</div> }))
@@ -46,7 +58,7 @@ it('muestra la ficha y permite cambiar entre acciones realizadas y cambios de ac
   expect(screen.getByText('Estadísticas de ventas')).toBeInTheDocument()
   expect(screen.getByText('Turnos de caja')).toBeInTheDocument()
   expect(screen.getByText('Acciones de employee-1 en remo')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Cambios en su acceso' }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Cambios en su acceso' }))
   expect(screen.getByText('Cambios de employee-1 en remo')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Volver a empleados' })).toHaveAttribute('href', '/management?tab=employees')
 })
@@ -56,5 +68,5 @@ it('bloquea el perfil si el rol carece de lectura de empleados', () => {
   render(<EmployeeProfile eId='employee-1' />)
 
   expect(screen.getByText('Tu rol no puede consultar perfiles de empleados.')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Acciones realizadas' })).toBeNull()
+  expect(screen.queryByRole('radio', { name: 'Acciones realizadas' })).toBeNull()
 })

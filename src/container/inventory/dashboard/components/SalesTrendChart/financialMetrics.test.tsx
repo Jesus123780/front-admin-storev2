@@ -89,6 +89,7 @@ const trendFor = (ids: string[]): SalesTrend => ({
   totalDelivery: 0,
   totalUnitsSold: 6,
   totalRefundCount: 1,
+  ...correctionTotals,
   pendingRefunds: 0,
   cancelledOrders: 0,
   partiallyRefundedOrders: 0,
@@ -99,6 +100,7 @@ const trendFor = (ids: string[]): SalesTrend => ({
 })
 
 let coverage: SalesTrend['coverage'] = null
+let correctionTotals: Pick<SalesTrend, 'totalCorrectedSales' | 'totalCorrections'> = {}
 let notes: string[] = []
 let catalog: DashboardMetricDefinition[] = FULL_CATALOG
 let storeId: string | null = 'store-1'
@@ -142,9 +144,10 @@ jest.mock('pkg-components', () => {
     BarChat: () => <div />,
     formatTrendChange: (change: { abs: number, pct: number | null }, _unit: string, format: (value: number) => string) =>
       `${change.abs > 0 ? '+' : ''}${format(change.abs)}${change.pct === null ? '' : ` (${change.pct} %)`}`,
-    MetricTrendCard: ({ title, metrics = [], onToggleMetric, children, notice, status, errorMessage, onRetry }: {
+    MetricTrendCard: ({ title, metrics = [], onToggleMetric, children, notice, status, errorMessage, onRetry, breakdown }: {
       title: string
       metrics?: Array<{ id: string, label: string, value: string, previous?: string, loss?: boolean, insufficient?: string, active?: boolean, group?: string, delta?: { text: string, tone?: string, direction: string } }>
+      breakdown?: { rows: Array<{ id: string, value: string }> }
       onToggleMetric?: (id: string) => void
       children?: React.ReactNode
       notice?: string
@@ -169,6 +172,7 @@ jest.mock('pkg-components', () => {
             </li>
           ))}
         </ul>
+        {breakdown?.rows.map(line => <span data-testid={`breakdown-${line.id}`} key={line.id}>{line.value}</span>)}
         {children}
       </section>
     ),
@@ -251,6 +255,7 @@ beforeEach(() => {
   storeId = 'store-1'
   userId = 'user-1'
   coverage = null
+  correctionTotals = {}
   notes = []
   profitability = { rows: [row({})], total: 1, coverage: null, notes: [] }
   profitabilityError = false
@@ -440,6 +445,18 @@ describe('sin catálogo', () => {
     catalog = []
     renderChart()
     expect(screen.getByTestId('value-cogs')).toHaveTextContent('No disponible')
+  })
+})
+
+describe('ventas corregidas', () => {
+  it('muestra su efecto aparte de las devoluciones, y nada si no hubo', () => {
+    const { unmount } = renderChart()
+    expect(screen.queryByTestId('breakdown-corrections')).not.toBeInTheDocument()
+    unmount()
+    correctionTotals = { totalCorrectedSales: 2, totalCorrections: -6000 }
+    renderChart()
+    expect(screen.getByTestId('breakdown-corrections')).toHaveTextContent(/^− .*6\.?000/)
+    expect(screen.getByTestId('breakdown-refunds')).toHaveTextContent(/30/)
   })
 })
 

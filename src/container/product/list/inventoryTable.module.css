@@ -239,3 +239,4 @@
   font-size: 0.6875rem;
   font-weight: 600;
 }
+.held { display: flex; flex-direction: column; align-items: flex-end; gap: 0.125rem; text-align: right; }

@@ -64,7 +64,7 @@ const transferMock = (input: Record<string, unknown>, result: Record<string, unk
 })
 
 const renderTransfer = (mocks: MockedResponse[]) => render(
-  <MockedProvider addTypename={false} mocks={mocks}>
+  <MockedProvider addTypename={false} defaultOptions={{ mutate: { errorPolicy: 'all' } }} mocks={mocks}>
     <TransferOwnership storeName='Remo comidas' onCancel={jest.fn()} />
   </MockedProvider>
 )

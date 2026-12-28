@@ -14,7 +14,7 @@ describe('borrador de una corrección', () => {
     const state = editStateOf(sale)
     state.lines[0] = { ...state.lines[0], quantity: 2, removed: 'DAMAGED', extras: [{ ...state.lines[0].extras[0], quantity: 0 }] }
     state.lines[1] = { ...state.lines[1], quantity: 0 }
-    state.lines.push({ key: 'n', lineId: null, productId: 'p3', name: 'Jugo', sold: 0, quantity: 2, free: false, extras: [], removed: 'RESTOCK' })
+    state.lines.push({ key: 'n', lineId: null, productId: 'p3', name: 'Jugo', unitPrice: 4000, sold: 0, quantity: 2, free: false, extras: [], removed: 'RESTOCK' })
     expect(contentDraft({ ...state, discountValue: '' }, 'UP')).toEqual({
       kind: 'CONTENT', discount: null, rounding: 'UP', externalReference: null,
       kept: [{ lineId: 'a', quantity: 2, free: false, extras: [], removed: 'DAMAGED' }], removed: [{ lineId: 'b', removed: 'RESTOCK' }], added: [{ productId: 'p3', quantity: 2, free: false, extras: [] }]

@@ -15,6 +15,7 @@ import {
 } from '../../utils/session/passwordReset'
 import styles from '../invitation/styles.module.css'
 import { AuthNextSteps } from './AuthNextSteps'
+import local from './ForgotPassword.module.css'
 import { WhatsappRecovery } from './WhatsappRecovery'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
@@ -68,12 +69,21 @@ export const ForgotPassword = () => {
           <h1>Crear o recuperar contraseña</h1>
           <p className={styles.muted}>
             {method === 'whatsapp'
-              ? 'Te enviaremos un código al WhatsApp que registró tu comercio. Sirve también si entraste con Google y aún no tienes contraseña.'
+              ? 'Si trabajas en un comercio, te enviaremos un código al WhatsApp que registró para ti. Sirve también si entraste con Google y aún no tienes contraseña.'
               : 'Te enviaremos un enlace de un solo uso, válido por 30 minutos.'}
           </p>
         </header>
 
-        {method === 'whatsapp' && <WhatsappRecovery next={next} />}
+        {/* Owners do not recover by WhatsApp: told before they try, for every address alike. */}
+        {!sent && (
+          <aside aria-labelledby='forgot-owner' className={local.owner}>
+            <h2 className={local.owner_title} id='forgot-owner'>¿Eres el propietario?</h2>
+            <p className={styles.muted}>Entra con Google. Después puedes crear tu contraseña en Configuración → Mi perfil.</p>
+            <Link className={styles.link} href={next ? withNext('/login', next) : '/login'}>Entrar con Google</Link>
+          </aside>
+        )}
+
+        {method === 'whatsapp' && <WhatsappRecovery emailLink={options.email} next={next} />}
 
         {method === 'email' && (sent ? (
           <>

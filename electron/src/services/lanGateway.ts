@@ -110,10 +110,12 @@ export async function startLanGateway(options: GatewayOptions): Promise<LanGatew
     if (backend) {
       headers.host = `${LOOPBACK}:${target}`
       if (headers.origin) {headers.origin = `http://localhost:${options.frontendPort}`}
-      headers['x-pos-lan-key'] = options.proxyKey
-      headers['x-pos-lan-ip'] = req.socket.remoteAddress
       headers['x-pos-lan-origin'] = `${scheme}://${req.headers.host}`
     }
+    // Also for Next: its server routes call the backend from this computer, and without the real
+    // address the backend would take a network device for the main computer (report downloads).
+    headers['x-pos-lan-key'] = options.proxyKey
+    headers['x-pos-lan-ip'] = req.socket.remoteAddress
     return request({ hostname: LOOPBACK, port: target, path: req.url, method: req.method, headers, agent: false })
   }
 

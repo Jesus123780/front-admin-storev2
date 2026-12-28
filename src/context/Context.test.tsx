@@ -26,6 +26,12 @@ describe('Provider — posición de los avisos', () => {
     expect(context.messagesToast).toEqual([expect.objectContaining({ title: 'Guardado', position: null })])
   })
 
+  it('conserva el enlace del mensaje', () => {
+    const link = { text: 'Cancelar venta', href: '/finance/cancellations' }
+    act(() => { context.sendNotification({ title: 'Sin productos', link }) })
+    expect(context.messagesToast).toEqual([expect.objectContaining({ link })])
+  })
+
   it('conserva la posición explícita', () => {
     act(() => { context.sendNotification({ title: 'Guardado', position: 'top-left' }) })
     expect(context.messagesToast).toEqual([expect.objectContaining({ title: 'Guardado', position: 'top-left' })])
