@@ -75,9 +75,10 @@ jobs:
             exit 1
           fi
 
-      # Una ejecución manual no publica: solo avisa, para poder probar el instalador.
+      # Solo avisa, por decisión del titular (2026-12-28). Sin esas páginas la versión publicada no deja registrar
+      # comercios nuevos; al publicarlas, volver a bloquear con: continue-on-error: ${{ github.ref_type != 'tag' }}
       - name: Verificar términos y privacidad
-        continue-on-error: ${{ github.ref_type != 'tag' }}
+        continue-on-error: true
         run: node scripts/ci/check-legal-links.cjs
 
       - name: Verificar que la release no exista

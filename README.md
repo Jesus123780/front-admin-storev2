@@ -89,7 +89,7 @@ Configura las variables exigidas por el frontend y el backend según el entorno 
 - `NEXTAUTH_SECRET`
 - `URL_ADMIN_SERVER`
 - `NEXT_PUBLIC_URL_BASE`
-- `NEXT_PUBLIC_TERMS_URL` y `NEXT_PUBLIC_PRIVACY_URL`: páginas `/terminos` y `/privacidad` de pos-landing ya publicadas (https). Sin ellas la app no deja aceptar ni terminar el registro del comercio, y `release.yml` (variables del repositorio) no publica.
+- `NEXT_PUBLIC_TERMS_URL` y `NEXT_PUBLIC_PRIVACY_URL`: páginas `/terminos` y `/privacidad` de pos-landing ya publicadas (https). Sin ellas la app no deja aceptar ni terminar el registro del comercio, y `release.yml` (variables del repositorio) lo avisa, pero publica.
 - `NEXT_PUBLIC_URL_ADMIN_SERVER_SOCKET` indica la URL del servicio de chat que ofrece la suscripción `newMessage`.
 - `NEXT_PUBLIC_ENABLE_CHAT` controla los avisos de mensajes. En desarrollo usa `true` solo si dispones de ese servicio. En producción se activan por defecto cuando hay una URL configurada y puedes desactivarlos con `false`. Los eventos de caja y pedidos usan el backend del punto de venta de forma independiente.
 - `NEXT_LOCAL_SALES_STORE`
