@@ -6,20 +6,23 @@ import React from 'react'
 import { Context } from '@/context/Context'
 
 import { OrdersView } from '.'
+import { BOARD_COLUMNS } from './model/orderBoard.fixtures'
 
 const notify = jest.fn()
 const move = jest.fn()
 const setColumnSort = jest.fn()
 const boardRefetch = jest.fn()
 const ordersRefetch = jest.fn()
+const mockBoardData: { columns: unknown[], counts: Record<string, unknown> } = { columns: [], counts: {} }
+const mockShown: { board: string[], chips: string[] } = { board: [], chips: [] }
 const POSITION = { above: 'B', below: 'C' }
 
 jest.mock('@apollo/client', () => ({ useApolloClient: () => ({ cache: { identify: () => undefined, modify: () => undefined } }) }))
 jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }))
 jest.mock('pkg-components/stories/organisms/ModalDetailOrder/type', () => ({ EOrderQueryParams: { CODE: 'code' } }))
 jest.mock('npm-pkg-hook', () => {
-  const board = { columns: [], refetch: (...args: unknown[]) => boardRefetch(...args) }
-  const orders = [null, { orders: [], refetch: (...args: unknown[]) => ordersRefetch(...args), loading: false, error: null, networkStatus: 7, counts: {}, unclassified: { count: 0, refundPending: 0 }, pageInfo: {}, setPage: jest.fn() }]
+  const board = { get columns () { return mockBoardData.columns }, refetch: (...args: unknown[]) => boardRefetch(...args) }
+  const orders = [null, { orders: [], refetch: (...args: unknown[]) => ordersRefetch(...args), loading: false, error: null, networkStatus: 7, get counts () { return mockBoardData.counts }, unclassified: { count: 0, refundPending: 0 }, pageInfo: {}, setPage: jest.fn() }]
   const queryParams = { handleQuery: jest.fn(), getParams: () => null }
   return {
   getDateFormatter: () => ({ settings: { timezone: 'America/Bogota' }, formatDateTime: () => 'fecha' }),
@@ -55,9 +58,10 @@ jest.mock('./hooks/useBoardMoves', () => {
 jest.mock('./hooks/useSaleParamSync', () => ({ useSaleParamSync: () => undefined }))
 jest.mock('./components/OrdersSummary', () => ({ OrdersSummary: () => null }))
 jest.mock('./components/OrdersToolbar', () => ({
-  OrdersToolbar: ({ sort, onSort }: { sort: string, onSort: (sort: string) => void }) => (
-    <button type='button' data-sort={sort} onClick={() => onSort('oldest')}>Más antiguos</button>
-  )
+  OrdersToolbar: ({ sort, onSort, chips }: { sort: string, onSort: (sort: string) => void, chips: Array<{ id: string }> }) => {
+    mockShown.chips = chips.map(chip => chip.id)
+    return <button type='button' data-sort={sort} onClick={() => onSort('oldest')}>Más antiguos</button>
+  }
 }))
 jest.mock('./components/ListOrders', () => ({ ListOrders: () => null }))
 jest.mock('./components/ModalOrder', () => ({ ModalOrder: () => null }))
@@ -65,13 +69,14 @@ jest.mock('./components/ModalStatusTypes', () => ({ ModalStatusTypes: () => null
 jest.mock('./components/BoardRejectFlow', () => ({ BoardRejectFlow: () => null }))
 jest.mock('./components/OrdersStates', () => ({ OrdersEmpty: () => null, OrdersError: () => null, OrdersSkeleton: () => null }))
 jest.mock('./components/DragOrders', () => ({
-  DragOrders: ({ onMove, onColumnSort }: { onMove: (code: string, from: string, to: string, position?: object) => void, onColumnSort?: (id: string, mode: string) => void }) => (
-    <>
+  DragOrders: ({ model, onMove, onColumnSort }: { model: { columns: Array<{ id: string }> }, onMove: (code: string, from: string, to: string, position?: object) => void, onColumnSort?: (id: string, mode: string) => void }) => {
+    mockShown.board = model.columns.map(column => column.id)
+    return <>
       <button type='button' onClick={() => onMove('A', 'st-1', 'st-1', { above: 'B', below: 'C' })}>Reordenar</button>
       <button type='button' onClick={() => onMove('A', 'st-1', 'st-2', { above: 'B', below: 'C' })}>Cambiar etapa</button>
       <button type='button' onClick={() => onColumnSort?.('st-1', 'DATE')}>Por fecha</button>
     </>
-  )
+  }
 }))
 
 const renderView = () => render(
@@ -130,5 +135,16 @@ describe('tablero de órdenes: orden de una etapa', () => {
     await act(async () => { click('Por fecha') })
     expect(notify).toHaveBeenCalledWith({ title: 'No se guardó el orden', description: 'Sin permiso', backgroundColor: 'error' })
     expect(boardRefetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('tablero de órdenes: CORREGIDAS solo ocupa espacio si tiene ventas', () => {
+  const all = BOARD_COLUMNS.map(column => column.id)
+  afterEach(() => { mockBoardData.columns = []; mockBoardData.counts = {} })
+  it.each([[0, all.filter(id => id !== 'CORRECTED')], [1, all]])('con %i: tablero y filtros muestran las mismas columnas', (count, expected) => {
+    mockBoardData.columns = BOARD_COLUMNS
+    mockBoardData.counts = { CORRECTED: { count, refundPending: 0 } }
+    renderView()
+    expect(mockShown).toEqual({ board: expected, chips: expected })
   })
 })

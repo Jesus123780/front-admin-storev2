@@ -41,7 +41,8 @@ export const ModalOrder: React.FC<IModalOrder> = ({
   const code = order?.pCodeRef ?? state.code
   const resolvedColumnId = columnId ?? order?.boardColumnId ?? null
   const column = resolvedColumnId ? columns.find(c => c.id === resolvedColumnId) : undefined
-  const finance = order ? financeOf(order) : null
+  // The money reading follows the freshly loaded detail: the board may still hold the previous column.
+  const finance = order ? financeOf({ ...order, boardColumnId: order.boardColumnId ?? resolvedColumnId }) : null
   // En la pila de modales: lo que se abre desde el detalle (comprobante, aviso, historial) queda encima.
   const layer = useModalLayer(Boolean(state.open))
 

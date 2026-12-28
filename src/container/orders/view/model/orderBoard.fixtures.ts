@@ -20,6 +20,7 @@ export const BOARD_COLUMNS: OrderBoardColumnRule[] = [
   column('st-ready', 'LISTOS', 3, { locked: true, allowedTargets: [] }),
   column('st-concluded', 'CONCLUIDA', 4),
   column('REFUNDED', 'DEVUELTAS', null, { kind: 'DERIVED', category: 'FINANCIAL', acceptsDrop: false, itemsDraggable: false, tone: 'danger', locked: true, allowedTargets: [] }),
+  column('CORRECTED', 'CORREGIDAS', null, { kind: 'DERIVED', category: 'FINANCIAL', acceptsDrop: false, itemsDraggable: false, tone: 'neutral', locked: true, allowedTargets: [] }),
   column('st-rejected', 'RECHAZADA', 5, { itemsDraggable: false })
 ]
 

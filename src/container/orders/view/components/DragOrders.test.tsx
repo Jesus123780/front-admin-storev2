@@ -54,6 +54,20 @@ describe('DragOrders: seguimiento y situación financiera separados', () => {
     expect(screen.getByText('Reembolso pendiente')).toBeInTheDocument()
   })
 
+  it('la versión reemplazada va a CORREGIDAS y no dice «Devuelta»', () => {
+    const [first, ...rest] = REGRESSION_ORDERS.filter(o => o.boardColumnId === 'REFUNDED')
+    renderBoard(BOARD_COLUMNS, undefined, [{ ...first, boardColumnId: 'CORRECTED' }, ...rest])
+    const corrected = screen.getByRole('region', { name: /CORREGIDAS, 1 elementos/ })
+    expect(within(corrected).getByText('Corregida')).toBeInTheDocument()
+    expect(within(corrected).getByText(/Versión reemplazada/)).toBeInTheDocument()
+    expect(within(corrected).queryByText(/Devuel/)).toBeNull()
+  })
+
+  it('CORREGIDAS vacía habla de correcciones, no de devoluciones', () => {
+    renderBoard()
+    expect(within(screen.getByRole('region', { name: /CORREGIDAS, 0 elementos/ })).getByText('Ninguna venta corregida')).toBeInTheDocument()
+  })
+
   it('sin etapas personalizadas explica cómo empezar y ofrece configurarlas', () => {
     const manage = jest.fn()
     const financial = BOARD_COLUMNS.filter(c => c.category === 'FINANCIAL')

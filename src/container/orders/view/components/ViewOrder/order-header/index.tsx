@@ -23,6 +23,10 @@ type Props = {
   createdAt?: string | null
   statusOrder?: OrderStatus | null
   settlement?: Pick<SaleSettlement, 'state' | 'refundPending'> | null
+  /** Reemplazada por una corrección; puede saberse antes que `replacedBy`. */
+  corrected?: boolean
+  /** Venta vigente si esta se corrigió: su devolución total es interna y no se anuncia como tal. */
+  replacedBy?: string | null
   /** Table snapshot of the sale (name/section when it was registered). */
   table?: { tableName?: string | null, section?: string | null } | null
 }
@@ -57,18 +61,23 @@ const OrderHeader: React.FC<Props> = ({
   createdAt,
   statusOrder,
   table,
-  settlement
+  settlement,
+  replacedBy = null,
+  corrected: replaced = replacedBy !== null
 }) => {
   const safeCode = pCodeRef.trim()
   const operational = status?.trim() || statusOrder?.name?.trim() || 'Estado desconocido'
-  const financial = settlementDisplay(settlement)
+  const corrected = settlement?.state === 'FULLY_REFUNDED' && replaced
+  const financial = corrected
+    ? { label: 'Corregida', description: `Se registró de nuevo con lo correcto${replacedBy !== null ? `: la venta real es ${replacedBy}` : ' en otra venta'}.` }
+    : settlementDisplay(settlement)
   const validCreatedAt = parseOrderDate(createdAt)
   const tableName = table?.tableName?.trim() ?? ''
   const section = table?.section?.trim() ?? ''
   const descriptionId = React.useId()
 
   const statusTag = financial
-    ? <StatusTag size="md" tone={settlementTone(settlement)} label={sentenceCase(financial.label)} />
+    ? <StatusTag size="md" tone={corrected ? 'expired' : settlementTone(settlement)} label={sentenceCase(financial.label)} />
     : (
       // Sin movimiento financiero: estado operativo con los colores configurados en el backend;
       // sin colores válidos, tono neutro (no se presume éxito).

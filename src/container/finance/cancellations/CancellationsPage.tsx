@@ -14,6 +14,7 @@ import { newIdempotencyKey } from '@/utils/session/idempotencyKey'
 
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
+import { useSaleVersions } from '../../orders/view/components/ViewOrder/order-version-notice'
 import { cashName, RefundCashPicker } from '../refunds/RefundCashPicker'
 import { RefundFailureAlert } from '../refunds/RefundFailureAlert'
 import {
@@ -115,6 +116,10 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
 
   const sale = useSaleCancellation(reference, { enabled: Boolean(canAudit), sendNotification })
   const view: SaleCancellationView | null = sale.cancellation !== null && sale.cancellation.saleReference === reference ? sale.cancellation : null
+  // Corregida: su devolución es interna y lo que se cancela es la venta real (null si no aplica o no se sabe).
+  const alreadyRefunded = view?.cancellationStatus === 'ALREADY_REFUNDED'
+  const versions = useSaleVersions(view !== null ? reference : '', alreadyRefunded)
+  const replacedBy = alreadyRefunded ? versions.replacedBy : null
   // La cancelación total es una devolución de «todo lo restante»: mismas líneas, cajas y cotización que Devolución.
   const refundData = useSaleRefunds(view !== null ? reference : '')
   const refundLines = useSaleRefundLines(view !== null ? reference : '')
@@ -354,7 +359,7 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
     noEligibleCash: cash && noEligibleCash,
     completed: operationActive
   })
-  const status = view !== null ? statusOf(view.cancellationStatus) : null
+  const status = replacedBy !== null ? { label: 'Corregida', tone: 'expired' as const } : view !== null ? statusOf(view.cancellationStatus) : null
   const hero = view !== null ? cancellationHero({ view, cash, quote: currentQuote, remainingMinor: refundLines.summary?.remainingRefundableMinor ?? null }) : null
   const attemptAlert = attempt !== null
     ? { title: 'Intento financiero pendiente de verificación', type: 'warning' as const, field: null,
@@ -491,7 +496,7 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
       {section === 0 && view !== null && <aside className={styles.aside} aria-label='Resumen y confirmación'>
         <CancellationSummary view={view} cash={cash} quote={currentQuote} cashOption={selectedCash}
           remainingMinor={refundLines.summary?.remainingRefundableMinor ?? null} detailsOpen={detailsOpen}
-          onToggleDetails={() => { setDetailsOpen(previous => !previous) }} headingRef={summaryHeading} />
+          onToggleDetails={() => { setDetailsOpen(previous => !previous) }} headingRef={summaryHeading} replacedBy={replacedBy} />
 
         {(requestable || isUnpaid || (canMove && !operationActive)) && <section className={styles.panel} aria-labelledby='cancellation-reason-heading'>
           <h2 id='cancellation-reason-heading' ref={reasonHeading} tabIndex={-1} className={styles.cardTitle}>Motivo</h2>
@@ -571,7 +576,11 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
                 Rechazar pedido sin cobro
               </button>}
         </div>}
-        {!requestable && !isUnpaid && !operationActive && <p className={styles.note}>
+        {replacedBy !== null && <div role='status' className={styles.barStatus}>
+          <p className={styles.help}>Esta venta se corrigió. La venta real es {replacedBy}: si hay que cancelar, hazlo ahí.</p>
+          <button type='button' className={styles.secondary} disabled={working} onClick={() => { setInputReference(replacedBy); search(replacedBy) }}>Buscar {replacedBy}</button>
+        </div>}
+        {replacedBy === null && !requestable && !isUnpaid && !operationActive && <p className={styles.note}>
           La venta no puede cancelarse automáticamente en su estado actual. Revisa las observaciones o solicita revisión manual.
         </p>}
       </aside>}

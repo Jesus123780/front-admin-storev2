@@ -41,6 +41,11 @@ let products = [product('line-1', 'Pizza', 2)]
 let pendingList: Array<{ id: string, saleId: string, saleReference: string, amountMinor: string, reason: string, requestedBy: string, requestedAt: string, ageDays: number }> = []
 const pendingHook = jest.fn()
 
+const mockVersions: Record<string, string> = {}
+// Contesta como el servidor: solo cuando la pantalla pregunta por una venta sin nada por devolver.
+jest.mock('../../orders/view/components/ViewOrder/order-version-notice', () => ({
+  useSaleVersions: (reference: string, settled: boolean) => ({ replacedBy: settled ? mockVersions[reference] ?? null : null, replaces: null })
+}))
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: (name: string) => !denied.has(name), can: () => !denied.has('employees') }) }))
 jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href, className }: { children: React.ReactNode, href: string, className?: string }) => <a href={href} className={className}>{children}</a> }))
 jest.mock('npm-pkg-hook', () => ({
@@ -140,6 +145,7 @@ const readyCash = async (options: CashOption[]) => {
 describe('RefundsPage', () => {
   beforeEach(() => {
     busy = false; paymentKind = 'CARD'; refunds = []; accounting = null; pendingRefundId = null; actorId = null; isSuperAdmin = false; denied = new Set()
+    delete mockVersions['SALE-1']
     evidence = {}; evidenceHook.mockReset(); pendingList = []; pendingHook.mockReset()
     previewRefundable = '2000000'; summary = { remainingRefundableMinor: '2000000', originalRefundableMinor: '2000000' }
     products = [product('line-1', 'Pizza', 2)]
@@ -913,6 +919,26 @@ describe('RefundsPage', () => {
       expect(confirmExternal.mock.calls[1][0].externalReference).toBe('provider-456')
       expect(confirmExternal.mock.calls[1][0].idempotencyKey).not.toBe(confirmExternal.mock.calls[0][0].idempotencyKey)
     })
+  })
+
+  it('venta corregida: no dice «devuelta», nombra la venta real y la busca en esta misma página', async () => {
+    mockVersions['SALE-1'] = 'SALE-1-V2'
+    summary = { remainingRefundableMinor: '0', originalRefundableMinor: '2000000' }
+    refunds = [{ id: 'refund-1', amountMinor: '10000', status: 'COMPLETED', reason: 'Corrección', cashSessionId: null,
+      requestedBy: 'u-1', requestedByName: 'Ana', requestedAt: '2026-12-05T10:00', confirmedByName: 'Luis', confirmedAt: '2026-12-05T11:00' } as never]
+    renderPage(); search()
+    const bar = screen.getByRole('region', { name: 'Acción principal' })
+    expect(within(bar).getByText('Corregida')).toBeTruthy()
+    expect(bar.textContent).toContain('La venta real es SALE-1-V2: haz la devolución ahí.')
+    expect(within(screen.getByLabelText('Venta seleccionada')).getByText('Corregida')).toBeTruthy()
+    expect(screen.getAllByText('Revertido por la corrección').length).toBeGreaterThan(0)
+    expect(screen.getByTestId('ledger-confirmed').textContent).toContain('Revertido por la corrección')
+    expect(screen.queryByText(/Devuelta por completo|devuelta por completo|Devuelto al cliente|No queda nada por reembolsar|ya se devolvió/)).toBeNull()
+    summary = { remainingRefundableMinor: '2000000', originalRefundableMinor: '2000000' }; refunds = []
+    await click('Buscar SALE-1-V2')
+    expect(screen.getByLabelText<HTMLInputElement>('Referencia de venta').value).toBe('SALE-1-V2')
+    expect(within(screen.getByLabelText('Venta seleccionada')).getByText('SALE-1-V2')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Solicitar devolución externa/ })).toBeTruthy()
   })
 
   it('venta devuelta por completo: dice quién devolvió y cuándo', () => {

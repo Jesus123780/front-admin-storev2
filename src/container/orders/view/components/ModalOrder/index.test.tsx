@@ -15,7 +15,6 @@ jest.mock('pkg-components', () => ({
 jest.mock('@/container/orders/notifications', () => ({ OrderNoticesSection: () => null }))
 jest.mock('@/container/orders/view/components/ViewOrder', () => ({ __esModule: true, default: () => null }))
 jest.mock('../OrderHistorySheet', () => ({ OrderHistorySheet: (value: unknown) => { sheet(value); return null } }))
-jest.mock('../../model/orderBoard', () => ({ financeOf: () => ({ label: null, tone: null }) }))
 
 const order = { pCodeRef: 'A1' } as unknown as OrderRecord
 const state = (o: OrderRecord | null, open = true): OrderDetailsState => ({ open, code: 'A1', loading: o === null, error: null, order: o })
@@ -50,5 +49,18 @@ describe('ModalOrder · historial', () => {
     view.rerender(tree(true))
     expect(Number(screen.getByTestId('dialog').style.zIndex)).toBeGreaterThan(Number(screen.getByTestId('panel').style.zIndex))
     expect(Number(screen.getByTestId('panel').style.zIndex)).toBeGreaterThan(999_999_999)
+  })
+})
+
+describe('ModalOrder · situación financiera', () => {
+  const settlement = { state: 'FULLY_REFUNDED', refundPending: false, originalMinor: '100', confirmedRefundMinor: '100', pendingRefundMinor: '0', netMinor: '0' }
+  const refunded = (boardColumnId?: string) => ({ ...order, settlement, boardColumnId }) as unknown as OrderRecord
+  it.each<[string, string | undefined, string | null, string]>([
+    ['el detalle no trae columna: vale la del tablero', undefined, 'CORRECTED', 'Corregida'],
+    ['el detalle ya la da por corregida y el tablero sigue atrasado', 'CORRECTED', 'REFUNDED', 'Corregida'],
+    ['devuelta de verdad', 'REFUNDED', 'REFUNDED', 'Devuelta totalmente']
+  ])('%s', (_label, fresh, columnId, expected) => {
+    render(<ModalOrder {...props} columnId={columnId} state={state(refunded(fresh))} />)
+    expect(screen.getByText(expected)).toBeInTheDocument()
   })
 })

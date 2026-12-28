@@ -62,12 +62,16 @@ type Props = {
   lines: RefundLineView[]
   kardexVerified: boolean
   loading?: boolean
+  corrected?: boolean
 }
 
-export const InventoryTable = ({ lines, kardexVerified, loading = false }: Props) => {
+export const InventoryTable = ({ lines, kardexVerified, loading = false, corrected = false }: Props) => {
   const wrapperRef = React.useRef<HTMLDivElement>(null)
   const width = useContainerWidth(wrapperRef)
-  const titles = width === 0 || width >= FULL_WIDTH ? COLUMNS.full : width >= MEDIUM_WIDTH ? COLUMNS.medium : COLUMNS.narrow
+  const columns = width === 0 || width >= FULL_WIDTH ? COLUMNS.full : width >= MEDIUM_WIDTH ? COLUMNS.medium : COLUMNS.narrow
+  const titles = React.useMemo(() => corrected
+    ? columns.map(title => title.key === 'returned' ? { ...title, name: 'Revertidas' } : title)
+    : columns, [columns, corrected])
   const [openIds, setOpenIds] = React.useState<ReadonlySet<string>>(() => new Set())
   const [visible, setVisible] = React.useState(PAGE_SIZE)
 
@@ -95,10 +99,11 @@ export const InventoryTable = ({ lines, kardexVerified, loading = false }: Props
       rowIndex={index}
       titles={bodyTitles}
       kardexVerified={kardexVerified}
+      corrected={corrected}
       open={openIds.has(line.shoppingCartId)}
       onToggle={onToggle}
     />
-  )), [kardexVerified, onToggle, openIds])
+  )), [corrected, kardexVerified, onToggle, openIds])
 
   const renderSkeleton = React.useCallback((_rows: unknown[], bodyTitles: TableTitleColumn[]) =>
     Array.from({ length: 3 }, (_, index) => (

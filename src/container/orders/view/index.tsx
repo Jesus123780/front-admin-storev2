@@ -58,6 +58,7 @@ import {
   buildOrderBoard,
   columnIdOf,
   flattenBoard,
+  isColumnShown,
   isReorderableColumn,
   metricsFromCounts,
   reorderInternalColumns,
@@ -271,11 +272,14 @@ export function OrdersView ({ query }: OrdersViewProps) {
   // Counters are the server totals of the filters (every sale), never the rows of the loaded pages.
   const chipCounts = useMemo(() => Object.fromEntries(columns.map(c => [c.id, serverCounts[c.id]?.count ?? 0])) as Record<string, number>,
     [columns, serverCounts])
+  const shownColumn = useCallback((id: string) => isColumnShown(id, chipCounts[id] ?? 0, activeColumnFilter),
+    [chipCounts, activeColumnFilter])
   const metrics = useMemo(() => metricsFromCounts(columns, serverCounts, serverUnclassified, activeColumnFilter),
     [columns, serverCounts, serverUnclassified, activeColumnFilter])
   const totalOrders = useMemo(() => metricsFromCounts(columns, serverCounts, serverUnclassified).total,
     [columns, serverCounts, serverUnclassified])
   const rows = useMemo(() => flattenBoard(model), [model])
+  const boardModel = useMemo(() => ({ ...model, columns: model.columns.filter(column => shownColumn(column.id)) }), [model, shownColumn])
   const columnIds = useMemo(() => new Set(columns.map(c => c.id)), [columns])
   const columnOf = useCallback((order: OrderRecord) => columnIdOf(order, columnIds, statuses), [columnIds, statuses])
   const detailColumnId = useMemo(() => {
@@ -429,7 +433,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
   }, [downloadOrderReport, sendNotification])
 
   // ---------------------------------------------------------------------- view
-  const chips = columns.map(column => ({
+  const chips = columns.filter(column => shownColumn(column.id)).map(column => ({
     id: column.id,
     title: column.title,
     count: chipCounts[column.id] ?? 0,
@@ -489,7 +493,7 @@ export function OrdersView ({ query }: OrdersViewProps) {
                   {layout === 'columns'
                     ? (
                       <DragOrders
-                        model={model}
+                        model={boardModel}
                         allColumns={columns}
                         canMove={canMoveOrders}
                         canReorder={canReorderColumns && activeColumnFilter.length === 0}

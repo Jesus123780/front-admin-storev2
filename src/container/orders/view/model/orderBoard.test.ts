@@ -1,5 +1,5 @@
 import {
-  buildOrderBoard, canMoveBetween, canReorderCardsIn, countByColumn, financialBadgeOf, flattenBoard, metricsFromCounts, minorToMajor, moveTargetsFrom,
+  buildOrderBoard, canMoveBetween, canReorderCardsIn, countByColumn, financialBadgeOf, flattenBoard, isColumnShown, metricsFromCounts, minorToMajor, moveTargetsFrom,
   reorderInternalColumns, serverSortOf, sortModeOf, splitBoardColumns
 } from './orderBoard'
 import {
@@ -21,7 +21,7 @@ describe('modelo del tablero — casos reales de regresión', () => {
 
   it('cuenta CONCLUIDA 1 y DEVUELTAS 1 (la devuelta no se cuenta como concluida)', () => {
     expect(model.counts).toMatchObject({ 'st-accepted': 1, 'st-ready': 1, 'st-concluded': 1, REFUNDED: 1, 'st-rejected': 0 })
-    expect(model.metrics).toEqual({ total: 4, toManage: 2, concluded: 1, refunded: 1, rejected: 0, refundPending: 1 })
+    expect(model.metrics).toEqual({ total: 4, toManage: 2, concluded: 1, refunded: 1, corrected: 0, rejected: 0, refundPending: 1 })
   })
 
   it('agrega dinero en unidades menores: original $28.000, devuelto $7.000, neto $21.000; el pendiente no se descuenta', () => {
@@ -98,6 +98,14 @@ describe('lectura financiera de una orden', () => {
   it('reembolso pendiente: no descuenta el importe', () => {
     expect(get('T-18344145')).toMatchObject({ amount: 7000, refundedAmount: null, label: 'Reembolso pendiente' })
   })
+  it('corregida: no es una devolución, ni en la etiqueta, ni en los conteos, ni en las órdenes', () => {
+    const replaced = { ...REGRESSION_ORDERS.find(o => o.pCodeRef === 'T-82319184')!, pCodeRef: 'T-OLD', boardColumnId: 'CORRECTED' }
+    expect(financeOf(replaced)).toMatchObject({ amount: 0, originalAmount: 7000, refundedAmount: null, label: 'Corregida', tone: 'neutral' })
+    expect(financialBadgeOf(replaced)).toMatchObject({ standing: 'CORRECTED', label: 'Corregida', tone: 'neutral' })
+    const { metrics } = buildOrderBoard([...REGRESSION_ORDERS, replaced], BOARD_COLUMNS, BOARD_STATUSES)
+    const { metrics: before } = buildOrderBoard(REGRESSION_ORDERS, BOARD_COLUMNS, BOARD_STATUSES)
+    expect(metrics).toEqual({ ...before, corrected: 1 })
+  })
   it('pagada sin novedades: sin etiqueta financiera', () => {
     expect(get('T-11203789')).toMatchObject({ amount: 7000, label: null })
   })
@@ -132,16 +140,21 @@ describe('correcciones de la auditoría', () => {
 describe('métricas desde los totales del servidor (tablero paginado)', () => {
   const counts = {
     'st-wait': { count: 120, refundPending: 0 }, 'st-accepted': { count: 30, refundPending: 0 },
-    'st-concluded': { count: 400000, refundPending: 7 }, REFUNDED: { count: 12, refundPending: 0 }, 'st-rejected': { count: 9, refundPending: 0 }
+    'st-concluded': { count: 400000, refundPending: 7 }, REFUNDED: { count: 12, refundPending: 0 }, CORRECTED: { count: 5, refundPending: 0 }, 'st-rejected': { count: 9, refundPending: 0 }
   }
   const unclassified = { count: 3, refundPending: 1 }
 
   it('cuentan todas las ventas del filtro, no solo las páginas cargadas', () => {
-    expect(metricsFromCounts(BOARD_COLUMNS, counts, unclassified)).toEqual({ total: 400174, toManage: 150, concluded: 400000, refunded: 12, rejected: 9, refundPending: 8 })
+    expect(metricsFromCounts(BOARD_COLUMNS, counts, unclassified)).toEqual({ total: 400174, toManage: 150, concluded: 400000, refunded: 12, corrected: 5, rejected: 9, refundPending: 8 })
   })
 
   it('con filtro de columnas solo suman las elegidas y no las sin clasificar', () => {
-    expect(metricsFromCounts(BOARD_COLUMNS, counts, unclassified, ['st-concluded', 'REFUNDED'])).toEqual({ total: 400012, toManage: 0, concluded: 400000, refunded: 12, rejected: 0, refundPending: 7 })
+    expect(metricsFromCounts(BOARD_COLUMNS, counts, unclassified, ['st-concluded', 'REFUNDED'])).toEqual({ total: 400012, toManage: 0, concluded: 400000, refunded: 12, corrected: 0, rejected: 0, refundPending: 7 })
+  })
+
+  it('CORREGIDAS solo se muestra con ventas o al filtrar por ella; las demás, siempre', () => {
+    expect([isColumnShown('CORRECTED', 0, []), isColumnShown('CORRECTED', 2, []), isColumnShown('CORRECTED', 0, ['CORRECTED']), isColumnShown('REFUNDED', 0, [])])
+      .toEqual([false, true, true, true])
   })
 
   it('el orden de la vista se traduce al orden del servidor', () => {
@@ -175,7 +188,7 @@ describe('dos dimensiones: seguimiento operativo y situación financiera', () =>
   it('separa las etapas del comercio de los carriles financieros sin perder el orden', () => {
     const { operational, financial } = splitBoardColumns(BOARD_COLUMNS)
     expect(operational.map(c => c.id)).toEqual(['st-wait', 'st-accepted', 'st-process', 'st-ready'])
-    expect(financial.map(c => c.id)).toEqual(['st-concluded', 'REFUNDED', 'st-rejected'])
+    expect(financial.map(c => c.id)).toEqual(['st-concluded', 'REFUNDED', 'CORRECTED', 'st-rejected'])
   })
 
   it('con más de diez etapas todas quedan en el seguimiento', () => {

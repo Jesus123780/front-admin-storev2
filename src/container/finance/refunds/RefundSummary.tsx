@@ -33,9 +33,12 @@ export interface RefundSummaryProps {
   headingRef?: RefObject<HTMLHeadingElement | null>
   /** No queda nada por devolver: el resumen muestra lo devuelto, no una devolución nueva. */
   settled?: boolean
+  /** Venta real si esta se corrigió: lo revertido es interno; al cliente solo pudo entregársele la diferencia. */
+  replacedBy?: string | null
 }
 
 const ZERO = BigInt(0)
+const REVERTED = { label: 'Revertido por la corrección', hint: 'Movimiento interno: esta versión se revirtió completa y se registró la nueva.' }
 const money = (key: string, label: string, minor: string | null | undefined, extra: Partial<FinancialLedgerRow> = {}): FinancialLedgerRow =>
   ({ key, label, value: minorDecimal(minor), unit: 'MONEY', effect: 'INFO', ...extra })
 const text = (key: string, label: string, value: string, extra: Partial<FinancialLedgerRow> = {}): FinancialLedgerRow =>
@@ -95,10 +98,10 @@ export function currentRows ({ cash, quote }: Pick<RefundSummaryProps, 'cash' | 
  * @param props - Venta, contabilidad y restante.
  * @returns Filas del ledger.
  */
-export function historyRows ({ preview, accounting, summary }: Pick<RefundSummaryProps, 'preview' | 'accounting' | 'summary'>): FinancialLedgerRow[] {
+export function historyRows ({ preview, accounting, summary, replacedBy = null }: Pick<RefundSummaryProps, 'preview' | 'accounting' | 'summary' | 'replacedBy'>): FinancialLedgerRow[] {
   const rows: FinancialLedgerRow[] = [
     money('original', term('merchandiseSold').label, preview.merchandiseNetMinor, { hint: term('merchandiseSold').hint }),
-    money('confirmed', term('refunded').label, accounting?.confirmedRefundMinor, { effect: 'SUBTRACT', hint: term('refunded').hint }),
+    money('confirmed', replacedBy !== null ? REVERTED.label : term('refunded').label, accounting?.confirmedRefundMinor, { effect: 'SUBTRACT', hint: replacedBy !== null ? REVERTED.hint : term('refunded').hint }),
     money('pending', term('refundPending').label, accounting?.pendingRefundMinor, { emphasis: 'muted', hint: term('refundPending').hint }),
     summary !== null
       ? money('refundable', term('refundable').label, summary.remainingRefundableMinor, { emphasis: 'strong', hint: term('refundable').hint })
@@ -130,10 +133,10 @@ export function cashRows (cashOption: RefundCashOption | null): FinancialLedgerR
 
 /** Resumen: cifra héroe arriba y, debajo, esta devolución, la caja y el historial de la venta. */
 export function RefundSummary (props: RefundSummaryProps) {
-  const { cash, quote, cashOption, evidence, detailsOpen, onToggleDetails, headingRef, settled = false } = props
+  const { cash, quote, cashOption, evidence, detailsOpen, onToggleDetails, headingRef, settled = false, replacedBy = null } = props
   const amount = settled ? props.accounting?.confirmedRefundMinor ?? null : heroMinor(cash, quote)
   const rounding = roundingOf(quote)
-  const caption = settled ? 'Esta venta ya se devolvió por completo' : amount !== null
+  const caption = replacedBy !== null ? `La venta real es ${replacedBy}` : settled ? 'Esta venta ya se devolvió por completo' : amount !== null
     ? cash ? `En efectivo desde ${cashOption !== null ? cashName(cashOption) : 'la caja elegida'}` : 'Abono del proveedor externo'
     : cash ? 'Selecciona productos y revisa la devolución' : 'El importe lo calcula el servidor al registrar la solicitud'
   return <section className={styles.summary} aria-labelledby='refund-summary-heading'>
@@ -142,7 +145,7 @@ export function RefundSummary (props: RefundSummaryProps) {
       <h2 id='refund-summary-heading' ref={headingRef} tabIndex={-1} className={styles.summaryTitle}>Resumen</h2>
     </header>
     <div className={styles.summaryHero}>
-      <AmountHighlight label={settled ? 'Devuelto al cliente' : 'El cliente recibirá'} amount={minorDecimal(amount)} caption={caption} tone='neutral' size='lg' live />
+      <AmountHighlight label={replacedBy !== null ? REVERTED.label : settled ? 'Devuelto al cliente' : 'El cliente recibirá'} amount={minorDecimal(amount)} caption={caption} tone='neutral' size='lg' live />
     </div>
     <button type='button' className={styles.detailsToggle} aria-expanded={detailsOpen} aria-controls='refund-summary-details' onClick={onToggleDetails}>
       {detailsOpen ? 'Ocultar detalle' : 'Ver detalle del resumen'}

@@ -47,6 +47,14 @@ const flush = () => act(() => { jest.runOnlyPendingTimers() })
 beforeAll(() => { jest.useFakeTimers() })
 afterAll(() => { jest.useRealTimers() })
 
+it('venta corregida: las unidades se revirtieron, no las devolvió el cliente', () => {
+  render(<RefundInventoryDetails corrected summary={summary({ commercialStatus: 'FULLY_REFUNDED' })} />)
+  fireEvent.click(screen.getByRole('button', { name: /Corrección e inventario/ }))
+  expect(screen.getByRole('columnheader', { name: 'Revertidas' })).toBeInTheDocument()
+  expect(document.body.textContent).toMatch(/de 2 revertidas/)
+  expect(document.body.textContent).not.toMatch(/devuel|devoluc/i)
+})
+
 describe('estado de inventario derivado (sin inventar estados)', () => {
   it('esperado 0 y registrado 0 verificado: sin reintegro requerido (válido)', () => {
     expect(evidenceStatus({ expectedRestockedQuantity: 0, restockedQuantity: 0, restockVerified: true }, true)).toBe('not-required')

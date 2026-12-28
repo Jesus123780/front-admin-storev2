@@ -102,6 +102,8 @@ export type Order = {
   statusOrder: { name: string, backgroundColor: string, color: string }
   financials?: SaleFinancials | null
   settlement?: import('npm-pkg-hook').SaleSettlement | null
+  /** Board column decided by the backend; CORRECTED = replaced by a correction. */
+  boardColumnId?: string | null
   paymentMethod: PaymentMethod
 }
 

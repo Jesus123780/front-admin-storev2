@@ -22,4 +22,22 @@ describe('OrderHeader', () => {
     expect(trigger).toHaveAttribute('tabindex', '0')
     expect(trigger).toHaveAccessibleDescription('Pedido rechazado o cancelado. No cuenta como venta.')
   })
+
+  it('venta corregida: dice «Corregida» y cuál es la real, no «Devuelta totalmente»', () => {
+    render(<OrderHeader pCodeRef='T-1' settlement={{ state: 'FULLY_REFUNDED', refundPending: false } as never} replacedBy='T-1-V2' />)
+    expect(screen.getByText('Corregida')).toHaveAttribute('data-tone', 'expired')
+    expect(screen.getByText('Corregida').parentElement).toHaveAccessibleDescription(/la venta real es T-1-V2/)
+    expect(screen.queryByText('Devuelta totalmente')).toBeNull()
+  })
+
+  it('corregida sin conocer aún la venta real: no dice «Devuelta» ni nombra una venta vacía', () => {
+    render(<OrderHeader pCodeRef='T-1' settlement={{ state: 'FULLY_REFUNDED', refundPending: false } as never} corrected replacedBy={null} />)
+    expect(screen.getByText('Corregida').parentElement).toHaveAccessibleDescription('Se registró de nuevo con lo correcto en otra venta.')
+    expect(screen.queryByText(/Devuelta/)).toBeNull()
+  })
+
+  it('devolución total de verdad: sigue diciendo «Devuelta totalmente»', () => {
+    render(<OrderHeader pCodeRef='T-1' settlement={{ state: 'FULLY_REFUNDED', refundPending: false } as never} replacedBy={null} />)
+    expect(screen.getByText('Devuelta totalmente')).toHaveAttribute('data-tone', 'refunded')
+  })
 })

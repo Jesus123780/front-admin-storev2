@@ -60,6 +60,17 @@ describe('acciones del pedido: devolver y cancelar según el estado de la venta'
       expect(push).not.toHaveBeenCalled()
     })
 
+  it('venta corregida: el motivo remite a la venta real, no a una devolución', () => {
+    renderActions('FULLY_REFUNDED', { replacedBy: 'T-49850249-V2' })
+    expect(screen.getByRole('button', { name: /Devolver/ })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Esta venta se corrigió. Hazlo desde T-49850249-V2.')
+  })
+
+  it('corregida sin conocer aún la venta real: el motivo no habla de devolución', () => {
+    renderActions('FULLY_REFUNDED', { corrected: true, replacedBy: null })
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Esta venta se corrigió. Hazlo desde la venta real.')
+  })
+
   it('atajo R: abre la devolución; con la venta cancelada no hace nada', () => {
     const { unmount } = renderActions('PAID')
     fireEvent.keyDown(window, { key: 'r' })

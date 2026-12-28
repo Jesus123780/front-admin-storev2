@@ -25,6 +25,7 @@ type Props = {
   rowIndex: number
   titles: TableTitleColumn[]
   kardexVerified: boolean
+  corrected?: boolean
   open: boolean
   onToggle: (id: string) => void
 }
@@ -34,7 +35,7 @@ type Props = {
  * al terminar la animación de cierre. Memoizada: abrir una fila no vuelve a pintar las demás.
  */
 export const InventoryRow = React.memo(function InventoryRow({
-  line, rowIndex, titles, kardexVerified, open, onToggle
+  line, rowIndex, titles, kardexVerified, corrected = false, open, onToggle
 }: Props) {
   const detailId = React.useId()
   const nameRef = React.useRef<HTMLSpanElement>(null)
@@ -72,7 +73,7 @@ export const InventoryRow = React.memo(function InventoryRow({
     <span className={styles.productCell}>
       {truncated ? <Tooltip portal position="top" text={line.productName}>{name}</Tooltip> : name}
       {!keys.includes('returned') && (
-        <span className={styles.productMeta}>{line.returnedQuantity} de {line.soldQuantity} devueltas</span>
+        <span className={styles.productMeta}>{line.returnedQuantity} de {line.soldQuantity} {corrected ? 'revertidas' : 'devueltas'}</span>
       )}
     </span>
   )
@@ -143,7 +144,7 @@ export const InventoryRow = React.memo(function InventoryRow({
       {present && (
         <div id={detailId} className={styles.detailWrap} data-expanded={expanded}>
           <div className={styles.detailClip}>
-            <InventoryAuditDetail line={line} kardexVerified={kardexVerified} />
+            <InventoryAuditDetail corrected={corrected} line={line} kardexVerified={kardexVerified} />
           </div>
         </div>
       )}

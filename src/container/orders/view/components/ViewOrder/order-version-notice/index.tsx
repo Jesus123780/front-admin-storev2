@@ -21,12 +21,12 @@ export const OrderVersionNotice = ({ reference, fullyRefunded }: { reference: st
   const { replacedBy, replaces } = useSaleVersions(reference, fullyRefunded)
   if (replacedBy !== null) {
     return <p className={styles.notice} data-tone='replaced' role='status'>
-      <span><strong>Esta venta se corrigió.</strong> No la cobres otra vez: la vigente es {replacedBy}.</span>
-      <Link className={styles.link} href={orderPath(replacedBy)}>Abrir la venta vigente</Link>
+      <span><strong>Esta venta se corrigió.</strong> La venta real es {replacedBy}. No cobres esta otra vez.</span>
+      <Link className={styles.link} href={orderPath(replacedBy)}>Abrir la venta real</Link>
     </p>
   }
   return replaces === null ? null : <p className={styles.notice} role='status'>
     <span>Es la versión corregida de {replaces}.</span>
-    <Link className={styles.link} href={orderPath(replaces)}>Ver la original</Link>
+    <Link className={styles.link} href={orderPath(replaces)}>Ver la versión anterior</Link>
   </p>
 }

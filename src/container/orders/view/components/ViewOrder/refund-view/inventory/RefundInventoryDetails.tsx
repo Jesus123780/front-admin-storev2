@@ -12,13 +12,15 @@ type Props = {
   summary?: RefundOrderSummaryView | null
   /** Muestra filas esqueleto con la estructura de la tabla mientras llega la consulta. */
   loading?: boolean
+  /** Reemplazada por una corrección: las unidades se revirtieron, el cliente no las devolvió. */
+  corrected?: boolean
 }
 
 /**
  * Devoluciones e inventario: auditoría de reintegros contra el kardex. No genera movimientos,
  * solo los compara. Plegada por defecto; abierta desde el inicio si hay diferencias.
  */
-export const RefundInventoryDetails = React.memo(function RefundInventoryDetails({ summary, loading = false }: Props) {
+export const RefundInventoryDetails = React.memo(function RefundInventoryDetails({ summary, loading = false, corrected = false }: Props) {
   const headingId = React.useId()
   const bodyId = React.useId()
   const [open, setOpen] = React.useState(summary?.kardexVerified === false)
@@ -57,13 +59,13 @@ export const RefundInventoryDetails = React.memo(function RefundInventoryDetails
       >
         <span className={styles.headerIcon} aria-hidden="true"><Icon icon="IconBoxes" size={16} color="currentColor" /></span>
         <span className={styles.headerCopy}>
-          <span id={headingId} className={styles.title}>Devoluciones e inventario</span>
+          <span id={headingId} className={styles.title}>{corrected ? 'Corrección e inventario' : 'Devoluciones e inventario'}</span>
           <span className={styles.subtitle}>Reintegros al inventario comparados con el kardex.</span>
         </span>
         <span className={styles.headerMeta}>
           {!loading && (
-            <span className={styles.units} title="Unidades devueltas sobre las vendidas">
-              <strong>{counts.returned}</strong> de {counts.sold} devueltas
+            <span className={styles.units} title={corrected ? 'Unidades revertidas sobre las vendidas' : 'Unidades devueltas sobre las vendidas'}>
+              <strong>{counts.returned}</strong> de {counts.sold} {corrected ? 'revertidas' : 'devueltas'}
               {/* Progreso solo cuando la devolución es parcial: en 0 o 100 % no aporta. */}
               {unitsShare > 0 && unitsShare < 100 && (
                 <span className={styles.unitsTrack} aria-hidden="true">
@@ -98,7 +100,7 @@ export const RefundInventoryDetails = React.memo(function RefundInventoryDetails
           )}
 
           {loading || lines.length > 0
-            ? mounted && <InventoryTable lines={lines} kardexVerified={verified} loading={loading} />
+            ? mounted && <InventoryTable corrected={corrected} lines={lines} kardexVerified={verified} loading={loading} />
             : <p className={styles.empty}>No hay líneas de inventario disponibles en esta consulta.</p>}
 
           {(summary?.stockIssues.length ?? 0) > 0 && (
@@ -109,8 +111,8 @@ export const RefundInventoryDetails = React.memo(function RefundInventoryDetails
           )}
 
           <p className={styles.finePrint}>
-            «Registrado» son los movimientos RESTOCK de la devolución. «Stock actual» puede variar por ventas y ajustes
-            posteriores; no es la cantidad devuelta.
+            «Registrado» son los movimientos RESTOCK de la {corrected ? 'corrección' : 'devolución'}. «Stock actual» puede variar por ventas y ajustes
+            posteriores; no es la cantidad {corrected ? 'revertida' : 'devuelta'}.
           </p>
         </div>
       </div>

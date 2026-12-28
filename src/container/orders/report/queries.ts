@@ -13,7 +13,7 @@ query getOrderReportSale($pCodeRef: String) {
     success
     message
     data {
-      pCodeRef createdAt updatedAt channel locationUser
+      pCodeRef createdAt updatedAt channel locationUser boardColumnId
       statusOrder { name description }
       table { tableName section }
       saleAttendant { employeeId name role }
@@ -26,6 +26,13 @@ query getOrderReportSale($pCodeRef: String) {
       }
     }
   }
+}
+`
+
+/** Con qué venta sigue esta si se corrigió: el informe nombra la venta real. */
+export const GET_ORDER_REPORT_VERSIONS = gql`
+query getOrderReportVersions($saleReference: String!) {
+  saleVersionLinks(saleReference: $saleReference) { replacedBy replaces }
 }
 `
 

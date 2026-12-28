@@ -27,6 +27,7 @@ const base = (over: Partial<OrderReportInput> = {}): OrderReportInput => ({
     lines: [{ accountCode: '1105', accountName: 'Caja', debit: '75000.00', credit: '0.00' }, { accountCode: '4135', accountName: 'Ventas', debit: '0.00', credit: '75000.00' }]
   }],
   payments: [],
+  versions: null,
   fiscal: null,
   unavailable: {},
   texts: {},
@@ -54,6 +55,46 @@ describe('report-model', () => {
     expect(section(report, 'status-history').table!.rows[0]).toMatchObject({ from: 'Inicio', to: 'NUEVA', who: 'Ana' })
     expect(section(report, 'notes').notes![0]).toContain('sin cebolla')
     expect(section(report, 'accounting').notes![0]).toMatch(/partida doble cuadrada/)
+  })
+
+  describe('venta reemplazada por una corrección', () => {
+    const settlement = { state: 'FULLY_REFUNDED', originalMinor: '7500000', confirmedRefundMinor: '7500000', pendingRefundMinor: '0', netMinor: '0', returnedUnits: 2, lastRefundAt: '2026-12-07T22:00:00Z' }
+    const refundSummary = { commercialStatus: 'FULLY_REFUNDED', effectiveMerchandiseMinor: '0', verified: true, kardexVerified: true, issues: [], stockIssues: [], confirmedRefundCount: 1, pendingRefundCount: 0, cancelledRefundCount: 0,
+      confirmedTaxes: [{ taxCode: 'IVA', rate: '19', baseMinor: '100', taxMinor: '19' }], lines: [{ productName: 'Pizza', soldQuantity: 2, returnedQuantity: 2, remainingQuantity: 0, restockedQuantity: 2 }] }
+    const build = (boardColumnId: string | null, versions: unknown) => buildOrderReport(base({
+      sale: { ...(base().sale as object), boardColumnId, settlement, refundSummary }, versions,
+      activity: [{ kind: 'REFUND_COMPLETED', scope: 'TOTAL', cancellation: false, amountMinor: '7500000', occurredAt: '2026-12-07T22:00:00Z' }],
+      payments: [{ paymentKind: 'CASH', direction: 'REFUND', status: 'CONFIRMED', settlementAmountMinor: '7500000' }],
+      journal: [{ number: 5, sourceType: 'REFUND_PAYMENT', accountingDate: '2026-12-07', status: 'POSTED', lines: [] }]
+    }))
+    const text = (report: ReturnType<typeof buildOrderReport>) => JSON.stringify(report.sections)
+    const values = (report: ReturnType<typeof buildOrderReport>) => section(report, 'refunds').rows!.map(item => item.value)
+    const row = (report: ReturnType<typeof buildOrderReport>, label: string) => section(report, 'refunds').rows!.find(item => item.label === label)?.value
+
+    it('dice «Corregida», nombra la venta real y no habla de devolución', () => {
+      const report = build('CORRECTED', { replacedBy: 'T-1-V2', replaces: null })
+      expect(row(report, 'Estado financiero')).toBe('Corregida')
+      expect(row(report, 'Estado comercial')).toBe('Corregida')
+      expect(row(report, 'Venta real')).toBe('T-1-V2')
+      expect(row(report, 'Revertido por la corrección')).toBe(minorMoney('7500000'))
+      expect(section(report, 'financial-history').table!.rows[1].event).toBe('Revertida por la corrección')
+      expect(text(report)).not.toMatch(/devuel|devoluci|reembols/i)
+    })
+
+    it('la columna sola o el enlace solo bastan; sin enlace no hay fila de venta real', () => {
+      expect(row(build('CORRECTED', null), 'Estado financiero')).toBe('Corregida')
+      expect(row(build('CORRECTED', null), 'Venta real')).toBeUndefined()
+      expect(row(build(null, { replacedBy: 'T-1-V2' }), 'Estado financiero')).toBe('Corregida')
+    })
+
+    it('devuelta de verdad: mismos rótulos de siempre; y la corrección no cambia ninguna cifra', () => {
+      const refunded = build('REFUNDED', { replacedBy: null, replaces: null })
+      expect(row(refunded, 'Estado financiero')).toBe('Devuelta totalmente')
+      expect(row(refunded, 'Devuelto (confirmado)')).toBe(minorMoney('7500000'))
+      expect(section(refunded, 'financial-history').table!.rows[1].event).toBe('Devolución total realizada')
+      expect(text(refunded)).not.toMatch(/corregida|corrección|revertid/i)
+      expect(values(build('CORRECTED', null)).map(value => value === 'Corregida' ? 'Devuelta totalmente' : value)).toEqual(values(refunded))
+    })
   })
 
   it('la partida doble descuadrada se avisa', () => {
@@ -107,4 +148,8 @@ describe('consultas del informe', () => {
     expect(GET_ORDER_REPORT_SALE.loc?.source.body).toContain('saleAttendant')
     expect(GET_ORDER_REPORT_JOURNAL.loc?.source.body).toContain('saleReference: $saleReference')
   })
+})
+
+it('la consulta del informe pide la columna: sin ella una corregida saldría como devuelta', () => {
+  expect(GET_ORDER_REPORT_SALE.loc?.source.body).toMatch(/\bboardColumnId\b/)
 })

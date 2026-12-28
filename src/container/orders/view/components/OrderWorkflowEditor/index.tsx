@@ -281,7 +281,7 @@ function StatusesPanel ({ internal, financial, workflowEnabled, inFlow }: { inte
         <h3 id={`${formId}-financial`} className={styles.sectionTitle}>Financieros <span className={styles.muted}>· afectan dinero y contabilidad</span></h3>
         <p className={styles.muted}>
           Se gestionan con cobros, devoluciones y cancelaciones: no se crean, editan, reordenan ni bloquean aquí.
-          DEVUELTAS es una columna calculada a partir de las devoluciones confirmadas.
+          DEVUELTAS y CORREGIDAS son columnas calculadas a partir de las devoluciones confirmadas y de las ventas corregidas.
         </p>
         <ul className={styles.list}>
           {financial.map(status => (

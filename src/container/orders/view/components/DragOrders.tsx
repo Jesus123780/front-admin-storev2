@@ -20,7 +20,7 @@ import { StageNoticeMark } from '../../notifications'
 import type { OrderRecord } from '../../types'
 import type { BoardPosition } from '../hooks/useBoardMoves'
 import {
-  canMoveBetween, canReorderCardsIn, isConcludedLane, isRejectedLane, isReorderableColumn, moveTargetsFrom, type OrderBoardModel,
+  canMoveBetween, canReorderCardsIn, CORRECTED_COLUMN_ID, isConcludedLane, isRejectedLane, isReorderableColumn, moveTargetsFrom, type OrderBoardModel,
   sortModeOf, splitBoardColumns, UNCLASSIFIED_COLUMN_ID
 } from '../model/orderBoard'
 import {
@@ -100,8 +100,9 @@ const useFinancialPanel = (): [boolean, (collapsed: boolean) => void] => {
 const columnIconOf = (rule: OrderBoardModel['columns'][number]): StageIconName | null =>
   isConcludedLane(rule) ? LANE_ICON.concluded
     : isRejectedLane(rule) ? LANE_ICON.rejected
-      : rule.kind === 'DERIVED' ? LANE_ICON.refunded
-        : stageIconOf(rule.title)
+      : rule.id === CORRECTED_COLUMN_ID ? LANE_ICON.corrected
+        : rule.kind === 'DERIVED' ? LANE_ICON.refunded
+          : stageIconOf(rule.title)
 const iconNode = (name: StageIconName | null) => name ? <Icon icon={name} size={16} color="currentColor" style={{ cursor: 'inherit' }} /> : undefined
 
 /** Derived columns carry a semantic tone; colors are global theme tokens. */
@@ -146,7 +147,9 @@ export function columnHelp (rule: OrderBoardColumnRule, titleOf: (id: string) =>
   if (rule.description?.trim()) { lines.push(rule.description.trim()) }
 
   if (rule.kind === 'DERIVED') {
-    lines.push('Se llena sola con las ventas devueltas por completo. No se arrastran pedidos aquí.')
+    lines.push(rule.id === CORRECTED_COLUMN_ID
+      ? 'Se llena sola al corregir una venta. No se arrastran pedidos aquí.'
+      : 'Se llena sola con las ventas devueltas por completo. No se arrastran pedidos aquí.')
   } else if (rule.category === 'FINANCIAL') {
     if (isConcludedLane(rule)) {
       lines.push('Ventas cobradas que no están en ninguna etapa operativa.')
@@ -173,6 +176,7 @@ export function columnHelp (rule: OrderBoardColumnRule, titleOf: (id: string) =>
 }
 
 const emptyLabelOf = (rule: OrderBoardColumnRule): string => {
+  if (rule.id === CORRECTED_COLUMN_ID) { return 'Ninguna venta corregida' }
   if (rule.kind === 'DERIVED') { return 'Ninguna venta devuelta por completo' }
   if (isConcludedLane(rule)) { return 'Todas las ventas cobradas tienen etapa' }
   if (isRejectedLane(rule)) { return 'Ninguna venta rechazada' }

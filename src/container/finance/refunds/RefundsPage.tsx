@@ -15,6 +15,7 @@ import { newIdempotencyKey } from '@/utils/session/idempotencyKey'
 import { useAccess } from '../../../context/AccessContext'
 import { Context } from '../../../context/Context'
 import { noticeLink } from '../../../utils/routes/noticeLinks'
+import { useSaleVersions } from '../../orders/view/components/ViewOrder/order-version-notice'
 import { useFinancialLeaveGuard } from '../shared/useFinancialLeaveGuard'
 import { PendingRefundsPanel } from './PendingRefundsPanel'
 import { cashName, RefundCashPicker } from './RefundCashPicker'
@@ -72,6 +73,8 @@ function saleStatus (refunds: readonly SaleRefundView[], remainingMinor: string 
   if (confirmed !== null && confirmed > BigInt(0)) {return { label: 'Devolución parcial', tone: 'review' }}
   return { label: 'Vendida', tone: 'success' }
 }
+
+const CORRECTED_STATUS: { label: string, tone: StatusTone } = { label: 'Corregida', tone: 'expired' }
 
 /** Intento enviado: se conserva (con su llave) hasta verificar su resultado si fue incierto. */
 interface Attempt { payload: RequestRefundInput, cashName: string | null, verifiedMissing: boolean }
@@ -201,6 +204,9 @@ export default function RefundsPage () {
   const quotedMinor = armed && review !== null ? parseMinor(review.amountMinor) : null
   // Venta devuelta por completo y sin pendientes: no hay devolución nueva que pedir.
   const settled = remainingMinor === BigInt(0) && pendingRefundId === null
+  // Corregida: se revirtió por dentro y la devolución del cliente se hace en la venta real (null si no aplica o no se sabe).
+  const versions = useSaleVersions(searched, settled)
+  const replacedBy = settled ? versions.replacedBy : null
   // La devolución que dejó la venta en cero: quién y cuándo (la confirmada más reciente).
   const lastCompleted = refunds.filter(refund => refund.status === 'COMPLETED')
     .reduce<SaleRefundView | null>((last, refund) => last === null || (refund.confirmedAt ?? '') > (last.confirmedAt ?? '') ? refund : last, null)
@@ -458,7 +464,7 @@ export default function RefundsPage () {
   const lineDispositions = Object.fromEntries(Object.keys(lines).map(id => [id, dispositionFor(lines[id], dispositions[id])]))
   const quote = armed && review !== null ? review : estimate !== null && estimate.key === estimateKey ? estimate : null
   const hero = heroMinor(cash, quote)
-  const status = saleStatus(refunds, refundLines.summary?.remainingRefundableMinor ?? null, accountingData?.confirmedRefundMinor ?? null)
+  const status = replacedBy !== null ? CORRECTED_STATUS : saleStatus(refunds, refundLines.summary?.remainingRefundableMinor ?? null, accountingData?.confirmedRefundMinor ?? null)
 
   return <main className={styles.page} aria-busy={loading || working}>
     {leaveDialog}
@@ -511,7 +517,7 @@ export default function RefundsPage () {
       onOpenSale={reference => { setSaleReference(reference); search(reference) }} />}
     {preview && <>
       {/* Devuelta por completo: no hay pasos que seguir; el stepper queda bloqueado con el motivo. */}
-      <ProcessStepper steps={settled ? steps.map(step => ({ ...step, status: 'blocked' as const, reason: 'Venta devuelta por completo' })) : steps}
+      <ProcessStepper steps={settled ? steps.map(step => ({ ...step, status: 'blocked' as const, reason: replacedBy !== null ? `Venta corregida en ${replacedBy}` : 'Venta devuelta por completo' })) : steps}
         ariaLabel='Pasos de la devolución' onSelect={settled ? undefined : focusSection} />
         <section className={styles.products} aria-labelledby='refund-products-heading' aria-busy={refundLines.loading}>
           <h2 id='refund-products-heading' ref={productsHeading} tabIndex={-1} className={styles.cardTitle}>Productos de la venta</h2>
@@ -575,7 +581,7 @@ export default function RefundsPage () {
             onShowHistory={() => { historyHeading.current?.focus(); historyHeading.current?.scrollIntoView?.({ block: 'start' }) }} />}
           <RefundSummary preview={preview} accounting={accountingData} cash={cash} quote={quote} cashOption={selectedCash}
             summary={refundLines.summary} evidence={evidence} detailsOpen={detailsOpen} headingRef={summaryHeading}
-            onToggleDetails={() => { setDetailsOpen(previous => !previous) }} settled={settled} />
+            onToggleDetails={() => { setDetailsOpen(previous => !previous) }} settled={settled} replacedBy={replacedBy} />
           {accountingWarnings.length > 0 && <AlertInfo type='warning' role={roleFor('accounting')} title='Conciliación pendiente' message={accountingWarnings.join(' ')} />}
           {!settled && <section className={styles.panel} aria-labelledby='refund-reason-heading'>
             <h2 id='refund-reason-heading' ref={reasonHeading} tabIndex={-1} className={styles.cardTitle}>Motivo</h2>
@@ -614,7 +620,13 @@ export default function RefundsPage () {
               {review.cashMinor !== review.amountMinor ? <> (devolución de {formatMinor(review.amountMinor)}; el efectivo se ajusta a las denominaciones de la caja y al redondeo del cobro original)</> : null}.
               {' '}El siguiente clic registrará la devolución y la salida de caja.
             </p>}
-            {settled
+            {replacedBy !== null
+              ? <div role='status' className={styles.barStatus}>
+                <StatusTag label={CORRECTED_STATUS.label} tone={CORRECTED_STATUS.tone} size='sm' />
+                <p className={styles.help}>Esta venta se corrigió. La venta real es {replacedBy}: haz la devolución ahí.</p>
+                <button type='button' className={styles.secondary} disabled={working} onClick={() => { setSaleReference(replacedBy); search(replacedBy) }}>Buscar {replacedBy}</button>
+              </div>
+              : settled
               ? <div role='status' className={styles.barStatus}>
                 <StatusTag label='Devuelta por completo' tone='refunded' size='sm' />
                 {lastCompleted !== null && <p className={styles.barStatusText}><RefundActors refund={lastCompleted} canViewEmployees={canViewEmployees} /></p>}

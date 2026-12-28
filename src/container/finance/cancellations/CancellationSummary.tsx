@@ -27,6 +27,8 @@ export interface CancellationSummaryProps {
   detailsOpen: boolean
   onToggleDetails: () => void
   headingRef?: RefObject<HTMLHeadingElement | null>
+  /** Venta real si esta se corrigió. */
+  replacedBy?: string | null
 }
 
 const money = (key: string, label: string, minor: string | null | undefined, extra: Partial<FinancialLedgerRow> = {}): FinancialLedgerRow =>
@@ -94,10 +96,12 @@ export function cancellationHero ({ cash, quote, remainingMinor, view }: Pick<Ca
 
 /** Resumen fijo de la cancelación: cifra héroe y, en detalle, la venta, el estado y las verificaciones. */
 export function CancellationSummary (props: CancellationSummaryProps) {
-  const { view, cash, quote, cashOption, detailsOpen, onToggleDetails, headingRef } = props
+  const { view, cash, quote, cashOption, detailsOpen, onToggleDetails, headingRef, replacedBy = null } = props
   const amount = cancellationHero(props)
   const caption = view.latestCancellationRefund !== null && view.operationPhase !== null
     ? PHASE_LABELS[view.operationPhase] ?? view.operationPhase
+    : replacedBy !== null
+      ? `Venta corregida en ${replacedBy}`
     : !view.canRequest
       ? 'La venta no se puede cancelar automáticamente en su estado actual'
       : amount === null

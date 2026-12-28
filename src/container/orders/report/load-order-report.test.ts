@@ -36,3 +36,14 @@ describe('documentos electrónicos del informe', () => {
     expect(input.fiscal).toMatchObject({ documents: [{ id: 'FE1', representationError: 'XML dañado' }, { id: 'FE2', codeName: 'CUFE', notice: 'Validado' }] })
   })
 })
+
+describe('venta real de una corregida', () => {
+  it('llega con el enlace de versiones y, si esa consulta falla, el informe se genera igual', async () => {
+    const links = { replacedBy: 'V-1-V2', replaces: null }
+    expect((await load(name => name === 'getOrderReportVersions' ? { saleVersionLinks: links } : undefined)).versions).toEqual(links)
+    const failed = await load(name => name === 'getOrderReportVersions' ? new GraphQLError('Sin permiso') : undefined)
+    expect(failed.versions).toBeNull()
+    expect(failed.sale).toBeTruthy()
+    expect(failed.unavailable.sale).toBeUndefined()
+  })
+})

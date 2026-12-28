@@ -203,6 +203,9 @@ export function OrderCard ({
         </dl>
       )}
 
+      {money?.standing === 'CORRECTED' && (
+        <p className={styles.breakdown}>Versión reemplazada · Antes {formatCOP(finance.originalAmount)}</p>
+      )}
       {finance.refundedAmount !== null && (
         <p className={styles.breakdown}>
           Original {formatCOP(finance.originalAmount)} · Devuelto {formatCOP(finance.refundedAmount)}

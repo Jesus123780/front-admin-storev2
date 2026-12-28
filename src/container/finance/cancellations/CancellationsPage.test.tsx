@@ -39,6 +39,11 @@ const line = (id: string, overrides: Record<string, unknown> = {}) =>
   ({ shoppingCartId: id, soldQuantity: 2, returnedQuantity: 0, pendingQuantity: 0, remainingQuantity: 2, ...overrides })
 let lines: Record<string, ReturnType<typeof line>> = {}
 
+const mockVersions: Record<string, string> = {}
+// Contesta como el servidor: solo cuando la pantalla pregunta por una venta sin nada por devolver.
+jest.mock('../../orders/view/components/ViewOrder/order-version-notice', () => ({
+  useSaleVersions: (reference: string, settled: boolean) => ({ replacedBy: settled ? mockVersions[reference] ?? null : null, replaces: null })
+}))
 jest.mock('../../../context/AccessContext', () => ({ useAccess: () => ({ canOperation: (name: string) => !denied.has(name) }) }))
 jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href }: { children: React.ReactNode, href: string }) => <a href={href}>{children}</a> }))
 jest.mock('npm-pkg-hook', () => ({
@@ -123,6 +128,7 @@ describe('CancellationsPage', () => {
   beforeEach(() => {
     view = base(); actorId = 'supervisor'; isSuperAdmin = false; canAudit = true; denied = new Set(); followUps = []; fiscalState = NOT_BILLED; fiscalError = undefined; fiscalRefetch.mockClear()
     lines = { 'line-1': line('line-1'), 'line-2': line('line-2', { soldQuantity: 1, remainingQuantity: 1, disabledDispositions: ['RESTOCK'] }) }
+    delete mockVersions['T-1']
     window.sessionStorage.clear()
     window.history.replaceState(null, '', '/finance/cancellations')
     for (const mock of [requestFull, confirmExternal, withdrawPending, cancelUnpaid, requestManualReview, recoverStuck,
@@ -449,6 +455,21 @@ describe('CancellationsPage', () => {
     expect(screen.queryByRole('button', { name: /Solicitar cancelación total|Registrar cancelación en efectivo|Rechazar pedido/ })).toBeNull()
     expect(screen.getByText(/no puede cancelarse automáticamente/)).toBeTruthy()
     expect(requestFull).not.toHaveBeenCalled()
+  })
+
+  it('venta corregida: dice «Corregida» en vez de «Ya devuelta» y busca la venta real aquí mismo', async () => {
+    mockVersions['T-1'] = 'T-1-V2'
+    view = base({ cancellationStatus: 'ALREADY_REFUNDED', canRequest: false })
+    renderPage(); search()
+    expect(screen.getByText('Corregida')).toBeTruthy()
+    expect(screen.queryByText('Ya devuelta')).toBeNull()
+    expect(screen.queryByText(/no puede cancelarse automáticamente|no se puede cancelar automáticamente/)).toBeNull()
+    expect(screen.getByText('Venta corregida en T-1-V2')).toBeTruthy()
+    expect(screen.getByText(/La venta real es T-1-V2/)).toBeTruthy()
+    view = base({ saleReference: 'T-1-V2' })
+    await click('Buscar T-1-V2')
+    expect(screen.getByLabelText<HTMLInputElement>('Referencia de venta').value).toBe('T-1-V2')
+    expect(screen.getByRole('button', { name: 'Solicitar cancelación total' })).toBeTruthy()
   })
 
   it('no cancelable: la revisión manual exige motivo y detalle y no mueve dinero', async () => {

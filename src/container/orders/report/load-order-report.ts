@@ -4,7 +4,7 @@ import { GET_CONFIRMED_RECEIPT } from '../create/receipt/queries'
 import { createInvoiceSnapshot } from '../create/sale-invoice-snapshot'
 import {
   GET_ORDER_REPORT_ACTIVITY, GET_ORDER_REPORT_FISCAL, GET_ORDER_REPORT_FISCAL_LINK, GET_ORDER_REPORT_JOURNAL, GET_ORDER_REPORT_NOTES, GET_ORDER_REPORT_PAYMENTS, GET_ORDER_REPORT_SALE,
-  GET_ORDER_REPORT_STATUS_HISTORY
+  GET_ORDER_REPORT_STATUS_HISTORY, GET_ORDER_REPORT_VERSIONS
 } from './queries'
 import type { OrderReportInput } from './report-model'
 
@@ -37,7 +37,7 @@ export async function loadOrderReportInput (
     }
   }
 
-  const [receipt, sale, activity, statusHistory, notes, payments, journal, fiscal] = await Promise.all([
+  const [receipt, sale, activity, statusHistory, notes, payments, journal, versions, fiscal] = await Promise.all([
     settle(null, run<{ getOneSalesStore?: { success?: boolean, message?: string, data?: unknown } }>(GET_CONFIRMED_RECEIPT, { pCodeRef: reference })),
     settle('sale', run<{ getOneSalesStore?: { data?: unknown } }>(GET_ORDER_REPORT_SALE, { pCodeRef: reference })),
     settle('activity', run<{ getFinancialActivity?: unknown[] }>(GET_ORDER_REPORT_ACTIVITY, { saleReference: reference })),
@@ -45,6 +45,8 @@ export async function loadOrderReportInput (
     settle('notes', run<{ getOrderNotes?: { success?: boolean, message?: string, notes?: unknown[] } }>(GET_ORDER_REPORT_NOTES, { pCodeRef: reference })),
     settle('payments', run<{ getSalePaymentEvidence?: unknown[] }>(GET_ORDER_REPORT_PAYMENTS, { saleReference: reference })),
     settle('journal', run<{ journalEntries?: unknown[] }>(GET_ORDER_REPORT_JOURNAL, { saleReference: reference })),
+    // Sin ella el informe solo deja de nombrar la venta real: no hay sección que marcar como incompleta.
+    settle(null, run<{ saleVersionLinks?: unknown } | null>(GET_ORDER_REPORT_VERSIONS, { saleReference: reference })),
     settle('fiscal', (async () => {
       // La aplicación usa la política 'all', que devuelve datos vacíos en vez de lanzar: aquí hace falta el motivo.
       const read = async <T>(query: DocumentNode, variables: Record<string, unknown>): Promise<T> =>
@@ -91,6 +93,7 @@ export async function loadOrderReportInput (
     notes: noteResponse?.success === false ? null : noteResponse?.notes ?? null,
     journal: journal?.journalEntries ?? null,
     payments: payments?.getSalePaymentEvidence ?? null,
+    versions: versions?.saleVersionLinks ?? null,
     fiscal,
     unavailable,
     texts

@@ -9,6 +9,7 @@ import {
 } from '../create/receipt/financial-receipt'
 import { NON_FISCAL_RECEIPT_LEGEND } from '../create/receipt/nonFiscalLegend'
 import type { InvoiceSnapshot } from '../create/sale-invoice-snapshot'
+import { CORRECTED_COLUMN_ID } from '../view/model/orderBoard'
 
 /**
  * Modelo del informe completo de una venta (PDF). Es una función pura: recibe lo ya consultado y devuelve secciones
@@ -67,6 +68,8 @@ export interface OrderReportInput {
   notes: unknown
   journal: unknown
   payments: unknown
+  /** `saleVersionLinks`: con qué venta sigue esta si se corrigió. */
+  versions: unknown
   fiscal: unknown
   /** Motivo por el que una fuente no se pudo consultar (permiso, red…). */
   unavailable: Partial<Record<'sale' | 'activity' | 'statusHistory' | 'notes' | 'journal' | 'payments' | 'fiscal', string>>
@@ -130,10 +133,12 @@ const label = (map: Record<string, string>, key: unknown): string => map[str(key
 const present = (...values: unknown[]): boolean => values.every(value => str(value) !== '')
 
 /** Cada evento financiero igual que lo titula la pantalla de la orden. */
-const activityTitle = (item: Record<string, unknown>): string => {
+const activityTitle = (item: Record<string, unknown>, corrected: boolean): string => {
   switch (str(item.kind)) {
     case 'REFUND_COMPLETED':
       if (item.cancellation === true) { return 'Venta cancelada y reembolsada' }
+
+      if (corrected) { return 'Revertida por la corrección' }
 
       return str(item.scope) === 'TOTAL' ? 'Devolución total realizada' : 'Devolución parcial realizada'
     case 'REFUND_PENDING': return 'Reembolso pendiente de confirmar'
@@ -171,6 +176,9 @@ const itemsOf = (snapshot: InvoiceSnapshot): ReportItem[] => snapshot.view.items
 export function buildOrderReport (input: OrderReportInput): OrderReport {
   const { snapshot } = input
   const sale = rec(rec(input.sale).data ?? input.sale)
+  // Corregir revierte la venta completa por dentro y la registra de nuevo: cambian los rótulos, nunca las cifras.
+  const replacedBy = str(rec(input.versions).replacedBy) || null
+  const corrected = str(sale.boardColumnId) === CORRECTED_COLUMN_ID || replacedBy !== null
   const warnings: string[] = []
   if (input.snapshotError) { warnings.push(`El comprobante no se pudo conciliar: ${input.snapshotError}. Las cifras de productos y desglose no se incluyen.`) }
 
@@ -266,7 +274,7 @@ export function buildOrderReport (input: OrderReportInput): OrderReport {
           rows: evidence.map(payment => ({
             when: dateTime(payment.confirmedAt),
             kind: `${label(PAYMENT_KINDS, payment.paymentKind)}${present(payment.methodNameSnapshot) ? ` · ${str(payment.methodNameSnapshot)}` : ''}`,
-            type: `${label(DIRECTIONS, payment.direction)} · ${label(PAYMENT_STATUS, payment.status)}`,
+            type: `${corrected && str(payment.direction) === 'REFUND' ? 'Reversión' : label(DIRECTIONS, payment.direction)} · ${label(PAYMENT_STATUS, payment.status)}`,
             amount: minorMoney(payment.settlementAmountMinor),
             detail: str(payment.paymentKind) === 'CASH'
               ? `Recibido ${minorMoney(payment.cashTenderedMinor)} · vuelto ${minorMoney(payment.cashChangeMinor)}${str(payment.roundingDeltaMinor) && str(payment.roundingDeltaMinor) !== '0' ? ` · redondeo ${minorMoney(payment.roundingDeltaMinor)}` : ''}`
@@ -282,17 +290,18 @@ export function buildOrderReport (input: OrderReportInput): OrderReport {
   const settlement = rec(sale.settlement)
   const refund = rec(sale.refundSummary)
   const refundRows = compact([
-    row('Estado financiero', present(settlement.state) ? label(SETTLEMENT_STATE, settlement.state) : null, { strong: true }),
+    row('Estado financiero', corrected ? 'Corregida' : present(settlement.state) ? label(SETTLEMENT_STATE, settlement.state) : null, { strong: true }),
+    row('Venta real', replacedBy, { strong: true }),
     present(settlement.originalMinor) ? row('Importe original', minorMoney(settlement.originalMinor)) : null,
-    present(settlement.confirmedRefundMinor) ? row('Devuelto (confirmado)', minorMoney(settlement.confirmedRefundMinor)) : null,
+    present(settlement.confirmedRefundMinor) ? row(corrected ? 'Revertido por la corrección' : 'Devuelto (confirmado)', minorMoney(settlement.confirmedRefundMinor)) : null,
     present(settlement.pendingRefundMinor) && str(settlement.pendingRefundMinor) !== '0' ? row('Devolución pendiente', minorMoney(settlement.pendingRefundMinor)) : null,
-    present(settlement.netMinor) ? row('Neto de la venta', minorMoney(settlement.netMinor), { strong: true }) : null,
-    (settlement.returnedUnits !== null && settlement.returnedUnits !== undefined) ? row('Unidades devueltas', String(settlement.returnedUnits)) : null,
-    present(settlement.lastRefundAt) ? row('Última devolución', dateTime(settlement.lastRefundAt)) : null,
-    present(refund.commercialStatus) ? row('Estado comercial', label(COMMERCIAL_STATUS, refund.commercialStatus)) : null,
-    present(refund.effectiveMerchandiseMinor) ? row('Mercancía efectiva (tras devoluciones)', minorMoney(refund.effectiveMerchandiseMinor)) : null,
-    (refund.confirmedRefundCount !== null && refund.confirmedRefundCount !== undefined) ? row('Devoluciones confirmadas / pendientes / canceladas', `${refund.confirmedRefundCount} / ${refund.pendingRefundCount ?? 0} / ${refund.cancelledRefundCount ?? 0}`) : null,
-    (refund.verified !== null && refund.verified !== undefined) ? row('Conciliación de la devolución', refund.verified === true ? 'Verificada' : 'Con diferencias') : null,
+    present(settlement.netMinor) ? row(corrected ? 'Neto en esta versión' : 'Neto de la venta', minorMoney(settlement.netMinor), { strong: true }) : null,
+    (settlement.returnedUnits !== null && settlement.returnedUnits !== undefined) ? row(corrected ? 'Unidades revertidas' : 'Unidades devueltas', String(settlement.returnedUnits)) : null,
+    present(settlement.lastRefundAt) ? row(corrected ? 'Fecha de la reversión' : 'Última devolución', dateTime(settlement.lastRefundAt)) : null,
+    present(refund.commercialStatus) ? row('Estado comercial', corrected && str(refund.commercialStatus) === 'FULLY_REFUNDED' ? 'Corregida' : label(COMMERCIAL_STATUS, refund.commercialStatus)) : null,
+    present(refund.effectiveMerchandiseMinor) ? row(corrected ? 'Mercancía efectiva en esta versión' : 'Mercancía efectiva (tras devoluciones)', minorMoney(refund.effectiveMerchandiseMinor)) : null,
+    (refund.confirmedRefundCount !== null && refund.confirmedRefundCount !== undefined) ? row(corrected ? 'Reversiones confirmadas / pendientes / canceladas' : 'Devoluciones confirmadas / pendientes / canceladas', `${refund.confirmedRefundCount} / ${refund.pendingRefundCount ?? 0} / ${refund.cancelledRefundCount ?? 0}`) : null,
+    (refund.verified !== null && refund.verified !== undefined) ? row(corrected ? 'Conciliación de la reversión' : 'Conciliación de la devolución', refund.verified === true ? 'Verificada' : 'Con diferencias') : null,
     (refund.kardexVerified !== null && refund.kardexVerified !== undefined) ? row('Inventario repuesto (kardex)', refund.kardexVerified === true ? 'Verificado' : 'Con diferencias') : null,
     ...arr(refund.issues).map((issue, index) => row(index === 0 ? 'Diferencias detectadas' : '', str(issue))),
     ...arr(refund.stockIssues).map((issue, index) => row(index === 0 ? 'Diferencias de inventario' : '', str(issue)))
@@ -301,13 +310,13 @@ export function buildOrderReport (input: OrderReportInput): OrderReport {
   const refundTaxes = arr(refund.confirmedTaxes).map(rec)
   sections.push({
     id: 'refunds',
-    title: 'Estado financiero y devoluciones',
+    title: corrected ? 'Estado financiero y corrección' : 'Estado financiero y devoluciones',
     rows: refundRows,
     table: refundLines.length
       ? {
           columns: [
             { key: 'product', label: 'Producto', flex: 4 }, { key: 'sold', label: 'Vendidas', flex: 1, align: 'right' },
-            { key: 'returned', label: 'Devueltas', flex: 1, align: 'right' }, { key: 'left', label: 'Restantes', flex: 1, align: 'right' },
+            { key: 'returned', label: corrected ? 'Revertidas' : 'Devueltas', flex: 1, align: 'right' }, { key: 'left', label: 'Restantes', flex: 1, align: 'right' },
             { key: 'restocked', label: 'Repuestas al inventario', flex: 2, align: 'right' }
           ],
           rows: refundLines.map(line => ({
@@ -317,7 +326,7 @@ export function buildOrderReport (input: OrderReportInput): OrderReport {
         }
       : undefined,
     notes: refundTaxes.length
-      ? refundTaxes.map(tax => `Impuesto devuelto ${str(tax.taxCode)} ${str(tax.rate)}%: base ${minorMoney(tax.baseMinor)}, impuesto ${minorMoney(tax.taxMinor)}`)
+      ? refundTaxes.map(tax => `Impuesto ${corrected ? 'revertido' : 'devuelto'} ${str(tax.taxCode)} ${str(tax.rate)}%: base ${minorMoney(tax.baseMinor)}, impuesto ${minorMoney(tax.taxMinor)}`)
       : undefined,
     empty: refundRows.length ? undefined : unavailable(input, 'sale', 'el estado de devoluciones') ?? 'Esta venta no tiene devoluciones ni cancelaciones.'
   })
@@ -329,7 +338,7 @@ export function buildOrderReport (input: OrderReportInput): OrderReport {
     ...(present(created) ? [{ when: dateTime(created), event: 'Venta registrada', method: '—', amount: '—', who: '—', reason: '—' }] : []),
     ...activity.map(item => ({
       when: dateTime(item.occurredAt),
-      event: activityTitle(item),
+      event: activityTitle(item, corrected),
       method: str(item.methodName) || '—',
       amount: str(item.kind) === 'ORDER_CANCELLED_UNPAID' ? '—' : `${str(item.kind) === 'REFUND_COMPLETED' ? '- ' : ''}${minorMoney(item.amountMinor)}`.replace('- - ', '- '),
       who: str(item.actorName) || '—',
@@ -379,7 +388,7 @@ export function buildOrderReport (input: OrderReportInput): OrderReport {
     }
 
     return {
-      title: `Asiento #${str(entry.number)} · ${dateOnly(entry.accountingDate)} · ${label(JOURNAL_SOURCES, entry.sourceType)} · ${str(entry.status)}${present(entry.reversalOf) ? ' · reversa otro asiento' : ''}${present(entry.reversedBy) ? ' · reversado' : ''}`,
+      title: `Asiento #${str(entry.number)} · ${dateOnly(entry.accountingDate)} · ${corrected && str(entry.sourceType) === 'REFUND_PAYMENT' ? 'Reversión por corrección' : label(JOURNAL_SOURCES, entry.sourceType)} · ${str(entry.status)}${present(entry.reversalOf) ? ' · reversa otro asiento' : ''}${present(entry.reversedBy) ? ' · reversado' : ''}`,
       table: {
         columns: [
           { key: 'account', label: 'Cuenta', flex: 4 }, { key: 'debit', label: 'Débito', flex: 1.6, align: 'right' },

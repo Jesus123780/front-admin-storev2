@@ -51,7 +51,7 @@ const ShareBar = ({ value, pending, label, caption, kind }: ShareBarProps) => {
  * Métricas del resumen: venta original, reembolso confirmado, unidades devueltas y, como resultado,
  * el neto de mercancía. El porcentaje de dinero y el de unidades se muestran por separado: pueden diferir.
  */
-export const RefundMetrics = ({ summary }: { summary: RefundOrderSummaryView }) => {
+export const RefundMetrics = ({ summary, corrected = false, replacedBy = null }: { summary: RefundOrderSummaryView, corrected?: boolean, replacedBy?: string | null }) => {
   const moneyShare = minorShare(summary.originalMerchandiseMinor, summary.confirmedRefundMinor)
   const pendingShare = minorShare(summary.originalMerchandiseMinor, summary.pendingRefundMinor)
   const soldUnits = summary.lines.reduce((total, line) => total + line.soldQuantity, 0)
@@ -71,8 +71,10 @@ export const RefundMetrics = ({ summary }: { summary: RefundOrderSummaryView }) 
 
       <div className={styles.metric}>
         <dt className={styles.metricLabel}>
-          Reembolso confirmado
-          <Hint text="Solo cuenta lo devuelto y confirmado; un reembolso pendiente no se descuenta todavía." />
+          {corrected ? 'Revertido por la corrección' : 'Reembolso confirmado'}
+          <Hint text={corrected
+            ? 'Movimiento interno de la corrección: esta versión se revierte completa y se registra la nueva.'
+            : 'Solo cuenta lo devuelto y confirmado; un reembolso pendiente no se descuenta todavía.'} />
         </dt>
         <dd className={styles.metricValue}>− {minorCOP(summary.confirmedRefundMinor)}</dd>
         {moneyShare !== null && (
@@ -81,7 +83,7 @@ export const RefundMetrics = ({ summary }: { summary: RefundOrderSummaryView }) 
               kind="money"
               value={moneyShare}
               pending={pendingShare}
-              label="Porcentaje del importe de mercancía reembolsado"
+              label={corrected ? 'Porcentaje del importe revertido por la corrección' : 'Porcentaje del importe de mercancía reembolsado'}
               caption={`${formatNumber(moneyShare, { maximumFractionDigits: 1 })}% del importe`}
             />
           </dd>
@@ -90,8 +92,10 @@ export const RefundMetrics = ({ summary }: { summary: RefundOrderSummaryView }) 
 
       <div className={styles.metric}>
         <dt className={styles.metricLabel}>
-          Unidades devueltas
-          <Hint text="Unidades devueltas sobre las vendidas. El historial de la venta no se modifica." />
+          {corrected ? 'Unidades revertidas' : 'Unidades devueltas'}
+          <Hint text={corrected
+            ? 'Las unidades de esta versión se revierten aquí y las correctas se registran en la venta real.'
+            : 'Unidades devueltas sobre las vendidas. El historial de la venta no se modifica.'} />
         </dt>
         <dd className={styles.metricValue}>
           {returnedUnits} <span className={styles.metricDenominator}>/ {soldUnits}</span>
@@ -101,7 +105,7 @@ export const RefundMetrics = ({ summary }: { summary: RefundOrderSummaryView }) 
             <ShareBar
               kind="units"
               value={unitsShare}
-              label="Porcentaje de unidades devueltas"
+              label={corrected ? 'Porcentaje de unidades revertidas' : 'Porcentaje de unidades devueltas'}
               caption={`${formatNumber(unitsShare, { maximumFractionDigits: 0 })}% de las unidades`}
             />
           </dd>
@@ -110,13 +114,15 @@ export const RefundMetrics = ({ summary }: { summary: RefundOrderSummaryView }) 
 
       <div className={`${styles.metric} ${styles.metricNet}`}>
         <dt className={styles.metricLabel}>
-          Neto de mercancía
-          <Hint text="Venta original menos reembolsos confirmados. No es el total cobrado ni el saldo pendiente." />
+          {corrected ? 'Neto en esta versión' : 'Neto de mercancía'}
+          <Hint text={corrected
+            ? 'Queda en cero porque esta versión se reemplazó. No es dinero perdido.'
+            : 'Venta original menos reembolsos confirmados. No es el total cobrado ni el saldo pendiente.'} />
         </dt>
         <dd className={styles.netValue} data-zero={net !== null && net === BigInt(0)}>
           {minorCOP(summary.effectiveMerchandiseMinor)}
         </dd>
-        <dd className={styles.metricCaption}>Después de devoluciones confirmadas</dd>
+        <dd className={styles.metricCaption}>{corrected ? `El valor vigente está en ${replacedBy ?? 'la venta real'}` : 'Después de devoluciones confirmadas'}</dd>
       </div>
     </dl>
   )

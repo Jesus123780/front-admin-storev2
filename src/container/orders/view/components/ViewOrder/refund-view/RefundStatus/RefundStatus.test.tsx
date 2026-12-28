@@ -46,6 +46,27 @@ describe('estado de devolución en el detalle del pedido', () => {
     expect(screen.queryByText(/Devolución total|Devolución parcial|Original:/)).toBeNull()
   })
 
+  it('venta corregida: explica la corrección y no habla de reembolso', () => {
+    render(<RefundStatus defaultOpen summary={summary({ commercialStatus: 'FULLY_REFUNDED' })} replacedBy='T-1-V2' />)
+    expect(screen.getByRole('region', { name: 'Venta corregida en T-1-V2' })).toBeInTheDocument()
+    expect(screen.getByText(/cuenta una sola vez/)).toBeInTheDocument()
+    expect(screen.getByText('Revertido por la corrección')).toBeInTheDocument()
+    expect(screen.getByText('El valor vigente está en T-1-V2')).toBeInTheDocument()
+    expect(screen.queryByText(/Reembolso (total|confirmado)|Unidades devueltas|devoluciones confirmadas/)).toBeNull()
+  })
+
+  it('corregida sin conocer aún la venta real: mismos rótulos, sin nombre ni «null»', () => {
+    render(<RefundStatus defaultOpen summary={summary({ commercialStatus: 'FULLY_REFUNDED' })} corrected replacedBy={null} />)
+    expect(screen.getByRole('region', { name: 'Venta corregida' })).toHaveTextContent('El valor vigente está en la venta real')
+    expect(screen.getByText('Revertido por la corrección')).toBeInTheDocument()
+    expect(screen.queryByText(/null|Reembolso (total|confirmado)|Unidades devueltas/)).toBeNull()
+  })
+
+  it('una devolución en revisión no se oculta tras la corrección', () => {
+    render(<RefundStatus defaultOpen summary={summary({ commercialStatus: 'REVIEW_REQUIRED' })} replacedBy='T-1-V2' />)
+    expect(screen.getByRole('region', { name: 'Reembolso en revisión' })).toBeInTheDocument()
+  })
+
   it('métricas visibles: venta original, reembolso, unidades y neto de mercancía', () => {
     render(<RefundStatus defaultOpen summary={summary()} />)
     for (const label of ['Venta original', 'Reembolso confirmado', 'Unidades devueltas', 'Neto de mercancía']) {

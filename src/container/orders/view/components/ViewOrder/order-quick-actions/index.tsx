@@ -49,6 +49,10 @@ interface QuickAction {
 interface Props {
   pCodeRef: string
   settlement?: Pick<SaleSettlement, 'state' | 'refundPending'> | null
+  /** Reemplazada por una corrección; puede saberse antes que `replacedBy`. */
+  corrected?: boolean
+  /** Venta vigente si esta se corrigió. */
+  replacedBy?: string | null
   clientName?: string | null
   clientPhone?: string | null
   handlePrint?: () => void | Promise<void>
@@ -69,6 +73,8 @@ const isTyping = (target: EventTarget | null): boolean => {
 export const OrderQuickActions: React.FC<Props> = ({
   pCodeRef,
   settlement = null,
+  replacedBy = null,
+  corrected = replacedBy !== null,
   clientName = null,
   clientPhone = null,
   handlePrint
@@ -155,7 +161,7 @@ export const OrderQuickActions: React.FC<Props> = ({
   const { ready, canAny } = useAccess()
   const lockedReason = cancelled
     ? 'La venta está cancelada.'
-    : fullyRefunded ? 'La venta ya fue devuelta por completo.' : null
+    : !fullyRefunded ? null : corrected ? `Esta venta se corrigió. Hazlo desde ${replacedBy ?? 'la venta real'}.` : 'La venta ya fue devuelta por completo.'
 
   const actions = useMemo<QuickAction[]>(() => {
     const list: QuickAction[] = []

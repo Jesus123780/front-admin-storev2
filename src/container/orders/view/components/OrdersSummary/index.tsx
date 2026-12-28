@@ -12,6 +12,7 @@ interface Props { metrics: OrderBoardMetrics }
  *  - Cobradas sin etapa: orders in the CONCLUIDA column now (paid, no operational stage; fully refunded ones are in DEVUELTAS).
  *    Not «concluidas»: cards in other columns can also show «Cobrada».
  *  - Devueltas: orders in the derived DEVUELTAS column.
+ *  - Corregidas: versions replaced by a correction; not part of Órdenes.
  *  - Reembolso pendiente: refund requested, not yet confirmed (money not counted as returned).
  * Zero-value secondary indicators are hidden to keep the line short.
  */
@@ -21,6 +22,7 @@ export function OrdersSummary ({ metrics }: Props) {
     { key: 'toManage', label: 'por gestionar', value: metrics.toManage, always: true },
     { key: 'concluded', label: metrics.concluded === 1 ? 'cobrada sin etapa' : 'cobradas sin etapa', value: metrics.concluded },
     { key: 'refunded', label: metrics.refunded === 1 ? 'devuelta' : 'devueltas', value: metrics.refunded, tone: 'danger' },
+    { key: 'corrected', label: metrics.corrected === 1 ? 'corregida' : 'corregidas', value: metrics.corrected },
     { key: 'refundPending', label: 'con reembolso pendiente', value: metrics.refundPending, tone: 'warning' },
     { key: 'rejected', label: metrics.rejected === 1 ? 'rechazada' : 'rechazadas', value: metrics.rejected }
   ]

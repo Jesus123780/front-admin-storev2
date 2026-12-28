@@ -26,7 +26,7 @@ type EvidenceRow = {
  * Detalle de auditoría de una línea: producto principal y complementos con vendida, reintegro
  * esperado, registrado, stock actual y validación. Solo se monta al expandir la fila.
  */
-export const InventoryAuditDetail = ({ line, kardexVerified }: { line: RefundLineView, kardexVerified: boolean }) => {
+export const InventoryAuditDetail = ({ line, kardexVerified, corrected = false }: { line: RefundLineView, kardexVerified: boolean, corrected?: boolean }) => {
   const rows: EvidenceRow[] = [
     {
       key: 'main',
@@ -59,7 +59,7 @@ export const InventoryAuditDetail = ({ line, kardexVerified }: { line: RefundLin
       {/* Cantidades de la línea: en anchos estrechos sus columnas se ocultan y quedan aquí. */}
       <p className={styles.detailSummary}>
         <span>Vendidas <strong>{line.soldQuantity}</strong></span>
-        <span>Devueltas <strong>{line.returnedQuantity}</strong></span>
+        <span>{corrected ? 'Revertidas' : 'Devueltas'} <strong>{line.returnedQuantity}</strong></span>
         {line.reservedQuantity > 0 && <span className={styles.pendingText}>Pendientes <strong>{line.reservedQuantity}</strong></span>}
         <span>Restantes <strong>{line.remainingQuantity}</strong></span>
       </p>

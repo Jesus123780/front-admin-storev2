@@ -5,7 +5,7 @@ import React from 'react'
 
 import { minorCOP, type RefundOrderSummaryView } from '../OrderRefundView'
 import {
- readMinor, refundChecks, STATUS 
+ correctedStatus, readMinor, refundChecks, STATUS
 } from './presentation'
 import { RefundChecks } from './RefundChecks'
 import { RefundMetrics } from './RefundMetrics'
@@ -14,6 +14,10 @@ import styles from './RefundStatus.module.css'
 export interface RefundStatusProps {
   summary?: RefundOrderSummaryView | null
   className?: string
+  /** Venta vigente si esta se corrigió. */
+  replacedBy?: string | null
+  /** Reemplazada por una corrección; puede saberse antes que `replacedBy`. */
+  corrected?: boolean
   /**
    * Abierta al montar. Si se omite, se abre solo cuando requiere atención (pendiente o en revisión,
    * importe pendiente de confirmar, evidencias o kardex sin conciliar); una devolución cerrada y
@@ -30,6 +34,8 @@ export interface RefundStatusProps {
 export const RefundStatus = React.memo(function RefundStatus({
   summary,
   className,
+  replacedBy = null,
+  corrected: replaced = replacedBy !== null,
   defaultOpen
 }: RefundStatusProps) {
   const headingId = React.useId()
@@ -50,7 +56,9 @@ export const RefundStatus = React.memo(function RefundStatus({
 
   if (!summary || summary.commercialStatus === 'NOT_REFUNDED') {return null}
 
-  const visual = STATUS[summary.commercialStatus]
+  const corrected = summary.commercialStatus === 'FULLY_REFUNDED' && replaced
+  const current = corrected ? replacedBy : null
+  const visual = corrected ? correctedStatus(current) : STATUS[summary.commercialStatus]
 
   return (
     <section
@@ -76,8 +84,8 @@ export const RefundStatus = React.memo(function RefundStatus({
           </span>
           {/* Plegada: el neto de mercancía resume el resultado sin abrir. */}
           <span className={styles.headSummary} aria-hidden={open}>
-            <span className={styles.headSummaryLabel}>Neto</span>
-            <span className={styles.headSummaryValue}>{minorCOP(summary.effectiveMerchandiseMinor)}</span>
+            <span className={styles.headSummaryLabel}>{current !== null ? 'Venta real' : 'Neto'}</span>
+            <span className={styles.headSummaryValue}>{current ?? minorCOP(summary.effectiveMerchandiseMinor)}</span>
           </span>
           <span className={styles.chevron} data-open={open} aria-hidden="true">
             <Icon icon="IconArrowBottom" size={12} color="currentColor" />
@@ -87,7 +95,7 @@ export const RefundStatus = React.memo(function RefundStatus({
 
       <div id={bodyId} className={styles.collapse} data-open={open} inert={!open} aria-hidden={!open}>
         <div className={styles.collapseInner}>
-      <RefundMetrics summary={summary} />
+      <RefundMetrics summary={summary} corrected={corrected} replacedBy={current} />
 
       {pending !== null && pending > BigInt(0) && (
         <p className={styles.pending} role="status">

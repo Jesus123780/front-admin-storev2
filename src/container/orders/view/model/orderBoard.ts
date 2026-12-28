@@ -23,11 +23,16 @@ import {
 export type BoardColumn = OrderBoardColumnRule
 
 export const UNCLASSIFIED_COLUMN_ID = '__unclassified__'
+/** Versions replaced by a correction: neither orders nor customer refunds (the backend decides which ones). */
+export const CORRECTED_COLUMN_ID = 'CORRECTED'
+/** CORREGIDAS only takes space when it has sales, or while filtering by it; every other column always shows. */
+export const isColumnShown = (id: string, count: number, filter: readonly string[]): boolean =>
+  id !== CORRECTED_COLUMN_ID || count > 0 || filter.includes(id)
 const CONCLUDED_STATE = 4
 const REJECTED_STATE = 5
 
 export interface OrderBoardMetrics {
-  /** Orders in the current query (after column filters). */
+  /** Orders in the current query (after column filters), without the versions a correction replaced. */
   total: number
   /** Orders in INTERNAL columns: still being handled operationally. */
   toManage: number
@@ -35,13 +40,15 @@ export interface OrderBoardMetrics {
   concluded: number
   /** Orders in the derived DEVUELTAS column. */
   refunded: number
+  /** Versions replaced by a correction (CORREGIDAS column); not included in `total`. */
+  corrected: number
   /** Orders in the RECHAZADA column. */
   rejected: number
   /** Orders with a refund requested and not yet confirmed (not counted as refunded money). */
   refundPending: number
 }
 
-/** Money of the listed orders, in minor units (bigint): never floats. Not cash nor accounting revenue. */
+/** Money of the listed orders except the versions a correction replaced (listed, but not added), in minor units (bigint): never floats. Not cash nor accounting revenue. */
 export interface OrderBoardMoney {
   originalMinor: bigint
   confirmedRefundMinor: bigint
@@ -113,7 +120,7 @@ export function buildOrderBoard (
   const byId = new Map(columns.map(c => [c.id, c]))
   const groups = new Map<string, OrderRecord[]>(visibleColumns.map(c => [c.id, []]))
   const unclassified: OrderRecord[] = []
-  const metrics: OrderBoardMetrics = { total: 0, toManage: 0, concluded: 0, refunded: 0, rejected: 0, refundPending: 0 }
+  const metrics: OrderBoardMetrics = { total: 0, toManage: 0, concluded: 0, refunded: 0, corrected: 0, rejected: 0, refundPending: 0 }
   const money: OrderBoardMoney = { originalMinor: BigInt(0), confirmedRefundMinor: BigInt(0), pendingRefundMinor: BigInt(0), netMinor: BigInt(0) }
 
   for (const order of orders) {
@@ -123,6 +130,7 @@ export function buildOrderBoard (
     const column = columnId ? byId.get(columnId) : undefined
     if (column) { groups.get(column.id)?.push(order) } else { unclassified.push(order) }
 
+    if (columnId === CORRECTED_COLUMN_ID) { metrics.corrected += 1; continue }
     metrics.total += 1
     if (column?.category === 'INTERNAL') { metrics.toManage += 1 }
     if (column && isConcludedColumn(column)) { metrics.concluded += 1 }
@@ -180,10 +188,11 @@ export function metricsFromCounts (
   selectedColumnIds: readonly string[] = []
 ): OrderBoardMetrics {
   const selected = new Set(selectedColumnIds)
-  const metrics: OrderBoardMetrics = { total: 0, toManage: 0, concluded: 0, refunded: 0, rejected: 0, refundPending: 0 }
+  const metrics: OrderBoardMetrics = { total: 0, toManage: 0, concluded: 0, refunded: 0, corrected: 0, rejected: 0, refundPending: 0 }
   for (const column of columns) {
     if (selected.size && !selected.has(column.id)) { continue }
     const { count = 0, refundPending = 0 } = counts[column.id] ?? {}
+    if (column.id === CORRECTED_COLUMN_ID) { metrics.corrected += count; continue }
     metrics.total += count
     metrics.refundPending += refundPending
     if (column.category === 'INTERNAL') { metrics.toManage += count }
@@ -299,6 +308,8 @@ export function financeOf (order: OrderRecord): OrderFinanceView {
     refundedAmount: refunded ? minorToMajor(s.confirmedRefundMinor) : null,
     state: s.state
   }
+  // Internal refund of a correction: the full amount never went back to the customer (at most the difference did).
+  if (order.boardColumnId === CORRECTED_COLUMN_ID) { return { ...base, refundedAmount: null, label: 'Corregida', tone: 'neutral' } }
   if (s.state === 'FULLY_REFUNDED') { return { ...base, label: 'Devuelta totalmente', tone: 'danger' } }
   if (s.state === 'PARTIALLY_REFUNDED') {
     return { ...base, label: s.refundPending ? 'Devuelta parcialmente · reembolso pendiente' : 'Devuelta parcialmente', tone: 'warning' }
@@ -309,7 +320,7 @@ export function financeOf (order: OrderRecord): OrderFinanceView {
   return { ...base, label: null, tone: null }
 }
 
-export type FinancialStanding = 'PAID' | 'UNPAID' | 'PARTIALLY_REFUNDED' | 'FULLY_REFUNDED' | 'CANCELLED'
+export type FinancialStanding = 'PAID' | 'UNPAID' | 'PARTIALLY_REFUNDED' | 'FULLY_REFUNDED' | 'CORRECTED' | 'CANCELLED'
 
 /** Financial dimension of an order, independent from its operational stage (always shown on cards and rows). */
 export interface FinancialBadge {
@@ -325,6 +336,7 @@ const STANDING_BADGE: Record<FinancialStanding, Pick<FinancialBadge, 'label' | '
   UNPAID: { label: 'Por cobrar', tone: 'neutral' },
   PARTIALLY_REFUNDED: { label: 'Devuelta parcial', tone: 'warning' },
   FULLY_REFUNDED: { label: 'Devuelta', tone: 'danger' },
+  CORRECTED: { label: 'Corregida', tone: 'neutral' },
   CANCELLED: { label: 'Rechazada', tone: 'danger' }
 }
 
@@ -335,7 +347,9 @@ const STANDING_BADGE: Record<FinancialStanding, Pick<FinancialBadge, 'label' | '
 export function financialBadgeOf (order: OrderRecord): FinancialBadge | null {
   const settlement = order.settlement
   let standing: FinancialStanding | null = null
-  if (settlement?.state && settlement.state in STANDING_BADGE) {
+  if (order.boardColumnId === CORRECTED_COLUMN_ID) {
+    standing = 'CORRECTED'
+  } else if (settlement?.state && settlement.state in STANDING_BADGE) {
     standing = settlement.state as FinancialStanding
   } else {
     const state = financialStateOf(order)

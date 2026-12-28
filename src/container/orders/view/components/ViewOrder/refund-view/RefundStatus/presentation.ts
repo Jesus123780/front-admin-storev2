@@ -33,6 +33,13 @@ export const STATUS: Record<VisibleStatus, StatusPresentation> = {
   }
 }
 
+/** Versión que una corrección reemplazó: la devolución total es interna; los indicadores cuentan la venta una sola vez. */
+export const correctedStatus = (replacedBy: string | null): StatusPresentation => ({
+  title: replacedBy !== null ? `Venta corregida en ${replacedBy}` : 'Venta corregida',
+  description: 'No es una devolución de la venta: se registró de nuevo con lo correcto y cuenta una sola vez. En caja solo cambia la diferencia, si la hubo.',
+  icon: 'IconEdit'
+})
+
 export function readMinor(value: string | null | undefined): bigint | null {
   return typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value) ? BigInt(value) : null
 }

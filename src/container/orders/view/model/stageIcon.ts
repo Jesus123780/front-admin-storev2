@@ -5,7 +5,7 @@
  */
 export type StageIconName =
   | 'IconSuccess' | 'IconDelivery' | 'IconBox' | 'IconHorario' | 'IconDinner' | 'IconWarning'
-  | 'IconMiniCheck' | 'IconTicket' | 'IconSales' | 'IconRefund' | 'IconCancel'
+  | 'IconMiniCheck' | 'IconTicket' | 'IconSales' | 'IconRefund' | 'IconEdit' | 'IconCancel'
 
 const normalize = (text: string): string => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
@@ -26,10 +26,11 @@ export function stageIconOf (title: string): StageIconName | null {
   return HINTS.find(([pattern]) => pattern.test(text))?.[1] ?? null
 }
 
-export type LaneKind = 'concluded' | 'refunded' | 'rejected' | 'unclassified'
+export type LaneKind = 'concluded' | 'refunded' | 'corrected' | 'rejected' | 'unclassified'
 export const LANE_ICON: Record<LaneKind, StageIconName> = {
   concluded: 'IconSales',
   refunded: 'IconRefund',
+  corrected: 'IconEdit',
   rejected: 'IconCancel',
   unclassified: 'IconWarning'
 }

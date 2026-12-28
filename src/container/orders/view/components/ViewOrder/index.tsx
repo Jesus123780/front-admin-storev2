@@ -5,6 +5,7 @@ import React from 'react'
 import { SaleFiscalSection } from '@/container/fiscal/SaleFiscalSection'
 import { SaleOrigins } from '@/container/product/origins/SaleOrigins'
 
+import { CORRECTED_COLUMN_ID } from '../../model/orderBoard'
 import type { Order } from '../types/order'
 import { OrderActions } from './order-actions'
 import OrderClientInfo from './order-client-info'
@@ -16,7 +17,7 @@ import styles from './order-page.module.css'
 import OrderPayments from './order-payments'
 import { FINANCIAL_HISTORY_ANCHOR, OrderQuickActions } from './order-quick-actions'
 import OrderTotals, { type PropsTotals } from './order-totals'
-import { OrderVersionNotice } from './order-version-notice'
+import { OrderVersionNotice, useSaleVersions } from './order-version-notice'
 import { FinancialHistory } from './refund-view/FinancialHistory'
 import { RefundInventoryDetails, type RefundOrderSummaryView } from './refund-view/OrderRefundView'
 import { RefundStatus } from './refund-view/RefundStatus'
@@ -41,6 +42,11 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
 }) => {
   const hasOrder = Boolean(order)
   const orderCode = order?.pCodeRef?.trim() ?? ''
+  const fullyRefunded = order?.settlement?.state === 'FULLY_REFUNDED'
+  // Corregir una venta la devuelve completa por dentro y la registra de nuevo: no es una devolución del cliente.
+  const { replacedBy } = useSaleVersions(orderCode, fullyRefunded)
+  // La columna ya viene con el pedido: no depende de que la consulta de versiones haya llegado.
+  const corrected = order?.boardColumnId === CORRECTED_COLUMN_ID || replacedBy !== null
   const allTotals = totals?.totals ?? order?.totals ?? []
 
   const refundSummary = (
@@ -82,22 +88,26 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
               status={order?.statusOrder?.name}
               statusOrder={order?.statusOrder}
               settlement={order?.settlement}
+              corrected={corrected}
+              replacedBy={replacedBy}
               createdAt={order?.createdAt}
               table={order?.table}
               modalView={modalView}
             />
 
-            <OrderVersionNotice key={`version-${orderCode}`} reference={orderCode} fullyRefunded={order?.settlement?.state === 'FULLY_REFUNDED'} />
+            <OrderVersionNotice key={`version-${orderCode}`} reference={orderCode} fullyRefunded={fullyRefunded} />
 
             <OrderQuickActions
               pCodeRef={orderCode}
               settlement={order?.settlement}
+              corrected={corrected}
+              replacedBy={replacedBy}
               clientName={[order?.client?.clientName, order?.client?.clientLastName].filter(Boolean).join(' ') || null}
               clientPhone={order?.client?.clientNumber ? String(order.client.clientNumber) : null}
               handlePrint={handlePrint}
             />
 
-            <RefundStatus key={orderCode || '__no_code__'} summary={refundSummary} />
+            <RefundStatus key={orderCode || '__no_code__'} summary={refundSummary} corrected={corrected} replacedBy={replacedBy} />
             <div className={styles.content}>
               <div className={styles.left}>
                 <OrderClientInfo
@@ -111,6 +121,7 @@ const OrderDetail: React.FC<PropsOrderDetail> = ({
                 <SaleOrigins saleReference={orderCode} />
                 <RefundInventoryDetails
                   summary={refundSummary}
+                  corrected={corrected}
                 />
                 <CodeDisplay pCodeRef={orderCode} />
               </div>
