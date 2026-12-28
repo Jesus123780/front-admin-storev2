@@ -139,6 +139,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
+      fail-fast: false
       matrix:
         shard: [1, 2, 3]
     steps:
@@ -146,14 +147,32 @@ jobs:
         with:
           repository: foodi-app-org/front-back-server
           ref: ${{ needs.preflight.outputs.backend_sha }}
+          path: backend
+          persist-credentials: false
+      # Dos pruebas del cobro ejecutan el código fuente de pkg-hook, que esperan junto al backend.
+      - uses: actions/checkout@v5
+        with:
+          repository: foodi-app-org/pkg-hook
+          path: pkg-hook
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
-          node-version-file: .nvmrc
+          node-version-file: backend/.nvmrc
           cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Instalar xmllint (valida la factura electrónica contra el XSD)
+        run: sudo apt-get update -q && sudo apt-get install -y -q libxml2-utils
+      - name: Dependencia de pkg-hook que usan esas pruebas
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./pkg-hook/package.json').peerDependencies['exact-cart-totals'] || require('./pkg-hook/package.json').devDependencies['exact-cart-totals']")"
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund "exact-cart-totals@$version"
       - run: npm ci --no-audit --no-fund
+        working-directory: backend
       - run: npx tsc --noEmit
+        working-directory: backend
       - run: npx jest --shard=${{ matrix.shard }}/3
+        working-directory: backend
 
   windows:
     name: Windows x64
