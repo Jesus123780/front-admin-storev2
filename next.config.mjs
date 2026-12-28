@@ -102,6 +102,10 @@ const turboAliases = () => {
   return aliases
 }
 
+const usesTurbopack = Boolean(process.env.TURBOPACK)
+/** Next exige la misma raíz aquí y en `turbopack.root`; la compilación usa siempre la de esta app. */
+const tracingRoot = usesTurbopack ? join(__dirname, '..') : __dirname
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // E2E (Playwright) runs its own dev server next to yours: separate build dir.
@@ -112,7 +116,7 @@ const nextConfig = {
   allowedDevOrigins: devLanIp ? [devLanIp, `${devLanIp.replace(/\./g, '-')}.nip.io`] : [],
 
   output: 'standalone',
-  outputFileTracingRoot: __dirname, // ✅ Root correcto para evitar warnings y builds fallidos
+  outputFileTracingRoot: tracingRoot, // ✅ Root correcto para evitar warnings y builds fallidos
 
   transpilePackages: ['npm-pkg-hook', 'pkg-components'],
 
@@ -122,13 +126,11 @@ const nextConfig = {
   // hooks de npm-pkg-hook con xlsx, lodash y qrcode (~19 MB por página).
   experimental: {
     optimizePackageImports: ['pkg-components', 'npm-pkg-hook'],
-    // Solo con `--turbopack` (script next:dev:turbo). La raíz incluye ../pkg-hook y ../pkg-components,
-    // enlazados con npm link fuera de esta carpeta.
-    turbo: {
-      root: join(__dirname, '..'),
-      resolveAlias: turboAliases(),
-    },
   },
+
+  // Solo con `--turbopack` (script next:dev:turbo). La raíz incluye ../pkg-hook y ../pkg-components,
+  // enlazados con npm link fuera de esta carpeta.
+  ...(usesTurbopack ? { turbopack: { root: tracingRoot, resolveAlias: turboAliases() } } : {}),
 
   // The floating dev badge covered the mobile footer ("Inicio"). Build/runtime
   // errors still open the error overlay; only the idle badge is hidden.
