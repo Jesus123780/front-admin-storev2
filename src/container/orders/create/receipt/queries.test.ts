@@ -11,4 +11,7 @@ describe('GET_CONFIRMED_RECEIPT', () => {
     expect(text).toMatch(/deliveryIssues/)
     expect(text).toMatch(/settlement\s*\{[^}]*classification[^}]*checkoutTotal[^}]*thirdPartyPayable[^}]*merchantCost/)
   })
+  it('pide el nombre y el importe de cada pago: una venta mixta muestra todos sus medios', () => {
+    expect(text).toMatch(/cashPaymentEvidence\s*\{[^}]*paymentKind[^}]*methodNameSnapshot[^}]*amountAppliedMinor/)
+  })
 })

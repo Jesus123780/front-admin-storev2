@@ -1,4 +1,4 @@
-import type { SalesMetricId, SalesTrendGranularity } from 'npm-pkg-hook'
+import type { SalesMetricId, SalesMetricUnit, SalesTrendGranularity } from 'npm-pkg-hook'
 import { TREND_COLORS } from 'pkg-components'
 
 type Dash = 'solid' | 'dashed' | 'dotted'
@@ -73,3 +73,12 @@ export const granularityOptions = (days: number): Array<{ value: GranularityChoi
         : tooShort ? 'El periodo es demasiado corto para este detalle' : undefined
     }
   })
+
+/** One interval of each granularity ("Mejor día"). */
+export const INTERVAL_NAME: Record<SalesTrendGranularity, string> = { hour: 'hora', day: 'día', week: 'semana', month: 'mes' }
+
+export const FAMILY_LABEL: Record<SalesMetricUnit, string> = {
+  money: 'Gráfica de dinero',
+  count: 'Gráfica de cantidades',
+  percent: 'Gráfica de porcentajes'
+}

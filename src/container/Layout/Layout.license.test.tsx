@@ -1,4 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import {
+  fireEvent, render, screen, waitFor
+} from '@testing-library/react'
 import React from 'react'
 
 import type { LicenseStatus } from '../setup/subscription/subscription'
@@ -18,8 +20,10 @@ jest.mock('next/navigation', () => {
   const router = { push: jest.fn(), replace: jest.fn() }
   return { usePathname: () => '/orders', useRouter: () => router, useSearchParams: () => new URLSearchParams() }
 })
-jest.mock('next/dynamic', () => () => () => null)
+jest.mock('next/dynamic', () => () => ({ initialScan }: { initialScan?: string | null }) => (initialScan ? `escáner ${initialScan}` : null))
 jest.mock('next/head', () => () => null)
+const mockSalesDownloaded = jest.fn()
+jest.mock('../orders/create', () => { mockSalesDownloaded(); return { CreateSales: () => null } })
 jest.mock('npm-pkg-hook', () => {
   const store = [{ idStore: 's1' }]
   const access = { access: { idStore: 's1' }, can: () => true, loading: false }
@@ -32,12 +36,15 @@ jest.mock('npm-pkg-hook', () => {
 jest.mock('pkg-components', () => {
   const known: Record<string, unknown> = {
     ROUTES: {}, getGlobalStyle: () => '',
+    FloatingScanButtons: ({ onOpenBarcodeModal, onOpenQRModal }: { onOpenBarcodeModal: () => void, onOpenQRModal: () => void }) => (
+      <><button onClick={onOpenBarcodeModal}>barras</button><button onClick={onOpenQRModal}>qr</button></>
+    ),
     Header: ({ canCreateSale }: { canCreateSale: boolean }) => (canCreateSale ? 'caja ofrecida' : null)
   }
   return new Proxy(known, { get: (target, name) => name === '__esModule' ? true : target[String(name)] ?? (() => null) })
 })
 jest.mock('../../context/AccessContext', () => ({
-  AccessProvider: ({ children }: { children: unknown }) => children, useAccess: () => ({ isOwner: true, ready: true })
+  AccessProvider: ({ children }: { children: unknown }) => children, useAccess: () => ({ isOwner: true, ready: true, canOperation: () => false })
 }))
 jest.mock('../../context/Context', () => ({ Context: jest.requireActual<typeof import('react')>('react').createContext({ sendNotification: () => undefined }) }))
 jest.mock('../../hooks/useAppSettings', () => ({ useStoreSettings: () => ({ settings: {} }), useUserPreferences: () => ({ settings: {} }) }))
@@ -84,5 +91,28 @@ describe('Layout: comercio sin plan', () => {
     show(status)
     expect(screen.getByText('pantalla')).toBeInTheDocument()
     expect(screen.getByText('caja ofrecida')).toBeInTheDocument()
+  })
+})
+
+describe('Layout: botón de escaneo', () => {
+  const active: LicenseStatus = { ...none, enrolled: true, state: 'ACTIVE', salesBlocked: false }
+
+  it.each([['barras', 'barcode'], ['qr', 'qr']])('está sin haber abierto la venta y %s abre su escáner', (button, mode) => {
+    show(active)
+    expect(screen.queryByText(`escáner ${mode}`)).toBeNull()
+    fireEvent.click(screen.getByText(button))
+    expect(screen.getByText(`escáner ${mode}`)).toBeInTheDocument()
+  })
+
+  it('acercarse al botón adelanta la descarga del punto de venta', async () => {
+    show(active)
+    expect(mockSalesDownloaded).not.toHaveBeenCalled()
+    fireEvent.pointerOver(screen.getByText('barras'))
+    await waitFor(() => { expect(mockSalesDownloaded).toHaveBeenCalledTimes(1) })
+  })
+
+  it('no se ofrece a quien no puede vender', () => {
+    show(none)
+    expect(screen.queryByText('barras')).toBeNull()
   })
 })

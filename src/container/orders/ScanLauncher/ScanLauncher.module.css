@@ -1,0 +1,4 @@
+/* Solo escucha la interacción: el botón se posiciona por su cuenta. */
+.intent {
+  display: contents;
+}

@@ -32,7 +32,7 @@ import { formatMinor, parseMinor } from './refundMoney'
 import { type RefundResult, RefundResultPanel } from './RefundResultPanel'
 import styles from './Refunds.module.css'
 import {
-  heroMinor, type RefundQuote, RefundSummary
+  hasElectronicPart, heroMinor, type RefundQuote, RefundSummary
 } from './RefundSummary'
 
 /** Largo máximo del motivo (igual que el límite que validaba el textarea nativo). */
@@ -58,6 +58,8 @@ const isDisposition = (value: string): value is RefundDisposition => DISPOSITION
 const PAYMENT_LABELS: Readonly<Record<string, string>> = {
   CASH: 'Efectivo', CARD: 'Tarjeta', BANK_TRANSFER: 'Transferencia', DIGITAL_WALLET: 'Billetera digital'
 }
+const paymentLabel = ({ paymentKind, paymentKinds }: { paymentKind: string, paymentKinds?: string[] }): string =>
+  (paymentKinds?.length ? paymentKinds : [paymentKind]).map(kind => PAYMENT_LABELS[kind] ?? 'Otro medio de pago').join(' y ')
 
 /**
  * Estado de la venta respecto a devoluciones, a partir de datos del servidor.
@@ -180,7 +182,7 @@ export default function RefundsPage () {
     let cancelled = false
     const timer = setTimeout(() => {
       quoteCash({ saleReference: searched, scope, items, defaultDisposition, cashSessionId })
-        .then(result => { if (!cancelled) {setEstimate(result.representable ? { key: estimateKey, amountMinor: result.amountMinor, cashMinor: result.cashMinor, roundingMinor: result.roundingMinor, taxes: result.taxes } : null)} })
+        .then(result => { if (!cancelled) {setEstimate(result.representable ? { key: estimateKey, amountMinor: result.amountMinor, cashMinor: result.cashMinor, electronicMinor: result.electronicMinor, roundingMinor: result.roundingMinor, taxes: result.taxes } : null)} })
         .catch(() => { if (!cancelled) {setEstimate(null)} })
     }, 400)
     return () => { cancelled = true; clearTimeout(timer) }
@@ -352,7 +354,7 @@ export default function RefundsPage () {
         setFailure(localFailure('Importe no entregable', 'El efectivo no se puede entregar con las denominaciones de esta caja. Elige otra caja.'))
         return
       }
-      setReview({ signature, amountMinor: quote.amountMinor, cashMinor: quote.cashMinor, roundingMinor: quote.roundingMinor, taxes: quote.taxes })
+      setReview({ signature, amountMinor: quote.amountMinor, cashMinor: quote.cashMinor, electronicMinor: quote.electronicMinor, roundingMinor: quote.roundingMinor, taxes: quote.taxes })
     } catch (cause) {
       setFailure(localFailure('No se pudo calcular el efectivo', cause instanceof Error && cause.message ? cause.message : 'Intenta de nuevo.'))
     } finally {
@@ -456,7 +458,7 @@ export default function RefundsPage () {
   })
   const actionLabel = busy
     ? 'Procesando…'
-    : cash ? (armed ? 'Confirmar entrega de efectivo' : 'Revisar devolución de efectivo') : 'Solicitar devolución externa'
+    : cash ? (armed ? (hasElectronicPart(review) ? 'Solicitar devolución' : 'Confirmar entrega de efectivo') : (preview?.paymentKinds?.length ?? 0) > 1 ? 'Revisar devolución' : 'Revisar devolución de efectivo') : 'Solicitar devolución externa'
   const formDisabled = working || loading
   // Con un intento sin resolver lo enviado no puede cambiar (Reintentar reenvía attempt.payload); con una pendiente, nada se solicita.
   const editLocked = formDisabled || attempt !== null || pendingRefundId !== null || settled
@@ -478,7 +480,7 @@ export default function RefundsPage () {
         {preview && <p className={styles.saleChip} aria-label='Venta seleccionada'>
           <span className={styles.saleRef}>{preview.saleReference}</span>
           <span aria-hidden='true'>·</span>
-          <span>{PAYMENT_LABELS[preview.paymentKind] ?? 'Otro medio de pago'}</span>
+          <span>{paymentLabel(preview)}</span>
           <StatusTag label={status.label} tone={status.tone} size='sm' />
         </p>}
       </div>
@@ -615,7 +617,11 @@ export default function RefundsPage () {
               <span>El cliente recibirá</span>
               <strong>{hero !== null ? formatMinor(hero) : '—'}</strong>
             </p>
-            {armed && review !== null && <p role='status' className={styles.note}>
+            {armed && review !== null && hasElectronicPart(review) && <p role='status' className={styles.note}>
+              Esta venta se pagó con dos medios: <strong>{formatMinor(review.cashMinor)}</strong> vuelven en efectivo y <strong>{formatMinor(review.electronicMinor ?? '0')}</strong> por el medio electrónico.
+              {' '}Al solicitarla no sale dinero. Entrega el efectivo cuando otra persona confirme el abono electrónico: ahí se registran las dos partes juntas.
+            </p>}
+            {armed && review !== null && !hasElectronicPart(review) && <p role='status' className={styles.note}>
               Entrega exactamente <strong>{formatMinor(review.cashMinor)}</strong> en efectivo
               {review.cashMinor !== review.amountMinor ? <> (devolución de {formatMinor(review.amountMinor)}; el efectivo se ajusta a las denominaciones de la caja y al redondeo del cobro original)</> : null}.
               {' '}El siguiente clic registrará la devolución y la salida de caja.

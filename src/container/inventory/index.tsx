@@ -49,6 +49,7 @@ export const InventoryC = ({ timezone: timezoneProp, currency = getNumberCurrenc
 
   // Remounting the data widgets via a key is a simple, reliable refresh that
   // re-runs every query without threading refetch callbacks through each one.
+  // The sales trend refetches instead: its chart moves from the current drawing to the new one.
   const [refreshKey, setRefreshKey] = useState(0)
   const refresh = () => setRefreshKey((key) => key + 1)
 
@@ -75,7 +76,7 @@ export const InventoryC = ({ timezone: timezoneProp, currency = getNumberCurrenc
 
       <div className={styles.chartsRow}>
         <div className={styles.trend}>
-          <SalesTrendChart currency={currency} filter={filter} key={`trend-${refreshKey}`} />
+          <SalesTrendChart currency={currency} filter={filter} refreshKey={refreshKey} />
         </div>
         <div className={styles.donut}>
           <SalesByCategoryChart   segmentGap={2.5} currency={currency} filter={filter} key={`cat-${refreshKey}`} />

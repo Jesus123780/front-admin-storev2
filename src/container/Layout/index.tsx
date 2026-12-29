@@ -17,6 +17,7 @@ import {
   type AsideBadges,
   Button,
   DeliveryTime,
+  FloatingScanButtons,
   getGlobalStyle,
   GoalModal,
   Header,
@@ -56,6 +57,8 @@ import { playChime } from '../../utils/preferences/notificationSound'
 import { useOffersTables } from '../../utils/store/tableService'
 import { usePendingCorrections } from '../finance/corrections/pendingCorrections'
 import { useCatalogReference } from '../orders/catalog-reference/useCatalogReference'
+import { ScanLauncher } from '../orders/ScanLauncher'
+import { usePaymentCheck } from '../orders/ScanLauncher/usePaymentCheck'
 import { MerchantLevelHeader } from '../rewards/MerchantLevelHeader'
 import { RewardsCelebrationHost } from '../rewards/RewardsCelebrationHost'
 import { LicenseGate, useStoreLicense } from '../setup/LicenseGate'
@@ -109,19 +112,40 @@ const preloadCreateSales = () => {
   void import('../orders/create').catch(() => undefined)
 }
 
+/** Botón de escaneo mientras la venta no está montada. */
+const IdleScanLauncher = ({ onScan }: { onScan: (mode: 'barcode' | 'qr') => void }): React.ReactElement => {
+  const payments = usePaymentCheck()
+  return (
+    <>
+      <ScanLauncher
+        onIntent={preloadCreateSales}
+        onOpenBarcodeModal={() => { onScan('barcode') }}
+        onOpenQRModal={() => { onScan('qr') }}
+        payments={payments}
+      />
+      {payments.modal}
+    </>
+  )
+}
+
 /**
  * Monta CreateSales cuando el modal se abrió alguna vez O cuando una página
  * (catálogo de productos) registró su hueco para el punto de venta embebido;
  * sin esto la pestaña "Punto de venta" quedaba vacía hasta abrir el modal.
+ * Mientras no esté montado, el botón de escaneo se pinta aquí para que exista en
+ * todas las vistas; al usarlo se monta CreateSales con el escáner ya abierto.
  */
 const SalesHost = ({ hasOpenedSales, salesOpen, setSalesOpen }: {
   hasOpenedSales: boolean
   salesOpen: boolean
   setSalesOpen: (value?: boolean) => void
-}): React.ReactElement | null => {
+}): React.ReactElement => {
   const { slot } = usePosEmbed()
-  if (!salesOpen && !hasOpenedSales && !slot) {return null}
-  return <CreateSales setShow={setSalesOpen} show={salesOpen} />
+  const [scanRequest, setScanRequest] = useState<'barcode' | 'qr' | null>(null)
+  if (!salesOpen && !hasOpenedSales && !slot && !scanRequest) {
+    return <IdleScanLauncher onScan={setScanRequest} />
+  }
+  return <CreateSales initialScan={scanRequest} setShow={setSalesOpen} show={salesOpen} />
 }
 const Product = dynamic(() => import('../product').then(module => module.Product))
 const ScheduleTimings = dynamic(() => import('../schedule').then(module => module.ScheduleTimings))

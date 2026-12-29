@@ -267,6 +267,17 @@ describe('RefundsPage', () => {
   })
 
   describe('resumen', () => {
+    it('venta mixta: al solicitarla no se entrega dinero y se dice qué vuelve por cada medio', async () => {
+      quoteCash.mockResolvedValue({ amountMinor: '1000000', cashMinor: '300000', electronicMinor: '700000', roundingMinor: '0', representable: true })
+      request.mockResolvedValue({ id: 'r-1', status: 'PENDING_EXTERNAL', amountMinor: '1000000', cashSessionId: 's-1' })
+      await readyCash([option('s-1', { cashMinor: '300000', balanceAfterMinor: '4700000', expectedBalanceMinor: '5000000' })])
+      await click(/Revisar devolución de efectivo/)
+      expect(screen.getByText(/Esta venta se pagó con dos medios/).textContent).toMatch(/3\.000.*7\.000.*no sale dinero/s)
+      expect(screen.queryByText(/Entrega exactamente/)).toBeNull()
+      await click('Solicitar devolución')
+      expect(request).toHaveBeenCalledWith(expect.objectContaining({ cashSessionId: 's-1', expectedCashMinor: '300000' }))
+    })
+
     it('muestra los importes del servidor sin recalcularlos', async () => {
       accounting = { confirmedRefundMinor: '500000', pendingRefundMinor: '0', verified: true, kardexVerified: true, stockIssues: [] }
       quoteCash.mockResolvedValue({ amountMinor: '1002000', cashMinor: '1000000', roundingMinor: '-2000', representable: true })

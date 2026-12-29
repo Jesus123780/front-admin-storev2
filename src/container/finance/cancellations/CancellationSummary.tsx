@@ -8,14 +8,15 @@ import type { RefObject } from 'react'
 
 import { glossaryEntry } from '../financialGlossary'
 import { cashName } from '../refunds/RefundCashPicker'
-import { minorDecimal } from '../refunds/refundMoney'
+import { formatMinor, minorDecimal } from '../refunds/refundMoney'
 import styles from '../refunds/Refunds.module.css'
+import { hasElectronicPart } from '../refunds/RefundSummary'
 import { taxPortionRows } from '../taxPortionRows'
 import { FISCAL_LABELS, PHASE_LABELS } from './cancellationFlow'
 import local from './CancellationsPage.module.css'
 
 /** Efectivo cotizado por el servidor para «todo lo restante» con la caja elegida. */
-export interface CancellationQuote { amountMinor: string, cashMinor: string }
+export interface CancellationQuote { amountMinor: string, cashMinor: string, electronicMinor?: string }
 
 export interface CancellationSummaryProps {
   view: SaleCancellationView
@@ -90,7 +91,7 @@ export function cancellationHero ({ cash, quote, remainingMinor, view }: Pick<Ca
   }
   // Sin devolución posible no hay importe para el cliente (p. ej. en revisión manual).
   if (!view.canRequest) {return null}
-  if (cash) {return quote?.cashMinor ?? null}
+  if (cash) {return quote === null ? null : (BigInt(quote.cashMinor) + BigInt(quote.electronicMinor ?? '0')).toString()}
   return remainingMinor
 }
 
@@ -98,6 +99,7 @@ export function cancellationHero ({ cash, quote, remainingMinor, view }: Pick<Ca
 export function CancellationSummary (props: CancellationSummaryProps) {
   const { view, cash, quote, cashOption, detailsOpen, onToggleDetails, headingRef, replacedBy = null } = props
   const amount = cancellationHero(props)
+  const electronic = hasElectronicPart(quote) || (view.latestCancellationRefund?.legs ?? []).some(leg => leg.paymentKind !== 'CASH')
   const caption = view.latestCancellationRefund !== null && view.operationPhase !== null
     ? PHASE_LABELS[view.operationPhase] ?? view.operationPhase
     : replacedBy !== null
@@ -106,13 +108,14 @@ export function CancellationSummary (props: CancellationSummaryProps) {
       ? 'La venta no se puede cancelar automáticamente en su estado actual'
       : amount === null
       ? cash ? 'Elige la caja para calcular el efectivo exacto' : 'Lo calcula el servidor'
+      : electronic ? `${formatMinor(quote?.cashMinor ?? '0')} en efectivo y ${formatMinor(quote?.electronicMinor ?? '0')} por el medio electrónico`
       : cash ? `En efectivo desde ${cashOption !== null ? cashName(cashOption) : 'la caja elegida'}` : 'Abono por el medio de pago original'
   const sale = saleRows(view)
   const checks: FinancialLedgerRow[] = [
     text('verified', 'Contabilidad de la venta y devoluciones', check(view.verified, 'Cuadra')),
     text('kardex', 'Inventario devuelto (kardex)', check(view.kardexVerified, 'Movimientos completos')),
     text('cashVerified', 'Movimientos de caja de devoluciones', check(view.cashVerified, 'Cuadran')),
-    text('provider', 'Abono confirmado por el proveedor', cash ? 'No aplica' : check(view.providerVerified, 'Conciliado')),
+    text('provider', 'Abono confirmado por el proveedor', cash && !electronic ? 'No aplica' : check(view.providerVerified, 'Conciliado')),
     text('fiscal', 'Documento fiscal', FISCAL_LABELS[view.fiscalStatus ?? ''] ?? 'Sin evaluar')
   ]
   return <section className={styles.summary} aria-labelledby='cancellation-summary-heading'>

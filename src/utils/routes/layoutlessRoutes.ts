@@ -31,3 +31,9 @@ export const isWithoutLayout = (pathname: string | null | undefined): boolean =>
   return routesWithoutLayout().has(pathname) ||
     PREFIXES_WITHOUT_LAYOUT.some(prefix => pathname.startsWith(prefix))
 }
+
+/** Pantalla del cliente: sin el menú del sistema, pero con la sesión y el tema de la caja (no es una página pública). */
+const CUSTOMER_DISPLAY = '/customer-display'
+
+export const hidesAdminLayout = (pathname: string | null | undefined): boolean =>
+  pathname === CUSTOMER_DISPLAY || isWithoutLayout(pathname)

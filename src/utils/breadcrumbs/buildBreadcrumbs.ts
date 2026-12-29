@@ -81,6 +81,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   cash: 'Caja',
   refunds: 'Devoluciones',
   corrections: 'Corregir ventas',
+  'qr-payments': 'Cobros con QR',
   cancellations: 'Cancelaciones',
   purchases: 'Compras',
   invoices: 'Facturas de compra',

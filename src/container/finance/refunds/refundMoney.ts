@@ -1,3 +1,5 @@
+import type { SaleRefundView } from 'npm-pkg-hook'
+
 import { formatCOP, minorText } from '../../orders/view/components/ViewOrder/helpers/order-format'
 
 const INTEGER = /^-?\d+$/
@@ -36,3 +38,10 @@ export function formatMinor (minor: string | null | undefined): string {
   const abs = value < ZERO ? -value : value
   return `${value < ZERO ? '-' : ''}${formatCOP(minorText(abs))}`
 }
+
+/** Devolución de una venta mixta: una parte en efectivo y otra por un medio electrónico, que se confirman juntas. */
+export const hasElectronicLeg = (refund: Pick<SaleRefundView, 'legs' | 'cashSessionId'>): boolean =>
+  refund.cashSessionId !== null && (refund.legs ?? []).some(leg => leg.paymentKind !== 'CASH')
+/** Parte en efectivo de una devolución mixta, en centavos. */
+export const cashLegMinor = (refund: Pick<SaleRefundView, 'legs'>): string =>
+  (refund.legs ?? []).filter(leg => leg.paymentKind === 'CASH').reduce((sum, leg) => sum + BigInt(leg.amountMinor), BigInt(0)).toString()

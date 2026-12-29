@@ -58,7 +58,7 @@ export const ISSUE_NAMES: Readonly<Record<string, string>> = {
   REFUND_TENANT_MISMATCH: 'Hay registros que no pertenecen a esta tienda.'
 }
 export const PAYMENT_LABELS: Readonly<Record<string, string>> = {
-  CASH: 'Efectivo', CARD: 'Tarjeta', BANK_TRANSFER: 'Transferencia', DIGITAL_WALLET: 'Billetera digital', OTHER: 'Otro medio', UNKNOWN: 'Sin clasificar'
+  CASH: 'Efectivo', CARD: 'Tarjeta', BANK_TRANSFER: 'Transferencia', DIGITAL_WALLET: 'Billetera digital', OTHER: 'Otro medio', UNKNOWN: 'Sin clasificar', MIXED: 'Varios medios'
 }
 
 export const issueText = (issue: string): string => ISSUE_NAMES[issue.split(':')[0]] ?? issue
@@ -149,11 +149,19 @@ export function followUpStep (view: Pick<SaleCancellationView, 'operationPhase' 
 }
 
 /**
+ * @param view Cancelación.
+ * @returns si alguna parte de la devolución vuelve por un medio electrónico
+ */
+export const isElectronicRefund = (view: Pick<SaleCancellationView, 'latestCancellationRefund'>): boolean =>
+  view.latestCancellationRefund?.legs?.some(leg => leg.paymentKind !== 'CASH') === true
+
+/**
  * Pasos visibles después de solicitar: dónde está la cancelación hasta su cierre fiscal.
  * Efectivo: entrega → nota crédito. Externo: solicitud → operador → proveedor → nota crédito.
  */
 export function lifecycleSteps (view: SaleCancellationView): Array<{ id: string, label: string, status: 'done' | 'current' | 'pending' }> {
-  const cash = view.paymentKind === 'CASH'
+  // Venta mixta: si algo vuelve por un medio electrónico, el recorrido es el externo aunque también salga efectivo.
+  const cash = view.paymentKind === 'CASH' && !isElectronicRefund(view)
   const phase = view.operationPhase
   const fiscalDone = view.fiscalStatus === 'CREDIT_NOTE_ISSUED'
   const order = cash

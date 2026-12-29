@@ -1,4 +1,4 @@
-import { isWithoutLayout } from './layoutlessRoutes'
+import { hidesAdminLayout, isWithoutLayout } from './layoutlessRoutes'
 
 describe('isWithoutLayout', () => {
   it('páginas públicas (tema claro forzado)', () => {
@@ -11,5 +11,12 @@ describe('isWithoutLayout', () => {
     expect(isWithoutLayout('/dashboard')).toBe(false)
     expect(isWithoutLayout('/management')).toBe(false)
     expect(isWithoutLayout(null)).toBe(false)
+  })
+
+  it('la pantalla del cliente no muestra el menú, pero no borra las preferencias de la caja', () => {
+    expect(hidesAdminLayout('/customer-display')).toBe(true)
+    expect(isWithoutLayout('/customer-display')).toBe(false)
+    expect(hidesAdminLayout('/login')).toBe(true)
+    expect(hidesAdminLayout('/dashboard')).toBe(false)
   })
 })

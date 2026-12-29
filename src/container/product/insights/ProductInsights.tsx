@@ -148,6 +148,7 @@ export const ProductInsights = ({ pId, showKardex = true, refreshKey = 0, onAppl
                 formatAxisValue={value => (Math.abs(value) >= 1000 ? `${Math.round(value / 100) / 10} k` : String(value))}
                 getTooltipRows={tooltipRows}
                 labels={model.labels}
+                pointKeys={model.labels.map(label => `${year}:${label}`)}
                 pointStatuses={model.statuses}
                 refreshing={loading}
                 series={[{
@@ -170,6 +171,7 @@ export const ProductInsights = ({ pId, showKardex = true, refreshKey = 0, onAppl
               getTooltipRows={() => []}
               integerAxis
               labels={model.labels}
+              pointKeys={model.labels.map(label => `${year}:${label}`)}
               pointStatuses={model.statuses}
               refreshing={stock.loading}
               series={stockModel.series.map(item => ({

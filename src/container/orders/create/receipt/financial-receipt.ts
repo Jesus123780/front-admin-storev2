@@ -13,7 +13,7 @@ export interface ReceiptExtra { key:string; name:string; quantity:Amount; unitPr
 export interface ReceiptOption { key:string; name:string; options:{key:string;name:string}[] }
 export interface ReceiptProduct { key:string; name:string; quantity:Amount; unitPrice:Amount; total:Amount; free:boolean; originalTotal:Amount; discountAmount:Amount; discountPercent:Amount; reportedDiscountAmount:Amount; sku:string; comment:string; extras:ReceiptExtra[]; optionals:ReceiptOption[] }
 export interface ReceiptFinancials { total:Amount; productNet:Amount; extraNet:Amount; productGross:Amount; extraGross:Amount; appliedDiscount:Amount; courtesy:Amount; reportedDiscount:Amount; reportedDiscountLabel:string|null; netMatches:boolean; showBreakdown:boolean; warnings:string[]; merchandiseNet?:Amount; delivery?:Amount; tip?:Amount; settlement?:SaleSettlement|null; deliveryLabel?:string; source?:'preview'|'persisted'; /** TAX-3.4: impuestos de la venta (snapshot/motor), null sin impuestos. */ taxes?:SaleTaxView|null }
-export interface ReceiptPayment { name:string; kind:'cash'|'non-cash'|'unknown'; change:Amount; reportedChange:Amount; warning:string|null; received?:Amount; /** Redondeo de efectivo aceptado: negativo a favor del cliente, positivo a favor del comercio; la venta no cambia. */ rounding?:Amount; /** Efectivo cobrado tras el redondeo. */ payable?:Amount }
+export interface ReceiptPayment { name:string; kind:'cash'|'non-cash'|'unknown'; change:Amount; reportedChange:Amount; warning:string|null; received?:Amount; /** Redondeo de efectivo aceptado: negativo a favor del cliente, positivo a favor del comercio; la venta no cambia. */ rounding?:Amount; /** Efectivo cobrado tras el redondeo. */ payable?:Amount; /** Venta pagada con varios medios: cuánto se cobró por cada uno. */ parts?:{name:string; amount:number}[] }
 export type PreviewInput = { cart:readonly unknown[]; discountType?:unknown; discountPercent?:unknown; discountAmount?:unknown; quote?:DeliveryFinancialTerms|null; quoteReady:boolean; cash:unknown; paymentMethod:string; paymentKind?:ReceiptPayment['kind'] }
 export interface ReceiptView {items:ReceiptProduct[]; financials:ReceiptFinancials;payment:ReceiptPayment; canConfirm:boolean}
 export const rec=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{}
@@ -120,6 +120,18 @@ export function cashEvidence(evidence:readonly unknown[],total:Amount,change:Amo
   if(change!==null&&minor(change)!==back){return {}}
   return { received:moneyNumber(tendered),...(delta!==BigInt(0)?{ rounding:delta<BigInt(0)?-moneyNumber(-delta):moneyNumber(delta),payable:moneyNumber(settled) }:{}) }
 }
+/** Venta pagada con varios medios confirmados. Si las partes no suman la venta, no se muestra ninguna. */
+export function splitEvidence(evidence:readonly unknown[],total:Amount):Pick<ReceiptPayment,'name'|'parts'|'received'|'rounding'|'payable'|'change'>|null{
+  const rows=evidence.map(rec).filter(p=>p.direction==='COLLECTION'&&p.status==='CONFIRMED')
+  if(rows.length<2||total===null||rows.some(p=>!/^\d{1,16}$/.test(str(p.amountAppliedMinor)))){return null}
+  if(rows.reduce((sum,p)=>sum+BigInt(str(p.amountAppliedMinor)),BigInt(0))!==minor(total)){return null}
+  const isCash=(p:Record<string,unknown>)=>p.paymentKind==='CASH'
+  const ordered=[...rows.filter(isCash),...rows.filter(p=>!isCash(p))],cashRow=ordered.find(isCash)
+  const parts=ordered.map(p=>({ name:str(p.methodNameSnapshot)||'No informado',amount:moneyNumber(BigInt(str(p.amountAppliedMinor))) }))
+  const detail=cashRow?cashEvidence([cashRow],moneyNumber(BigInt(str(cashRow.amountAppliedMinor))),null):{}
+  const change=cashRow&&'received' in detail&&/^\d{1,16}$/.test(str(cashRow.cashChangeMinor))?moneyNumber(BigInt(str(cashRow.cashChangeMinor))):null
+  return { name:parts.map(p=>p.name).join(' + '),parts,change,...detail }
+}
 export function buildPersistedReceipt(value:unknown,reference:string,evidence:readonly unknown[]=[]):ReceiptView{
   const sale=rec(value),f=rec(sale.financials),calc=rec(f.calculated),exact=rec(f.exact),status=rec(sale.statusOrder)
   if(str(sale.pCodeRef)!==reference||status.name!=='CONCLUIDA'){throw new Error('La venta no está confirmada o la referencia no coincide')}
@@ -142,6 +154,12 @@ export function buildPersistedReceipt(value:unknown,reference:string,evidence:re
   if((persisted.change==null)!==(exact.change==null)){throw new Error('Vuelto persistido incompleto')}
   if(exact.change!=null){eq(persisted.change,exact.change,'vuelto persistido')}
   const name=str(rec(sale.paymentMethod).name),kind=paymentKind(name),rawChange=exact.change==null?null:money(exact.change)
+  const split=splitEvidence(evidence,result.total)
+  if(split){
+    const hasCash=evidence.some(p=>rec(p).paymentKind==='CASH')
+    return { items,financials:result,payment:{ kind:hasCash?'cash':'non-cash',reportedChange:rawChange,warning:null,...split },canConfirm:false }
+  }
+  if(evidence.map(rec).filter(p=>p.direction==='COLLECTION'&&p.status==='CONFIRMED').length>1){result.warnings.push('Los pagos registrados no suman la venta: no se muestra el detalle por medio.')}
   if(rawChange!==null&&kind!=='cash'&&minor(rawChange)!==BigInt(0)){throw new Error('Vuelto registrado sin método de efectivo verificable')}
   const cash=kind==='cash'?cashEvidence(evidence,result.total,rawChange):{}
   const evidenceWarning=kind==='cash'?cashEvidenceWarning(evidence,cash):null
@@ -162,4 +180,4 @@ export function receiptRows(f:ReceiptFinancials):ReceiptRow[]{
   put('Total a cobrar en POS',f.total,'TOTAL');if(f.settlement?.classification==='CLASSIFIED'&&minor(f.settlement.externalCharge!)>BigInt(0)){put('Total cliente incl. pago externo',f.settlement.customerTotal,'INFO')}
   return rows
 }
-export function paymentRows(p:ReceiptPayment):ReceiptRow[]{const rows:ReceiptRow[]=[{ label:'Método de pago',value:p.name||'No informado',effect:'INFO' }];if(p.kind==='cash'&&p.rounding!=null&&p.rounding!==0){rows.push({ label:'Redondeo de efectivo',value:`${p.rounding<0?'−':'+'} ${formatReceiptMoney(Math.abs(p.rounding))}`,effect:'INFO' });rows.push({ label:'Pagado en efectivo',value:formatReceiptMoney(p.payable),effect:'INFO' })}if(p.kind==='cash'&&p.received!=null){rows.push({ label:'Efectivo recibido',value:formatReceiptMoney(p.received),effect:'INFO' });}if(p.kind==='cash'&&p.change!==null){rows.push({ label:'Vuelto',value:formatReceiptMoney(p.change),effect:'INFO' });}return rows}
+export function paymentRows(p:ReceiptPayment):ReceiptRow[]{const rows:ReceiptRow[]=[{ label:'Método de pago',value:p.name||'No informado',effect:'INFO' }];for(const part of p.parts??[]){rows.push({ label:part.name,value:formatReceiptMoney(part.amount),effect:'INFO' })}if(p.kind==='cash'&&p.rounding!=null&&p.rounding!==0){rows.push({ label:'Redondeo de efectivo',value:`${p.rounding<0?'−':'+'} ${formatReceiptMoney(Math.abs(p.rounding))}`,effect:'INFO' });rows.push({ label:'Pagado en efectivo',value:formatReceiptMoney(p.payable),effect:'INFO' })}if(p.kind==='cash'&&p.received!=null){rows.push({ label:'Efectivo recibido',value:formatReceiptMoney(p.received),effect:'INFO' });}if(p.kind==='cash'&&p.change!==null){rows.push({ label:'Vuelto',value:formatReceiptMoney(p.change),effect:'INFO' });}return rows}

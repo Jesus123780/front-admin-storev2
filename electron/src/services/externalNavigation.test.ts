@@ -14,7 +14,13 @@ describe('windowOpenDecision', () => {
       .toEqual({ action: 'external', url: 'http://localhost:3123/api/images/photo.webp' })
   })
 
-  it('no decision opens an app window', () => {
+  it('only the customer display of the app opens a second window', () => {
+    expect(windowOpenDecision('http://localhost:3123/customer-display', origins)).toEqual({ action: 'display' })
+    expect(windowOpenDecision('https://example.com/customer-display', origins).action).toBe('external')
+    expect(windowOpenDecision('http://localhost:3123/customer-display/x', origins).action).toBe('navigate')
+  })
+
+  it('no other decision opens an app window', () => {
     const urls = ['http://localhost:3123/', 'http://localhost:3123/api/x', 'https://example.com/', 'about:blank', 'javascript:alert(1)']
     expect(urls.map(url => windowOpenDecision(url, origins).action)).toEqual(['navigate', 'external', 'external', 'deny', 'deny'])
   })

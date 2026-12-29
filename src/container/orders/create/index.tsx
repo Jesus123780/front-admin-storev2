@@ -1,6 +1,7 @@
 'use client'
 
 import { useApolloClient, useQuery } from '@apollo/client'
+import { moneyNumber } from 'exact-cart-totals'
 import { useRouter } from 'next/navigation'
 import {
  cartToTableItems, ConfigurationScope, SalesActionTypes, useExtraImageMap, useFilterConfigs, useGetClients, useGetOneProductsFood, useGetResolvedConfiguration, useInventoryCommitmentLocator, usePrintSaleTicket, usePushNotifications, useSales, useScanFeedback, useStore, useStoreTables, useTableFloor, useTableSessionActions, useUpsertConfiguration, withExtraImages 
@@ -13,7 +14,6 @@ import {
   Checkbox,
   Column,
   Divider,
-  FloatingScanButtons,
   GenerateSales as GenerateSalesPkg,
   getGlobalStyle,
   InputHooks,
@@ -50,6 +50,9 @@ import { TaxDecisionNotice } from '../../fiscal/TaxDecisionNotice'
 import { useFiscalSetup } from '../../fiscal/useFiscalSetup'
 import { ModalScanner } from '../../ModalScanner'
 import { type SaleOriginLine, SaleOriginPicker } from '../../product/origins/SaleOriginPicker'
+import { ScanLauncher } from '../ScanLauncher'
+import { usePaymentCheck } from '../ScanLauncher/usePaymentCheck'
+import { useScannerModal } from '../ScanLauncher/useScannerModal'
 import { checkoutFiscalNotes, checkoutTaxLine } from '../tax/taxDisplay'
 import { CashPOSPanel } from './CashPOSPanel'
 import { CashRealtimeStatus } from './CashRealtimeStatus'
@@ -93,6 +96,8 @@ import {
   tableSendBlocker, type TableTarget
 } from './tableTarget'
 import { TipField } from './TipField'
+import { SplitPaymentField, WalletAmountField, WalletCheckoutSection, WalletModeField } from './WalletCheckout'
+import { publishCustomerDisplay } from '../../customer-display/channel'
 
 /* =========================================================
    SALES TABLE CONFIGURATION
@@ -198,9 +203,12 @@ const asSaleLine = (line: object) => line as SaleLine
 interface CreateSalesProps {
   show?: boolean
   setShow?: (show: boolean) => void
+  /** Escáner pedido antes de montar la venta: se abre al montar. */
+  initialScan?: 'barcode' | 'qr' | null
 }
 
 export const CreateSales = ({
+  initialScan = null,
   show: modalShow = false,
   setShow = () => {}
 }: CreateSalesProps) => {
@@ -264,13 +272,11 @@ export const CreateSales = ({
   const { tables: floorTables } = useTableFloor()
 
   // Barcode scanning: camera modal visibility + mode ('barcode' | 'qr').
-  const [showScanner, setShowScanner] = useState(false)
-  const [scannerMode, setScannerMode] = useState<'barcode' | 'qr'>('barcode')
+  const { showScanner, setShowScanner, scannerMode, openBarcodeScanner, openQrScanner } = useScannerModal(initialScan)
   // Composición del POS (teléfonos = 'compact'): allí el escáner se abre desde su barra y su menú.
   const [posComposition, setPosComposition] = useState<'split' | 'compact'>('split')
-  const openBarcodeScanner = useCallback(() => { setScannerMode('barcode'); setShowScanner(true) }, [])
-  const openQrScanner = useCallback(() => { setScannerMode('qr'); setShowScanner(true) }, [])
-  const posScanner = useMemo(() => ({ onBarcode: openBarcodeScanner, onQr: openQrScanner }), [openBarcodeScanner, openQrScanner])
+  const payments = usePaymentCheck()
+  const posScanner = useMemo(() => ({ onBarcode: openBarcodeScanner, onQr: openQrScanner, onPayments: payments.open }), [openBarcodeScanner, openQrScanner, payments.open])
   // Código detectado por el escáner que NO existe como producto: dispara el
   // diálogo de creación. null = diálogo cerrado.
   const [notFoundBarcode, setNotFoundBarcode] = useState<string | null>(null)
@@ -298,6 +304,7 @@ export const CreateSales = ({
   // Anuncios por voz del cobro (clips locales). Importes tomados del intento enviado, no del carrito
   // que useSales limpia antes de confirmar.
   const checkoutVoice = useCheckoutVoice()
+  const walletVoiceRef = useRef(true)
   const submittedVoiceRef = useRef<{ paid: number | null, change: number | null } | null>(null)
   // Medios de pago habilitados en la caja: solo con más de uno se sugiere intentar con otro tras un rechazo.
   const paymentAlternativesRef = useRef(false)
@@ -463,6 +470,22 @@ export const CreateSales = ({
     canRetryPendingCashSale,
     discardPendingCashReference,
     canDiscardPendingCash,
+    walletVerified,
+    splitPayment,
+    walletMode,
+    walletModes,
+    setWalletMode,
+    walletSetup,
+    confirmWalletPayment,
+    walletAmount,
+    setWalletAmount,
+    walletCheckout,
+    walletBusy,
+    walletError,
+    refreshWalletCheckout,
+    nextWalletQr,
+    releaseWalletCheckout,
+    retryWalletSettlement,
     stockShortfall,
     adjustStockShortfall,
     dismissStockShortfall,
@@ -504,13 +527,16 @@ export const CreateSales = ({
 
       // The backend confirmed the sale; downloads will read its immutable financial record.
       setConfirmedCode(saleCode)
-      setSuccessInfo({ ...saleSnapshotRef.current })
+      // Un QR recuperado tras recargar ya no tiene propina ni domicilio en pantalla: vale el total del cobro.
+      setSuccessInfo({ ...saleSnapshotRef.current, ...(payload.saleTotalMinor === undefined ? {} : { total: moneyNumber(BigInt(payload.saleTotalMinor)), collected: null }) })
       setSaleSuccess(true)
       notifyNewSaleRef.current(saleCode)
       // Una venta recuperada sin envío local no conoce sus importes: se confirma sin monto.
       const voiceAmounts = submittedVoiceRef.current
       submittedVoiceRef.current = null
-      checkoutVoice.announcePayment({ id: saleCode, paid: voiceAmounts?.paid ?? null, change: voiceAmounts?.change ?? null })
+      if (payload.saleTotalMinor !== undefined) { publishCustomerDisplay({ kind: 'paid', amountMinor: payload.saleTotalMinor }) }
+      // El comercio puede callar la voz solo en los cobros con QR.
+      if (payload.saleTotalMinor === undefined || walletVoiceRef.current) { checkoutVoice.announcePayment({ id: saleCode, paid: voiceAmounts?.paid ?? null, change: voiceAmounts?.change ?? null }) }
       if (plan.automatic) { void printConfirmedSale(saleCode) }
     }
   })
@@ -1172,14 +1198,21 @@ export const CreateSales = ({
     canRetry: canRetryPendingCashSale, canDiscard: canDiscardPendingCash, cartAvailable: hasCartItems
   })
   // Solo el cobro con resultado desconocido es "pendiente de confirmación"; al resolverse se descarta el aviso.
-  const pendingVoiceReference = recoveryPhase.kind === 'unknown' ? recoveryPhase.reference : null
+  walletVoiceRef.current = walletSetup?.settings.voice !== false
+  const pendingVoiceReference = recoveryPhase.kind === 'unknown' && !walletCheckout ? recoveryPhase.reference : null
   useEffect(() => {
     if (pendingVoiceReference) { checkoutVoice.announcePending(pendingVoiceReference) }
     else { checkoutVoice.clearPending() }
   }, [pendingVoiceReference, checkoutVoice])
   // Recover inside the existing checkout; the panel must not be rendered in the printable receipt.
   // F-09: consequences are confirmed inline in the panel (no window.confirm).
-  const recoverySection = pendingRecovery ? (
+  const recoverySection = walletCheckout ? (
+    <WalletCheckoutSection
+      checkout={walletCheckout} busy={walletBusy} error={walletError} setup={walletSetup} onConfirm={confirmWalletPayment}
+      session={cashControl.session} actorId={cashControl.access?.actorId}
+      onRefresh={refreshWalletCheckout} onNextQr={nextWalletQr} onRelease={releaseWalletCheckout} onRetrySale={retryWalletSettlement}
+    />
+  ) : pendingRecovery ? (
     <RecoveryPanel
       phase={recoveryPhase}
       busy={paymentBusy}
@@ -1200,7 +1233,19 @@ export const CreateSales = ({
       onReload={() => { void handleReloadPendingOrder() }}
     />
   ) : null
-  const paymentConfirmation = cashControl.enabled && cashCheckout?.hasItems ? (
+  const splitField = cashCheckout?.hasItems && !walletCheckout && !pendingRecovery ? (
+    <SplitPaymentField
+      disabled={paymentBusy || isOpeningCash} formatMoney={value => String(numberFormat(value, { style: 'currency', minimumFractionDigits: 0, maximumFractionDigits: 2 }))}
+      mainName={paymentMethods.find(method => method.id === data?.payId)?.name ?? 'el medio elegido'} split={splitPayment}
+    />
+  ) : null
+  const paymentConfirmation = walletVerified && pendingRecovery ? null : walletVerified ? (
+    // El ingreso se confirma con el QR a la vista: aquí no se marca nada como recibido.
+    <>
+      <WalletModeField mode={walletMode} modes={walletModes} onChange={setWalletMode} />
+      {walletMode === 'VERIFIED' && <WalletAmountField amount={walletAmount} disabled={paymentBusy || isOpeningCash} onChange={setWalletAmount} />}
+    </>
+  ) : cashControl.enabled && cashCheckout?.hasItems && !walletCheckout ? (
     <Checkbox
       checked={paymentConfirmed}
       disabled={!paymentConfirmationReady || paymentBusy || isOpeningCash || pendingRecovery}
@@ -1243,7 +1288,7 @@ export const CreateSales = ({
   // Presentation hints never replace the hook's financial gate.
   const requiredAction = resolveCheckoutAction({
     busy: paymentBusy || isOpeningCash,
-    pendingRecovery, recoveryMessage: cashStorageIssue,
+    pendingRecovery, recoveryMessage: cashStorageIssue, walletOpen: Boolean(walletCheckout),
     hasItems: Boolean(cashCheckout?.hasItems), canSubmit: Boolean(cashCheckout?.canSubmit),
     cashKnown: cashControl.known, cashBlocker: cashControl.blocking,
     methodIssue: paymentMethodIssue, paymentKind,
@@ -1463,15 +1508,21 @@ export const CreateSales = ({
     ? [deliveryCheckout.quote.methodName, Number(deliveryCheckout.quote.customerFee) > 0 ? String(numberFormat(Number(deliveryCheckout.quote.customerFee), { style: 'currency', minimumFractionDigits: 0, maximumFractionDigits: 2 })) : null].filter(Boolean).join(' · ') || 'Configurada'
     : deliveryCheckout.ready ? 'Configurada' : deliveryCheckout.blockingMessage || 'Configurar'
   const deliverySectionRequired = Boolean(data?.PRODUCT?.length) && !deliveryCheckout.ready
+  const mainMethodName = paymentMethods.find(method => method.id === data?.payId)?.name ?? 'Sin seleccionar'
+  // Con dos medios, la última revisión antes de cobrar dice cuánto va por cada uno.
+  const paymentLabel = splitPayment?.part && splitPayment.main !== null
+    ? [{ name: splitPayment.options.find(option => option.payId === splitPayment.payId)?.name ?? '', value: Number(splitPayment.amount) }, { name: mainMethodName, value: Number(splitPayment.main) }]
+      .map(({ name, value }) => `${name}: ${String(numberFormat(value, { style: 'currency', minimumFractionDigits: 0, maximumFractionDigits: 2 }))}`).join(' · ')
+    : mainMethodName
   const restPropsSalesModal = {
     receiptPrintOption: { automatic: printPlan.automatic, storeDefault: storeAutoPrint, onChange: setPrintOverride },
     code: null, // Sale reference is generated by useSales on submission. Never reuse the previous sale's code.
     saleDate: previewDate,
     data,
-    paymentMethod: paymentMethods.find(method => method.id === data?.payId)?.name ?? 'Sin seleccionar',
+    paymentMethod: paymentLabel,
     paymentKind,
     cashCheckout,
-    previewInput: { ...previewInput, paymentMethod: paymentMethods.find(method => method.id === data?.payId)?.name ?? 'Sin seleccionar' },
+    previewInput: { ...previewInput, paymentMethod: paymentLabel },
     deliverySection: <DeliveryCheckoutPanel checkout={deliveryCheckout} disabled={paymentBusy || pendingRecovery || isOpeningCash} compact />,
     deliverySectionSummary,
     deliverySectionRequired,
@@ -1490,7 +1541,7 @@ export const CreateSales = ({
     recoverySection,
     // Already confirmed in the checkout: not asked twice. A change in the preview (tip, rounding)
     // clears the confirmation in useSales and the checkbox comes back here.
-    paymentConfirmationSection: paymentConfirmation && !paymentConfirmed ? (
+    paymentConfirmationSection: paymentConfirmation && !walletVerified && !paymentConfirmed ? (
       <Checkbox
         checked={paymentConfirmed}
         disabled={!paymentConfirmationReady || paymentBusy || isOpeningCash || pendingRecovery}
@@ -1830,6 +1881,7 @@ export const CreateSales = ({
         handleSave={handleOpenSalePreview}
         isLoading={isLoading}
         isSubmittingSale={paymentBusy || pendingRecovery || isOpeningCash}
+        submittingLabel={walletCheckout ? 'Esperando el pago de Nequi' : undefined}
         loadingClients={loadingClients}
         // Marcadores: el nombre del cliente elegido y los medios de pago mientras se consultan (la caja o
         // la política del turno; en ambos casos useSales entrega la lista vacía). Solo con tienda: sin
@@ -1870,8 +1922,10 @@ export const CreateSales = ({
         saleOverview={saleOverview}
         cashSectionRequired={!cashControl.known || Boolean(cashControl.blocking)}
         recoverySection={recoverySection}
+        // Fuera de la confirmación: mientras se escribe, el reparto aún no es válido y el campo no puede desaparecer.
+        paymentSplitSection={splitField}
         // Solo cuando se puede marcar (o ya está marcada): antes, la guía del pie dice qué falta.
-        paymentConfirmationSection={paymentConfirmationReady || paymentConfirmed ? paymentConfirmation : null}
+        paymentConfirmationSection={walletVerified || paymentConfirmationReady || paymentConfirmed ? paymentConfirmation : null}
         accountingSummary={accountingSummary}
         requiredAction={requiredAction}
         checkoutBlocker={requiredAction?.message || cashCheckout?.message}
@@ -1944,11 +1998,13 @@ export const CreateSales = ({
 
       {/* En teléfonos con el POS a la vista, el escáner vive en la barra del catálogo: el flotante taparía el pie. */}
       {!(show && posComposition === 'compact') && (
-        <FloatingScanButtons
+        <ScanLauncher
           onOpenBarcodeModal={openBarcodeScanner}
           onOpenQRModal={openQrScanner}
+          payments={payments}
         />
       )}
+      {payments.modal}
 
       <ModalScanner
         show={showScanner}

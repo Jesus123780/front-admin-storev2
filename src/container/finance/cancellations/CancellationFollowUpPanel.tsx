@@ -1,6 +1,6 @@
 'use client'
 
-import type { SaleCancellationView } from 'npm-pkg-hook'
+import { electronicRefundMinor, type SaleCancellationView } from 'npm-pkg-hook'
 import {
  AlertInfo, Button, CheckboxCube, CollapsibleSection, InputHooks, ProcessStepper 
 } from 'pkg-components'
@@ -55,6 +55,9 @@ export function CancellationFollowUpPanel (props: CancellationFollowUpPanelProps
   const isRequester = !superAdmin && actorId !== null && refund !== null && refund.requestedBy === actorId
   const isConfirmer = !superAdmin && actorId !== null && refund !== null && refund.confirmedBy === actorId
   const settledAt = dateInputToIso(settledDate)
+  // En una venta mixta el proveedor solo responde por su parte; el efectivo sale de la caja al confirmar.
+  const externalMinor = refund === null ? '0' : electronicRefundMinor(refund)
+  const cashMinor = refund === null ? '0' : (BigInt(refund.amountMinor) - BigInt(externalMinor)).toString()
 
   return <section className={styles.panel} aria-labelledby='cancellation-follow-up-heading'>
     <h2 id='cancellation-follow-up-heading' tabIndex={-1} className={styles.cardTitle}>Seguimiento de la cancelación</h2>
@@ -62,8 +65,9 @@ export function CancellationFollowUpPanel (props: CancellationFollowUpPanelProps
 
     {step === 'CONFIRM_EXTERNAL' && refund !== null && <div className={styles.stack}>
       <p className={styles.help}>
-        Se solicitó devolver <strong>{formatMinor(refund.amountMinor)}</strong> por el medio original. Confírmalo cuando el abono aparezca en el
+        Se solicitó devolver <strong>{formatMinor(externalMinor)}</strong> por el medio original. Confírmalo cuando el abono aparezca en el
         portal del proveedor; si el banco lo rechaza, retira la solicitud (no se movió dinero).
+        {cashMinor !== '0' && <> Al confirmar salen además <strong>{formatMinor(cashMinor)}</strong> en efectivo de la caja: entrégalos en ese momento.</>}
       </p>
       {canApprove && !isRequester && <>
         <div className={styles.field}>
@@ -94,7 +98,7 @@ export function CancellationFollowUpPanel (props: CancellationFollowUpPanelProps
     {step === 'VERIFY_PROVIDER' && refund !== null && <div className={styles.stack}>
       <p className={styles.help}>
         El operador confirmó el abono. Falta conciliarlo con el extracto del proveedor: el importe debe ser exactamente
-        <strong> {formatMinor(refund.amountMinor)}</strong>. No mueve dinero.
+        <strong> {formatMinor(externalMinor)}</strong>. No mueve dinero.
       </p>
       {canApprove && !isConfirmer && <>
         <div className={styles.field}>
@@ -105,9 +109,9 @@ export function CancellationFollowUpPanel (props: CancellationFollowUpPanelProps
         <FollowUpDateField id='provider-settled' label='Fecha de liquidación' value={settledDate} disabled={locked} onChange={setSettledDate} />
         <Button type='button' primary disabled={locked || providerReference.trim() === '' || settledAt === null}
           onClick={() => {
-            if (settledAt !== null) {props.onVerifyProvider({ providerReference: providerReference.trim(), settledAmountMinor: refund.amountMinor, settledAt })}
+            if (settledAt !== null) {props.onVerifyProvider({ providerReference: providerReference.trim(), settledAmountMinor: externalMinor, settledAt })}
           }}>
-          Conciliar {formatMinor(refund.amountMinor)} con el proveedor
+          Conciliar {formatMinor(externalMinor)} con el proveedor
         </Button>
       </>}
       {canApprove && isConfirmer && <p className={styles.note}>Tú confirmaste el abono: otra persona debe conciliarlo con el extracto.</p>}

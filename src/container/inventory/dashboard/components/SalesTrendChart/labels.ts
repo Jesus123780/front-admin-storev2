@@ -26,24 +26,34 @@ const format = (date: Date, locale: string, options: Intl.DateTimeFormatOptions)
   }
 }
 
+/** "15 dic": without the Spanish «de», twice as many dates fit under a narrow chart. */
+const shortDay = (date: Date, locale: string): string => format(date, locale, { day: '2-digit', month: 'short' }).replace(' de ', ' ')
+
 /**
  * Short axis label of a bucket.
  *
  * @param bucket - Bucket key returned by the API.
  * @param granularity - Series granularity.
  * @param locale - BCP-47 locale.
- * @returns e.g. "09:00", "05 dic", "dic".
+ * @param long - The series repeats hours (several days) or months (several years): adds the day or the year.
+ * @returns e.g. "09:00", "05 dic", "dic"; long: "05 dic 09:00", "dic 26".
  */
-export const bucketAxisLabel = (bucket: string, granularity: SalesTrendGranularity, locale: string): string => {
+export const bucketAxisLabel = (bucket: string, granularity: SalesTrendGranularity, locale: string, long = false): string => {
   const date = parse(bucket)
   if (!date) {return bucket}
   switch (granularity) {
     case 'hour':
-      return format(date, locale, { hour: '2-digit', minute: '2-digit', hour12: false }) || bucket
+      return [
+        long ? shortDay(date, locale) : '',
+        format(date, locale, { hour: '2-digit', minute: '2-digit', hour12: false }) || bucket
+      ].filter(Boolean).join(' ')
     case 'month':
-      return format(date, locale, { month: 'short' }) || bucket
+      return [
+        format(date, locale, { month: 'short' }) || bucket,
+        long ? format(date, locale, { year: 'numeric' }) : ''
+      ].filter(Boolean).join(' ')
     default:
-      return format(date, locale, { day: '2-digit', month: 'short' }) || bucket
+      return shortDay(date, locale) || bucket
   }
 }
 

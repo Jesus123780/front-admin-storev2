@@ -1,0 +1,53 @@
+.screen {
+  align-items: center;
+  background: var(--color-neutral-white);
+  box-sizing: border-box;
+  color: var(--color-neutral-black);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: 24px;
+  text-align: center;
+}
+
+/* La hoja global alinea los párrafos a la izquierda. */
+.screen p,
+.screen h1 {
+  margin: 0;
+  text-align: center;
+}
+
+.title {
+  font-size: clamp(1.5rem, 4vw, 2.5rem);
+  font-weight: 650;
+}
+
+.amount {
+  font-size: clamp(2.5rem, 9vw, 5rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+/* Negro sobre blanco en los dos temas: la cámara del cliente lo necesita. */
+.qr {
+  aspect-ratio: 1;
+  background: #fff;
+  border-radius: 16px;
+  max-width: 360px;
+  width: min(100%, 50dvh);
+}
+
+.text {
+  font-size: clamp(1rem, 2.5vw, 1.5rem);
+  line-height: 1.4;
+  max-width: 32ch;
+}
+
+.payee {
+  color: var(--color-neutral-gray-dark);
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}

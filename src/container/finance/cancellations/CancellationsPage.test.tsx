@@ -49,6 +49,7 @@ jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href }: 
 jest.mock('npm-pkg-hook', () => ({
   ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useFitScrollParent'),
   ...jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useSaleRefunds/useRefundCashOptions'),
+  electronicRefundMinor: jest.requireActual('../../../../node_modules/npm-pkg-hook/src/hooks/useSaleRefunds').electronicRefundMinor,
   useStore: () => [{ idStore: 'store-1' }],
   isFiscalModuleMissing: (error?: Error) => /Cannot query field/.test(error?.message ?? ''),
   useFiscalSaleState: () => ({ state: fiscalState, loading: false, error: fiscalError, refetch: fiscalRefetch }),
@@ -270,6 +271,23 @@ describe('CancellationsPage', () => {
     await click(/Conciliar .* con el proveedor/)
     expect(verifyProvider).toHaveBeenCalledWith(
       { operationId: 'op-1', providerReference: 'EXT-55', settledAmountMinor: '3000000', settledAt: new Date('2026-01-15T12:00:00').toISOString() }, 'T-1')
+  })
+
+  it('venta mixta: el efectivo sale al confirmar y el proveedor solo responde por su parte', async () => {
+    const legs = [{ paymentKind: 'CASH', amountMinor: '1000000' }, { paymentKind: 'DIGITAL_WALLET', amountMinor: '2000000' }]
+    view = base({ canRequest: false, paymentKind: 'CASH', cancellationStatus: 'PENDING_EXTERNAL', operationId: 'op-1', operationPhase: 'PENDING_EXTERNAL', latestCancellationRefund: refund({ legs }) })
+    actorId = 'auditor'
+    const { unmount } = renderPage(); search()
+    expect(screen.getByText(/Al confirmar salen además/).textContent).toMatch(/20\.000.*10\.000/s)
+    unmount()
+    view = base({ canRequest: false, paymentKind: 'CASH', cancellationStatus: 'FINANCIALLY_CANCELLED', operationId: 'op-1', operationPhase: 'OPERATOR_CONFIRMED',
+      latestCancellationRefund: refund({ status: 'CONFIRMED', confirmedBy: 'supervisor', legs }) })
+    verifyProvider.mockResolvedValue(base({ operationPhase: 'PROVIDER_VERIFIED' }))
+    renderPage(); search()
+    type('Referencia del extracto', 'EXT-56')
+    fireEvent.change(screen.getByLabelText('Fecha de liquidación'), { target: { value: '2026-01-15' } })
+    await click(/Conciliar .* con el proveedor/)
+    expect(verifyProvider).toHaveBeenCalledWith(expect.objectContaining({ settledAmountMinor: '2000000' }), 'T-1')
   })
 
   it('nota crédito: registra número y fecha; no acepta fecha futura', async () => {

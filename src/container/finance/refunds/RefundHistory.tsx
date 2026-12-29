@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import {
-  type CancelRefundInput, type ConfirmExternalRefundInput, getDateFormatter, getRefundFailure, refundErrorCode, type SaleRefundView
+  type CancelRefundInput, type ConfirmExternalRefundInput, electronicRefundMinor, getDateFormatter, getRefundFailure, refundErrorCode, type SaleRefundView
 } from 'npm-pkg-hook'
 import {
  InputHooks, StatusTag, type StatusTone 
@@ -14,7 +14,7 @@ import {
 import { newIdempotencyKey } from '@/utils/session/idempotencyKey'
 
 import { EXTERNAL_REFERENCE_FIELD_CODES, REFUND_ERROR_MESSAGES } from './refundMessages'
-import { formatMinor } from './refundMoney'
+import { cashLegMinor, formatMinor, hasElectronicLeg } from './refundMoney'
 import styles from './Refunds.module.css'
 
 const REFUND_STATUS: Record<string, { label: string, tone: StatusTone }> = {
@@ -175,7 +175,8 @@ export function RefundHistory ({ refunds, canConfirm, actorId = null, superAdmin
       </div>
       <small className={styles.help}>Motivo: {refund.reason}</small>
       <small className={styles.help}><RefundActors refund={refund} canViewEmployees={canViewEmployees} /></small>
-      {refund.status === 'PENDING_EXTERNAL' && <p className={styles.help}>Se pagó con tarjeta o transferencia: el dinero no sale de la caja. Devuélvelo por el mismo medio (anulación en el datáfono o transferencia desde el banco) y confirma aquí cuando el cliente lo haya recibido.</p>}
+      {refund.status === 'PENDING_EXTERNAL' && hasElectronicLeg(refund) && <p className={styles.help}>Se pagó con dos medios. Devuelve <strong>{formatMinor(electronicRefundMinor(refund))}</strong> por el medio electrónico. Los <strong>{formatMinor(cashLegMinor(refund))}</strong> en efectivo todavía no se entregan: salen de la caja al confirmar.</p>}
+      {refund.status === 'PENDING_EXTERNAL' && !hasElectronicLeg(refund) && <p className={styles.help}>Se pagó con tarjeta o transferencia: el dinero no sale de la caja. Devuélvelo por el mismo medio (anulación en el datáfono o transferencia desde el banco) y confirma aquí cuando el cliente lo haya recibido.</p>}
       {refund.status === 'PENDING_EXTERNAL' && canConfirm && !superAdmin && actorId !== null && refund.requestedBy === actorId && <p className={styles.note}>Tú solicitaste esta devolución: otra persona con permiso de aprobación debe confirmar el abono.</p>}
       {refund.status === 'PENDING_EXTERNAL' && confirmId !== refund.id && cancelId !== refund.id && <div className={styles.actions}>
         {canConfirm && !(!superAdmin && actorId !== null && refund.requestedBy === actorId) && <button className={styles.secondary} disabled={disabled} type='button' onClick={() => { setConfirmId(refund.id); setCancelId(''); setReferenceError(null); setConfirmError(null) }}>Confirmar abono</button>}
@@ -183,6 +184,7 @@ export function RefundHistory ({ refunds, canConfirm, actorId = null, superAdmin
       </div>}
       {confirmId === refund.id && <div className={styles.inline} ref={stepRef} role='group' aria-label='Confirmar abono'>
         <p className={styles.help}>Confírmalo solo cuando veas el abono en el portal del banco o del datáfono.{superAdmin ? '' : ' Debe hacerlo un supervisor distinto de quien solicitó la devolución.'}</p>
+        {hasElectronicLeg(refund) && <p className={styles.note}>Comprueba {formatMinor(electronicRefundMinor(refund))} en el proveedor y entrega {formatMinor(cashLegMinor(refund))} en efectivo ahora: la caja lo descuenta al confirmar.</p>}
         <div className={styles.field}>
           <InputHooks
             aria-label='Número de la anulación o transferencia (opcional)'

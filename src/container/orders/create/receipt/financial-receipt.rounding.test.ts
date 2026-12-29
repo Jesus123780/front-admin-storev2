@@ -1,5 +1,5 @@
 import {
- buildPreviewReceipt, cashEvidence, cashEvidenceWarning, paymentRows 
+ buildPreviewReceipt, cashEvidence, cashEvidenceWarning, paymentRows, splitEvidence 
 } from './financial-receipt'
 
 jest.mock('pkg-components', () => ({
@@ -107,5 +107,23 @@ describe('ticket con redondeo de efectivo', () => {
     expect(cashEvidenceWarning([{ ...row, amountAppliedMinor: '89900' }], { received: 5000 })).toBeNull()
     expect(cashEvidenceWarning([], {})).toBeNull()
     expect(cashEvidenceWarning([{ ...row, paymentKind: 'CARD' }], {})).toBeNull()
+  })
+})
+
+describe('ticket de una venta con varios medios', () => {
+  const part = (over: Record<string, unknown>) => ({ direction: 'COLLECTION', status: 'CONFIRMED', ...over })
+  const nequi = part({ paymentKind: 'DIGITAL_WALLET', methodNameSnapshot: 'Nequi', amountAppliedMinor: '5500000', settlementAmountMinor: '5500000' })
+  const cash = part({ paymentKind: 'CASH', methodNameSnapshot: 'Efectivo', amountAppliedMinor: '3000000', settlementAmountMinor: '3000000', roundingDeltaMinor: '0', cashTenderedMinor: '5000000', cashChangeMinor: '2000000' })
+
+  it('muestra cuánto entró por cada medio, con el recibido y el vuelto del efectivo', () => {
+    const split = splitEvidence([nequi, cash], 85000)!
+    expect(split).toMatchObject({ name: 'Efectivo + Nequi', change: 20000, received: 50000, parts: [{ name: 'Efectivo', amount: 30000 }, { name: 'Nequi', amount: 55000 }] })
+    expect(paymentRows({ kind: 'cash', reportedChange: null, warning: null, ...split }).map(row => row.label)).toEqual(['Método de pago', 'Efectivo', 'Nequi', 'Efectivo recibido', 'Vuelto'])
+  })
+
+  it('no inventa un reparto: un solo medio, partes que no suman o un pago devuelto no cuentan', () => {
+    expect(splitEvidence([cash], 30000)).toBeNull()
+    expect(splitEvidence([cash, nequi], 85001)).toBeNull()
+    expect(splitEvidence([cash, { ...nequi, direction: 'REFUND' }], 85000)).toBeNull()
   })
 })

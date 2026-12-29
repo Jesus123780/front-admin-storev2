@@ -30,7 +30,7 @@ const entries: Record<string, GlossaryEntry> = {
   merchandiseSold: { label: 'Mercancía de la venta', owner: 'merchant', hint: 'Productos y complementos después de descuentos, con sus impuestos. No incluye propina ni domicilio: esos no se devuelven con la mercancía.' },
   selection: { label: 'Selección cotizada', owner: 'merchant', hint: 'Valor de los productos que eliges devolver, calculado por el servidor con su impuesto y descuento originales.' },
   cashRounding: { label: 'Ajuste de redondeo de efectivo', owner: 'info', hint: 'Diferencia por entregar billetes y monedas exactos. No cambia lo que se devuelve en la venta.' },
-  cashToHand: { label: 'Total a entregar', owner: 'info', hint: 'Efectivo que sale de la caja y recibe el cliente.' },
+  cashToHand: { label: 'Efectivo a entregar', owner: 'info', hint: 'Efectivo que sale de la caja y recibe el cliente.' },
   refunded: { label: 'Ya devuelto', owner: 'info', hint: 'Devoluciones confirmadas: dinero que ya salió del comercio hacia el cliente.' },
   refundPending: { label: 'Pendiente de confirmación', owner: 'info', hint: 'Devoluciones solicitadas que aún no se confirman, por ejemplo a la espera del abono de la tarjeta.' },
   refundable: { label: 'Aún reembolsable', owner: 'info', hint: 'Lo máximo que todavía se puede devolver por esta venta.' },

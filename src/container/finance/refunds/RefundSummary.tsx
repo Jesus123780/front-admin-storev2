@@ -11,12 +11,12 @@ import type { RefObject } from 'react'
 import { glossaryEntry } from '../financialGlossary'
 import { taxPortionRows } from '../taxPortionRows'
 import { cashName } from './RefundCashPicker'
-import { minorDecimal, parseMinor } from './refundMoney'
+import { formatMinor, minorDecimal, parseMinor } from './refundMoney'
 import { RefundRoundingHelp } from './RefundRoundingHelp'
 import styles from './Refunds.module.css'
 
 /** Importes cotizados por el servidor para la selección revisada. */
-export interface RefundQuote { amountMinor: string, cashMinor: string, roundingMinor: string | null, taxes?: RefundCashQuote['taxes'] }
+export interface RefundQuote { amountMinor: string, cashMinor: string, electronicMinor?: string, roundingMinor: string | null, taxes?: RefundCashQuote['taxes'] }
 
 export interface RefundSummaryProps {
   preview: RefundPreview
@@ -56,7 +56,10 @@ const term = (name: string): Pick<FinancialLedgerRow, 'label' | 'hint'> => {
  * @returns Centavos como texto, o null sin cotización.
  */
 export const heroMinor = (cash: boolean, quote: RefundQuote | null): string | null =>
-  quote === null ? null : cash ? quote.cashMinor : quote.amountMinor
+  quote === null ? null : cash ? (BigInt(quote.cashMinor) + BigInt(quote.electronicMinor ?? '0')).toString() : quote.amountMinor
+
+/** Venta mixta: una parte vuelve por un medio electrónico y otra persona la confirma. */
+export const hasElectronicPart = (quote: Pick<RefundQuote, 'electronicMinor'> | null): boolean => (quote?.electronicMinor ?? '0') !== '0'
 
 /**
  * Ajuste de redondeo tal como lo cotizó el servidor (`roundingMinor` = efectivo − importe); null si es cero o no es válido.
@@ -137,7 +140,8 @@ export function RefundSummary (props: RefundSummaryProps) {
   const amount = settled ? props.accounting?.confirmedRefundMinor ?? null : heroMinor(cash, quote)
   const rounding = roundingOf(quote)
   const caption = replacedBy !== null ? `La venta real es ${replacedBy}` : settled ? 'Esta venta ya se devolvió por completo' : amount !== null
-    ? cash ? `En efectivo desde ${cashOption !== null ? cashName(cashOption) : 'la caja elegida'}` : 'Abono del proveedor externo'
+    ? cash && hasElectronicPart(quote) ? `${formatMinor(quote?.cashMinor ?? '0')} en efectivo y ${formatMinor(quote?.electronicMinor ?? '0')} por el medio electrónico`
+    : cash ? `En efectivo desde ${cashOption !== null ? cashName(cashOption) : 'la caja elegida'}` : 'Abono del proveedor externo'
     : cash ? 'Selecciona productos y revisa la devolución' : 'El importe lo calcula el servidor al registrar la solicitud'
   return <section className={styles.summary} aria-labelledby='refund-summary-heading'>
     <header className={styles.summaryHeader}>

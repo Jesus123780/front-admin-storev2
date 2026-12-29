@@ -15,6 +15,11 @@ describe('sales trend labels', () => {
     expect(bucketAxisLabel('2026-01', 'month', LOCALE)).toMatch(/^ene/)
   })
 
+  it('adds the day or the year when hours or months repeat in the axis', () => {
+    expect(bucketAxisLabel('2026-12-05T09:00', 'hour', LOCALE, true)).toMatch(/dic.* 09:00$/)
+    expect(bucketAxisLabel('2026-01', 'month', LOCALE, true)).toMatch(/^ene.* 2026$/)
+  })
+
   it('states the span covered by each interval in the tooltip', () => {
     expect(bucketTooltipLabel('2026-12-05T09:00', 'hour', LOCALE)).toMatch(/0?5 (de )?dic.* · 09:00 – 10:00$/)
     expect(bucketTooltipLabel('2026-11-30', 'week', LOCALE)).toMatch(/^Semana del 30 (de )?nov.* al 0?6 (de )?dic/)

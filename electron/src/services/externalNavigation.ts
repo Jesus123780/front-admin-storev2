@@ -1,6 +1,6 @@
 /**
  * Policy for `window.open` / `target=_blank` coming from any renderer.
- * The desktop app is a single window: nothing here ever creates a second (small) window.
+ * The desktop app is a single window. The only exception is the customer display, which goes on a second screen.
  * - Same origin as the app (internal routes): the window that asked navigates to it.
  * - Same origin, raw files (`/api/…`: images, downloads): system viewer, so the app window is not left on a
  *   page without navigation.
@@ -12,7 +12,11 @@
 export type WindowOpenDecision =
   | { action: 'navigate', url: string }
   | { action: 'external', url: string }
+  | { action: 'display' }
   | { action: 'deny' }
+
+/** Page for the customer's screen: no session, no controls. */
+export const CUSTOMER_DISPLAY_PATH = '/customer-display'
 
 /** Origins the app is served from (frontend, LAN, dev server); invalid or empty values are skipped. */
 export const appOrigins = (urls: ReadonlyArray<string | null | undefined>): Set<string> => {
@@ -37,6 +41,7 @@ export const windowOpenDecision = (rawUrl: string, origins: ReadonlySet<string>)
   }
   if (target.protocol !== 'https:' && target.protocol !== 'http:') {return { action: 'deny' }}
   if (target.username || target.password) {return { action: 'deny' }}
+  if (origins.has(target.origin) && target.pathname === CUSTOMER_DISPLAY_PATH) {return { action: 'display' }}
   if (origins.has(target.origin) && !target.pathname.startsWith('/api/')) {return { action: 'navigate', url: target.toString() }}
   return { action: 'external', url: target.toString() }
 }

@@ -50,7 +50,7 @@ query getOneSalesStore($pCodeRef: String) {
         }
       }
       cashPaymentEvidence {
-        id direction status paymentKind amountAppliedMinor settlementAmountMinor
+        id direction status paymentKind methodNameSnapshot amountAppliedMinor settlementAmountMinor
         roundingDeltaMinor cashTenderedMinor cashChangeMinor
       }
       nonFiscalLegend

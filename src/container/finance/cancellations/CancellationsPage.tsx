@@ -52,9 +52,9 @@ const CONDITIONS: Array<{ value: CancellationDisposition, label: string }> = [
 const isDisposition = (value: string): value is CancellationDisposition => DISPOSITIONS.some(option => option.value === value)
 /** Medio real del cobro: se distingue «sin cobro» y «varios cobros» de un medio desconocido. */
 const paymentLabel = (kind: string | null, confirmed: number | null): string => {
+  if (confirmed !== null && confirmed > 1) {return PAYMENT_LABELS.MIXED}
   if (kind !== null) {return PAYMENT_LABELS[kind] ?? kind}
   if (confirmed === 0) {return 'Sin cobro confirmado'}
-  if (confirmed !== null && confirmed > 1) {return `${confirmed} cobros`}
   return 'Medio sin clasificar'
 }
 
@@ -138,6 +138,8 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
     const blocked = (lines[id]?.disabledDispositions ?? []).includes(chosen)
     return [id, blocked && dispositions[id] === undefined ? NO_RESTOCK_DISPOSITION : chosen]
   })) as Record<string, CancellationDisposition>, [selection, dispositions, defaultDisposition, lines])
+  // Cotización vigente con parte electrónica: la caja no entrega nada hasta que se confirme ese abono.
+  const mixed = cash && quote !== null && (quote.electronicMinor ?? '0') !== '0'
   const invalidLines = Object.entries(lineDispositions).filter(([id, value]) => (lines[id]?.disabledDispositions ?? []).includes(value)).map(([id]) => id)
   const skippedRestock = Object.entries(lineDispositions)
     .filter(([id, value]) => value !== 'RESTOCK' && !(lines[id]?.disabledDispositions ?? []).includes('RESTOCK')).map(([id]) => id)
@@ -164,7 +166,7 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
     let alive = true
     const timer = setTimeout(() => {
       quoteCash({ saleReference: reference, scope: 'FULL_REMAINING', items: null, defaultDisposition, cashSessionId })
-        .then(result => { if (alive) {setQuote(result.representable ? { key: quoteKey, amountMinor: result.amountMinor, cashMinor: result.cashMinor } : null)} })
+        .then(result => { if (alive) {setQuote(result.representable ? { key: quoteKey, amountMinor: result.amountMinor, cashMinor: result.cashMinor, electronicMinor: result.electronicMinor } : null)} })
         .catch(() => { if (alive) {setQuote(null)} })
     }, 300)
     return () => { alive = false; clearTimeout(timer) }
@@ -534,7 +536,7 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
           checked={acknowledged}
           disabled={editLocked}
           id='cancellation-ack'
-          label={cash ? 'Revisé los importes y entregaré físicamente el efectivo indicado.'
+          label={cash && !mixed ? 'Revisé los importes y entregaré físicamente el efectivo indicado.'
             : isUnpaid ? 'Confirmo que este pedido no fue cobrado y debe rechazarse.'
               : 'Revisé la venta, los importes, el inventario y el medio de devolución.'}
           onChange={event => { setAcknowledged(event.target.checked) }}
@@ -558,7 +560,11 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
             <span>El cliente recibirá</span>
             <strong>{hero !== null ? formatMinor(hero) : '—'}</strong>
           </p>
-          {cash && requestable && currentQuote !== null && <p role='status' className={styles.note}>
+          {mixed && requestable && currentQuote !== null && <p role='status' className={styles.note}>
+            Esta venta se pagó con dos medios: <strong>{formatMinor(currentQuote.cashMinor)}</strong> vuelven en efectivo y <strong>{formatMinor(currentQuote.electronicMinor ?? '0')}</strong> por el medio electrónico.
+            {' '}Al solicitarla no sale dinero: entrega el efectivo cuando otra persona confirme el abono electrónico.
+          </p>}
+          {cash && !mixed && requestable && currentQuote !== null && <p role='status' className={styles.note}>
             Entrega exactamente <strong>{formatMinor(currentQuote.cashMinor)}</strong> en efectivo
             {currentQuote.cashMinor !== currentQuote.amountMinor ? <> (mercancía {formatMinor(currentQuote.amountMinor)}; ajustado al redondeo del cobro y a las denominaciones de la caja)</> : null}.
           </p>}
@@ -568,7 +574,7 @@ function CancellationsWorkspace ({ storeId }: { storeId: string }) {
               ? <>
                 <button type='button' className={styles.primary} disabled={editLocked || missing.length > 0} aria-busy={working}
                   aria-describedby={missing.length > 0 ? 'cancellation-missing' : undefined} onClick={requestFull}>
-                  {working ? 'Procesando…' : cash ? 'Registrar cancelación en efectivo' : 'Solicitar cancelación total'}
+                  {working ? 'Procesando…' : cash && !mixed ? 'Registrar cancelación en efectivo' : 'Solicitar cancelación total'}
                 </button>
                 {missing.length > 0 && <p id='cancellation-missing' className={styles.missing}>Falta: {missing.join(' · ')}</p>}
               </>

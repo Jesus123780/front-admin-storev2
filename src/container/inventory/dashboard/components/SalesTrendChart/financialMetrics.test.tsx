@@ -118,6 +118,7 @@ jest.mock('@/components/UnitIdentity')
 jest.mock('npm-pkg-hook', () => ({
   ...jest.requireActual('npm-pkg-hook'),
   ...jest.requireActual('../../../../../../node_modules/npm-pkg-hook/src/hooks/useSalesTrend/financialMetrics'),
+  ...jest.requireActual('../../../../../../node_modules/npm-pkg-hook/src/hooks/useSalesTrend/insights'),
   ...jest.requireActual('../../../../../../node_modules/npm-pkg-hook/src/hooks/useSalesTrend/metrics'),
   ...jest.requireActual('../../../../../../node_modules/npm-pkg-hook/src/hooks/useSalesTrend/periods'),
   useDashboardMetricCatalog: () => [catalog, { loading: false, error: undefined, refetch: jest.fn() }],
@@ -128,6 +129,8 @@ jest.mock('npm-pkg-hook', () => ({
 }))
 jest.mock('../../../../../context/AccessContext', () => ({ useAccess: () => ({ storeId }) }))
 const mockSendNotification = jest.fn()
+let mockState: Record<string, unknown> = { index: null, pinned: false }
+const mockInspection = { get: () => mockState, set: (patch: Record<string, unknown>) => { mockState = { ...mockState, ...patch } } }
 jest.mock('../../../../../context/Context', () => ({
   Context: jest.requireActual('react').createContext({ sendNotification: (...args: unknown[]) => mockSendNotification(...args) })
 }))
@@ -144,8 +147,16 @@ jest.mock('pkg-components', () => {
     BarChat: () => <div />,
     formatTrendChange: (change: { abs: number, pct: number | null }, _unit: string, format: (value: number) => string) =>
       `${change.abs > 0 ? '+' : ''}${format(change.abs)}${change.pct === null ? '' : ` (${change.pct} %)`}`,
-    MetricTrendCard: ({ title, metrics = [], onToggleMetric, children, notice, status, errorMessage, onRetry, breakdown }: {
+    MetricTrendCard: ({ title, description, metrics = [], onToggleMetric, children, notice, status, errorMessage, onRetry, breakdown, switches = [], insights = [], onReset, actions, period, refreshingLabel, controls = [] }: {
       title: string
+      description?: string
+      controls?: Array<{ label: string, onChange: (value: string) => void, options: Array<{ value: string, label: string }> }>
+      switches?: Array<{ id: string, label: string, active: boolean, onChange: (active: boolean) => void }>
+      insights?: Array<{ id: string, label: string, value: string, onSelect?: () => void }>
+      onReset?: () => void
+      actions?: React.ReactNode
+      period?: { value: string, onChange: (value: string) => void }
+      refreshingLabel?: string
       metrics?: Array<{ id: string, label: string, value: string, previous?: string, loss?: boolean, insufficient?: string, active?: boolean, group?: string, delta?: { text: string, tone?: string, direction: string } }>
       breakdown?: { rows: Array<{ id: string, value: string }> }
       onToggleMetric?: (id: string) => void
@@ -157,6 +168,14 @@ jest.mock('pkg-components', () => {
     }) => (
       <section aria-label={title} data-status={status}>
         <h2>{title}</h2>
+        <p data-testid={`${title}-description`}>{description}</p>
+        {actions}
+        {controls.flatMap((group) => group.options.map((option) => <button key={`${group.label}-${option.value}`} onClick={() => group.onChange(option.value)} type='button'>{`${group.label}: ${option.label}`}</button>))}
+        {period && <button data-period={period.value} onClick={() => period.onChange('last7')} type='button'>{`Periodo ${period.value}`}</button>}
+        {refreshingLabel && <p data-testid='refreshing-label'>{refreshingLabel}</p>}
+        {switches.map((item) => <button aria-pressed={item.active} key={item.id} onClick={() => item.onChange(!item.active)} type='button'>{item.label}</button>)}
+        {insights.map((item) => <button data-testid={`insight-${item.id}`} key={item.id} onClick={item.onSelect} type='button'>{`${item.label}: ${item.value}`}</button>)}
+        {onReset && <button onClick={onReset} type='button'>Restablecer vista</button>}
         {notice && <p data-testid={`${title}-notice`}>{notice}</p>}
         {status === 'error' && <div role='alert'>{errorMessage}<button onClick={onRetry} type='button'>Reintentar</button></div>}
         <ul>
@@ -176,15 +195,21 @@ jest.mock('pkg-components', () => {
         {children}
       </section>
     ),
-    TrendChart: ({ series, ariaLabel, maxSeries }: { series: Array<{ id: string, unit: string, values: Array<number | null>, kind?: string, negativeIsBad?: boolean, previousValues?: unknown }>, ariaLabel: string, maxSeries: number }) => (
-      <div
+    useTrendInspection: () => jest.requireActual('react').useState(() => mockInspection)[0],
+    TrendChart: ({ series, ariaLabel, maxSeries, pointKeys, referenceLines = [], getTooltipRows, onRangeSelect, showTooltip, belowPlot }: { belowPlot?: React.ReactNode, series: Array<{ id: string, unit: string, values: Array<number | null>, kind?: string, negativeIsBad?: boolean, previousValues?: unknown }>, ariaLabel: string, maxSeries: number, pointKeys?: string[], referenceLines?: Array<{ value: number }>, getTooltipRows?: (index: number) => Array<{ id: string, value: string }>, onRangeSelect?: (from: number, to: number) => void, showTooltip?: boolean }) => (
+      <><div
         aria-label={ariaLabel}
+        data-keys={pointKeys?.join()}
         data-max={maxSeries}
+        data-reference={referenceLines.map((line) => line.value).join()}
+        data-rows={JSON.stringify(getTooltipRows?.(1) ?? [])}
         data-series={JSON.stringify(series.map(({ id, unit, values, kind, negativeIsBad, previousValues }) => ({ id, unit, values, kind, negativeIsBad, hasPrevious: Boolean(previousValues) })))}
         data-testid='trend-chart'
-      />
+        data-tooltip={showTooltip}
+        onClick={() => onRangeSelect?.(1, 2)}
+      />{belowPlot}</>
     ),
-    Button: ({ children, primary, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean }) => { void primary; return <button {...props}>{children}</button> },
+    Button: ({ children, primary, neutral, size, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean, neutral?: boolean, size?: string }) => { void primary; void neutral; void size; return <button {...props}>{children}</button> },
     NewSelect: ({ options = [], value, onValueChange, title, getOptionValue, getOptionLabel }: { options: unknown[], value: string, onValueChange: (value: string) => void, title: string, getOptionValue: (option: never) => string, getOptionLabel: (option: never) => string }) => (
       <label>{title}<select aria-label={title} onChange={(event) => onValueChange(event.target.value)} value={value}>{options.map((option) => <option key={getOptionValue(option as never)} value={getOptionValue(option as never)}>{getOptionLabel(option as never)}</option>)}</select></label>
     ),
@@ -548,5 +573,147 @@ describe('rentabilidad por producto / categoría', () => {
     profitability = { rows: [], total: 0, coverage: null, notes: [] }
     renderChart()
     expect(screen.getByText(/No hay ventas con rentabilidad calculable/)).toBeInTheDocument()
+  })
+})
+
+describe('tarjeta de tendencia', () => {
+  const card = () => within(screen.getByRole('region', { name: 'Tendencia de ventas' }))
+  const drawn = () => card().getAllByTestId('trend-chart')
+  const idsOf = (node: HTMLElement) => (JSON.parse(node.getAttribute('data-series') ?? '[]') as Array<{ id: string }>).map((item) => item.id)
+  const viewKey = 'sales-trend-view:store-1:user-1:dashboard'
+
+  it('dibuja otra unidad en su propia gráfica, sin quitar la principal ni repetir el detalle', () => {
+    const trend = trendFor([])
+    trend.points[0] = { ...trend.points[0], revenue: 10, grossRevenue: 10, orders: 1 }
+    useSalesTrend.mockImplementation(() => [trend, { loading: false, error: undefined, refetch: jest.fn(), refreshing: false, isStale: false, isOffline: false }])
+    renderChart()
+    fireEvent.click(card().getByRole('button', { name: 'Pedidos' }))
+    expect(drawn()).toHaveLength(2)
+    expect(idsOf(drawn()[0])).toEqual(['net', 'orders'])
+    expect(idsOf(drawn()[1])).toEqual(['orders'])
+    expect(drawn()[1]).toHaveAttribute('data-tooltip', 'false')
+    expect(drawn()[0].getAttribute('data-keys')).toBe('day:2026-12-01,day:2026-12-02,day:2026-12-03')
+  })
+
+  it('siempre deja un indicador activo', () => {
+    renderChart()
+    fireEvent.click(card().getByRole('button', { name: 'Ventas netas' }))
+    expect(idsOf(drawn()[0])).toEqual(['net'])
+  })
+
+  it('actualizar vuelve a leer sin montar de nuevo la gráfica', () => {
+    const refetch = jest.fn(() => Promise.resolve())
+    useSalesTrend.mockImplementation(() => [trendFor([]), { loading: false, error: undefined, refetch, refreshing: false, isStale: false, isOffline: false }])
+    const ui = (refreshKey: number) => <SalesTrendChart currency='COP' filter={{ preset: 'month' }} refreshKey={refreshKey} />
+    const { rerender } = render(ui(0))
+    const node = drawn()[0]
+    expect(refetch).not.toHaveBeenCalled()
+    rerender(ui(1))
+    expect(refetch).toHaveBeenCalledTimes(1)
+    expect(drawn()[0]).toBe(node)
+  })
+
+  it('explica una caída bajo cero causada por correcciones', () => {
+    const trend = trendFor([])
+    trend.points[1] = { ...trend.points[1], revenue: -45, grossRevenue: -45, corrections: -60, correctionCount: 2 }
+    useSalesTrend.mockImplementation(() => [trend, { loading: false, error: undefined, refetch: jest.fn(), refreshing: false, isStale: false, isOffline: false }])
+    renderChart()
+    expect(screen.getByTestId('Tendencia de ventas-notice')).toHaveTextContent(/por correcciones de ventas \(no son devoluciones\): .*02 de diciembre/)
+    const rows = JSON.parse(drawn()[0].getAttribute('data-rows') ?? '[]') as Array<{ id: string, value: string }>
+    expect(rows.find((item) => item.id === 'corrections')).toMatchObject({ value: '$-60' })
+  })
+
+  it('no culpa a las correcciones de un negativo que causan las devoluciones', () => {
+    const trend = trendFor([])
+    trend.points[1] = { ...trend.points[1], revenue: -50, grossRevenue: 100, refunds: 150, refundCount: 1, corrections: -1, correctionCount: 1 }
+    useSalesTrend.mockImplementation(() => [trend, { loading: false, error: undefined, refetch: jest.fn(), refreshing: false, isStale: false, isOffline: false }])
+    renderChart()
+    expect(screen.queryByText(/por correcciones de ventas/)).not.toBeInTheDocument()
+  })
+
+  it('una granularidad guardada que no cabe en el periodo pide «Auto» y no se pierde', () => {
+    window.localStorage.setItem(viewKey, JSON.stringify({ version: 1, active: ['net'], granularity: 'month' }))
+    const { unmount } = render(<SalesTrendChart currency='COP' filter={{ preset: 'day' }} />)
+    expect(lastTrendOptions()).toMatchObject({ granularity: 'auto' })
+    unmount()
+    render(<SalesTrendChart currency='COP' filter={{ preset: 'custom', from: '2026-01-01', to: '2026-12-31' }} />)
+    expect(lastTrendOptions()).toMatchObject({ granularity: 'month' })
+    window.localStorage.removeItem(viewKey)
+  })
+
+  it('en barras sigue dibujando la comparación, el promedio y las otras unidades', () => {
+    const trend = trendFor([])
+    trend.points[0] = { ...trend.points[0], revenue: 10, grossRevenue: 10, orders: 1 }
+    useSalesTrend.mockImplementation(() => [trend, { loading: false, error: undefined, refetch: jest.fn(), refreshing: false, isStale: false, isOffline: false }])
+    render(<SalesTrendChart allowBars currency='COP' filter={{ preset: 'month' }} />)
+    fireEvent.click(card().getByRole('button', { name: 'Tipo de gráfica: Barras' }))
+    fireEvent.click(card().getByRole('button', { name: 'Periodo anterior' }))
+    fireEvent.click(card().getByRole('button', { name: 'Línea de promedio' }))
+    fireEvent.click(card().getByRole('button', { name: 'Pedidos' }))
+    const kinds = (JSON.parse(drawn()[0].getAttribute('data-series') ?? '[]') as Array<{ id: string, kind?: string }>).map((item) => [item.id, item.kind])
+    expect(kinds[0]).toEqual(['net', 'bar'])
+    expect(kinds.slice(1).every(([, kind]) => kind === undefined)).toBe(true)
+    expect(kinds).toHaveLength(3)
+    expect(drawn()[0].getAttribute('data-reference')).not.toBe('')
+    expect(drawn()).toHaveLength(2)
+  })
+
+  it('acerca un tramo, pide sus fechas y vuelve al periodo del tablero', () => {
+    renderChart()
+    fireEvent.click(drawn()[0])
+    expect(useSalesTrend.mock.calls.at(-1)[0]).toEqual({ preset: 'custom', from: '2026-12-02', to: '2026-12-03', timezone: 'America/Bogota' })
+    fireEvent.click(screen.getByRole('button', { name: 'Salir del acercamiento' }))
+    expect(useSalesTrend.mock.calls.at(-1)[0]).toEqual({ preset: 'month' })
+    expect(screen.queryByRole('button', { name: 'Salir del acercamiento' })).not.toBeInTheDocument()
+  })
+
+  it('dice a qué periodo se está actualizando mientras muestra el anterior', () => {
+    renderChart()
+    useSalesTrend.mockImplementation(() => [trendFor([]), { loading: true, error: undefined, refetch: jest.fn(), refreshing: true, isStale: true, isOffline: false }])
+    fireEvent.click(card().getByRole('button', { name: 'Periodo host' }))
+    expect(card().getByTestId('refreshing-label')).toHaveTextContent('Actualizando a «Últimos 7 días»…')
+  })
+
+  it('conserva la última gráfica sin conexión y lo dice; un rechazo del servidor muestra el error', () => {
+    useSalesTrend.mockImplementation(() => [trendFor([]), { loading: false, error: new Error('red'), refetch: jest.fn(), refreshing: false, isStale: true, isOffline: true }])
+    const first = renderChart()
+    expect(screen.getByTestId('Tendencia de ventas-description')).toHaveTextContent('Sin conexión: últimas cifras recibidas')
+    expect(lastTrendOptions()).toMatchObject({ keepOnConnectionError: true })
+    first.unmount()
+    useSalesTrend.mockImplementation(() => [undefined, { loading: false, error: new Error('Sin permiso'), refetch: jest.fn(() => Promise.resolve()), refreshing: false, isStale: false, isOffline: false }])
+    renderChart()
+    expect(screen.getByRole('region', { name: 'Tendencia de ventas' })).toHaveAttribute('data-status', 'error')
+  })
+
+  it('marca en la gráfica el mejor día y dibuja el promedio de los intervalos terminados', () => {
+    const trend = trendFor([])
+    ;[10, 0, 50].forEach((revenue, index) => { trend.points[index] = { ...trend.points[index], revenue, grossRevenue: revenue, orders: revenue ? 1 : 0 } })
+    useSalesTrend.mockImplementation(() => [trend, { loading: false, error: undefined, refetch: jest.fn(), refreshing: false, isStale: false, isOffline: false }])
+    renderChart()
+    fireEvent.click(screen.getByTestId('insight-best'))
+    expect(mockState).toMatchObject({ index: 2, pinned: true })
+    expect(screen.getByTestId('insight-idle')).toHaveTextContent('1 de 3')
+    fireEvent.click(card().getByRole('button', { name: 'Línea de promedio' }))
+    expect(drawn()[0]).toHaveAttribute('data-reference', '20')
+  })
+
+  it('guarda la vista por comercio y usuario, ignora lo dañado y permite restablecerla', () => {
+    const first = renderChart()
+    fireEvent.click(card().getByRole('button', { name: 'Ventas brutas' }))
+    fireEvent.click(card().getByRole('button', { name: 'Periodo anterior' }))
+    first.unmount()
+    const second = renderChart()
+    expect(idsOf(drawn()[0])).toEqual(['net', 'gross', 'previous'])
+    fireEvent.click(card().getByRole('button', { name: 'Restablecer vista' }))
+    expect(idsOf(drawn()[0])).toEqual(['net'])
+    expect(window.localStorage.getItem(viewKey)).toBeNull()
+    second.unmount()
+
+    for (const damaged of ['{', '[]', 'null', JSON.stringify({ version: 1, active: ['ghost'], mode: 7, granularity: 'siglo' })]) {
+      window.localStorage.setItem(viewKey, damaged)
+      const view = renderChart()
+      expect(idsOf(drawn()[0])).toEqual(['net'])
+      view.unmount()
+    }
   })
 })

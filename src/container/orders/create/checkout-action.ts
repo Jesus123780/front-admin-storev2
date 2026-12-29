@@ -2,6 +2,8 @@ type Target = 'payment' | 'cash-session' | 'delivery' | 'cash-received' | 'confi
 export interface CheckoutActionHint { target: Target; label: string; message: string }
 interface CheckoutActionState {
   busy: boolean; pendingRecovery: boolean; recoveryMessage?: string | null
+  /** Hay un QR a la espera de su pago: no es un cobro dudoso. */
+  walletOpen?: boolean
   hasItems: boolean; canSubmit: boolean; cashKnown: boolean; cashBlocker?: string | null
   methodIssue?: string | null; paymentKind?: 'cash' | 'non-cash' | 'unknown'
   deliveryReady: boolean; deliveryIssue?: string | null; amountIssue?: string | null
@@ -14,6 +16,7 @@ interface CheckoutActionState {
 export function resolveCheckoutAction(s: CheckoutActionState): CheckoutActionHint | undefined {
   const action = (target: Target, label: string, message: string): CheckoutActionHint => ({ target, label, message })
   if (s.busy) {return undefined}
+  if (s.walletOpen) {return action('recovery', 'Ver el cobro con Nequi', 'Esperando el pago de Nequi.')}
   if (s.pendingRecovery) {return action('recovery', 'Revisar cobro pendiente', s.recoveryMessage || 'Verifica el cobro original.')}
   if (!s.hasItems || s.canSubmit) {return undefined}
   if (!s.cashKnown || s.cashBlocker) {return action('cash-session', 'Revisar caja del turno', s.cashBlocker || 'Consultando caja…')}

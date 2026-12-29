@@ -54,6 +54,8 @@ interface FinancialMetricsPanelProps {
   onRetry: () => void
   refreshing: boolean
   labels: readonly string[]
+  /** Identity of each interval, shared with the main chart. */
+  pointKeys: readonly string[]
   tooltipLabels: readonly string[]
   currency: string
   periodLabel?: string
@@ -103,6 +105,7 @@ export const FinancialMetricsPanel = ({
   onRetry,
   refreshing,
   labels,
+  pointKeys,
   tooltipLabels,
   currency,
   periodLabel,
@@ -207,6 +210,7 @@ export const FinancialMetricsPanel = ({
       description='Métricas del catálogo del servidor. Usa el periodo y el intervalo de la tendencia de arriba.'
       errorMessage={errorMessage}
       metrics={chips}
+      metricsLayout='picker'
       notice={notice}
       onRetry={onRetry}
       onToggleMetric={onToggle}
@@ -240,10 +244,12 @@ export const FinancialMetricsPanel = ({
                 <section aria-label={FINANCIAL_UNIT_CHART_LABEL[family.unit]} className={styles.family} key={family.unit}>
                   <h3 className={styles.familyTitle}>{FINANCIAL_UNIT_LABEL[family.unit]}</h3>
                   <TrendChart
+                    dataTable
                     ariaLabel={`${FINANCIAL_UNIT_CHART_LABEL[family.unit]}: ${family.metrics.map((metric) => metric.definition.label).join(', ')}`}
                     emptyDescription='No hay datos para el periodo seleccionado.'
                     emptyTitle='Sin datos en este periodo'
                     labels={labels}
+                    pointKeys={pointKeys}
                     maxSeries={MAX_SERIES_PER_CHART + (compare ? 1 : 0)}
                     pointStatuses={model?.statuses}
                     primarySeriesId={leader?.id}

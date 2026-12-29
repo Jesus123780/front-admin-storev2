@@ -19,7 +19,7 @@ import Context from '@/context/Context'
 import { gtmBootScript, gtmContainerId } from '@/utils/analytics/gtm'
 import { watchKeyboard } from '@/utils/keyboard/keyboardViewport'
 import { VISUAL_PREFERENCES_BOOT_SCRIPT } from '@/utils/preferences/userPreferences'
-import { isWithoutLayout } from '@/utils/routes/layoutlessRoutes'
+import { hidesAdminLayout } from '@/utils/routes/layoutlessRoutes'
 import { recoverBlockedSessionCookies } from '@/utils/session/blockedCookies'
 import { releaseSecureSessionCookies } from '@/utils/session/sessionCookies'
 import { NEUTRAL_STORAGE_KEYS_SCRIPT } from '@/utils/storage/neutralStorageKeys'
@@ -116,7 +116,7 @@ export function RootLayoutClient({
                   <Auth>
                     {/* Fallo del armazón (menú, venta, modales globales): pantalla completa de recuperación. */}
                     <ErrorBoundary fullScreen resetKeys={[pathname]}>
-                      {isWithoutLayout(pathname)
+                      {hidesAdminLayout(pathname)
                         ? children
                         : (
                           <MemoLayout>

@@ -389,6 +389,9 @@ if (!primaryInstance) {
     contents.setWindowOpenHandler(({ url }) => {
       const origins = appOrigins([endpoints?.frontendUrl, endpoints?.lanUrl, endpoints?.lanSecureUrl, is.dev ? devUrl() : null])
       const decision = windowOpenDecision(url, origins)
+      if (decision.action === 'display') {
+        return { action: 'allow', overrideBrowserWindowOptions: { width: 900, height: 700, autoHideMenuBar: true } }
+      }
       if (decision.action === 'navigate') {
         void contents.loadURL(decision.url).catch(() => logEvent('window', 'internal_navigation_failed'))
       } else if (decision.action === 'external') {
@@ -397,6 +400,10 @@ if (!primaryInstance) {
         logEvent('window', 'window_open_denied')
       }
       return { action: 'deny' }
+    })
+    // La pantalla del cliente no sobrevive a la caja que la abrió: sola mantendría viva la aplicación.
+    contents.on('did-create-window', child => {
+      contents.once('destroyed', () => { if (!child.isDestroyed()) {child.close()} })
     })
   })
 

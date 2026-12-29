@@ -16,6 +16,7 @@ export const ROUTES_WITHOUT_LAYOUT = new Set([
   '/login/qr',
   '/handoff',
   '/pair',
+  '/customer-display',
   '/integrations/media/callback',
 ])
 
