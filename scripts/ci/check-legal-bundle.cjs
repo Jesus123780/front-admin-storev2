@@ -6,6 +6,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const root = path.resolve(__dirname, '../..')
+require('@next/env').loadEnvConfig(root, false, { info() {}, error() {} })
 const chunks = path.join(root, '.next/static/chunks')
 const urls = [process.env.NEXT_PUBLIC_TERMS_URL, process.env.NEXT_PUBLIC_PRIVACY_URL]
 
