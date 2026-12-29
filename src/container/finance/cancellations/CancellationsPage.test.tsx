@@ -278,7 +278,7 @@ describe('CancellationsPage', () => {
     view = base({ canRequest: false, paymentKind: 'CASH', cancellationStatus: 'PENDING_EXTERNAL', operationId: 'op-1', operationPhase: 'PENDING_EXTERNAL', latestCancellationRefund: refund({ legs }) })
     actorId = 'auditor'
     const { unmount } = renderPage(); search()
-    expect(screen.getByText(/Al confirmar salen además/).textContent).toMatch(/20\.000.*10\.000/s)
+    expect(screen.getByText(/Al confirmar salen además/).textContent).toMatch(/20\.000[\s\S]*10\.000/)
     unmount()
     view = base({ canRequest: false, paymentKind: 'CASH', cancellationStatus: 'FINANCIALLY_CANCELLED', operationId: 'op-1', operationPhase: 'OPERATOR_CONFIRMED',
       latestCancellationRefund: refund({ status: 'CONFIRMED', confirmedBy: 'supervisor', legs }) })

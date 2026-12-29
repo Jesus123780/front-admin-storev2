@@ -272,7 +272,7 @@ describe('RefundsPage', () => {
       request.mockResolvedValue({ id: 'r-1', status: 'PENDING_EXTERNAL', amountMinor: '1000000', cashSessionId: 's-1' })
       await readyCash([option('s-1', { cashMinor: '300000', balanceAfterMinor: '4700000', expectedBalanceMinor: '5000000' })])
       await click(/Revisar devolución de efectivo/)
-      expect(screen.getByText(/Esta venta se pagó con dos medios/).textContent).toMatch(/3\.000.*7\.000.*no sale dinero/s)
+      expect(screen.getByText(/Esta venta se pagó con dos medios/).textContent).toMatch(/3\.000[\s\S]*7\.000[\s\S]*no sale dinero/)
       expect(screen.queryByText(/Entrega exactamente/)).toBeNull()
       await click('Solicitar devolución')
       expect(request).toHaveBeenCalledWith(expect.objectContaining({ cashSessionId: 's-1', expectedCashMinor: '300000' }))
