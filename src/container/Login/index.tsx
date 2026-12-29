@@ -39,8 +39,6 @@ import styles from './styles.module.css'
 const AUTH_ENDPOINT = '/api/auth'
 const AUTH_BROKER_ENABLED = process.env.NEXT_PUBLIC_AUTH_BROKER_ENABLED === 'true'
 
-const LEGAL_LINKS = legalLinks()
-
 /**
  * Indicates whether the app runs in a development environment.
  */
@@ -175,6 +173,7 @@ const getElectronIpcRenderer = ():
  * in the global Auth component.
  */
 export const Login: React.FC<LoginProps> = () => {
+  const legal = legalLinks()
   const [handleRegisterDeviceUser] = useRegisterDeviceUser()
 
   const {
@@ -768,14 +767,14 @@ return (
 
         {/* Without both documents published nothing is said to be accepted. */}
         <p className={styles.legal}>
-          {LEGAL_LINKS ? (
+          {legal ? (
             <>
               Al continuar, aceptas los{' '}
-              <Link className={styles.legal_link} href={LEGAL_LINKS.terms} rel='noopener noreferrer' target='_blank'>
+              <Link className={styles.legal_link} href={legal.terms} rel='noopener noreferrer' target='_blank'>
                 Términos y Condiciones
               </Link>
               {' '}y la{' '}
-              <Link className={styles.legal_link} href={LEGAL_LINKS.privacy} rel='noopener noreferrer' target='_blank'>
+              <Link className={styles.legal_link} href={legal.privacy} rel='noopener noreferrer' target='_blank'>
                 Política de Privacidad
               </Link>
               {' '}del software.

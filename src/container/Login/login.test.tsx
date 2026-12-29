@@ -425,10 +425,29 @@ describe('Login', () => {
         }
     })
 
-    it('sin documentos publicados no afirma que se aceptan y ofrece soporte', () => {
-        renderLogin()
-        expect(screen.queryByText(/Al continuar, aceptas/)).not.toBeInTheDocument()
-        expect(screen.getByText(/no están publicados/)).toBeInTheDocument()
-        expect(screen.getByRole('complementary', { name: 'Soporte' })).toBeInTheDocument()
+    describe('documentos legales', () => {
+        // La publicación en GitHub ejecuta estas pruebas con las direcciones reales puestas.
+        const { NEXT_PUBLIC_TERMS_URL: terms, NEXT_PUBLIC_PRIVACY_URL: privacy } = process.env
+        const setLinks = (termsUrl?: string, privacyUrl?: string) => {
+            for (const [name, value] of [['NEXT_PUBLIC_TERMS_URL', termsUrl], ['NEXT_PUBLIC_PRIVACY_URL', privacyUrl]] as const) {
+                if (value === undefined) {delete process.env[name]} else {process.env[name] = value}
+            }
+        }
+        afterEach(() => setLinks(terms, privacy))
+
+        it('publicados: enlaza los dos documentos', () => {
+            setLinks('https://sitio.co/terminos', 'https://sitio.co/privacidad')
+            renderLogin()
+            expect(screen.getByRole('link', { name: 'Términos y Condiciones' })).toHaveAttribute('href', 'https://sitio.co/terminos')
+            expect(screen.getByRole('link', { name: 'Política de Privacidad' })).toHaveAttribute('href', 'https://sitio.co/privacidad')
+        })
+
+        it('sin documentos publicados no afirma que se aceptan y ofrece soporte', () => {
+            setLinks()
+            renderLogin()
+            expect(screen.queryByText(/Al continuar, aceptas/)).not.toBeInTheDocument()
+            expect(screen.getByText(/no están publicados/)).toBeInTheDocument()
+            expect(screen.getByRole('complementary', { name: 'Soporte' })).toBeInTheDocument()
+        })
     })
 })
