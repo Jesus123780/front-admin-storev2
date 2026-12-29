@@ -32,8 +32,8 @@ describe('la publicación exige los documentos legales', () => {
     const workflow = readFileSync(join(process.cwd(), '.github/workflows/release.yml'), 'utf8')
     const preflight = workflow.slice(workflow.indexOf('  preflight:'), workflow.indexOf('  windows:'))
     expect(preflight).toContain('node scripts/ci/check-legal-links.cjs')
-    // Decisión del titular (2026-12-28): avisa sin bloquear mientras las páginas no estén publicadas.
-    expect(preflight).toMatch(/Verificar términos y privacidad\n\s+continue-on-error: true\n/)
+    // Una etiqueta publica: nunca puede continuar tras el fallo.
+    expect(preflight).toContain("continue-on-error: ${{ github.ref_type != 'tag' }}")
     const env = workflow.slice(0, workflow.indexOf('\njobs:'))
     for (const name of Object.keys(ENV)) {expect(env).toContain(`${name}: \${{ vars.${name} }}`)}
   })
