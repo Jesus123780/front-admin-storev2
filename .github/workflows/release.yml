@@ -229,6 +229,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Falló npm ci en C:' }
             npm run next:build
             if ($LASTEXITCODE -ne 0) { throw 'Falló Next.js en C:' }
+            npm run check:legal-bundle
+            if ($LASTEXITCODE -ne 0) { throw 'Faltan los documentos legales en el bundle de C:' }
           } finally {
             Pop-Location
           }
@@ -419,6 +421,7 @@ jobs:
         run: |
           set -euo pipefail
           npm run next:build
+          npm run check:legal-bundle
           test -f .next/standalone/server.js
           npm run electron:compile
           test -f build/main.js

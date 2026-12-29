@@ -214,6 +214,7 @@
     "test:watch": "npm run test -- --watch",
     "type-check": "tsc --noEmit",
     "type-check:ratchet": "node scripts/typecheck-ratchet.cjs",
+    "check:legal-bundle": "node scripts/ci/check-legal-bundle.cjs",
     "type-check:baseline": "node scripts/typecheck-ratchet.cjs --update",
     "e2e:flows": "playwright test -c playwright.flows.config.ts"
   },

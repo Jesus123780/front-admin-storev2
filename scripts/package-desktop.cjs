@@ -192,13 +192,14 @@ const legalReady = require('node:child_process').spawnSync(process.execPath, ['-
   `require('@next/env').loadEnvConfig(process.cwd(), false, { info() {}, error() {} });
    process.exit(process.env.NEXT_PUBLIC_TERMS_URL && process.env.NEXT_PUBLIC_PRIVACY_URL ? 0 : 1)`], { cwd: root, stdio: 'ignore' }).status === 0
 if (!legalReady) {
-  console.warn('\n⚠ Faltan NEXT_PUBLIC_TERMS_URL o NEXT_PUBLIC_PRIVACY_URL: esta versión no permitirá registrar comercios nuevos.')
+  fail('Faltan NEXT_PUBLIC_TERMS_URL o NEXT_PUBLIC_PRIVACY_URL: el instalador impediría registrar comercios nuevos.')
 }
 
 run('Frontend: next build', 'npm', ['run', 'next:build'], root, {
   NEXT_PUBLIC_WHATSAPP_API_URL: whatsappPath,
   NEXT_PUBLIC_WHATSAPP_WS_URL: whatsappPath
 })
+run('Frontend: verificar documentos legales', 'npm', ['run', 'check:legal-bundle'])
 run('Electron: compilar main/preload (tsup)', 'npm', ['run', 'electron:compile'])
 if (!winZipOnly) {
   run(

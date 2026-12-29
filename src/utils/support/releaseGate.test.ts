@@ -36,5 +36,8 @@ describe('la publicación exige los documentos legales', () => {
     expect(preflight).toContain("continue-on-error: ${{ github.ref_type != 'tag' }}")
     const env = workflow.slice(0, workflow.indexOf('\njobs:'))
     for (const name of Object.keys(ENV)) {expect(env).toContain(`${name}: \${{ vars.${name} }}`)}
+    expect(workflow.match(/npm run check:legal-bundle/g)).toHaveLength(2)
+    const nextConfig = readFileSync(join(process.cwd(), 'next.config.mjs'), 'utf8')
+    for (const name of Object.keys(ENV)) {expect(nextConfig).toContain(`${name}: process.env.${name}`)}
   })
 })
