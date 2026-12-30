@@ -129,8 +129,10 @@ function packageWindowsZip (ctx) {
     ], betterSqlite)
   })
 
-  // El navegador ya no se incluye; el staging se reutiliza y podía traerlo de una versión anterior.
+  // El staging reutilizado podía traer navegadores del empaquetado anterior.
   for (const name of ['browser', 'browser.json', 'browser.revision']) {fs.rmSync(path.join(whatsappStage, name), { recursive: true, force: true })}
+  run('WhatsApp: incluir Chrome para Windows x64', process.execPath,
+    [path.join(root, 'scripts', 'ci', 'stage-whatsapp-browser.cjs'), whatsappStage, '--cross-win64'], whatsappStage)
   fs.rmSync(path.join(whatsappStage, 'dist'), { recursive: true, force: true })
   fs.cpSync(path.join(ctx.whatsappRepo, 'dist'), path.join(whatsappStage, 'dist'), { recursive: true })
   pruneWhatsappStage(whatsappStage)
