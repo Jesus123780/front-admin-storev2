@@ -12,7 +12,7 @@ import { canReadProfit, useTodayProfit } from '../profit/useTodayProfit'
 
 const ProfitDayDetail = () => {
     const { canOperation } = useAccess()
-    const { today, loading, failed, retry } = useTodayProfit()
+    const { today, loading, refreshing, failed, retry } = useTodayProfit()
     if (failed) { return <WidgetError onRetry={retry} /> }
 
     const margin = today?.margin ?? null
@@ -20,6 +20,7 @@ const ProfitDayDetail = () => {
     const subtitle = today?.notice
         ? `${today.notice} Registra el costo para que las próximas ventas sí cuenten.`
         : [
+            refreshing ? 'Actualizando ganancia' : '',
             today?.hasMovement === false ? 'Aún no hay ventas hoy' : '',
             today ? courierNoteOf(today, formatCurrency) : '',
             today && today.change !== null ? `vs. ayer${today.comparedUntil ? ` hasta las ${today.comparedUntil}` : ''}` : '',

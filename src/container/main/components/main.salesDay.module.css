@@ -129,6 +129,10 @@
   color: color-mix(in srgb, var(--color-text-error) 72%, var(--color-text-black));
 }
 
+.figure[data-negative] .amount {
+  color: var(--color-text-error);
+}
+
 .spark {
   width: 100%;
   height: 32px;

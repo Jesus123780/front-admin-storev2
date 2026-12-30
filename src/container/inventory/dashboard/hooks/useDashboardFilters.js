@@ -1,7 +1,7 @@
 'use client'
 
 import {
- useCallback, useMemo, useState 
+ useCallback, useEffect, useMemo, useRef, useState
 } from 'react'
 
 import { DEFAULT_TIMEZONE } from '../utils/format'
@@ -20,12 +20,38 @@ import {
  * @returns Filter state and actions for the dashboard widgets.
  */
 export const useDashboardFilters = ({ timezone = DEFAULT_TIMEZONE } = {}) => {
-  const today = useMemo(() => getTodayInTimezone(timezone), [timezone])
+  const todayRef = useRef(getTodayInTimezone(timezone))
 
   const [preset, setPreset] = useState('day')
-  const [referenceDate, setReferenceDate] = useState(today)
+  const [referenceDate, setReferenceDateValue] = useState(todayRef.current)
+  const followsToday = useRef(true)
   const [customRange, setCustomRange] = useState(null)
   const [categoryIds, setCategoryIds] = useState([])
+
+  // Keep a dashboard left open overnight on the merchant's current day. A date
+  // explicitly chosen by the user remains fixed, even when the local day changes.
+  useEffect(() => {
+    const syncToday = () => {
+      const next = getTodayInTimezone(timezone)
+      const previous = todayRef.current
+      if (next === previous) {return}
+      todayRef.current = next
+      if (followsToday.current) {setReferenceDateValue(next)}
+    }
+    syncToday()
+    const timer = window.setInterval(syncToday, 60_000)
+    document.addEventListener('visibilitychange', syncToday)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', syncToday)
+    }
+  }, [timezone])
+
+  /** A calendar selection is fixed, even when the selected date happens to be today. */
+  const setReferenceDate = useCallback((date) => {
+    followsToday.current = false
+    setReferenceDateValue(date)
+  }, [])
 
   /**
    * Applies a quick preset (day/15-days/month), clearing any custom range.
@@ -55,11 +81,14 @@ export const useDashboardFilters = ({ timezone = DEFAULT_TIMEZONE } = {}) => {
 
   /** Resets every filter to its default state. */
   const clearFilters = useCallback(() => {
+    const today = getTodayInTimezone(timezone)
+    todayRef.current = today
     setPreset('day')
-    setReferenceDate(today)
+    followsToday.current = true
+    setReferenceDateValue(today)
     setCustomRange(null)
     setCategoryIds([])
-  }, [today])
+  }, [timezone])
 
   const periodState = useMemo(
     () => ({ preset, referenceDate, customRange, timezone }),

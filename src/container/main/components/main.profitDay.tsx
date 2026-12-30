@@ -1,5 +1,5 @@
 import {
- CounterAnimation, Icon, Skeleton, Tooltip
+ Icon, Skeleton, Tooltip
 } from 'pkg-components'
 
 import { Sparkline } from '../../inventory/dashboard/components/Sparkline'
@@ -35,7 +35,7 @@ export const SalesDaySpark = () => {
 
 /** Ganancia de hoy con su mini gráfica, al lado de «Ventas del día». Montar solo con `canReadProfit`. */
 export const ProfitDay = () => {
-    const { today, loading, failed, retry } = useTodayProfit()
+    const { today, loading, refreshing, failed, retry } = useTodayProfit()
     const profit = today?.profit ?? null
     const amount = profit ?? 0
     const courierNote = today && profit !== null ? courierNoteOf(today, formatCurrency) : ''
@@ -60,20 +60,7 @@ export const ProfitDay = () => {
                 <strong className={styles.amount} data-long={formatCurrency(amount).length > 14}>
                     {profit === null
                         ? <span aria-label='Sin calcular'>—</span>
-                        : (
-                            <CounterAnimation
-                                animated
-                                animation='reel'
-                                decimalSeparator=','
-                                direction='decrease'
-                                duration={900}
-                                formatter={formatCurrency}
-                                number={amount}
-                                size='1em'
-                                stagger={45}
-                                tone={amount < 0 ? 'danger' : 'neutral'}
-                            />
-                        )}
+                        : formatCurrency(amount)}
                 </strong>
             )}
             {today && today.series.length > 1 && (
@@ -82,6 +69,7 @@ export const ProfitDay = () => {
                 </div>
             )}
             {detail && <span className={styles.detail}>{detail}</span>}
+            {refreshing && <span className={styles.notice} role='status'>Actualizando ganancia…</span>}
             {today?.notice && <span className={styles.notice}>{today.notice}</span>}
             {failed && (
                 <span className={styles.notice}>

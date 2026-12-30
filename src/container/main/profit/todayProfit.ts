@@ -1,5 +1,15 @@
 import type { SalesTrend } from 'npm-pkg-hook'
 
+type ProfitPoint = Pick<SalesTrend['points'][number], 'bucket' | 'revenue' | 'orders' | 'refundCount' | 'status' | 'metrics'>
+/** Solo los campos de la tendencia que necesita la tarjeta. */
+export interface TodayProfitTrend {
+  range?: { endAt: string }
+  points: ProfitPoint[]
+  previousPoints: ProfitPoint[]
+  metrics?: Pick<NonNullable<SalesTrend['metrics']>[number], 'id' | 'value'>[]
+  coverage?: Pick<NonNullable<SalesTrend['coverage']>, 'soldUnits' | 'unknownCostUnits'> | null
+}
+
 /** Métricas del registro del servidor: aquí no se calcula ninguna utilidad. */
 export const TODAY_PROFIT_METRICS = ['gross_profit', 'gross_margin', 'revenue_ex_tax', 'net_cogs', 'purchase_cost_adjustments', 'delivery_income', 'courier_cost', 'couriers_without_cost'] as const
 
@@ -39,11 +49,11 @@ const known = (value: number | null | undefined): number | null =>
 
 const cents = (value: number): number => Math.round(value * 100) / 100
 
-const profitOf = (point: SalesTrend['points'][number]): number | null =>
+const profitOf = (point: ProfitPoint): number | null =>
   known(point.metrics?.find(metric => metric.id === 'gross_profit')?.value)
 
 /** Acumulado por intervalo; null si alguno no tiene cifra, aunque el total del día sí se conozca (venta sin costo devuelta hoy). */
-const accumulate = (points: SalesTrend['points']): number[] | null => {
+const accumulate = (points: ProfitPoint[]): number[] | null => {
   const result: number[] = []
   let running = 0
   for (const point of points) {
@@ -60,7 +70,7 @@ const fromFirstMove = (totals: number[], first: number): number[] =>
   first === 0 ? [0, ...totals] : totals.slice(first - 1)
 
 /** Ventas netas acumuladas, desde la hora anterior al primer movimiento. */
-const accumulateSales = (points: SalesTrend['points']): number[] => {
+const accumulateSales = (points: ProfitPoint[]): number[] => {
   // Una corrección de una venta anterior mueve las ventas sin sumar pedidos ni devoluciones.
   const first = points.findIndex(point => point.orders > 0 || point.refundCount > 0 || (known(point.revenue) ?? 0) !== 0)
   if (first === -1) { return [] }
@@ -75,7 +85,7 @@ const hourLabel = (bucket: string): string => {
   return `${hour % 12 || 12}:00 ${hour < 12 ? 'a' : 'p'}. m.`
 }
 
-const noticeOf = (trend: SalesTrend): string => {
+const noticeOf = (trend: TodayProfitTrend): string => {
   const missing = trend.coverage?.unknownCostUnits ?? 0
   const sold = trend.coverage?.soldUnits ?? 0
   if (missing <= 0) { return 'Hay productos vendidos o devueltos sin costo registrado.' }
@@ -88,7 +98,7 @@ const noticeOf = (trend: SalesTrend): string => {
  * @param trend - `getDashboardSalesTrend` del día por hora, con TODAY_PROFIT_METRICS.
  * @returns Modelo de la ganancia, o null sin datos.
  */
-export const buildTodayProfit = (trend: SalesTrend | null | undefined): TodayProfit | null => {
+export const buildTodayProfit = (trend: TodayProfitTrend | null | undefined): TodayProfit | null => {
   if (!trend || !Array.isArray(trend.points)) { return null }
   const total = (id: string): number | null => known(trend.metrics?.find(metric => metric.id === id)?.value)
   const profit = total('gross_profit')

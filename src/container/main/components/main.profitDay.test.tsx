@@ -1,19 +1,23 @@
 import {
- fireEvent, render, screen 
+ act, fireEvent, render, renderHook, screen
 } from '@testing-library/react'
-import { useGetSalesAmountToday, useSalesTrend } from 'npm-pkg-hook'
+import { useQuery } from '@apollo/client'
+import { print } from 'graphql'
+import { useGetSalesAmountToday } from 'npm-pkg-hook'
 
 import { useAccess } from '@/context/AccessContext'
 
 import { ProfitDayCard } from './main.profitDayCard'
 import { SalesDay } from './main.salesDay'
+import { GET_TODAY_PROFIT, useTodayProfit } from '../profit/useTodayProfit'
 
-jest.mock('npm-pkg-hook', () => ({ useGetSalesAmountToday: jest.fn(), useSalesTrend: jest.fn() }))
+jest.mock('npm-pkg-hook', () => ({ useGetSalesAmountToday: jest.fn() }))
+jest.mock('@apollo/client', () => ({ ...jest.requireActual('@apollo/client'), useQuery: jest.fn() }))
 jest.mock('@/context/AccessContext', () => ({ useAccess: jest.fn() }))
 
 const refetch = jest.fn()
 const answer = (trend: unknown, state = {}) =>
-    { (useSalesTrend as jest.Mock).mockReturnValue([trend, { loading: false, error: undefined, refetch, ...state }]) }
+    { (useQuery as jest.Mock).mockReturnValue({ data: trend === undefined ? undefined : { getDashboardSalesTrend: trend }, loading: false, error: undefined, refetch, ...state }) }
 const allow = (...views: string[]) =>
     { (useAccess as jest.Mock).mockReturnValue({ can: (view: string, action: string) => action === 'read' && views.includes(view), canOperation: (name: string) => name === 'openInventoryValuation' }) }
 
@@ -50,7 +54,10 @@ it('muestra la ganancia y su mini gráfica al lado de las ventas del día', () =
     expect(screen.queryByRole('img', { name: /Ventas acumuladas/ })).toBeNull()
     expect(screen.getByText('Margen 25 %')).toBeInTheDocument()
     expect(screen.getByText('$ 50,00')).toBeInTheDocument()
-    expect(useSalesTrend).toHaveBeenCalledWith({ preset: 'day' }, { granularity: 'hour', metrics: ['gross_profit', 'gross_margin', 'revenue_ex_tax', 'net_cogs', 'purchase_cost_adjustments', 'delivery_income', 'courier_cost', 'couriers_without_cost'] })
+    expect(useQuery).toHaveBeenCalledWith(GET_TODAY_PROFIT, expect.objectContaining({ fetchPolicy: 'network-only', variables: {
+        filter: { preset: 'day', granularity: 'hour' },
+        metrics: ['gross_profit', 'gross_margin', 'revenue_ex_tax', 'net_cogs', 'purchase_cost_adjustments', 'delivery_income', 'courier_cost', 'couriers_without_cost']
+    } }))
 })
 
 it.each([['orders'], ['finance'], ['dashboard']])('solo con permiso de %s no consulta la ganancia y las ventas siguen igual', view => {
@@ -58,7 +65,12 @@ it.each([['orders'], ['finance'], ['dashboard']])('solo con permiso de %s no con
     render(<><SalesDay /><ProfitDayCard /></>)
     expect(screen.getByText('Ventas del día:')).toBeInTheDocument()
     expect(screen.queryByText(/Ganancia/)).toBeNull()
-    expect(useSalesTrend).not.toHaveBeenCalled()
+    expect(useQuery).not.toHaveBeenCalled()
+})
+
+it('la consulta de ganancia no pide campos de correcciones ausentes del esquema actual', () => {
+    const query = print(GET_TODAY_PROFIT)
+    expect(query).not.toMatch(/\b(corrections|correctionCount|totalCorrectedSales|totalCorrections)\b/)
 })
 
 it('sin costo conocido muestra un guion y el motivo, nunca cero', () => {
@@ -68,6 +80,16 @@ it('sin costo conocido muestra un guion y el motivo, nunca cero', () => {
     expect(screen.getByText('2 de 5 unidades vendidas (o insumos) sin costo registrado.')).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: /Ganancia acumulada/ })).toBeNull()
     expect(lineHeights(screen.getByRole('img', { name: 'Ventas acumuladas de hoy por hora' })).size).toBeGreaterThan(1)
+})
+
+it('distingue una ganancia real de cero de una pérdida', () => {
+    answer(trendOf(0))
+    const { rerender } = render(<SalesDay />)
+    expect(screen.getByText('$ 0,00')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Sin calcular')).toBeNull()
+    answer(trendOf(-20))
+    rerender(<SalesDay />)
+    expect(screen.getByText('-$ 20,00').closest('[data-negative]')).toBeInTheDocument()
 })
 
 it('con la ganancia del día conocida y una hora sin costo muestra la cifra y la gráfica de ventas', () => {
@@ -94,6 +116,43 @@ it('si la consulta falla deja reintentar sin tumbar las ventas', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(refetch).toHaveBeenCalledTimes(1)
     expect(screen.getByText('Ventas del día:')).toBeInTheDocument()
+})
+
+it('un error con respuesta antigua en caché no muestra una ganancia como si fuera actual', () => {
+    answer(trendOf(50), { error: new Error('sin conexión') })
+    render(<SalesDay />)
+    expect(screen.getByLabelText('Sin calcular')).toHaveTextContent('—')
+    expect(screen.queryByText('$ 50,00')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+})
+
+it('una respuesta cuyo día ya terminó no se presenta como ganancia de hoy', () => {
+    answer({ ...trendOf(50), range: { endAt: '2020-01-02T05:00:00.000Z' } })
+    render(<SalesDay />)
+    expect(screen.queryByText('$ 50,00')).toBeNull()
+    expect(screen.queryByText('$ 0,00')).toBeNull()
+})
+
+it('vuelve a consultar al terminar el día del comercio', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-30T04:59:59.000Z'))
+    try {
+        answer({ ...trendOf(50), range: { endAt: '2026-12-30T05:00:00.000Z' } })
+        const { result, rerender } = renderHook(() => useTodayProfit())
+        expect(result.current.today?.profit).toBe(50)
+        act(() => { jest.advanceTimersByTime(1100) })
+        expect(refetch).toHaveBeenCalledTimes(1)
+        rerender()
+        expect(result.current.today).toBeNull()
+    } finally {
+        jest.useRealTimers()
+    }
+})
+
+it('durante una actualización conserva la cifra e indica que se está actualizando', () => {
+    answer(trendOf(50), { loading: true })
+    render(<SalesDay />)
+    expect(screen.getByText('$ 50,00')).toBeInTheDocument()
+    expect(screen.getByText('Actualizando ganancia…')).toHaveAttribute('role', 'status')
 })
 
 it('dice cuánto de la ganancia es domicilio, en la tarjeta y en el módulo', () => {

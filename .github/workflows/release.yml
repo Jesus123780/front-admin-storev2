@@ -214,6 +214,11 @@ jobs:
           npm ci --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { throw 'Falló npm ci del frontend' }
 
+      - name: Verificar API de cobros QR en el backend fijado
+        run: |
+          node scripts/ci/check-wallet-backend.cjs backend-source
+          if ($LASTEXITCODE -ne 0) { throw 'El backend fijado no expone las operaciones de cobros QR que usa el frontend' }
+
       # Next.js se compila en C: (arreglo ya probado en el runner de Windows).
       - name: 'Compilar Next.js en C:'
         run: |
