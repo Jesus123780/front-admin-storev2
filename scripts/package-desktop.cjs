@@ -165,13 +165,18 @@ const packageWhatsapp = () => {
     PUPPETEER_SKIP_DOWNLOAD: 'true'
   })
 
+  if (platform === 'win32') {
+    run('WhatsApp: incluir y probar Chrome para Windows', node,
+      [path.join(root, 'scripts', 'ci', 'stage-whatsapp-browser.cjs'), whatsappStage], whatsappStage)
+  }
+
   const serviceDist = path.join(whatsappStage, 'dist')
   fs.rmSync(serviceDist, { recursive: true, force: true })
   fs.cpSync(path.join(whatsappRepo, 'dist'), serviceDist, { recursive: true })
 
   pruneWhatsappStage(whatsappStage)
   // Con el Node que se distribuye: detecta en el empaquetado un recorte que rompa el servicio.
-  // El navegador no se incluye: el servicio usa el del equipo o lo descarga (BrowserProvider).
+  // Windows incluye el navegador probado; macOS conserva la selección existente.
   run('WhatsApp: verificar el servicio recortado', node, ['-e', `
     new (require('better-sqlite3'))(':memory:').close()
     require('whatsapp-web.js')

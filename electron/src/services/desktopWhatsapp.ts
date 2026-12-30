@@ -224,7 +224,8 @@ export class DesktopWhatsapp {
           WHATSAPP_DATA_DIR: this.dataDir,
           INTERNAL_API_KEY: this.token,
           // The service uses the Chrome or Edge of this computer; without one it downloads its own here.
-          WHATSAPP_BROWSER_DIR: join(this.dataDir, 'browser')
+          WHATSAPP_BROWSER_DIR: join(this.dataDir, 'browser'),
+          ...(process.platform === 'win32' ? { WHATSAPP_BUNDLED_BROWSER_DIR: join(this.resources, 'browser-cache') } : {})
         },
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true
