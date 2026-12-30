@@ -7,6 +7,7 @@ import React, {
 } from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
+import { walletPaymentsEnabled } from '../../../utils/walletFeature'
 
 const PaymentCheckModal = dynamic(() => import('./PaymentCheckModal').then(module => module.PaymentCheckModal))
 
@@ -30,7 +31,7 @@ export interface PaymentCheck {
 /** Verificación de cobros con QR para el botón flotante y para la barra del punto de venta en teléfonos. */
 export const usePaymentCheck = (): PaymentCheck => {
   const { canOperation } = useAccess()
-  const allowed = canOperation('walletPendingCheckouts', 'QUERY') && canOperation('refreshWalletCheckout')
+  const allowed = walletPaymentsEnabled() && canOperation('walletPendingCheckouts', 'QUERY') && canOperation('refreshWalletCheckout')
   // Sin caché: es un objeto sin id y pisaría la configuración completa que leen la caja y Finanzas.
   const { data, previousData, refetch } = useQuery<Availability>(WALLET_AVAILABILITY, { skip: !allowed, fetchPolicy: 'no-cache', errorPolicy: 'ignore' })
   // Una consulta fallida no retira la opción que ya se ofrecía.
@@ -57,6 +58,6 @@ export const usePaymentCheck = (): PaymentCheck => {
   return {
     open: allowed && (setup?.enabled || setup?.manual?.active) ? open : undefined,
     recheck,
-    modal: checking ? <PaymentCheckModal onHide={() => { setChecking(false) }} /> : null
+    modal: checking && allowed ? <PaymentCheckModal onHide={() => { setChecking(false) }} /> : null
   }
 }

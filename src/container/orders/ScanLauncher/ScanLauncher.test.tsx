@@ -37,6 +37,7 @@ const paid = { receivedMinor: '100000', outstandingMinor: '0' }
 
 const PENDING_LIST = 'QUERY:walletPendingCheckouts'
 const CONSULT = 'MUTATION:refreshWalletCheckout'
+const previousWalletFlag = process.env.NEXT_PUBLIC_WALLET_PAYMENTS_ENABLED
 
 describe('Botón de escaneo · verificar pagos', () => {
   const enabled = { walletPaymentSetup: { enabled: true, manual: null } }
@@ -48,12 +49,27 @@ describe('Botón de escaneo · verificar pagos', () => {
   const option = () => screen.queryByTitle('Verificar pago con QR de Nequi')
   let now = 0
   beforeEach(() => {
+    process.env.NEXT_PUBLIC_WALLET_PAYMENTS_ENABLED = 'true'
     now = 1_000_000
     jest.spyOn(Date, 'now').mockImplementation(() => now)
     mockState.refetch.mockClear()
     Object.assign(mockState, { denied: [], setup: enabled, previous: undefined })
   })
-  afterEach(() => { jest.restoreAllMocks() })
+  afterEach(() => {
+    jest.restoreAllMocks()
+    if (previousWalletFlag === undefined) delete process.env.NEXT_PUBLIC_WALLET_PAYMENTS_ENABLED
+    else process.env.NEXT_PUBLIC_WALLET_PAYMENTS_ENABLED = previousWalletFlag
+  })
+
+  it('sin habilitación QR omite la consulta y no ofrece verificar pagos', () => {
+    process.env.NEXT_PUBLIC_WALLET_PAYMENTS_ENABLED = 'false'
+    launcher()
+    expect(mockState.options.skip).toBe(true)
+    expect(option()).toBeNull()
+    now += RECHECK_MS
+    fireEvent.focus(window)
+    expect(mockState.refetch).not.toHaveBeenCalled()
+  })
 
   it.each([
     ['cuenta verificada', [], { enabled: true, manual: null }, true], ['QR fijo activo', [], { enabled: false, manual: { active: true } }, true],

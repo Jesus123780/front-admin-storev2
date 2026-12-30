@@ -9,6 +9,7 @@ const mockState = {
   admin: {} as Record<string, unknown>
 }
 const mockUseWalletAdmin = jest.fn((_options: { canAudit: boolean }) => mockState.admin)
+const previousWalletFlag = process.env.NEXT_PUBLIC_WALLET_PAYMENTS_ENABLED
 
 jest.mock('npm-pkg-hook', () => ({
   getDateFormatter: () => ({ formatDateTime: () => 'hoy' }),
@@ -25,10 +26,23 @@ const button = (name: string) => screen.queryByRole('button', { name })
 
 describe('Finanzas · página de cobros con QR', () => {
   beforeEach(() => {
+    process.env.NEXT_PUBLIC_WALLET_PAYMENTS_ENABLED = 'true'
     Object.assign(mockState, {
       store: { idStore: 's1' }, session: null, operations: [],
       admin: { setup: null, setupError: '', loading: false, pending: [paid], pendingError: '', incidents: [], incidentsError: '', running: '', retrySettlement: jest.fn(async () => ({ ok: true, data: true })) }
     })
+  })
+  afterEach(() => {
+    if (previousWalletFlag === undefined) delete process.env.NEXT_PUBLIC_WALLET_PAYMENTS_ENABLED
+    else process.env.NEXT_PUBLIC_WALLET_PAYMENTS_ENABLED = previousWalletFlag
+  })
+
+  it('con la función apagada muestra un estado informativo sin consultar la API QR', () => {
+    process.env.NEXT_PUBLIC_WALLET_PAYMENTS_ENABLED = 'false'
+    mockUseWalletAdmin.mockClear()
+    render(<QrPaymentsPage />)
+    expect(screen.getByText('Esta función no está habilitada en esta versión.')).toBeInTheDocument()
+    expect(mockUseWalletAdmin).not.toHaveBeenCalled()
   })
 
   it.each([

@@ -7,6 +7,7 @@ import { AlertInfo, Stepper } from 'pkg-components'
 import { useState } from 'react'
 
 import { useAccess } from '../../../context/AccessContext'
+import { walletPaymentsEnabled } from '../../../utils/walletFeature'
 import refunds from '../refunds/Refunds.module.css'
 import { AccountForm } from './AccountForm'
 import { CheckoutCard } from './CheckoutCard'
@@ -20,6 +21,7 @@ const SECTIONS = ['Pendientes', 'Incidencias', 'Configuración'] as const
 /** La clave del comercio vuelve a montar todo al cambiar de tienda. */
 export default function QrPaymentsPage () {
   const [store] = useStore()
+  if (!walletPaymentsEnabled()) { return <main className={refunds.page}><h1 className={refunds.title}>Cobros con QR</h1><p className={refunds.help}>Esta función no está habilitada en esta versión.</p></main> }
   if (!store?.idStore) {return <main className={refunds.page}><h1 className={refunds.title}>Cobros con QR</h1><p className={refunds.help}>Selecciona un comercio.</p></main>}
   return <Workspace idStore={store.idStore} key={store.idStore} />
 }

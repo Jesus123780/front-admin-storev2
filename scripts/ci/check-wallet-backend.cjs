@@ -24,7 +24,9 @@ function fail(message) {
   process.exitCode = 1
 }
 
-if (!fs.existsSync(schemaFile)) {
+if (process.env.NEXT_PUBLIC_WALLET_PAYMENTS_ENABLED !== 'true') {
+  console.log('Cobros QR desactivados: no se requiere la API del backend.')
+} else if (!fs.existsSync(schemaFile)) {
   fail(`falta ${path.relative(backend, schemaFile)}. Revisa BACKEND_REF.`)
 } else {
   const document = parse(fs.readFileSync(schemaFile, 'utf8'))
