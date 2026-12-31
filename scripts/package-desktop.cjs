@@ -93,6 +93,7 @@ if (buildNativeBackend) {
   if (!fs.existsSync(path.join(backendRepo, 'package.json'))) {
     fail(`No se encontró el backend en ${backendRepo}. Clónalo junto a este repo o define POS_BACKEND_REPO.`)
   }
+  run('Verificar contrato GraphQL de caja', process.execPath, [path.join(root, 'scripts/ci/check-cash-backend.cjs'), backendRepo])
   if (!fs.existsSync(path.join(backendRepo, 'node_modules'))) {
     run('Backend: instalar dependencias', 'npm', ['ci'], backendRepo)
   }
