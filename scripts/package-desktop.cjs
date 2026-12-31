@@ -94,6 +94,8 @@ if (buildNativeBackend) {
     fail(`No se encontró el backend en ${backendRepo}. Clónalo junto a este repo o define POS_BACKEND_REPO.`)
   }
   run('Verificar contrato GraphQL de caja', process.execPath, [path.join(root, 'scripts/ci/check-cash-backend.cjs'), backendRepo])
+  run('Verificar contrato GraphQL de devoluciones', process.execPath, [path.join(root, 'scripts/ci/check-refund-backend.cjs'), backendRepo])
+  run('Verificar contratos GraphQL del POS', process.execPath, [path.join(root, 'scripts/ci/check-pos-backend.cjs'), backendRepo])
   if (!fs.existsSync(path.join(backendRepo, 'node_modules'))) {
     run('Backend: instalar dependencias', 'npm', ['ci'], backendRepo)
   }

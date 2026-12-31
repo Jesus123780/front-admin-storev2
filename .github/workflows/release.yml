@@ -104,6 +104,12 @@ jobs:
       - name: Verificar API de caja en el backend fijado
         run: node scripts/ci/check-cash-backend.cjs backend-source
 
+      - name: Verificar API de devoluciones en el backend fijado
+        run: node scripts/ci/check-refund-backend.cjs backend-source
+
+      - name: Verificar API de correcciones, categorías e inventario en el backend fijado
+        run: node scripts/ci/check-pos-backend.cjs backend-source
+
       - name: Verificar API de cobros QR en el backend fijado
         run: node scripts/ci/check-wallet-backend.cjs backend-source
 
