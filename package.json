@@ -217,7 +217,7 @@
     "check:legal-bundle": "node scripts/ci/check-legal-bundle.cjs",
     "type-check:baseline": "node scripts/typecheck-ratchet.cjs --update"
   },
-  "version": "1.0.39",
+  "version": "1.0.40",
   "overrides": {
     "react": "$react",
     "react-dom": "$react-dom"
