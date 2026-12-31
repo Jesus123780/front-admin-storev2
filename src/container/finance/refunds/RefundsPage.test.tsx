@@ -17,6 +17,7 @@ type CashOption = {
 
 const request = jest.fn()
 const quoteCash = jest.fn()
+const quoteSelection = jest.fn()
 const cashOptions = jest.fn()
 const findRefundByKey = jest.fn()
 const confirmExternal = jest.fn()
@@ -60,6 +61,7 @@ jest.mock('npm-pkg-hook', () => ({
     error: undefined,
     refresh,
     quoteCash,
+    quote: quoteSelection,
     cashOptions,
     findRefundByKey,
     request,
@@ -151,7 +153,8 @@ describe('RefundsPage', () => {
     products = [product('line-1', 'Pizza', 2)]
     lines = { 'line-1': line('line-1') }
     window.history.replaceState(null, '', '/finance/refunds')
-    for (const mock of [request, quoteCash, cashOptions, findRefundByKey, confirmExternal, cancelRefund, refresh, notify]) {mock.mockReset()}
+    for (const mock of [request, quoteCash, quoteSelection, cashOptions, findRefundByKey, confirmExternal, cancelRefund, refresh, notify]) {mock.mockReset()}
+    quoteSelection.mockResolvedValue({ amountMinor: '1000000', taxes: [] })
     refresh.mockResolvedValue(undefined)
   })
   afterEach(() => jest.restoreAllMocks())

@@ -2,7 +2,6 @@
 /** Fail a release when its pinned backend cannot serve the wallet API used by the POS. */
 const fs = require('node:fs')
 const path = require('node:path')
-const { parse } = require('graphql')
 
 const backend = path.resolve(process.argv[2] || 'backend-source')
 const schemaFile = path.join(backend, 'src/modules/wallet_payments/interfaces/graphql/wallet-payments.gql')
@@ -29,6 +28,7 @@ if (process.env.NEXT_PUBLIC_WALLET_PAYMENTS_ENABLED !== 'true') {
 } else if (!fs.existsSync(schemaFile)) {
   fail(`falta ${path.relative(backend, schemaFile)}. Revisa BACKEND_REF.`)
 } else {
+  const { parse } = require('graphql')
   const document = parse(fs.readFileSync(schemaFile, 'utf8'))
   for (const [type, fields] of Object.entries(required)) {
     const names = new Set(document.definitions

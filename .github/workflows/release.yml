@@ -98,6 +98,10 @@ jobs:
           path: backend-source
           persist-credentials: false
 
+      - name: Instalar dependencias para verificar cobros QR
+        if: env.NEXT_PUBLIC_WALLET_PAYMENTS_ENABLED == 'true'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Verificar API de cobros QR en el backend fijado
         run: node scripts/ci/check-wallet-backend.cjs backend-source
 
